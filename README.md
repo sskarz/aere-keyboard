@@ -10,10 +10,6 @@
   <sub>iOS 18+ · Swift · SwiftUI · on-device speech · GPLv3</sub>
 </p>
 
-<p align="center">
-  <img src="marketing/app-store-screenshots/contact-sheet.png" alt="The ten Aere App Store screenshots, drawn like pages from a notebook" width="92%">
-</p>
-
 Aere is a third-party iOS keyboard with **inline dictation in every app**. Tap the mic in the suggestion bar, talk, and your words appear right where you are typing, in Messages, Mail, Notes or anywhere else. Speech is turned into text on your iPhone, cleaned up on your iPhone, and corrected on your iPhone. There is no account, no analytics and no server for your words.
 
 It is also a full keyboard (autocorrect, predictions, swipe, emoji, five languages) tuned for iPhone Duo, and everything unique to Aere is drawn in its **Scribble** style: ink outlines, hard checker shadows, dot-grid paper and one red accent used like a text cursor.
@@ -26,9 +22,13 @@ It is also a full keyboard (autocorrect, predictions, swipe, emoji, five languag
 
 Aere removes the ums and uhs and follows your changes of mind: *"let's meet at 5, actually 6"* becomes *"Let's meet at 6."* Say the punctuation (*"question mark"*, *"new line"*, *"laughing emoji"*), and times and lists come out formatted (*"five thirty"* → 5:30). Pick a style from polished to casual. **Undo Cleanup** always brings back exactly what you said.
 
+<p align="center"><img src="docs/media/dictate.gif" alt="Dictating \"um, so, dinner at five... actually, nevermind, six?\" and getting \"Dinner at six?\"" width="50%"></p>
+
 ## ✎ Edit with your voice
 
 Say *"delete that"* or *"send"*. Say *"change Saturday to Sunday"* or *"make it shorter"* and Aere edits what you wrote. Double-tap the mic for an open mic: talk with pauses and say *"stop"* when you are done.
+
+<p align="center"><img src="docs/media/punctuation.gif" alt="Saying \"no way, question mark, laughing emoji\" and getting \"No way? 😂\"" width="50%"></p>
 
 ## ✎ Never lose a dictation
 
@@ -36,13 +36,21 @@ If your phone locks or you switch apps mid-sentence, what you said is kept and o
 
 ## ✎ A full keyboard, too
 
+<p align="center"><img src="docs/media/typing.gif" alt="Typing \"On my way see you soon\" with next-word predictions" width="50%"></p>
+
 - Autocorrect and next-word predictions that run on the device, from a small n-gram model plus a tiny Core ML next-word network.
 - Slide to type, hold the space bar to move the cursor (up and down too), slide left from delete to erase whole words.
 - **Fix**: after a sentence with a slip, one tap corrects it, with Undo. Writing Tools, Scan Text from a photo, clipboard history, an editing panel and one-handed mode live in the ••• menu.
 - Emoji by name (`:smile`) or by meaning (*"celebrate"* offers 🎉).
 - **Five languages**: English, Spanish, French, German and Portuguese, each with its own layout, accents, autocorrect and predictions. Turn on two and type, even dictate, in both.
 - **Made for iPhone Duo**: unfolded, a full-size or split keyboard, and pull a key down to type the number or symbol above it.
-- **Drawn by hand**: Paper, Ink, Red, Blue or Green keys, or keep the classic look.
+
+<p align="center"><img src="docs/media/duo-unfolded.gif" alt="Dictating on the unfolded iPhone Duo" width="88%"></p>
+<p align="center"><img src="docs/media/duo-closed.gif" alt="Dictating on the closed iPhone Duo cover screen" width="50%"></p>
+
+- **Drawn by hand**: Paper, Ink, Red, Blue or Green keys, or keep the classic look. The bottom row is yours to reorder and resize:
+
+<p align="center"><img src="docs/media/bottom-row.gif" alt="Reordering and resizing the bottom-row keys in the app" width="30%"></p>
 
 ## ✎ Private by design
 
@@ -60,6 +68,8 @@ The privacy policy is at [aere.sanskar.dev/privacy](https://aere.sanskar.dev/pri
 Apple blocks iOS keyboard extensions from opening `AVAudioEngine` directly. Aere records through a tiny `WKWebView` inside the keyboard instead, using `getUserMedia`, so WebKit captures the microphone in Apple's own GPU process. The audio then feeds an on-device recogniser: Apple's `SpeechAnalyzer`, or NVIDIA Parakeet TDT running on the Neural Engine through [FluidAudio](https://github.com/FluidInference/FluidAudio) (a one-time 464 MB download, optional). No audio or text leaves the iPhone.
 
 <p align="center"><img src="docs/architecture.svg" alt="Traditional app-switch dictation compared with Aere's in-keyboard web view capture" width="92%"></p>
+
+The clips above are real simulator recordings (dictation audio is injected text-to-speech through a debug-only hook, since the Simulator has no speech models), turned into GIFs by `tools/make-readme-media.sh`.
 
 The deeper write-ups are in [`docs/`](docs/): [`keyboard-tech-approaches.md`](docs/keyboard-tech-approaches.md), [`performance.md`](docs/performance.md), the [`research/`](docs/research/) notes behind each feature, and an illustrated tour in [`docs/guide/`](docs/guide/).
 
