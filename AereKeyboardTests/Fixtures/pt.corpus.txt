@@ -1,0 +1,98 @@
+# Portuguese (Brazil) test corpus (written for Aere's unit tests; not a shipping model).
+Oi, tudo bem?
+Tudo bem, obrigado. E você?
+Onde você está agora?
+Estou em casa com a minha família.
+Amanhã tenho uma reunião muito importante.
+Você quer tomar um café comigo?
+Sim, eu adoro café.
+Não sei se posso ir amanhã.
+Te ligo mais tarde.
+Que horas você chega?
+Chego às oito da noite.
+Meu irmão mora em São Paulo.
+Vamos à praia neste fim de semana.
+Está muito calor hoje.
+Quanto custa a passagem?
+O trem sai às nove.
+Preciso comprar pão e leite.
+Você pode me ajudar com isso?
+Claro, sem problema.
+Muito obrigado por tudo.
+De nada, um abraço.
+Esta semana estou muito ocupado.
+Ela está no escritório.
+Como está a sua mãe?
+Minha mãe está melhor, obrigado.
+Ele não quer vir.
+No ano passado fomos para Portugal.
+Este ano quero aprender inglês.
+A comida está muito gostosa.
+O que você quer comer hoje?
+Quero comer peixe com arroz.
+Tenho que trabalhar no sábado.
+Na segunda começo um trabalho novo.
+Você já chegou em casa?
+Ainda não, estou no ônibus.
+A gente se fala depois.
+Até amanhã de manhã.
+Desculpa, estou atrasado.
+Não se preocupe.
+Você tem tempo para conversar?
+Agora não posso, estou numa reunião.
+Eu gosto muito desta música.
+Você viu o filme novo?
+Sim, é muito bom.
+Minha filha tem cinco anos.
+Hoje é o aniversário do meu pai.
+Feliz aniversário, tenha um ótimo dia.
+Onde fica o banheiro?
+Fica no final do corredor.
+Quero uma mesa para duas pessoas.
+A conta, por favor.
+Você pode me mandar o endereço?
+Te mando o endereço por mensagem.
+Estou cansado, vou dormir.
+Boa noite, até amanhã.
+Bom dia, dormiu bem?
+Dormi muito bem.
+O que você vai fazer hoje à tarde?
+Vou estudar na biblioteca.
+Meu celular está sem bateria.
+Pronto, está tudo certo.
+Acho que vai chover.
+Preciso de um médico.
+Você pode falar mais devagar?
+Não entendo o que você diz.
+Minha casa fica perto daqui.
+Moro numa cidade pequena.
+O cachorro está no jardim.
+Estou com fome e com sede.
+Você vem à festa na sexta?
+Sim, vou estar lá.
+Adoro música brasileira.
+A reunião é às dez.
+O médico disse que estou bem.
+Obrigado pela informação.
+Perfeito, a gente se vê lá.
+Por que você não me ligou?
+Porque eu estava trabalhando.
+Meu amigo fala inglês e português.
+Quero tirar férias em agosto.
+A menina está brincando no parque.
+Você tem razão.
+Isso é muito difícil.
+Também quero ir.
+Depois do almoço vamos ao cinema.
+Você sempre chega atrasado.
+Nunca estive no Brasil.
+Não é possível.
+Eu também.
+@e 120
+@é 80
+@so 2
+@só 30
+@avó 5
+@avô 5
+@esta 30
+@está 60

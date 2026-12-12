@@ -1,0 +1,114 @@
+<section class="scene" id="s-wall" data-part="voice" data-step="1" data-title="The wall" aria-labelledby="s-wall-h">
+  <div class="words">
+    <p class="kicker">Voice · step 1 of 8</p>
+    <h2 class="h" id="s-wall-h">The wall</h2>
+    <p>A keyboard is an app extension, and iOS keeps extensions away from the microphone. The usual way to record on iOS, Apple's audio engine, refuses to start inside a keyboard.</p>
+    <ul class="facts">
+      <li><code>AVAudioEngine.start()</code> fails with error 2003329396. Read as four letters, that's <code>'what'</code>.</li>
+      <li>It fails with Full Access turned on and the mic already allowed in the app.</li>
+      <li>Recording in the app and passing the sound across doesn't hold up either. It keeps the mic light on, and it stops when you force-quit the app.</li>
+    </ul>
+    <p>So the keyboard needs another way in.</p>
+    <p class="files"><code>GEMINI.md</code><code>AereKeyboard/WebViewDictationEngine.swift</code></p>
+  </div>
+  <figure class="stage sheet" aria-label="Sound from the microphone runs into a brick wall labelled AVAudioEngine and piles up there. An error slip reads 2003329396, 'what', even with Full Access and the mic allowed.">
+    <svg viewBox="0 0 540 360" aria-hidden="true" id="wall-svg"></svg>
+    <div class="utter" data-at="none"></div>
+    <figcaption class="cap">Inside a keyboard, Apple's audio engine won't start, whatever you allow.</figcaption>
+  </figure>
+</section>
+<style>
+#s-wall #wall-wave { stroke-width: 3; }
+#s-wall #wall-pile { stroke-width: 2.6; }
+</style>
+<script>
+(function () {
+  var A = Aere, P = A.pen;
+  var X0 = 100, WALL = 296, PILE = 280, MID = 150;
+
+  function wave(x2, ph) {
+    var d = '';
+    for (var x = X0; x <= x2 + 0.01; x += 2.5) {
+      var env = 0.3 + 0.7 * Math.abs(A.noise((x - ph) / 34, 5));
+      var taper = Math.min(1, (x - X0) / 16);
+      var y = MID + 24 * env * taper * Math.sin((x - ph) * 0.16);
+      d += (d ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+    }
+    return d || 'M' + X0 + ' ' + MID;
+  }
+
+  A.scene('s-wall', {
+    loop: 8,
+    build: function (sec) {
+      var s = sec.querySelector('#wall-svg');
+
+      // The microphone
+      A.ink(s, P.box(48, 100, 36, 64, 18, 3), { d: 0.05, t: 0.5, w: 2.8 });
+      A.ink(s, P.line(56, 124, 76, 124, 4, 0.4), { c: 'thin', d: 0.4, t: 0.15 });
+      A.ink(s, P.line(56, 136, 76, 136, 5, 0.4), { c: 'thin', d: 0.45, t: 0.15 });
+      A.ink(s, P.curve([[38, 140], [42, 168], [66, 182], [90, 168], [94, 140]], 6), { d: 0.4, t: 0.35, w: 2.8 });
+      A.ink(s, P.line(66, 182, 66, 204, 7, 0.3), { d: 0.65, t: 0.15, w: 2.8 });
+      A.ink(s, P.line(50, 205, 82, 204, 8, 0.4), { d: 0.75, t: 0.15, w: 2.8 });
+      A.text(s, 66, 232, 'mic', { size: 16, anchor: 'middle', cls: 't-2', d: 0.8 });
+
+      // The sound, and where it piles up against the wall
+      A.el('path', { id: 'wall-wave', 'class': 'ink', d: wave(PILE, 0) }, s);
+      A.el('path', { id: 'wall-pile', 'class': 'ink', d: P.zig(PILE - 4, 128, 20, 44, 6, 3) }, s);
+
+      // The wall
+      var g = A.el('g', { id: 'wall-bricks' }, s);
+      A.card(s, WALL, 64, 54, 172, 4, 21, 0.25, { parent: g, w: 2.8 });
+      for (var r = 1; r < 8; r++) {
+        var y = 64 + r * 21.5;
+        A.ink(s, P.line(WALL + 2, y, WALL + 52, y + 0.6, 30 + r, 0.5), { c: 'thin', d: 0.5 + r * 0.06, t: 0.2, parent: g, w: 2 });
+      }
+      for (var k = 0; k < 8; k++) {
+        var ya = 64 + k * 21.5, xs = k % 2 ? [WALL + 27] : [WALL + 14, WALL + 40];
+        xs.forEach(function (x, j) {
+          A.ink(s, P.line(x, ya + 2, x + 0.5, ya + 19.5, 50 + k * 3 + j, 0.3), { c: 'thin', d: 0.8 + k * 0.05, t: 0.12, parent: g, w: 2 });
+        });
+      }
+      A.text(s, WALL + 27, 50, 'AVAudioEngine', { size: 17, anchor: 'middle', cls: 't-mono t-bold', d: 1.0 });
+
+      // Nothing reaches the speech engine
+      A.ink(s, P.line(360, MID, 388, MID, 60, 0.3), { c: 'faint dash', d: 3.6, t: 0.3 });
+      A.ink(s, P.box(394, 110, 130, 80, 12, 61), { c: 'faint', d: 3.6, t: 0.5 });
+      A.text(s, 459, 145, 'speech', { size: 17, anchor: 'middle', cls: 't-faint t-bold', d: 3.8 });
+      A.text(s, 459, 169, 'gets nothing', { size: 15, anchor: 'middle', cls: 't-faint', d: 3.9 });
+
+      // The error slip
+      var slip = A.el('g', { transform: 'rotate(-2 400 304)' }, s);
+      A.card(s, 282, 262, 242, 84, 8, 70, 2.7, { parent: slip });
+      A.text(s, 300, 294, 'error 2003329396', { size: 18, cls: 't-mono t-bold', d: 2.9, parent: slip });
+      A.text(s, 300, 330, "'what'", { size: 22, cls: 't-mono t-bold', d: 3.1, parent: slip });
+      A.ink(s, P.loop(339, 323, 52, 19, 9), { c: 'red', d: 3.3, t: 0.55, w: 2.8, parent: slip });
+
+      // ... even with everything allowed
+      A.text(s, 20, 274, 'even with', { size: 15, cls: 't-2', d: 4.2 });
+      [['Full Access', 302], ['mic allowed', 332]].forEach(function (row, i) {
+        var y = row[1];
+        A.ink(s, P.curve([[22, y - 8], [28, y - 2], [40, y - 16]], 80 + i), { d: 4.35 + i * 0.25, t: 0.25, w: 2.8 });
+        A.text(s, 50, y, row[0], { size: 17, cls: 't-bold', d: 4.4 + i * 0.25 });
+      });
+    },
+    rest: function (sec) {
+      sec.querySelector('#wall-wave').setAttribute('d', wave(PILE, 0));
+      sec.querySelector('#wall-pile').style.opacity = '';
+      sec.querySelector('#wall-bricks').removeAttribute('transform');
+    },
+    live: function (sec, ctx) {
+      var w = sec.querySelector('#wall-wave'), pile = sec.querySelector('#wall-pile'), g = sec.querySelector('#wall-bricks');
+      var HIT = 2.4;
+      ctx.raf(function (t) {
+        var ph = t * 60;
+        if (t < 1.2) { w.setAttribute('d', ''); pile.style.opacity = '0'; return; }
+        var x2 = X0 + (PILE - X0) * A.smooth(Math.min(1, (t - 1.2) / (HIT - 1.2)));
+        w.setAttribute('d', wave(x2, ph));
+        pile.style.opacity = t < HIT ? '0' : '1';
+        if (t >= HIT && t < HIT + 0.36) g.setAttribute('transform', 'translate(' + (Math.floor((t - HIT) * 28) % 2 ? 3 : -2) + ' 0)');
+        else g.removeAttribute('transform');
+      });
+    }
+  });
+})();
+</script>

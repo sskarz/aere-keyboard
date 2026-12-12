@@ -1,0 +1,77 @@
+<section class="scene" id="s-code" data-part="end" data-title="Start reading the code" aria-labelledby="s-code-h">
+  <div class="words">
+    <p class="kicker">When you open the code</p>
+    <h2 class="h" id="s-code-h">Start reading the code</h2>
+    <p>Almost everything in this guide lives in <code>AereKeyboard/</code>. Read these five files in this order and the rest falls into place.</p>
+    <ol class="start">
+      <li><code>KeyboardViewController.swift</code><span>The keyboard's entry point. It builds the grid and the bar, and wires up the mic.</span></li>
+      <li><code>WebViewDictationEngine.swift</code><span>The hidden web view that records, and its watchdog.</span></li>
+      <li><code>SpeechRecognitionBackends.swift</code>, <code>KeyboardParakeet.swift</code><span>Apple's live listeners and the Parakeet final pass.</span></li>
+      <li><code>DictationCleaner.swift</code><span>Cleanup with the on-device model, and the checks on its answer.</span></li>
+      <li><code>AutocorrectDecoder.swift</code><span>The search behind every correction and split.</span></li>
+    </ol>
+    <p>Each feature also has a write-up in <code>docs/research/</code> with the numbers it was tuned on. They're the best way to see why a piece works the way it does.</p>
+    <p class="links"><a href="https://aere.sanskar.dev">aere.sanskar.dev</a><a href="https://testflight.apple.com/join/S5NNvTRe">Try it on TestFlight</a></p>
+  </div>
+  <figure class="stage sheet" aria-label="A map of the repository's folders, with the keyboard folder circled.">
+    <div class="map">
+      <div class="folder big pop" style="--d:.1s">
+        <b class="circled">AereKeyboard/<svg class="circle" viewBox="0 0 200 100" preserveAspectRatio="none" aria-hidden="true"><path id="code-loop" class="ink red draw" pathLength="1" style="--d:1.5s;--t:.9s;stroke-width:2.6" vector-effect="non-scaling-stroke"></path></svg></b><span>The keyboard extension. Speech, cleanup, the key grid, autocorrect, predictions, trackpad. 41 files.</span>
+      </div>
+      <div class="folder pop" style="--d:.35s"><b>Aere/</b><span>The app: onboarding, settings, the Parakeet download, the bottom-row editor, the Scribble style kit.</span></div>
+      <div class="folder pop" style="--d:.5s"><b>Shared/</b><span>Built into both: App Group settings, speech model helpers, cleanup styles.</span></div>
+      <div class="folder pop" style="--d:.65s"><b>AereKeyboardTests/</b><span>Unit tests, including every worked example in this guide.</span></div>
+      <div class="folder pop" style="--d:.8s"><b>AereKeyboardUITests/</b><span>Live keyboard tests on iPhone and iPhone Duo, folded and open.</span></div>
+      <div class="folder pop" style="--d:.95s"><b>docs/research/</b><span>23 write-ups, one per feature, with measurements.</span></div>
+      <div class="folder pop" style="--d:1.1s"><b>tools/</b><span>Builds the word model and trains the next-word network.</span></div>
+      <div class="folder pop" style="--d:1.25s"><b>scripts/</b><span><code>verify.sh</code> runs every test; <code>perf-judge.sh</code> scores autocorrect.</span></div>
+    </div>
+    <svg class="sign" viewBox="170 380 700 270" aria-hidden="true">
+      <path id="code-mark" class="ink" style="stroke-width:40"></path>
+      <rect x="748" y="392" width="36" height="240" rx="4" class="fill-red blink always"></rect>
+    </svg>
+    <figcaption class="cap">Folders in the repository. The circled one holds most of this guide.</figcaption>
+  </figure>
+</section>
+<style>
+#s-code .start { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 10px; }
+#s-code .start li { counter-increment: s; position: relative; padding-left: 34px; }
+#s-code .start li::before {
+  content: counter(s); position: absolute; left: 0; top: 0; width: 24px; height: 24px;
+  font: italic 700 16px/22px var(--serif); text-align: center;
+  border: 1.75px solid var(--ink); border-radius: 13px 11px 12px 10px / 10px 12px 11px 13px;
+}
+#s-code .start span { display: block; margin-top: 2px; color: var(--ink-2); font-size: 15.5px; }
+#s-code .links { display: flex; flex-wrap: wrap; gap: 18px; font-weight: 600; }
+#s-code .map { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#s-code .folder {
+  position: relative; display: grid; gap: 3px; align-content: start;
+  padding: 16px 12px 10px; border: 1.75px solid var(--ink); border-radius: var(--rough-sm); background: var(--card);
+  min-width: 0;
+}
+#s-code .folder::before {
+  content: ""; position: absolute; left: 10px; top: -9px; width: 42px; height: 10px;
+  border: 1.75px solid var(--ink); border-bottom: 0; border-radius: 6px 8px 0 0; background: var(--card);
+}
+#s-code .folder b { font: 700 14px/1.2 var(--mono); overflow-wrap: anywhere; }
+#s-code .folder span { font-size: 13.5px; line-height: 1.35; color: var(--ink-2); }
+#s-code .folder code { font-size: 12px; }
+#s-code .folder.big { grid-column: 1 / -1; padding: 18px 16px 14px; }
+#s-code .folder.big b { font-size: 17px; }
+#s-code .folder.big span { font-size: 15px; color: var(--ink); }
+#s-code .circled { position: relative; justify-self: start; }
+#s-code .circle { position: absolute; left: -16px; top: -11px; width: calc(100% + 32px); height: calc(100% + 22px); overflow: visible; pointer-events: none; }
+#s-code .sign { width: 46%; max-width: 230px; height: auto; margin-top: 6px; }
+@media (max-width: 420px) { #s-code .map { grid-template-columns: 1fr; } }
+</style>
+<script>
+(function () {
+  var A = Aere;
+  A.scene('s-code', {
+    build: function (sec) {
+      sec.querySelector('#code-loop').setAttribute('d', A.pen.loop(100, 50, 96, 46, 7, 1.12, -2.6));
+      sec.querySelector('#code-mark').setAttribute('d', A.untangle(1));
+    }
+  });
+})();
+</script>

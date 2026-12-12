@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>09 Keys drawn by hand</title>
+<link rel="stylesheet" href="../lib/aere.css">
+<script src="../lib/aere.js"></script>
+</head>
+<body>
+<main class="stage">
+  <header class="copy">
+    <h1>Keys, drawn <span class="mk">by hand.</span></h1>
+    <p class="only-portrait">Paper, Ink, Red, Blue or Green keys with ink edges. Or keep the iPhone look.</p>
+    <p class="only-landscape">Paper, Ink, Red, Blue or Green keys. Full size or split when unfolded, and pull a key down for its number.</p>
+  </header>
+</main>
+<script>
+Aere.shot({
+  portrait: function (env) {
+    var d = Aere.place(env); d.src = '../captures/iphone/keys-red-dark.png';
+    var k = [0, 1975, 1320, 640];
+    return {
+      device: d,
+      cards: [
+        { type: 'zoom', src: '../captures/iphone/keys-ink.png', crop: k, at: ['s', 0.01, 0.125], w: 445, rot: -3, r: 34, seed: 3 },
+        { type: 'zoom', src: '../captures/iphone/keys-card.png', crop: k, at: ['s', 0.54, 0.115], w: 445, rot: 2.5, r: 34, seed: 4 },
+        { type: 'zoom', src: '../captures/iphone/keys-blue.png', crop: k, at: ['s', 0.01, 0.33], w: 445, rot: 2, r: 34, seed: 5 },
+        { type: 'zoom', src: '../captures/iphone/keys-green.png', crop: k, at: ['s', 0.54, 0.32], w: 445, rot: -2.5, r: 34, seed: 6 }
+      ],
+      free: [
+        { html: '<div class="hand chalk" style="font-size:50px">Ink</div>', at: ['s', 0.06, 0.245], rot: -3 },
+        { html: '<div class="hand chalk" style="font-size:50px">Paper</div>', at: ['s', 0.57, 0.235], rot: 2 },
+        { html: '<div class="hand chalk" style="font-size:50px">Blue</div>', at: ['s', 0.06, 0.45], rot: 2 },
+        { html: '<div class="hand chalk" style="font-size:50px">Green</div>', at: ['s', 0.57, 0.44], rot: -2 },
+        { html: '<div class="hand chalk" style="font-size:54px">and Red, here in Dark Mode</div>', at: ['s', 0.1, 0.51], rot: -2 }
+      ]
+    };
+  },
+  landscape: function (env) {
+    var d = Aere.place(env); d.src = '../captures/duo/keys-red-dark.png';
+    var k = [1500, 1180, 1352, 826];
+    return {
+      device: d,
+      cards: [
+        { type: 'zoom', src: '../captures/duo/keys-ink-split.png', crop: k, at: ['s', 0.04, 0.07], w: 700, rot: -2, r: 36, seed: 3 },
+        { type: 'zoom', src: '../captures/duo/keys-card-split.png', crop: k, at: ['s', 0.56, 0.06], w: 700, rot: 2, r: 36, seed: 4 }
+      ],
+      free: [
+        { html: '<div class="hand chalk" style="font-size:58px">split, in Ink</div>', at: ['s', 0.07, 0.41], rot: -2 },
+        { html: '<div class="hand chalk" style="font-size:58px">split, in Paper</div>', at: ['s', 0.6, 0.4], rot: 2 },
+        { html: '<div class="hand chalk" style="font-size:58px">Red, in Dark Mode</div>', at: ['s', 0.06, 0.5], rot: -1.5 }
+      ],
+      marks: [
+        { type: 'arrow', pts: [['s', 0.2, 0.56], ['s', 0.2, 0.62], ['s', 0.24, 0.66]], red: true, w: 8, seed: 6, head: 32 }
+      ]
+    };
+  }
+});
+</script>
+</body>
+</html>

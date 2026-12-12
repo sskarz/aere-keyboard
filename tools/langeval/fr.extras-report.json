@@ -1,0 +1,172 @@
+{
+  "lang": "fr",
+  "accent_map": {
+    "file": "fr_FR.accents.tsv",
+    "lines": 15152,
+    "bytes": 324589,
+    "ambiguous_folds": 2035
+  },
+  "bilingual": {
+    "homographs_file": "en_fr.homographs.tsv",
+    "homographs": 5358,
+    "bytes": 116566,
+    "top100_fr_in_english_pct": 20.0,
+    "top100_english_in_fr_pct": 23.0,
+    "top1000_fr_in_english_pct": 23.2,
+    "top1000_english_in_fr_pct": 25.8,
+    "top10000_fr_in_english_pct": 19.9,
+    "top10000_english_in_fr_pct": 23.5,
+    "test_tokens_also_english_pct": 19.5,
+    "test_tokens_ambiguous_within_2_nats_pct": 7.4,
+    "test_tokens_ambiguous_examples": [
+      "ma",
+      "plus",
+      "son",
+      "chose",
+      "jean",
+      "train",
+      "comment",
+      "paris",
+      "ta",
+      "pays",
+      "podcast",
+      "radio",
+      "argent",
+      "chat",
+      "car"
+    ],
+    "test_tokens_fold_also_english_pct": 23.3,
+    "top_homographs": [
+      [
+        "la",
+        -9.83,
+        -7.25
+      ],
+      [
+        "a",
+        -5.42,
+        -7.67
+      ],
+      [
+        "pas",
+        -11.33,
+        -7.75
+      ],
+      [
+        "pour",
+        -10.75,
+        -7.83
+      ],
+      [
+        "par",
+        -11.25,
+        -8.0
+      ],
+      [
+        "plus",
+        -9.08,
+        -8.0
+      ],
+      [
+        "son",
+        -8.33,
+        -8.08
+      ],
+      [
+        "on",
+        -6.17,
+        -8.33
+      ],
+      [
+        "six",
+        -8.42,
+        -8.33
+      ],
+      [
+        "tout",
+        -12.0,
+        -8.33
+      ],
+      [
+        "aux",
+        -11.17,
+        -8.42
+      ],
+      [
+        "ils",
+        -11.67,
+        -8.42
+      ],
+      [
+        "nous",
+        -11.83,
+        -8.42
+      ],
+      [
+        "temps",
+        -12.0,
+        -8.58
+      ],
+      [
+        "encore",
+        -11.33,
+        -8.67
+      ],
+      [
+        "monde",
+        -11.92,
+        -8.67
+      ],
+      [
+        "sans",
+        -11.25,
+        -8.67
+      ],
+      [
+        "dit",
+        -12.0,
+        -8.75
+      ],
+      [
+        "sous",
+        -11.58,
+        -8.75
+      ],
+      [
+        "vie",
+        -11.5,
+        -8.75
+      ],
+      [
+        "me",
+        -6.83,
+        -8.83
+      ],
+      [
+        "non",
+        -8.42,
+        -8.83
+      ],
+      [
+        "pays",
+        -10.33,
+        -8.83
+      ],
+      [
+        "chez",
+        -12.42,
+        -8.92
+      ],
+      [
+        "grand",
+        -9.67,
+        -8.92
+      ]
+    ]
+  },
+  "accent_test": {
+    "file": "fr.accents-test.tsv",
+    "items": 1318,
+    "items_needing_an_accent": 531
+  }
+}

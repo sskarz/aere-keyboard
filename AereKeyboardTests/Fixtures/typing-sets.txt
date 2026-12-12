@@ -1,0 +1,142 @@
+# Typing sets for TypingLanguagesTests (our own sentences, written for these tests). lang<TAB>sentence; bi-<lang> = mixed with English.
+# Kept out of the Swift test files: the English model's build excludes every string literal of AereKeyboardTests/*.swift.
+es	hola estoy en casa
+es	mañana tengo una reunión
+es	quiero tomar un café
+es	te llamo más tarde
+es	mi hermano está en la oficina
+es	necesito comprar pan y leche
+es	muchas gracias por todo
+es	vamos a la playa mañana
+es	no sé si puedo ir
+es	la comida está muy rica
+es	estoy muy cansado hoy
+es	tengo que trabajar el lunes
+es	nos vemos en el parque
+es	mi madre está mejor
+es	quiero comer arroz
+es	hablamos luego por la tarde
+es	el tren sale a las ocho
+es	buenas noches hasta mañana
+es	la reunión es a las diez
+es	me encanta esta canción
+fr	salut je suis à la maison
+fr	demain j'ai une réunion
+fr	tu veux prendre un café
+fr	je t'appelle plus tard
+fr	mon frère est au bureau
+fr	je dois acheter du pain
+fr	merci beaucoup pour tout
+fr	on va à la plage demain
+fr	je ne sais pas si je peux venir
+fr	le repas est très bon
+fr	je suis très fatigué
+fr	je dois travailler lundi
+fr	on se voit dans le parc
+fr	ma mère va mieux
+fr	je veux manger du poisson
+fr	on se parle plus tard
+fr	le train part à huit heures
+fr	bonne nuit à demain
+fr	la réunion est à dix heures
+fr	j'aime cette chanson
+de	hallo ich bin zu Hause
+de	morgen habe ich ein Treffen
+de	willst du einen Kaffee trinken
+de	ich rufe dich später an
+de	mein Bruder ist im Büro
+de	ich muss Brot und Milch kaufen
+de	vielen Dank für alles
+de	wir fahren morgen an den Strand
+de	ich weiß nicht ob ich kommen kann
+de	das Essen ist sehr gut
+de	ich bin heute sehr müde
+de	ich muss am Montag arbeiten
+de	wir sehen uns im Park
+de	meiner Mutter geht es besser
+de	ich will Fisch essen
+de	wir sprechen uns später
+de	der Zug fährt um acht Uhr
+de	gute Nacht bis morgen
+de	das Treffen ist um zehn Uhr
+de	ich mag dieses Lied
+pt	oi estou em casa
+pt	amanhã tenho uma reunião
+pt	você quer tomar um café
+pt	te ligo mais tarde
+pt	meu irmão está no escritório
+pt	preciso comprar pão e leite
+pt	muito obrigado por tudo
+pt	vamos à praia amanhã
+pt	não sei se posso ir
+pt	a comida está muito boa
+pt	estou muito cansado hoje
+pt	tenho que trabalhar na segunda
+pt	a gente se vê no parque
+pt	minha mãe está melhor
+pt	quero comer peixe com arroz
+pt	a gente se fala depois
+pt	o trem sai às oito
+pt	boa noite até amanhã
+pt	a reunião é às dez
+pt	eu gosto desta música
+bi-es	I need to comprar pan before dinner
+bi-es	see you mañana at the office
+bi-es	the comida was muy rica
+bi-es	I love this canción so much
+bi-es	my hermano is coming tonight
+bi-es	can you call me más tarde
+bi-es	quiero a coffee please
+bi-es	we are going to the playa this weekend
+bi-es	I am so cansado today
+bi-es	muchas gracias for everything
+bi-es	the reunión is at ten
+bi-es	I will be at casa tonight
+bi-es	let me know si puedes come
+bi-es	hablamos later my friend
+bi-es	the tren leaves at eight
+bi-fr	I need to acheter du pain
+bi-fr	see you demain at the office
+bi-fr	the repas was très bon
+bi-fr	I love this chanson so much
+bi-fr	my frère is coming tonight
+bi-fr	call me plus tard please
+bi-fr	merci beaucoup for everything
+bi-fr	we are going to the plage this weekend
+bi-fr	I am très fatigué today
+bi-fr	the réunion is at ten
+bi-fr	I will be at la maison tonight
+bi-fr	bonne nuit my friend
+bi-fr	on se voit at the park
+bi-fr	the train part at eight
+bi-fr	je suis at home now
+bi-de	I need to Brot kaufen
+bi-de	see you morgen at the office
+bi-de	the Essen was sehr gut
+bi-de	I love this Lied so much
+bi-de	my Bruder is coming tonight
+bi-de	call me später please
+bi-de	vielen Dank for everything
+bi-de	we are going to the Strand this weekend
+bi-de	I am sehr müde today
+bi-de	the Treffen is at ten
+bi-de	I will be zu Hause tonight
+bi-de	gute Nacht my friend
+bi-de	wir sehen uns at the park
+bi-de	the Zug leaves at eight
+bi-de	ich bin at home now
+bi-pt	I need to comprar pão before dinner
+bi-pt	see you amanhã at the office
+bi-pt	the comida was muito boa
+bi-pt	I love this música so much
+bi-pt	my irmão is coming tonight
+bi-pt	call me mais tarde please
+bi-pt	muito obrigado for everything
+bi-pt	we are going to the praia this weekend
+bi-pt	I am muito cansado today
+bi-pt	the reunião is at ten
+bi-pt	I will be em casa tonight
+bi-pt	boa noite my friend
+bi-pt	a gente se vê at the park
+bi-pt	the trem leaves at eight
+bi-pt	estou at home now

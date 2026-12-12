@@ -1,0 +1,177 @@
+# CLAUDE.md: Aere
+
+@GEMINI.md
+
+The file imported above has the original architecture notes (the hidden WKWebView mic, App Group, verify.sh). Parts of it predate the Aere rebrand. Where they disagree, this file is current.
+
+## What the app is now
+
+**Aere** is an iOS dictation keyboard.
+- Bundle ID: `com.sanskarthapa.aere`. Keyboard: `com.sanskarthapa.aere.keyboard`. App Group: `group.com.sanskarthapa.aere`.
+- Repos: `sskarz/aere` (the app, open source under GPL-3.0) and `sskarz/aere-site` (website, aere.sanskar.dev).
+- Public TestFlight: https://testflight.apple.com/join/S5NNvTRe
+
+**Speech** (`AereKeyboard/SpeechRecognitionBackends.swift`, `KeyboardParakeet.swift`)
+- **Live text:** Apple `SpeechAnalyzer`. A fast `DictationTranscriber` drives the live caption, and `SpeechTranscriber` runs alongside it.
+- **Final text:** NVIDIA **Parakeet TDT 0.6B v2** (via FluidAudio) is the default, running inside the keyboard on the Neural Engine. It is downloaded during onboarding (464 MB, background + resumable). Once a language other than English is on, the multilingual **v3** replaces it (see Hex parity below).
+- **Fallback:** if a memory or device check fails, it falls back to Apple.
+- **Write-up:** `docs/research/parakeet-in-keyboard.md`, including the simulator coverage table.
+
+**Cleanup** (`AereKeyboard/DictationCleaner.swift`, `FillerWordCleaner.swift`)
+- Runs Apple's on-device Foundation Model, Rambler-style: it removes fillers and resolves changes of mind ("at 5, nevermind 6" → 6).
+- **Casual** style is all lower case, with commas only and never periods.
+- Write-ups: `docs/research/rambler-cleanup.md`, `casual-style.md`.
+
+**Spoken symbols** (`AereKeyboard/SpokenSymbols.swift`): "question mark", "new line", "laughing emoji" → symbols, for every engine. Write-up: `docs/research/spoken-symbols.md`.
+
+**Autocorrect and predictions** (`TextPredictionEngine.swift`, `KeyboardViewModel.swift`, `AutocorrectDecoder.swift`, `NeuralPredictor.swift`)
+- Handles a lagging host, decides the previous and current word together, and undoes per word.
+- **Language model:** a conversational Kneser-Ney 4-gram (kbdict v2, ~15 MB, memory-mapped), trained only on permissively licensed text (credits in `THIRD_PARTY_NOTICES.md`).
+  - Since 2026-11-25 it has no Leipzig corpora, because their licence version couldn't be confirmed. SODA (CC BY 4.0) replaces them.
+  - Word frequencies are calibrated on the training text's own counts.
+  - The word list is byte-identical to before, so the neural model's vocabulary still maps.
+  - Write-up: `docs/research/language-model-sources.md`.
+- **Space-aware decoding** (ideas from AOSP LatinIME): a tap near the space bar can be a space or a letter, and 2- and 3-word splits are searched, so "seevyou" → "see you".
+- **Neural next-word model:** a 2-layer LSTM, int8 Core ML, 9 MB, run once per word boundary and mixed 0.7 neural / 0.3 n-gram.
+  - It is fine-tuned on Tatoeba and Taskmaster (`neural-next-word-v2.md`). Training is in `tools/train_nwp/`, and its training text must exclude the dev400 and locked300 eval sentences.
+  - **After a space**, `TextPredictionEngine.prefetchNeuralBoundary` starts the model pass off main, and the bar redraws when it lands. Before 2026-11-25 nothing started that pass, so the bar after a space was the n-gram's alone (`next-word-top3.md`).
+- **Wave 2 (2026-11-25):**
+  - **Short words** (`short-word-correction.md`): lone letters are read in context, the next-letter prior uses the previous word, and taps on the top edges of return and "." are weighed against the letters above them.
+  - **Space merge** (`space-merge-decoding.md`): a c/v/b/n/m tap that landed on space is merged back at the next word boundary ("fi e" → "five"). This is step 0 of `retroactiveCorrection`.
+  - **Real-word rescorer** (`RealWordRescorer.swift`, `real-word-correction.md`): real-word typos ("give" for "five") are rescored by the neural model plus the taps.
+- **Not built yet:** the multi-word plan's 3-word window (Stage 3). Known gaps:
+  - Stray "." taps land deeper in the key than the 0.10-pitch edge band, so they aren't fixed ("se.d").
+  - Next-word top-3 is still short of Apple's.
+- **Size budget:** the user allowed 18.5 MB for the neural model plus the LM together.
+- Write-ups: `docs/research/multi-word-autocorrect.md`, `neural-next-word.md`, `autocorrect-comparison.md`, plus those named above.
+
+**Space-bar trackpad** (`AereKeyboard/TrackpadLineNavigator.swift`, `docs/research/vertical-trackpad.md`): hold space and drag to move the cursor, up and down as well as sideways, since 2026-11-25.
+- A keyboard can only move the cursor by an offset, so vertical steps are computed from the text around the cursor:
+  - Lines ended with return are exact, with a sticky goal column.
+  - Wrapped paragraphs are estimated from the keyboard's width and the body font's size.
+  - `TrackpadTextMap` follows the moves itself, because hosts show only the paragraphs around the cursor and update late.
+- Two-thumb selection extends vertically too.
+
+**Bottom-row editor** (`Aere/BottomRowEditorView.swift`, `AereKeyboard/BottomRowSolver.swift`): in the app, not the keyboard. It reorders and resizes the bottom-row keys, adds or removes emoji, period and comma, and sets the key height (S/M/L/XL). The globe key is forced back when iOS needs it. Keyboard themes were removed (an extension can't paint the system frame around it); only the hand-drawn dictation bar buttons stayed.
+
+**Tier A features (2026-11-26)**, from `docs/research/capabilities/00-master-list.md`:
+- **Voice:** live words in the field, voice commands ("delete that", "send"), edit by voice ("change Saturday to Sunday", "make it shorter"), spoken formatting (5:30, lists) and open mic. `AereKeyboard/VoiceDictation.swift`, `SpokenFormatting.swift`. Write-up: `docs/research/voice-commands-and-live-text.md`.
+- **Bar and keys tools:**
+  - The ••• menu, now on every iPhone (`BarTools.swift`).
+  - **Fix**, a chip after a sentence that looks wrong, rewritten by the on-device Foundation Model with Undo (`WritingTools.swift`). The cheap check `ProofreadPrecheck` catches grammar slips like "i has went" itself, because iOS 27's grammar checker returned nothing on the simulator or the device. Debug builds log `[Fix] offered/not offered` with the reason.
+  - Writing Tools, Scan Text (`PhotoTextScan.swift`) and Clipboard v2 (`ClipboardHistory.swift`).
+  - My Words, learned fixes, Last Dictation and Dictation History (`DictationVocabulary.swift`, `DictationEditLearning.swift`, `Shared/DictationWords.swift`).
+  - Delete swipe, the editing panel, one-handed mode, `:emoji` and Incognito (`KeysFeatures.swift`, `KeysPanels.swift`).
+  - Write-up: `docs/research/keyboard-tools-tier-a.md`.
+- **"Try it" lessons** (`Aere/Lessons.swift`, `LessonViews.swift`): onboarding that has you do each feature for real. The first run shows 8 highlights; What's New offers only the new highlights. Write-up: `docs/research/onboarding-lessons.md`.
+- **The Developer menu is Debug-only** (App Store guideline 2.5.19 forbids hidden features). The gate is `AppGroupConfig.developerToolsCompiledIn`, and Release builds delete any old touch trace at launch.
+- **Dropped 2026-11-27, never device-tested:** X1, an XPC helper process, and X2, a WebAssembly model in the web view. The code was deleted; the simulator findings are in `docs/research/xpc-helper-experiment.md` and `wasm-model-experiment.md`. The owner also passed on password managers and passkeys. Don't propose any of these again unless asked.
+
+**Hex parity (2026-11-27/28)**, after Hex (anomalyco/hex, MIT; credits in `THIRD_PARTY_NOTICES.md`). Each part has its write-up in `docs/research/`:
+- **Typing languages** (`TypingLanguageLayout.swift`, `TypingLanguageEngine.swift`, `typing-languages-and-bilingual.md`): Spanish, French (AZERTY), German (QWERTZ) and Portuguese, each with its own layout, accents, autocorrect and predictions. Set in the app's Languages page (`AppGroupConfig.keyboardLanguages`). English alone is unchanged.
+  - **Bilingual typing** (on by default with two languages): one layout types both, and a word either language knows is never changed into the other.
+  - **The globe** with two or more languages: tap = the next language, hold = the iOS keyboard list.
+- **Multilingual dictation** (`Shared/MultilingualDictation.swift`, `multilingual-dictation.md`): English-only users keep Parakeet v2, because v3 had 2–4x v2's errors on noisy English. Once another language is on, the keyboard moves to v3, keeping v2 until v3 is ready. Two-language dictation is a toggle in Languages.
+- **Key Colors and Key Flicks** (`Shared/KeyColors.swift`, `KeyFlicks.swift`, `key-colors-and-flicks.md`), both in Layout:
+  - Key Colors: Paper, Ink, Red, Blue or Green keys with ink edges and a hatched shadow. Off by default; the iPhone look is unchanged byte for byte.
+  - Key Flicks: pull a letter down for the number or symbol drawn above it. On by default only on the unfolded Duo.
+- **Context smarts** (`FieldVocabulary.swift`, `EmojiMeaning.swift`, `context-vocabulary-and-emoji-meaning.md`):
+  - Names in the field ("Vercel", "@sam") help the next dictation spell them, read once at its start, never in private fields or Incognito.
+  - Emoji by meaning: "celebrate" offers 🎊, from a precomputed table (no NaturalLanguage in the keyboard).
+- **Dictation reliability** (`HeldDictationRecovery.swift`, `dictation-reliability.md`):
+  - A dictation the keyboard is stopped in (lock, app switch, freeze) is kept on disk and offered back as a hand-drawn Paste chip.
+  - **Paste chips are for right away (owner, 2026-11-29):** the held/app dictation chip shows when the keyboard next comes and leaves the bar for good at the first input (or once seen and the keyboard goes), then lives in ••• › Paste Dictation. The clipboard chip goes at the first input (60 s at most; code/link fields still offer it). Last Dictation is on the bar only for a dictation that didn't land; otherwise ••• › Paste Last Dictation.
+  - ✕ on a dictation of 10 s or more shows "Discarded 0:42 · Undo" for 6 s.
+  - Microphone is Automatic (AirPods, a headset or the car when connected, else the iPhone; the owner kept AirPods) or iPhone Microphone. Voice Isolation is off by default.
+- **Dictate outside the keyboard** (`Aere/OutsideDictation*.swift`, `AereWidgets/`, `dictate-outside-the-keyboard.md`): the app records through an App Shortcut ("Dictate with Aere"), a Control Center / Lock Screen control or Home › Dictate Anywhere, with a Live Activity while it runs. The text is copied, and the keyboard offers it as "Dictation from Aere · Paste".
+- **Haptics** (`KeyboardFeedbackEngine.swift`, `docs/research/keyboard-haptics.md`): the keyboard plays on its own Core Haptics engine (`CoreHapticsOutput`, one per process, on its own serial queue; the touch path only enqueues). UIKit's generators all share one UIKit engine that stops and restarts its Core Haptics engine between keys and silently lost haptics under fast typing (pairing generators, 5efb014, couldn't help). Ours starts on appear, stays running, and restarts itself on any iOS stop, reset, throwing play or hung start. UIKit's generators remain the fallback (simulator, or Core Haptics failing to start 3 times; retried on the next appear). Debug: `keyboard.debug.haptics` probe and a "Haptics" log line at each hide.
+- **Apple 1:1 geometry** (`KeyboardLayoutMetrics`, `apple-keyboard-geometry.md`):
+  - The unfolded Duo's full-size keyboard matches Apple's in portrait and landscape.
+  - Regular iPhones in landscape get Apple's one-piece layout, `phoneLandscape`. Split stays Duo-only and user-chosen.
+  - The closed Duo in landscape (528pt view) gets Apple's one-piece closed-landscape keyboard, `foldClosedLandscape`, pixel-matched (owner's choice 2026-11-28); emoji sits where Apple has its mic.
+- **One height** (`KeyboardPresentationTracker.swift`): the keyboard keeps its height across re-shows, app switches, rotations, globe switches and folds. It reads the host's platter strip state from the first frame of each appearance (`KeyboardHeightConsistencyTests`).
+- **Lessons:** release 3 in `LessonCatalog.hexParity`, offered by What's New to anyone who saw release 2.
+
+**Hand-drawn keyboard controls** (`AereKeyboard/InkPanelControls.swift`, `docs/research/hand-drawn-keyboard-controls.md`): everything unique to Aere in the keyboard is drawn in the app's scribble style. Suggestion words stay plain.
+- That covers the ••• menu and its panels, the editing panel, the one-handed rail, the bar's chips, a thin quiet mic and ••• as ink dots.
+- Selected items get a red outline and red scribble; the owner kept this look.
+- About 40 icons are hand-drawn (`InkIcon`). A new icon name needs a drawing, or `testEveryAereControlIconIsHandDrawn` fails.
+- Fix has its own mark, the **loop** (`Shared/AereFixMark.swift`), never ✨, shared by the app and the keyboard. In the app, `IconTile(systemName: AereFixMark.symbolName)` draws it.
+- Paths are cached per size and nothing animates.
+- Draw button labels as template `Image`s, not SwiftUI `Shape`s. A Shape-only label makes XCUITest report the element in the extension's own coordinates.
+
+**Frame-clock stalls on the device.** Display links in the extension can stop delivering frames on a real iPhone, which never happens in the simulator. Anything animated must step from wall-clock time and fall back to a main-run-loop `Timer`:
+- `ScribbleDictationView` does this for the dictation ink. `WebViewDictationEngine` also runs a capture watchdog that reopens a muted or ended mic track and inserts what it heard if capture stops.
+- `EmojiMomentumScroller` (`EmojiKeyboardView.swift`) runs the emoji grid's flick glide itself, because UIKit's deceleration stalls and leaves the grid deaf to taps.
+- The glow-style `DictationStreakView` still uses a plain display link.
+
+**Performance:**
+- Budgets and the last review: `docs/performance.md`.
+- The standing goal is to come within 10% of Apple's keyboard on autocorrect, predictions and speed.
+- The offline judge is `scripts/perf-judge.sh <udid> <dd> [--locked] [--neural]`. It scores dev400 and locked300 and runs a memory probe. Its rules are in `docs/benchmarks/eval-protocol.md`.
+- **Score predictions with the keyboard's own timing:** run the judge with `TEST_RUNNER_NEURAL_ASYNC=1`. Its inline `--neural` mode computes the model pass synchronously, so it scores a bar the keyboard may never draw.
+- **Compare prediction numbers only side by side on one simulator.** They drift as learned words and the personal model build up across runs.
+- **The live benchmark** against Apple and Hex is on branch `worktree-agent-a819831f797619b21` (not merged), reports `docs/benchmarks/2026-11-24-simulator.md` and `2026-11-25-simulator.md`.
+  - **On 2026-11-25**, before the after-space fix: typing error rate Aere 6.6% vs Apple 6.4% (not significant), false corrections 1.66 vs 2.58, keystroke savings 56.4% vs 60.8%, next-word top-3 35.7% vs 45.4% (estimated ~40.5% with the fix, unconfirmed), tap-to-text +7%.
+  - **Hex 9.0.0:** 12.8% errors, 15.5% top-3.
+  - **Before the next live run:** fix the harness's text reading, which drops two-letter words from the bar.
+
+## Commands
+
+- **Prepare a test simulator** (mutes clicks, signed build, adds Aere with Full Access and makes it the active keyboard):
+  ```bash
+  scripts/prepare-sim.sh <udid> <derivedDataPath>
+  ```
+  On the iPhone Duo, set the posture with `TEST_RUNNER_DUO_POSTURE=closed|open` and `-only-testing:AereKeyboardUITests/KeyboardEndToEndTests/testZZDuoPostureHelper`. Check UI changes on a regular iPhone and on the Duo, closed and unfolded.
+- **Unit tests** (about 5 min). Use a simulator with the Aere keyboard enabled:
+  ```bash
+  xcodebuild test -project Aere.xcodeproj -scheme Aere -destination 'id=<sim udid>' -only-testing:AereKeyboardTests -derivedDataPath <dir>
+  ```
+- **Enable the keyboard on a simulator** (the live UI tests need this):
+  ```bash
+  xcrun simctl spawn <udid> defaults write -g AppleKeyboards -array com.sanskarthapa.aere.keyboard "en_US@hw=Automatic;sw=QWERTY"
+  ```
+  `scripts/prepare-sim.sh <udid> <dir>` does this, mutes clicks, turns on Full Access and makes Aere the active keyboard.
+- **UI tests on the iPhone Duo.** The live keyboard tests read key positions from the keyboard itself (`LiveKeyboard` in `AereKeyboardUITests/DuoUnfoldedKeyboardTests.swift`), so the same tests run on every iPhone and in both Duo postures. Pick the posture with `TEST_RUNNER_DUO_POSTURE` (each test's setUp moves the hinge):
+  ```bash
+  TEST_RUNNER_DUO_POSTURE=open xcodebuild test-without-building -project Aere.xcodeproj -scheme Aere -destination 'id=<duo udid>' -only-testing:AereKeyboardUITests -derivedDataPath <dir>
+  ```
+  The unfolded inner display is the main target. `TEST_RUNNER_AERE_KEYBOARD_SHOTS=<folder>` also saves the keyboard screenshots there. (`TEST_RUNNER_AERE_SCREENSHOT_DIR` is a different switch: it runs the Parakeet walkthrough, which downloads the 464 MB model.)
+- **The whole gate:** `scripts/verify.sh <duo udid> <iphone udid>`. It runs the unit tests once, then the UI suite on the Duo unfolded, the Duo closed and the regular iPhone, then the device build.
+- **Build for the user's iPhone:**
+  ```bash
+  xcodebuild -project Aere.xcodeproj -scheme Aere -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath <dir> -allowProvisioningUpdates build
+  ```
+  Then install and launch:
+  ```bash
+  xcrun devicectl device install app --device <device-udid> <dir>/Build/Products/Debug-iphoneos/Aere.app
+  xcrun devicectl device process launch --device <device-udid> com.sanskarthapa.aere
+  ```
+  "Not reachable" or "Locked" means the phone needs unlocking or reconnecting.
+- **TestFlight upload.** Use the release Xcode; beta Xcode builds can't go to external testers:
+  ```bash
+  DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer scripts/testflight.sh
+  ```
+  After processing (~10 min), add the build to the **Public** group in App Store Connect. That step needs a "What to Test" note shown to testers. Get the user's OK on its wording.
+  Claude can do this step in the built-in browser once the user has signed in there. On the build's page:
+  1. Fill in What to Test, then Save.
+  2. Click Groups "+", choose Public, then Next.
+  3. Click Submit for Review.
+
+## Gotchas
+
+- **Unit tests write words into the simulator-wide keyboard dictionary.** Don't write tests that depend on whether a word is learned.
+- **`CODE_SIGNING_ALLOWED=NO` drops the App Group entitlement.** The app and the keyboard then share nothing, so tests that need both need a signed simulator build.
+- **Apple's speech models don't run in the simulator** ("Model not available"). Use the Debug-only hooks instead: the `diagnostics.*` App Group keys (`injectAudioClip`, `parakeetAllowCPU`, `simulatedNetwork`, …) and `debug.syntheticCaption`.
+- **`DictationStreakTests.testRenderLargeStreakBesideReference` can hang** after a simulator GPU error (`IOSurfaceClientSetSurfaceNotify failed`). Skip it with `-skip-testing:` and rerun it alone on a fresh simulator.
+- **`adjustTextPosition(byCharacterOffset:)` counts UTF-16 units, not `Character`s** (measured: −8 over 8 emoji moved back 4). The vertical trackpad converts. The horizontal two-thumb selection still counts characters, so a selection across emoji can be off.
+- **App Store Connect rejects Siri-facing App Intent text that names Apple products** (error 90626: an `IntentDescription` "cannot contain iphone"). Say "your phone" in intent titles and descriptions.
+- **iPhone only since 2026-11-30** (`TARGETED_DEVICE_FAMILY = 1` in every target), so no iPad screenshots or iPad review. App Store screenshots and their re-render command are in `marketing/app-store-screenshots/` (PLAN.md); iPhone Duo has its own screenshot slot.
+- **Privacy policy:** `website/privacy.html` mirrors the live page in `sskarz/aere-site`. Update both, and the in-app About › Privacy page, when data handling changes.
+- **Use your own simulator.** Several agents and sessions use simulators on this Mac, so create or clone one rather than grabbing a booted one.
+
+## How the user works
+
+- Commit or push only when asked. Merging finished agent branches into main and pushing has been routine once the user approves.
+- **Performance fixes** come only as PRs the user reviews. Use the `perf-reviewer` agent (`.claude/agents/`) after big merges.
+- **Dev builds go on the user's phone; TestFlight is for other testers.** Upload only after the user has tested and said so.

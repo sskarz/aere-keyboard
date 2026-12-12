@@ -1,0 +1,88 @@
+/* Aere App Store screenshots: the app's Scribble style (Aere/Scribble/ScribbleKit.swift, website/DESIGN.md).
+   Black marker on warm paper, one red pen, checker shadows. Sizes are design pixels: a portrait page is 1320 wide,
+   a landscape (iPhone Duo, unfolded) page is 2007 tall; aere.js zooms the page to the target size. */
+
+@font-face { font-family: "Aere Serif"; font-style: italic; font-weight: 100 900; src: url("file:///System/Library/Fonts/NewYorkItalic.ttf"); }
+@font-face { font-family: "Aere Rounded"; font-weight: 100 900; src: url("file:///System/Library/Fonts/SFNSRounded.ttf"); }
+@font-face { font-family: "Aere Hand"; src: local("Noteworthy Bold"), local("Noteworthy-Bold"), url("file:///System/Library/Fonts/Supplemental/Bradley Hand Bold.ttf"); }
+
+:root {
+  --paper: #F7F5EF;
+  --card: #FFFDF8;
+  --ink: #151515;
+  --ink-2: #5B5953;
+  --faint: #BDB9AF;
+  --accent: #C92A2A;
+  --dots: #D9D5CB;
+  --serif: "Aere Serif", ui-serif, "New York", Georgia, serif;
+  --round: "Aere Rounded", ui-rounded, system-ui, sans-serif;
+  --hand: "Noteworthy", "Aere Hand", "Bradley Hand", cursive;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background-color: var(--paper);
+  background-image: radial-gradient(circle at 27px 27px, var(--dots) 3.2px, transparent 4.4px);
+  background-size: 54px 54px;
+  color: var(--ink);
+  font-family: var(--round);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+.stage { position: relative; overflow: hidden; }
+
+/* ---------- Words ---------- */
+
+.copy { position: absolute; z-index: 5; }
+.copy h1 {
+  font-family: var(--serif); font-style: italic; font-weight: 750;
+  line-height: 1.02; letter-spacing: -0.018em; margin: 0;
+}
+.copy p { font-family: var(--round); font-weight: 500; color: var(--ink-2); margin: 0; line-height: 1.28; }
+.copy h1 .mk { position: relative; white-space: nowrap; } /* red marker underline, drawn by aere.js */
+.copy .q { font-family: var(--round); font-style: normal; font-weight: 600; letter-spacing: 0; }
+
+.portrait .copy { left: 104px; top: 140px; width: 1112px; }
+.portrait .copy h1 { font-size: 132px; }
+.portrait .copy p { font-size: 48px; margin-top: 40px; max-width: 1080px; }
+
+.landscape .copy { left: 150px; top: 104px; width: 2560px; }
+.landscape .copy h1 { font-size: 150px; }
+.landscape .copy p { font-size: 54px; margin-top: 34px; max-width: 2400px; }
+
+.closed .copy { left: 96px; top: 104px; width: 1210px; }
+.closed .copy h1 { font-size: 124px; }
+.closed .copy p { font-size: 46px; margin-top: 34px; max-width: 1200px; }
+
+/* Only in one page shape (the closed Duo shows .only-portrait text unless it has its own .only-closed). */
+.portrait .only-landscape, .landscape .only-portrait, .closed .only-landscape,
+.portrait .only-closed, .landscape .only-closed, .closed .not-closed { display: none !important; }
+
+/* ---------- Device, cards, notes ---------- */
+
+.device { position: absolute; z-index: 1; }
+.device .glass { position: absolute; overflow: hidden; background: #fff; }
+.device .glass img { display: block; width: 100%; height: 100%; }
+.device svg, .card > svg { position: absolute; overflow: visible; pointer-events: none; }
+
+.card { position: absolute; z-index: 3; }
+.card .face { position: absolute; inset: 0; overflow: hidden; }
+.card.zoom .face { background-repeat: no-repeat; }
+.card.note .face { padding: 0; }
+.note-body { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; }
+.hand { font-family: var(--hand); font-weight: 700; color: var(--ink); line-height: 1.22; }
+.hand .r { color: var(--accent); }
+.label { font-family: var(--round); font-weight: 600; color: var(--ink-2); letter-spacing: 0.01em; }
+.zig, .ul, .ring { position: relative; white-space: nowrap; } /* marked by aere.js: red zig-zag strike, underline, loop */
+
+.free { position: absolute; z-index: 4; }
+
+svg.marks { position: absolute; left: 0; top: 0; z-index: 6; overflow: visible; pointer-events: none; }
+.ink { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
+.ink.red { stroke: var(--accent); }
+.ink.faint { stroke: var(--faint); }
+.fill-card { fill: var(--card); }
+.fill-red { fill: var(--accent); }
+.fill-ink { fill: var(--ink); }
+.hand.chalk { color: #F2F0E8; } /* handwriting on a dark capture: chalk on slate, the app's dark ink */

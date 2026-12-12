@@ -1,0 +1,353 @@
+# es_ES held-out dev set (tools/make_language_eval_sets.py). Never trained on.
+# Tatoeba sentences (https://tatoeba.org, CC BY 2.0 FR, sentence id given) and MASSIVE 1.1 utterances (Amazon, CC BY 4.0, utterance id given).
+# source	id	text
+tatoeba	1649289	¡Devuélvame mi dinero!
+tatoeba	1543404	¿Sabés quién escribió esta novela?
+tatoeba	7921588	Mándame fotos de vosotras.
+tatoeba	7273368	Tenéis que ser más cuidadosos.
+tatoeba	6393745	¿Qué es, pues, olvidar, si no es morir?
+tatoeba	757135	¡Trabajando vuela el día!
+tatoeba	11962152	¡Callense! Hablan demasiado.
+tatoeba	8618653	Nunca me dijo usted nada sobre el accidente.
+tatoeba	9011102	Llegué tarde porque no me levanté a mi hora.
+tatoeba	1173100	Aquel comercio vende carne y pescado.
+tatoeba	1538795	Lo haremos en vivo.
+tatoeba	5439060	Las relaciones humanas son naturalmente conflictivas.
+tatoeba	7951875	Puede que Elsa no esté preocupada.
+tatoeba	4725526	Yo tocaba la flauta cuando estaba en el instituto.
+tatoeba	3370198	¿Tienes alguna otra idea?
+tatoeba	12400165	Eso, sin embargo, te dice tanto como lo que sabrías del agua si te dijeran que es mojada.
+tatoeba	1939867	Las cosas son más serias de lo que pensáis.
+tatoeba	10320679	Hay un poco de dinero en el saco.
+tatoeba	7592690	¿Me estás diciendo que estoy atrapado aquí contigo?
+tatoeba	1199333	No me malentienda. No estamos prometiendo nada.
+tatoeba	1307123	Me gustaría abrir una cuenta de ahorros.
+tatoeba	13660863	Ya tienes que haber sido pánfilo para que te la colaran así.
+tatoeba	2138026	No me puedo creer que no se me haya ocurrido.
+tatoeba	5920174	Leyó libros de aventuras de caballeros medievales.
+tatoeba	9126678	Cuando estoy callado hay una tempestad dentro.
+tatoeba	2895232	Los niños aprenden más de lo que eres que de lo que enseñas.
+tatoeba	656365	40 dólares por siete días.
+tatoeba	1788427	Ya he dicho que no la perdono.
+tatoeba	5704688	Estuve toda la tarde charlando con amigos.
+tatoeba	2356263	Mucha gente piensa que estoy loca.
+tatoeba	11728146	Alejandro empezó a cogerle el gustillo al latín en cuanto comenzó a prestarle atención.
+tatoeba	1048512	Él inspeccionó la habitación.
+tatoeba	13227454	El apetito es el deseo de comer.
+tatoeba	2268027	El auto está parado enfrente de aquel edificio.
+tatoeba	1686317	Disfruta del espectáculo.
+tatoeba	4571210	Corre más rápido, de lo contrario vas a perder el tren.
+tatoeba	5014097	¿Por qué está usted durmiendo?
+tatoeba	3995569	El amor propio es ciego.
+tatoeba	13568724	El temporal está arreciando.
+tatoeba	359943	Ojalá hubiera dejado la carta escrita ayer.
+tatoeba	10856557	El petrodólar no es más que un eficaz método de gorroneo masivo a la comunidad internacional.
+tatoeba	5066837	A ella le encantan los animales.
+tatoeba	3666710	Cogiste el móvil de la mesa.
+tatoeba	10926454	Todo lo que hacen es jugar.
+tatoeba	330060	No pude contener mi alegría.
+tatoeba	2041619	No queremos más errores.
+tatoeba	10320746	No tolero que te dirijas en ese tono a tu madre.
+tatoeba	615216	¿Qué onda, güey?
+tatoeba	11561385	Aún estoy conmocionado.
+tatoeba	1920418	Hay un bolígrafo entre la manzana y el libro.
+tatoeba	2923	¡Afronta la vida con una sonrisa!
+tatoeba	13044654	La empresa había emitido un aviso de seguridad.
+tatoeba	10079063	El deporte es salud.
+tatoeba	9443874	Añade más agua.
+tatoeba	1296863	Aquellos son nuestros libros.
+tatoeba	3523704	El tuyo está allá.
+tatoeba	13834087	Se dice que su pronunciación es perfecta.
+tatoeba	3215661	El restaurante estaba casi vacío.
+tatoeba	858762	He recibido tu carta hoy, puesto que se vio retrasada a causa de las fuertes nevadas.
+tatoeba	1110891	Él me dijo que empezaría el día siguiente.
+tatoeba	6859696	Me falta un botón.
+tatoeba	329972	No consigo entender eso de ninguna manera.
+tatoeba	735467	Esta pintura es de lo más bonita.
+tatoeba	868289	Cuando me he levantado esta mañana, la lluvia se había convertido en nieve.
+tatoeba	3118196	Prefiero que cada uno se vaya por su lado.
+tatoeba	1497482	Ahora estoy cansado de verdad.
+tatoeba	11948767	Sus logros hablan por sí solos.
+tatoeba	2079738	No vayas más rápido de lo que vuele tu ángel de la guarda.
+tatoeba	1562969	Algunos incluso le acusaron de traición.
+tatoeba	1359839	A veces cuando estamos enojados, sería prudente compartir la razón inmediatamente, en lugar de 'aguantarnos'.
+tatoeba	5648763	Hace mucho tiempo que lo he aprendido.
+tatoeba	10982121	¿Cómo diríamos "universidad" en sueco?
+tatoeba	573035	Hay café y café.
+tatoeba	6691557	Su lenguaje corporal lo delató.
+tatoeba	6017387	Haré todo por ti.
+tatoeba	2693720	No era un problema.
+tatoeba	1011459	Te esperaré donde siempre.
+tatoeba	1066874	Le deseo una larga y feliz vida de casado.
+tatoeba	13513277	Tello e Irene escriben de un modo bastante enrevesado.
+tatoeba	1296953	Nosotros somos muy similares.
+tatoeba	426735	Me gustaría cambiar mi reserva.
+tatoeba	12058886	En las fiestas hay gente que come hasta reventarse.
+tatoeba	1595429	El lago es grande.
+tatoeba	504465	Kinshasa es la capital de la República Democrática del Congo.
+tatoeba	10274469	¿Cuán lejos estás de nosotros?
+tatoeba	13482661	La avaricia mantiene perpetuamente pobres a los hombres; ni siquiera la abundancia de este mundo les hará ricos.
+tatoeba	10570710	No lleve eso.
+tatoeba	1900076	El presidente prometió reducir el gasto gubernamental.
+tatoeba	1361244	Estuve afuera todo el día.
+tatoeba	10554213	Una gran parte de los gitanos rumanos que viven en España se dedica al robo de cables de cobre.
+tatoeba	11827858	Dejad ya de gritar.
+tatoeba	1928037	A menudo él se va muy temprano del trabajo.
+tatoeba	5990952	No duermo aquí.
+tatoeba	5250804	La estoy pasando bomba.
+tatoeba	13648456	Inclínate un poco más.
+tatoeba	13717901	No esperes que te vayan a esperar.
+tatoeba	1291814	Primero que todo, haz tus deberes.
+tatoeba	1258386	El auto está listo.
+tatoeba	855727	Si me sigues, te mostraré el camino al hospital.
+tatoeba	4680072	¿Te gustaría un plátano?
+tatoeba	2254594	La mujer nos miró ferozmente.
+tatoeba	6106522	¿Esperas una reacción violenta?
+tatoeba	11791841	¿A qué vienen esas caras largas? ¿Hay algún problema?
+tatoeba	1011773	¿Has oído ese sonido?
+tatoeba	4718953	¿Estás orgullosa de mí?
+tatoeba	7121737	Tienes que comprar leche, huevos, mantequilla y otras cosas.
+tatoeba	1277705	No cabe duda que hay alguien tirando los hilos detrás de esto.
+tatoeba	4325173	Él no escuchará, es como hablar con la pared.
+tatoeba	539192	¿Puedo pedirte un favor?
+tatoeba	1153749	La novia estaba radiante.
+tatoeba	13426316	Ya hay que ser miserable para pensar así.
+tatoeba	802911	Era muy bonito.
+tatoeba	1133039	Este es el lago más profundo en Japón.
+tatoeba	1387790	Él les pidió consejo.
+tatoeba	11790813	Todos los establecimientos seguían cerrados a esa hora.
+tatoeba	1288625	Una bandeja de huevos es suficiente.
+tatoeba	10473644	Se les llama capuchinos por la caperuza que llevan en su hábito.
+tatoeba	2008644	¿Cuál prefieres: el rojo o el azul?
+tatoeba	13216242	Comprando un artículo, te llevas un regalo promocional.
+tatoeba	2963427	Solo pasa una vez cada 30 años.
+tatoeba	10246886	Nos prometieron el oro y el moro, sí, pero al final todo se quedó en agua de borrajas.
+tatoeba	1676658	Este vestido te queda bien.
+tatoeba	2217463	No era mentira lo que su madre dijo.
+tatoeba	6047841	No es de extrañar que tú preguntes.
+tatoeba	1567382	Cada oración que comience con "No soy racista, pero" probablemente sea muy racista.
+tatoeba	13237801	Se nota que Yuva tiene un problema.
+tatoeba	8878908	Gran tristeza fue perder tu amistad.
+tatoeba	6637189	No sé si iba o venía.
+tatoeba	11710329	Yo puedo ir mañana.
+tatoeba	9379749	El virus ha mutado.
+tatoeba	1239384	¿Tú crees en el amor a primera vista?
+tatoeba	6729967	¿Dónde se descalzó?
+tatoeba	1085475	¿Entonces no sabes lo que pasó ayer?
+tatoeba	878788	Siempre acaba diciendo "era broma".
+tatoeba	4151602	Será mejor que vengas conmigo.
+tatoeba	2822259	Ellos no tienen idea del reglamento.
+tatoeba	11690899	Hice muchos cambios.
+tatoeba	11728055	Lo arreglarán en cuanto puedan.
+tatoeba	340260	Dice que viene enseguida.
+tatoeba	6672156	La visibilidad no era buena por la nevada.
+tatoeba	1582520	Él puede hablar y escribir en francés.
+tatoeba	10522604	Muchos criminales violentos abusaban de los animales sin motivo en su niñez.
+tatoeba	1390084	Te ordeno que no obedezcas mis órdenes.
+tatoeba	7781567	Es difícil que un saco vacío se quede de pie.
+tatoeba	2492156	Che. Eso no es justo.
+tatoeba	1993816	¿Dónde está el mapa?
+tatoeba	3644055	Miró alrededor de sí buscando su caballo pero no lo halló.
+tatoeba	8668235	Debe haber unas setenta u ochenta páginas en total.
+tatoeba	1711410	Estoy ahorrando dinero para comprar un notebook nuevo.
+tatoeba	11011774	Quiere hablar un rato contigo.
+tatoeba	3544943	Todas estas son correctas.
+tatoeba	1272631	Preferiría ser pobre que ser rico aprovechándome de los demás.
+tatoeba	1771561	Venecia es una ciudad de pasiones: es una ciudad para las lunas de miel o para las rupturas.
+tatoeba	11745382	¿Hay alguna filibustera de renombre?
+tatoeba	1890275	¡Pero no lo traten tan despiadadamente!
+tatoeba	10051388	Ella es un monstruo.
+tatoeba	998379	Aquel hombre es realmente forzudo.
+tatoeba	5665216	No sabía que tú eras doctor.
+tatoeba	9972282	Me gusta lo que te hiciste en el pelo.
+tatoeba	2130817	La noticia fue titular de todos los diarios.
+tatoeba	2756671	Yo tengo otra idea.
+tatoeba	10826102	¿Quién es la chica que te acompaña?
+tatoeba	11852866	El sol abrasador de hoy es verdaderamente inusual.
+tatoeba	7900677	Yo estaba anonadado por lo que había pasado.
+tatoeba	2365614	Los marcianos se han apoderado de la Tierra.
+tatoeba	1312851	Estaba en San Pablo en febrero.
+tatoeba	3150890	Ayer en la mañana él partió de vuelta a Rotterdam.
+tatoeba	8297567	En 13 años, se agregaron un promedio de 607.000 registros por año.
+tatoeba	2469280	No tienes escrúpulos.
+tatoeba	721819	Sin duda ella no es bonita, pero es muy inteligente.
+tatoeba	2756630	Él intentó dormir en el suelo.
+tatoeba	1203494	No es un problema tan grave. Te preocupas demasiado.
+tatoeba	8939807	La tolerancia de la sociedad argentina para cumplir el confinamiento obligatorio se está agotando.
+tatoeba	3281061	Os daremos lo que queráis.
+tatoeba	1491457	Eres un poco gordo.
+tatoeba	584668	Tú eres mi amigo.
+tatoeba	1646208	Tienes dos flores.
+tatoeba	868575	A menudo digo que un gran doctor mata a más gente que un gran general.
+tatoeba	2783570	Nadie más puede saber.
+tatoeba	717099	Qué amable de usted ayudarme.
+tatoeba	4584793	Voy a orinar.
+tatoeba	2526654	Sé que harás un trabajo fabuloso.
+tatoeba	4294367	No tengo más dinero.
+tatoeba	7969531	Por suerte nadie fue asesinado.
+tatoeba	13876312	Todos estaban locos.
+tatoeba	10065467	Una dotación importante de libros en las bibliotecas.
+tatoeba	1288897	La gente no puede vivir eternamente.
+tatoeba	5132074	No hubo ningún sitio donde esconderse.
+tatoeba	1263585	El policía va detrás del sujeto.
+tatoeba	2246913	¿Qué? ¿Quién, yo?
+tatoeba	10302052	Lo considero un ganar-ganar.
+tatoeba	4387878	Anaís es un bonito nombre de mujer, de origen griego.
+tatoeba	9012897	¿Sabes qué buscar?
+tatoeba	8395130	El apóstol Pablo nació en Tarso.
+tatoeba	1292465	¿Por qué me ignoras?
+tatoeba	1883120	¡Brr! ¡Realmente hace frío!
+tatoeba	5906651	¡Ayuda! ¡En el laboratorio no hay antídoto para este veneno!
+tatoeba	13566391	Quizá deberíamos comprar una nueva.
+tatoeba	10019164	Necesito un hablante nativo.
+tatoeba	1623950	La empresa anunció la fecha de inauguración del nuevo programa.
+tatoeba	3770822	Buenos días a todos; corriendo y llegando tarde.
+tatoeba	2217374	Háblame de tu esposa.
+tatoeba	6277550	Te lo dejo.
+tatoeba	11243109	Me quema los pies.
+tatoeba	5173730	¿Venís aquí todos los días?
+tatoeba	1420650	¿Quién le lanzó una piedra a mi perro?
+tatoeba	2255808	¿Puede esperar unos minutos?
+tatoeba	3179683	A la gente que quiere pagar hay que ayudarle.
+tatoeba	10529572	Le pidió a su esposo que fuera por leche.
+tatoeba	13903748	Lo apunta todo.
+tatoeba	5082951	El cielo en esta foto está muy saturado.
+tatoeba	3284191	Es imposible realizar este plan.
+tatoeba	7942249	Fuiste tú el que metió la pata, así que no me eches la culpa a mí.
+tatoeba	536557	¿Cuál es mejor, éste o ése?
+tatoeba	7907977	El terciopelo y la muselina son dos clases de tela muy distinta.
+tatoeba	2970684	El último libro de Juan, que fue lanzado hace una semana, ya vendió miles de copias.
+tatoeba	2002567	No me oí decir que no.
+tatoeba	2055599	El policía no estaba de servicio.
+tatoeba	1669421	Como siempre, él contaba algo muy extraño sin mover ni una ceja.
+tatoeba	10647654	Se confinó a la gente en su casa de manera ilegal.
+tatoeba	10044433	Vierte un poco de leche para el gato.
+tatoeba	1391765	Más allá de la luna, todas las cosas son eternas; debajo, no existe nada que no sea mortal.
+tatoeba	1200256	El valle le hizo eco a su llamado.
+tatoeba	3232876	Alguien fue asesinado.
+tatoeba	783615	La casa ahí de la cual ves su techo es de mi padre.
+tatoeba	7563500	Muchachos, id a pasarlo bien.
+tatoeba	5947543	Que resistáis cuanto queráis.
+tatoeba	1923503	La importación superó a la exportación el año pasado.
+tatoeba	2265926	Concrete usted su idea.
+tatoeba	9097982	Él es trabajador, pero ella no.
+tatoeba	1771745	¡Y ahora es mi turno!
+tatoeba	11835261	Ójala el concierto hubiera sido más largo.
+tatoeba	13681931	El mercado está lleno de gente.
+tatoeba	3118313	¿Por qué nadie hace nada?
+tatoeba	3714834	Las obras de Yulia Brodskaya son fascinantes.
+tatoeba	1607800	Mi primo, que es abogado, está actualmente en Francia.
+tatoeba	2158313	No hay que hablar mal de nadie a sus espaldas.
+tatoeba	1705903	¿Es buena cocinera tu esposa?
+tatoeba	491153	Ken parece una persona simpática.
+tatoeba	1507132	Se acercó a él con una sonrisa en su cara.
+tatoeba	11479476	Yo bebo Coca-Cola.
+tatoeba	2595511	Un gran número de ciudadanos ingresaron al ejército.
+tatoeba	1466852	Aunque suene extraño, anoche tuve el mismo sueño dos veces.
+tatoeba	4414642	Me dijeron que ya no puedo estacionar mi auto aquí.
+tatoeba	1999976	Tuve un aborto hace dos años.
+tatoeba	1702251	Está estipulado que deberíamos recibir un mes de vacaciones todos los años.
+tatoeba	10110742	Desafortunadamente, el resto del mundo no sabe mucho sobre literatura húngara.
+tatoeba	1128001	La obra utiliza el mismo juego de notas en los movimientos uno y cuatro.
+tatoeba	342372	A pesar de sus esfuerzos, fracasó en los negocios.
+tatoeba	12385287	Sólo contestó a las preguntas de su abogado.
+massive	5478	activa solo un color de luz diferente
+massive	10886	puedo comprobar mis listas
+massive	6912	quién debería esperar yo que esté en la reunión de hoy
+massive	7555	llamar persona para la reunión
+massive	12325	autobús y tarifas
+massive	1023	mira si la enriquetta hace pedidos para llevar
+massive	8270	notificación de la reunión el miércoles
+massive	5526	pon modo silencio hasta que digan lo contrario
+massive	10928	léeme mi lista
+massive	12380	recomprar el último billete de tren a huesca
+massive	13510	cuanto es veinticuatro por veinticuatro
+massive	8859	cuál es mi programa para el catorce de junio de dos mil diecisiete
+massive	13519	quien estaba en los beatles
+massive	3094	apaga la luz
+massive	12651	quiero ir a bankia dime indicaciones de como llegar
+massive	7523	que pasó en la reunión de ayer
+massive	1380	puedo hacer un pedido para llevar al taco bell
+massive	7070	tengo algún recordatorio hoy
+massive	13935	definición de cascos de realidad virtual
+massive	9921	díme como se hace el pan de ajo
+massive	2538	cual es el estado de mi ultimo pedido
+massive	13480	dime el color de la suerte de hoy
+massive	3340	ok google que tiempo hace
+massive	1988	hey alexa enciende las luces de discoteca en mi piso y que empiece la fiesta
+massive	9383	toca bbc radio uno
+massive	638	puedes buscar chistes de animales para mí
+massive	11326	reproduce el séptimo episodio de anda ya
+massive	16025	puedes enviar un correo electrónico a mi amigo rohit que diga que estoy ocupado mañana
+massive	17017	guardar correo a mi contacto
+massive	12217	reservame un billete de avión
+massive	16078	muestra el ultimo correo electrónico de juan
+massive	251	death metal ahora
+massive	2701	ok google pon música rock
+massive	3724	por favor pon llámame después de aretha franklin
+massive	3466	aumenta el volumen por favor
+massive	5832	alexa pon rock clásico
+massive	2620	por favor inicia aspiradora
+massive	626	por favor déjame escuchar seiscientos sesenta y seis el número de la bestia
+massive	8263	siri recuerda me la reunión de mañana esta noche
+massive	4131	cuál será la temperatura hoy de jaén andalucía
+massive	2392	quiero escuchar loco
+massive	10324	juega al parchís conmigo
+massive	7310	qué tengo en mi agenda para hoy
+massive	12464	necesito un taxi mañana a las ocho de la mañana
+massive	1834	pon mis canciones más escuchadas
+massive	7351	en agenda pon que tenemos cena con fran a las ocho de la tarde el nueve de agosto
+massive	14012	que significa tuit
+massive	368	cómo está el tiempo en madrid capital
+massive	15939	envía un correo electrónico con el siguiente mensaje a este contacto
+massive	9783	tomemos un descanso de cinco minutos
+massive	2520	por favor ayúdame a encender el robot aspiradora
+massive	10290	vamos a jugar pinball
+massive	7688	tengo algún recordatorio pendiente
+massive	10555	marque el punto cinco en mi lista de tareas pendientes
+massive	5746	que día de la semana es el doce
+massive	3242	puede poner la alarma para las diez y media
+massive	5655	sólo dime la fecha de hoy
+massive	8491	cuáles fueron los aspectos más destacados del partido de fútbol de esta noche
+massive	16493	me ha enviado mi mamá un correo electrónico
+massive	9733	abre el código davinci donde lo dejé
+massive	8548	cancela el próximo evento de la agenda
+massive	1793	las últimas noticias sobre españa
+massive	12205	podrías tener un uber en mi casa en un cuarto de hora
+massive	3041	siri temas de noticias calientes de tendencias
+massive	12006	¿qué está pasando en los angeles hoy dia
+massive	2419	que actualizaciones de noticias hay en el pais
+massive	2600	apaga mi lámpara de noche por favor
+massive	8842	añadir al calendario el dos de mayo es el cumpleaños de mary repetir cada año
+massive	5726	puede hablar más alto
+massive	4730	abre mi música
+massive	7804	crea un recordatorio que se repita todos los días a las ocho a. m. para mis tareas del trabajo
+massive	8612	elimina la comida del jueves de mi calendario
+massive	5990	preparar mi café de la mañana
+massive	1971	guarda la información proporcionada por aman en esta canción
+massive	6827	has añadido una reunión con tomás para mañana a las nueve de la tarde
+massive	1210	pedir una comida de un buen restaurante
+massive	1902	que dicen los analistas sobre las nuevas políticas de inmigración
+massive	15645	información social
+massive	9067	estoy ocupado este fin de semana
+massive	14744	que tipo de implemento es un asador y como lo uso
+massive	4835	muéstrame las noticias de el país
+massive	3551	reproducir el cuarto álbum de afi
+massive	14320	quien es la esposa de obama
+massive	11178	crear una lista de la compra mensual pendiente
+massive	13861	por favor muéstrame el tipo de cambio entre el dólar y el yen
+massive	1122	pon lady de kenny rogers ahora
+massive	14152	que tipo de pantalón es un culotte
+massive	10730	puedes decirme por favor que tengo en mi lista
+massive	15512	por favor actualiza las cuentas de mis redes sociales
+massive	14897	que fue el primer satélite lanzado por la nasa
+massive	10901	crear una nueva lista de
+massive	2115	pon pop
+massive	17048	sólo hazme saber nuevos correos de sara
+massive	14645	nombre de la sociedad anónima
+massive	2179	me puedes decir las condiciones del tiempo ahora
+massive	2364	que canción es esta
+massive	16612	envía un correo electrónico a mama diciendo feliz cumpleaños
+massive	3880	cómo está el clima ahora mismo
+massive	595	por favor golpe maestro de vetusta morla
+massive	5408	por favor dame detalles de o. canción de zaalima

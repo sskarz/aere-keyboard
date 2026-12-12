@@ -1,0 +1,696 @@
+import Foundation
+import UIKit
+
+// MARK: - Profile
+
+/// What changes in the prediction engine from one typing language to another (`TextPredictionEngine.profile`).
+/// English is `.english`: every English rule runs and nothing else changes, so an English-only keyboard is exactly
+/// what it was. Every other language reads accent-folded keys (`FoldedText`), restores accents from its model's
+/// display forms, learns its own words and fixes (Hex's "Learn each language separately"), and skips English's own
+/// rules (contractions, "i" → "I", brand capitals, lone-letter words, the neural next-word model, which is English).
+struct TypingLanguageProfile {
+    let language: KeyboardLanguage
+    /// Keys with several spellings (W5a's accent-variants list).
+    var accents: AccentVariants = .empty
+    /// Where learned words are kept (tests use their own defaults).
+    var defaults: UserDefaults? = AppGroupConfig.defaults
+
+    static let english = TypingLanguageProfile(language: .english)
+
+    var isEnglish: Bool { language == .english }
+    /// Its model's keys are UTF-8 with accents (every language but English).
+    var usesUnicodeKeys: Bool { !isEnglish }
+    /// German writes every noun with a capital (the model's display forms carry them).
+    var capitalizesNouns: Bool { language == .german }
+    /// French elides ("l'homme", "j'ai"): the word after the apostrophe is decoded on its own.
+    var splitsElisions: Bool { language == .french }
+    /// Generic next words when the model has too few (none: an empty bar beats English filler words).
+    var fallbackNextWords: [String] { [] }
+
+    /// The `UITextChecker` dictionary for this language (the fallback validity check for words outside the model).
+    func checkerLanguage(available: [String]) -> String? {
+        let candidates: [String]
+        switch language {
+        case .spanish: candidates = ["es_ES", "es", "es_MX"]
+        case .french: candidates = ["fr_FR", "fr", "fr_CA"]
+        case .german: candidates = ["de_DE", "de"]
+        case .portuguese: candidates = ["pt_BR", "pt", "pt_PT"]
+        default: candidates = [language.localeIdentifier.replacingOccurrences(of: "-", with: "_"), language.rawValue]
+        }
+        return candidates.first { available.contains($0) }
+    }
+
+    // MARK: Learned words (English: `AppGroupConfig.learnedWords`, unchanged)
+
+    private var learnedKey: String { "keyboard.learnedWords.\(language.rawValue)" }
+
+    var learnedWords: [String] {
+        if isEnglish { return AppGroupConfig.learnedWords }
+        return defaults?.stringArray(forKey: learnedKey) ?? []
+    }
+
+    func addLearnedWord(_ word: String) {
+        if isEnglish { AppGroupConfig.addLearnedWord(word); return }
+        var list = learnedWords
+        guard !list.contains(where: { $0.lowercased() == word.lowercased() }) else { return }
+        list.append(word)
+        if list.count > 2000 { list.removeFirst(list.count - 2000) }
+        defaults?.set(list, forKey: learnedKey)
+    }
+
+    func removeLearnedWord(_ lower: String) {
+        if isEnglish {
+            AppGroupConfig.learnedWords = AppGroupConfig.learnedWords.filter { $0.lowercased() != lower }
+            return
+        }
+        defaults?.set(learnedWords.filter { $0.lowercased() != lower }, forKey: learnedKey)
+    }
+
+    /// "l'homme" → "homme" (French elisions only; anything else is returned whole).
+    static func afterElision(_ word: String) -> String {
+        guard let apostrophe = word.lastIndex(where: { $0 == "'" || $0 == "’" }), apostrophe != word.startIndex else {
+            return word
+        }
+        let stem = word[..<apostrophe].lowercased()
+        guard FoldedText.frenchElisions.contains(stem) else { return word }
+        return String(word[word.index(after: apostrophe)...])
+    }
+
+    /// The word typed so far ends in an elision's apostrophe ("l'", "qu’"): the next letters start a new word.
+    static func endsInElision(_ word: String) -> Bool {
+        guard let last = word.last, last == "'" || last == "’" else { return false }
+        return FoldedText.frenchElisions.contains(String(word.dropLast()).lowercased())
+    }
+}
+
+// MARK: - Resources
+
+/// One typing language's data, loaded only when the language is enabled: its memory-mapped model (clean,
+/// file-backed pages, like English's), its accent variants and the swipe decoder over its words.
+final class TypingLanguageResources: @unchecked Sendable {
+    let language: KeyboardLanguage
+    let model: LanguageModel
+    let accents: AccentVariants
+    private(set) lazy var swipeDecoder: SwipeDecoder = SwipeDecoder(model: model)
+
+    init(language: KeyboardLanguage, model: LanguageModel, accents: AccentVariants) {
+        self.language = language
+        self.model = model
+        self.accents = accents
+    }
+
+    /// Resource names tried for a language's model, best first (W5a's "es_ES.kbdict", …).
+    static func resourceNames(_ language: KeyboardLanguage) -> [String] {
+        [LanguageModel.resourceName(for: language), language.localeIdentifier.replacingOccurrences(of: "-", with: "_")]
+            .compactMap { $0 }
+    }
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var cache: [KeyboardLanguage: TypingLanguageResources] = [:]
+    nonisolated(unsafe) private static var missing: Set<KeyboardLanguage> = []
+    /// Tests: models to use instead of the bundle's (fixtures).
+    nonisolated(unsafe) static var overrides: [KeyboardLanguage: TypingLanguageResources] = [:]
+    /// Cross-language homographs (W5a's `homographs.txt`), loaded with the first bilingual pair.
+    nonisolated(unsafe) static var homographsOverride: CrossLanguageHomographs?
+
+    /// The language's data, or nil when the app has no model for it (then it types without autocorrect).
+    /// English is `LanguageModel.shared` and never goes through here.
+    static func load(_ language: KeyboardLanguage) -> TypingLanguageResources? {
+        guard language != .english else { return nil }
+        if let o = overrides[language] { return o }
+        lock.lock()
+        defer { lock.unlock() }
+        if let hit = cache[language] { return hit }
+        if missing.contains(language) { return nil }
+        let bundles = [Bundle(for: TypingLanguageResources.self), Bundle.main] + Bundle.allBundles
+        for name in resourceNames(language) {
+            for bundle in bundles {
+                guard let url = bundle.url(forResource: name, withExtension: "kbdict"),
+                      let model = LanguageModel(url: url) else { continue }
+                // W5a's accent map (`<locale>.accents.tsv`) isn't loaded: the decoder finds accented spellings in
+                // the model itself, so the map's ~1 MB of dictionary never becomes dirty memory.
+                let resources = TypingLanguageResources(language: language, model: model, accents: .empty)
+                cache[language] = resources
+                return resources
+            }
+        }
+        missing.insert(language)
+        return nil
+    }
+
+    /// Releases the languages that are no longer enabled (their pages are clean and would be reclaimed anyway;
+    /// dropping the mapping keeps the footprint to the enabled languages).
+    static func keepOnly(_ languages: Set<KeyboardLanguage>) {
+        lock.lock()
+        cache = cache.filter { languages.contains($0.key) }
+        missing = missing.filter { languages.contains($0) }
+        lock.unlock()
+    }
+
+    /// The bilingual pair's homographs (W5a's `en_<code>.homographs.tsv`), loaded for that pair only.
+    static func homographs(_ a: KeyboardLanguage, _ b: KeyboardLanguage) -> CrossLanguageHomographs {
+        if let o = homographsOverride { return o }
+        guard let name = CrossLanguageHomographs.pairName(a, b) else { return .empty }
+        lock.lock()
+        defer { lock.unlock() }
+        if let loaded = loadedHomographs, loadedHomographsName == name { return loaded }
+        let bundles = [Bundle(for: TypingLanguageResources.self), Bundle.main]
+        let text = bundles.lazy.compactMap { $0.url(forResource: name + ".homographs", withExtension: "tsv") }
+            .compactMap { try? String(contentsOf: $0, encoding: .utf8) }.first
+        let value = text.map { CrossLanguageHomographs(tables: [name: CrossLanguageHomographs.parse($0)]) } ?? .empty
+        loadedHomographs = value
+        loadedHomographsName = name
+        return value
+    }
+    nonisolated(unsafe) private static var loadedHomographsName: String?
+    nonisolated(unsafe) private static var loadedHomographs: CrossLanguageHomographs?
+}
+
+// MARK: - The engine the keyboard talks to
+
+/// The prediction engine for the user's typing languages (`KeyboardLanguageSettings`). The view model talks to this
+/// one object; it forwards to one `TextPredictionEngine` per language.
+///
+/// - **English only** (the default): every call goes straight to the English engine, unchanged.
+/// - **One language at a time** (bilingual typing off): the active language's engine; the globe key switches it.
+/// - **Bilingual** (two languages, bilingual typing on): both engines see every word. Per word, the typed word is
+///   kept when either language knows it (a valid word of one is never "corrected" into the other); a non-word takes
+///   the better correction of the two, weighted by the language of the sentence so far (the last few words);
+///   predictions mix both, the sentence's language first; cross-language homographs ("son", "die", "come") count
+///   for neither side.
+@MainActor
+final class TypingLanguageEngine {
+    /// The language whose engine decides (the active one; in bilingual typing, the sentence's current language is
+    /// decided per word, see `sentenceLanguage`).
+    private(set) var settings = KeyboardLanguageSettings()
+    private(set) var active: KeyboardLanguage = .english
+    private var engines: [KeyboardLanguage: TextPredictionEngine] = [:]
+    private let english: TextPredictionEngine
+
+    init(english: TextPredictionEngine) {
+        self.english = english
+        engines[.english] = english
+    }
+
+    convenience init() { self.init(english: TextPredictionEngine()) }
+
+    /// Tests: an engine per language built from fixtures.
+    func install(_ engine: TextPredictionEngine, for language: KeyboardLanguage) {
+        engines[language] = engine
+        engine.personal = personalStore(language)
+    }
+
+    /// The engine for `language`, built the first time (nil without a model for it: no autocorrect then).
+    func engine(for language: KeyboardLanguage) -> TextPredictionEngine? {
+        if let e = engines[language] { return e }
+        guard let res = TypingLanguageResources.load(language) else { return nil }
+        let profile = TypingLanguageProfile(language: language, accents: res.accents)
+        let engine = TextPredictionEngine(languageModel: res.model, profile: profile)
+        engine.personal = personalStore(language)
+        engine.isPrivate = english.isPrivate
+        engine.isIncognito = english.isIncognito
+        engines[language] = engine
+        return engine
+    }
+
+    private var personalStores: [KeyboardLanguage: PersonalLanguage] = [:]
+    private func personalStore(_ language: KeyboardLanguage) -> PersonalLanguage {
+        if language == .english { return english.personal }
+        if let p = personalStores[language] { return p }
+        let p = injectedPersonalFactory?(language) ?? PersonalLanguage.forLanguage(language.rawValue)
+        personalStores[language] = p
+        return p
+    }
+    /// Writes the other languages' personal models (English's is `PersonalLanguage.shared`, saved by the controller).
+    func savePersonalModels() { for p in personalStores.values { p.save() } }
+
+    /// Tests / benchmarks: in-memory personal models.
+    var injectedPersonalFactory: ((KeyboardLanguage) -> PersonalLanguage)?
+
+    /// Applies the user's languages (read on every appearance). `active` is kept when still enabled.
+    func apply(_ newSettings: KeyboardLanguageSettings, active requested: KeyboardLanguage? = nil) {
+        settings = newSettings
+        let enabled = newSettings.enabled.filter(TypingLanguageSupport.hasLayout)
+        let wanted = requested ?? active
+        active = enabled.contains(wanted) ? wanted : (enabled.first ?? .english)
+        TypingLanguageResources.keepOnly(Set(enabled))
+        engines = engines.filter { $0.key == .english || enabled.contains($0.key) }
+        personalStores = personalStores.filter { enabled.contains($0.key) }
+        if injectedPersonalFactory == nil { PersonalLanguage.keepLanguageStores(Set(enabled.map(\.rawValue))) }
+        if newSettings.isEnglishOnly { active = .english }
+    }
+
+    /// The other language typed together with the active one (bilingual typing on, two languages enabled).
+    var partnerLanguage: KeyboardLanguage? {
+        guard settings.bilingualTyping else { return nil }
+        let enabled = settings.enabled.filter(TypingLanguageSupport.hasLayout)
+        guard enabled.count >= 2, enabled.contains(active) else { return nil }
+        let pairs = Array(enabled.prefix(2))
+        guard pairs.contains(active) else { return nil }
+        return pairs.first { $0 != active }
+    }
+
+    var isBilingual: Bool { partnerLanguage != nil && partnerEngine != nil && activeEngine != nil }
+
+    /// The active language's engine; English's when that language has no model yet (layout only).
+    private var activeEngine: TextPredictionEngine? { engine(for: active) }
+    private var partnerEngine: TextPredictionEngine? { partnerLanguage.flatMap(engine(for:)) }
+    /// Engine used for calls with no language decision to make.
+    private var primary: TextPredictionEngine { activeEngine ?? english }
+    /// Whether the active language can autocorrect (has a model).
+    var hasModelForActiveLanguage: Bool { activeEngine != nil }
+    /// Autocorrect and predictions run only in a language with a model: without one (its data not installed) the
+    /// keys type but nothing is corrected, rather than "correcting" it into English.
+    private var decides: Bool { active == .english || activeEngine != nil }
+    /// Bilingual typing asked for, but the other language has no model: its words must not be corrected into the
+    /// active language, so nothing is applied on space (the bar still predicts).
+    private var partnerUnavailable: Bool { partnerLanguage != nil && partnerEngine == nil }
+
+    /// Every engine that sees committed words (both in bilingual typing).
+    private var listeners: [TextPredictionEngine] {
+        guard isBilingual, let p = partnerEngine else { return [primary] }
+        return [primary, p]
+    }
+
+    // MARK: Sentence language (bilingual)
+
+    /// P(the sentence so far is in the active language) from its last few words: a word only one language knows
+    /// counts fully for it, a word both know counts by how much likelier it is in each, a listed homograph not at
+    /// all. With nothing to go on, a slight lean to the active (primary) language.
+    func sentenceLanguageWeight(contextBefore: String?) -> Double {
+        guard isBilingual, let a = activeEngine, let b = partnerEngine, let other = partnerLanguage else { return 1 }
+        let words = Self.sentenceWords(contextBefore, limit: 4)
+        var score = 0.4  // the primary language's lean
+        let homographs = TypingLanguageResources.homographs(active, other)
+        for (i, word) in words.reversed().enumerated() {
+            let recency = 1.0 / Double(i + 1)
+            let key = word.lowercased().replacingOccurrences(of: "’", with: "'").precomposedStringWithCanonicalMapping
+            if let (la, lb) = homographs.odds(key, active, other) {
+                // Spelled the same in both ("son", "die"): half its odds, capped.
+                score += 0.5 * max(-1, min(1, (la - lb) / 3)) * recency
+                continue
+            }
+            let inA = a.modelContains(word) || a.isKnownWord(word)
+            let inB = b.modelContains(word) || b.isKnownWord(word)
+            switch (inA, inB) {
+            case (true, false): score += 1.6 * recency
+            case (false, true): score -= 1.6 * recency
+            case (true, true):
+                // Accents decide ("está" is Spanish, not English), else the unigram odds, capped.
+                if FoldedText.hasAccent(word), active == .english || other == .english {
+                    score += (active == .english ? -1.2 : 1.2) * recency
+                } else if let la = a.unigramLogProb(of: word), let lb = b.unigramLogProb(of: word) {
+                    score += max(-1, min(1, (la - lb) / 3)) * recency
+                }
+            default: break
+            }
+        }
+        return 1 / (1 + exp(-score))
+    }
+
+    /// The last `limit` words of the current sentence (most recent last).
+    static func sentenceWords(_ context: String?, limit: Int) -> [String] {
+        guard let context else { return [] }
+        var words: [String] = []
+        var current = ""
+        for ch in context.suffix(120) {
+            if ch.isLetter || ch == "'" || ch == "’" {
+                current.append(ch)
+            } else {
+                if !current.isEmpty { words.append(current); current = "" }
+                if ".!?\n¿¡".contains(ch) { words.removeAll() }
+            }
+        }
+        // The word being typed isn't context.
+        return Array(words.suffix(limit))
+    }
+
+    /// The language the next word most likely belongs to (bilingual), else the active one.
+    func likelyLanguage(contextBefore: String?) -> KeyboardLanguage {
+        guard isBilingual, let other = partnerLanguage else { return active }
+        return sentenceLanguageWeight(contextBefore: contextBefore) >= 0.5 ? active : other
+    }
+
+    /// The engine whose language the word belongs to (for learning: words and fixes stay with their language).
+    private func engineOwning(word: String, contextBefore: String?) -> TextPredictionEngine {
+        guard isBilingual, let a = activeEngine, let b = partnerEngine else { return primary }
+        let inA = a.modelContains(word), inB = b.modelContains(word)
+        if inA != inB { return inA ? a : b }
+        return likelyLanguage(contextBefore: contextBefore) == active ? a : b
+    }
+
+    // MARK: Forwarded state
+
+    var isPrivate: Bool {
+        get { english.isPrivate }
+        set { for e in engines.values { e.isPrivate = newValue } }
+    }
+
+    var isIncognito: Bool {
+        get { english.isIncognito }
+        set { for e in engines.values { e.isIncognito = newValue } }
+    }
+
+    var personal: PersonalLanguage {
+        get { english.personal }
+        set { english.personal = newValue; personalStores = [:]; injectedPersonalFactory = { _ in PersonalLanguage(defaults: nil) } }
+    }
+
+    var lastAutocorrect: AutocorrectRecord? { primary.lastAutocorrect }
+
+    func clearLastAutocorrect() { for e in listeners { e.clearLastAutocorrect() } }
+    func clearCommittedWords() { for e in listeners { e.clearCommittedWords() } }
+    func currentWord(before context: String?) -> String { primary.currentWord(before: context) }
+    func isCursorMidWord(after contextAfter: String?) -> Bool { primary.isCursorMidWord(after: contextAfter) }
+    func reloadLearnedWords() { for e in engines.values { e.reloadLearnedWords() } }
+    func updateLexicon(_ lexicon: UILexicon) {
+        english.updateLexicon(lexicon)
+        for (lang, e) in engines where lang != .english { e.updateLexicon(lexicon) }
+    }
+    func setVocabularyWords(_ words: Set<String>) { for e in engines.values { e.setVocabularyWords(words) } }
+    func releaseCaches() { for e in engines.values { e.releaseCaches() } }
+    func waitForBackgroundWork() { for e in listeners { e.waitForBackgroundWork() } }
+    func prefetchNextLetterPrior(forPrefix prefix: String) { primary.prefetchNextLetterPrior(forPrefix: prefix) }
+    func noteSpaceTapAfterLastWord(_ geometry: [Character: Double]?) { for e in listeners { e.noteSpaceTapAfterLastWord(geometry) } }
+    func prefetchRetroactiveCandidates(contextBefore: String?) {
+        for e in listeners { e.prefetchRetroactiveCandidates(contextBefore: contextBefore) }
+    }
+    func prefetchSpaceMerge(contextBefore: String?) { for e in listeners { e.prefetchSpaceMerge(contextBefore: contextBefore) } }
+    func setActiveTapGeometry(word: String, taps: [[Character: Double]]?) {
+        for e in listeners { e.setActiveTapGeometry(word: word, taps: taps) }
+    }
+    func noteCommittedWord(typed: String, inserted: String, taps: [[Character: Double]]?, locked: Bool, trigger: String) {
+        for e in listeners { e.noteCommittedWord(typed: typed, inserted: inserted, taps: taps, locked: locked, trigger: trigger) }
+    }
+    func recordAutocorrect(original: String, corrected: String, triggerText: String) {
+        for e in listeners { e.recordAutocorrect(original: original, corrected: corrected, triggerText: triggerText) }
+    }
+    func consumeRevertRecord(_ record: AutocorrectRecord) { for e in listeners { e.consumeRevertRecord(record) } }
+    func matchingRevertRecord(forContextBeforeInput context: String?) -> (record: AutocorrectRecord, includesTrigger: Bool)? {
+        primary.matchingRevertRecord(forContextBeforeInput: context)
+    }
+    func ignoreLiteralWord(_ word: String) { for e in listeners { e.ignoreLiteralWord(word) } }
+    func learnAndIgnoreWord(_ word: String) {
+        guard isBilingual else { primary.learnAndIgnoreWord(word); return }
+        // The word is kept in both (never corrected by either), learned in the language it was typed in.
+        let owner = engineOwning(word: word, contextBefore: nil)
+        for e in listeners where e !== owner { e.ignoreLiteralWord(word) }
+        owner.learnAndIgnoreWord(word)
+    }
+    @discardableResult
+    func learnWordNow(_ word: String) -> Bool { engineOwning(word: word, contextBefore: nil).learnWordNow(word) }
+    func forgetWord(_ word: String) { for e in listeners { e.forgetWord(word) } }
+    func isLearnedWord(_ word: String) -> Bool { listeners.contains { $0.isLearnedWord(word) } }
+    func isKnownWord(_ word: String) -> Bool { listeners.contains { $0.isKnownWord(word) } }
+    func notePersonalFix(typed: String, picked: String) {
+        engineOwning(word: picked, contextBefore: nil).notePersonalFix(typed: typed, picked: picked)
+    }
+    func notePersonalPair(contextBefore context: String) {
+        guard isBilingual else { primary.notePersonalPair(contextBefore: context); return }
+        let words = Self.sentenceWords(context, limit: 2)
+        engineOwning(word: words.last ?? "", contextBefore: context).notePersonalPair(contextBefore: context)
+    }
+    func didApplyRetroactiveCorrection(_ fix: RetroactiveCorrection, currentTyped: String, taps: [[Character: Double]]?,
+                                       trigger: String) {
+        for e in listeners { e.didApplyRetroactiveCorrection(fix, currentTyped: currentTyped, taps: taps, trigger: trigger) }
+    }
+    func prefetchNeuralBoundary(contextBefore context: String?, completion: @escaping @MainActor () -> Void) -> Bool {
+        // The neural next-word model is English's alone.
+        guard primary === english else { return false }
+        return english.prefetchNeuralBoundary(contextBefore: context, completion: completion)
+    }
+
+    /// A French elision was just typed ("l'", "qu’"): the letters after it are a new word.
+    func isElisionBoundary(_ typedSoFar: String) -> Bool {
+        let french = active == .french || (isBilingual && partnerLanguage == .french)
+        return french && TypingLanguageProfile.endsInElision(typedSoFar)
+    }
+
+    // MARK: Hit-testing priors
+
+    func nextLetterPrior(forPrefix prefix: String, contextBefore: String? = nil) -> [Character: Double] {
+        guard isBilingual, let a = activeEngine, let b = partnerEngine else {
+            guard decides else { return [:] }
+            return primary.nextLetterPrior(forPrefix: prefix, contextBefore: contextBefore)
+        }
+        let w = sentenceLanguageWeight(contextBefore: contextBefore)
+        let pa = a.nextLetterPrior(forPrefix: prefix, contextBefore: contextBefore)
+        let pb = b.nextLetterPrior(forPrefix: prefix, contextBefore: contextBefore)
+        guard !pa.isEmpty || !pb.isEmpty else { return [:] }
+        if pa.isEmpty { return pb }
+        if pb.isEmpty { return pa }
+        var out: [Character: Double] = [:]
+        for (ch, v) in pa { out[ch, default: 0] += w * v }
+        for (ch, v) in pb { out[ch, default: 0] += (1 - w) * v }
+        return out
+    }
+
+    func wordEndProbability(forPrefix prefix: String, contextBefore: String? = nil, misspelledEnd: Double? = nil) -> Double {
+        guard isBilingual, let a = activeEngine, let b = partnerEngine else {
+            return primary.wordEndProbability(forPrefix: prefix, contextBefore: contextBefore, misspelledEnd: misspelledEnd)
+        }
+        return max(a.wordEndProbability(forPrefix: prefix, contextBefore: contextBefore, misspelledEnd: misspelledEnd),
+                   b.wordEndProbability(forPrefix: prefix, contextBefore: contextBefore, misspelledEnd: misspelledEnd))
+    }
+
+    // MARK: Suggestions and autocorrect
+
+    func computeSuggestionsAsync(forContextBeforeInput context: String?, contextAfterInput contextAfter: String? = nil,
+                                 enabled: Bool, isCapsLock: Bool = false,
+                                 completion: @escaping @MainActor ([TextSuggestion]) -> Void) {
+        guard isBilingual, let a = activeEngine, let b = partnerEngine else {
+            guard decides else { completion([]); return }
+            guard partnerUnavailable else {
+                primary.computeSuggestionsAsync(forContextBeforeInput: context, contextAfterInput: contextAfter, enabled: enabled,
+                                                isCapsLock: isCapsLock, completion: completion)
+                return
+            }
+            primary.computeSuggestionsAsync(forContextBeforeInput: context, contextAfterInput: contextAfter, enabled: enabled,
+                                            isCapsLock: isCapsLock) { out in
+                completion(out.map { $0.kind == .autocorrect ? TextSuggestion(text: $0.text, kind: .prediction) : $0 })
+            }
+            return
+        }
+        a.computeSuggestionsAsync(forContextBeforeInput: context, contextAfterInput: contextAfter, enabled: enabled,
+                                  isCapsLock: isCapsLock) { [weak self] _ in
+            b.computeSuggestionsAsync(forContextBeforeInput: context, contextAfterInput: contextAfter, enabled: enabled,
+                                      isCapsLock: isCapsLock) { [weak self] _ in
+                guard let self else { return }
+                completion(self.suggestions(forContextBeforeInput: context, contextAfterInput: contextAfter,
+                                            enabled: enabled, isCapsLock: isCapsLock))
+            }
+        }
+    }
+
+    func suggestions(forContextBeforeInput context: String?, contextAfterInput contextAfter: String? = nil,
+                     enabled: Bool, isCapsLock: Bool = false) -> [TextSuggestion] {
+        guard isBilingual, let a = activeEngine, let b = partnerEngine else {
+            guard decides else { return [] }
+            let out = primary.suggestions(forContextBeforeInput: context, contextAfterInput: contextAfter, enabled: enabled,
+                                          isCapsLock: isCapsLock)
+            return partnerUnavailable ? out.map { $0.kind == .autocorrect ? TextSuggestion(text: $0.text, kind: .prediction) : $0 } : out
+        }
+        guard enabled else { return [] }
+        let sa = a.suggestions(forContextBeforeInput: context, contextAfterInput: contextAfter, enabled: true, isCapsLock: isCapsLock)
+        let sb = b.suggestions(forContextBeforeInput: context, contextAfterInput: contextAfter, enabled: true, isCapsLock: isCapsLock)
+        let word = a.currentWord(before: context)
+        let w = sentenceLanguageWeight(contextBefore: word.isEmpty ? context : context.map { String($0.dropLast(word.count)) })
+        return BilingualMerge.merge(word: word, primary: sa, partner: sb, primaryWeight: w,
+                                    primaryKnows: protects(a, word, languageWeight: w),
+                                    partnerKnows: protects(b, word, languageWeight: 1 - w),
+                                    score: { [weak a, weak b] candidate, fromPrimary in
+                                        (fromPrimary ? a : b)?.readingScore(typed: word, candidate: candidate, contextBefore: context)
+                                    })
+    }
+
+    func pendingAutocorrect(forContextBeforeInput context: String?, contextAfterInput contextAfter: String? = nil,
+                            enabled: Bool, isCapsLock: Bool = false) -> (original: String, replacement: String)? {
+        guard isBilingual, let a = activeEngine, let b = partnerEngine else {
+            guard decides, !partnerUnavailable else { return nil }
+            return primary.pendingAutocorrect(forContextBeforeInput: context, contextAfterInput: contextAfter, enabled: enabled,
+                                              isCapsLock: isCapsLock)
+        }
+        guard enabled, !a.isCursorMidWord(after: contextAfter) else { return nil }
+        let word = a.currentWord(before: context)
+        guard !word.isEmpty else { return nil }
+        if word.count == 1 {
+            // A lone letter that is a common word of either language stays ("a", Spanish "y", "o", Portuguese "e");
+            // any other is the sentence language's to read (English's "k" → "I").
+            let common = { (e: TextPredictionEngine) in (e.unigramLogProb(of: word) ?? -99) >= Self.commonWordLogProb }
+            if common(a) && !a.profile.isEnglish || common(b) && !b.profile.isEnglish { return nil }
+            let lead = likelyLanguage(contextBefore: context) == active ? a : b
+            return lead.pendingAutocorrect(forContextBeforeInput: context, contextAfterInput: contextAfter, enabled: true,
+                                           isCapsLock: isCapsLock)
+        }
+        let merged = suggestions(forContextBeforeInput: context, contextAfterInput: contextAfter, enabled: true, isCapsLock: isCapsLock)
+        if let auto = merged.first(where: { $0.kind == .autocorrect }), auto.text != word { return (word, auto.text) }
+        return nil
+    }
+
+    func retroactiveCorrection(contextBefore: String, currentTyped: String, currentFinal: String,
+                               currentTaps: [[Character: Double]]? = nil, contextAfter: String? = nil,
+                               isCapsLock: Bool = false) -> RetroactiveCorrection? {
+        guard isBilingual, let a = activeEngine, let b = partnerEngine else {
+            guard decides, !partnerUnavailable else { return nil }
+            let fix = primary.retroactiveCorrection(contextBefore: contextBefore, currentTyped: currentTyped, currentFinal: currentFinal,
+                                                    currentTaps: currentTaps, contextAfter: contextAfter, isCapsLock: isCapsLock)
+            // English's joint decision is tuned for English's one-letter words; elsewhere a one-letter word stays
+            // ("o" → "do", "é" → "me" are wrong far more often than right).
+            if let fix, active != .english, Self.changesOneLetterWord(fix) { return nil }
+            return fix
+        }
+        // The engine of the sentence's language decides the pair; a fix that changes a word either language knows
+        // into something else is refused (never "correct" one language into the other).
+        let wActive = sentenceLanguageWeight(contextBefore: contextBefore)
+        let lead = wActive >= 0.5 ? a : b
+        let other = lead === a ? b : a
+        let otherWeight = lead === a ? 1 - wActive : wActive
+        guard let fix = lead.retroactiveCorrection(contextBefore: contextBefore, currentTyped: currentTyped,
+                                                   currentFinal: currentFinal, currentTaps: currentTaps,
+                                                   contextAfter: contextAfter, isCapsLock: isCapsLock) else { return nil }
+        if Self.changesOneLetterWord(fix) && (active != .english || likelyLanguage(contextBefore: contextBefore) != .english) {
+            return nil
+        }
+        let originals = fix.original.split(separator: " ").map(String.init)
+        let finals = fix.replacement.split(separator: " ").map(String.init)
+        if originals.count == finals.count {
+            for (o, f) in zip(originals, finals) where o != f {
+                if protects(other, o, languageWeight: otherWeight) { return nil }
+            }
+        } else if originals.contains(where: { protects(other, $0, languageWeight: otherWeight) }) {
+            return nil
+        }
+        return fix
+    }
+
+    /// Whether `word` counts as a real word of `engine`'s language here, so it is never changed into the other
+    /// language: the user's own words (learned, contacts, My Words) and accented words always; a model word when it
+    /// is common in that language (`commonWordLogProb`) or the sentence isn't clearly in the other language
+    /// (`languageWeight`, P(this language) ≥ `foreignWordMinWeight`). A rare word of the other language in a sentence
+    /// clearly in this one is more often a typo of one of this language's words ("smai" isn't Portuguese for anything
+    /// the English sentence wanted).
+    func protects(_ engine: TextPredictionEngine, _ word: String, languageWeight: Double) -> Bool {
+        let inModel = engine.modelContains(word)
+        if engine.isKnownWord(word) && !inModel { return true }
+        guard inModel else { return false }
+        if FoldedText.hasAccent(word) || languageWeight >= Self.foreignWordMinWeight { return true }
+        return (engine.unigramLogProb(of: word) ?? -99) >= Self.commonWordLogProb
+    }
+
+    /// See `protects`.
+    nonisolated(unsafe) static var foreignWordMinWeight = 0.2
+
+    /// A word this likely (ln unigram P) counts as a common word of its language.
+    static let commonWordLogProb = -9.5
+
+    /// Whether a joint fix changes a one-letter word into something else.
+    static func changesOneLetterWord(_ fix: RetroactiveCorrection) -> Bool {
+        let o = fix.original.split(separator: " "), f = fix.replacement.split(separator: " ")
+        guard o.count == f.count else { return o.contains { $0.count == 1 } }
+        return zip(o, f).contains { $0.count == 1 && $0 != $1 }
+    }
+
+    // MARK: Swipe
+
+    /// The swipe decoders for the languages being typed, with each one's weight (bilingual: the sentence's).
+    func swipeDecoders(contextBefore: String?) -> [(decoder: SwipeDecoder, weight: Double)] {
+        if active == .english && !isBilingual { return SwipeDecoder.shared.map { [($0, 1)] } ?? [] }
+        func decoder(_ lang: KeyboardLanguage) -> SwipeDecoder? {
+            lang == .english ? SwipeDecoder.shared : TypingLanguageResources.load(lang)?.swipeDecoder
+        }
+        guard isBilingual, let other = partnerLanguage else {
+            return decoder(active).map { [($0, 1)] } ?? []
+        }
+        let w = sentenceLanguageWeight(contextBefore: contextBefore)
+        return [decoder(active).map { ($0, w) }, decoder(other).map { ($0, 1 - w) }].compactMap { $0 }
+    }
+}
+
+// MARK: - Bilingual merge
+
+/// How the bilingual bar is put together from each language's own suggestions (pure, for tests).
+enum BilingualMerge {
+    /// Nats one language's reading must beat the other's by to win a non-word (channel units, 1 ≈ 8.3 nats).
+    nonisolated(unsafe) static var languagePriorUnits = 0.12
+
+    static func merge(word: String, primary: [TextSuggestion], partner: [TextSuggestion], primaryWeight w: Double,
+                      primaryKnows: Bool, partnerKnows: Bool,
+                      score: (String, Bool) -> Double?) -> [TextSuggestion] {
+        let primaryLeads = w >= 0.5
+        let lead = primaryLeads ? primary : partner
+        let follow = primaryLeads ? partner : primary
+        // Between words: predictions interleaved, the sentence's language in the middle (Apple's best slot) and
+        // left, the other's right. A revert chip stays where its engine put it.
+        guard !word.isEmpty else {
+            if let revert = primary.first(where: { $0.kind == .revert }) ?? partner.first(where: { $0.kind == .revert }) {
+                var out = [revert]
+                for s in interleave(lead.filter { $0.kind != .revert }, follow.filter { $0.kind != .revert })
+                where !out.contains(where: { $0.text.lowercased() == s.text.lowercased() }) && out.count < 3 {
+                    out.append(s)
+                }
+                return out
+            }
+            // Engine order is [2nd, best, 3rd]: unpack into rank order, interleave, and repack.
+            func ranked(_ s: [TextSuggestion]) -> [TextSuggestion] {
+                s.count >= 2 ? [s[1], s[0]] + s.dropFirst(2) : s
+            }
+            var ordered: [TextSuggestion] = []
+            for s in interleave(ranked(lead), ranked(follow)) where !ordered.contains(where: { $0.text.lowercased() == s.text.lowercased() }) {
+                ordered.append(s)
+            }
+            let top = Array(ordered.prefix(3))
+            return top.count >= 2 ? [top[1], top[0]] + top.dropFirst(2) : top
+        }
+        let literal = TextSuggestion(text: word, kind: .literal)
+        // Pool the predictions (no autocorrect) from both, the leading language's first.
+        func predictions(_ s: [TextSuggestion]) -> [TextSuggestion] {
+            s.filter { $0.kind == .prediction || $0.kind == .autocorrect }
+                .map { TextSuggestion(text: $0.text, kind: .prediction) }
+        }
+        var pool: [TextSuggestion] = []
+        for s in interleave(predictions(lead), predictions(follow))
+        where s.text != word && !pool.contains(where: { $0.text == s.text }) {
+            pool.append(s)
+        }
+        // A word either language knows: kept. Its own language's accent restoration (or noun capital) still applies.
+        if primaryKnows || partnerKnows {
+            let owner: [TextSuggestion]? = primaryKnows && !partnerKnows ? primary
+                : partnerKnows && !primaryKnows ? partner : nil
+            var out = [literal]
+            if let owner, let auto = owner.first(where: { $0.kind == .autocorrect }),
+               FoldedText.fold(word: auto.text).lowercased() == FoldedText.fold(word: word).lowercased() {
+                out.append(auto)
+            }
+            for s in pool where out.count < 3 && !out.contains(where: { $0.text == s.text }) { out.append(s) }
+            return out
+        }
+        // A non-word: each language's correction, scored in its own model, the sentence's language favoured.
+        let pa = primary.first(where: { $0.kind == .autocorrect })
+        let pb = partner.first(where: { $0.kind == .autocorrect })
+        var best: TextSuggestion?
+        switch (pa, pb) {
+        case let (x?, nil): best = x
+        case let (nil, y?): best = y
+        case let (x?, y?):
+            let prior = languagePriorUnits * log(max(1e-6, w) / max(1e-6, 1 - w))
+            let sx = (score(x.text, true) ?? .infinity) - prior
+            let sy = score(y.text, false) ?? .infinity
+            best = sx <= sy ? x : y
+        default: best = nil
+        }
+        var out = [literal]
+        if let best { out.append(TextSuggestion(text: best.text, kind: .autocorrect)) }
+        for s in pool where out.count < 3 && !out.contains(where: { $0.text == s.text }) { out.append(s) }
+        return out
+    }
+
+    static func interleave(_ a: [TextSuggestion], _ b: [TextSuggestion]) -> [TextSuggestion] {
+        var out: [TextSuggestion] = []
+        let n = max(a.count, b.count)
+        for i in 0..<n {
+            if i < a.count { out.append(a[i]) }
+            if i < b.count { out.append(b[i]) }
+        }
+        return out
+    }
+}

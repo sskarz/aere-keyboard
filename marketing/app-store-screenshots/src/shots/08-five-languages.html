@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>08 Five languages</title>
+<link rel="stylesheet" href="../lib/aere.css">
+<script src="../lib/aere.js"></script>
+</head>
+<body>
+<main class="stage">
+  <header class="copy">
+    <h1>Five languages. <span class="mk">Mix two.</span></h1>
+    <p>English, Español, Français, Deutsch and Português. Type two at once, and dictate in either.</p>
+  </header>
+</main>
+<script>
+Aere.shot({
+  portrait: function (env) {
+    var d = Aere.place(env); d.src = '../captures/iphone/spanish-done.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'zoom', src: '../captures/iphone/languages-page.png', crop: [0, 290, 1320, 720], at: ['s', 0.5, 0.29], center: true, w: 900, rot: -1.5, r: 46, bg: '#F7F5EF' }
+      ],
+      marks: [
+        { type: 'arrow', pts: [['s', 0.88, 0.47], ['s', 0.93, 0.55], ['s', 0.86, 0.59]], red: true, w: 8, seed: 6, head: 32 }
+      ]
+    };
+  },
+  landscape: function (env) {
+    var d = Aere.place(env); d.src = '../captures/duo/spanish-done.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'zoom', src: '../captures/iphone/languages-page.png', crop: [0, 290, 1320, 720], at: ['s', 0.66, 0.29], center: true, w: 900, rot: -1.5, r: 44, bg: '#F7F5EF' }
+      ],
+      marks: [
+        { type: 'arrow', pts: [['s', 0.82, 0.45], ['s', 0.86, 0.5], ['s', 0.76, 0.53]], red: true, w: 8, seed: 6, head: 32 }
+      ]
+    };
+  }
+});
+</script>
+</body>
+</html>

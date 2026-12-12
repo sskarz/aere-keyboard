@@ -1,0 +1,2062 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		E9A200000000000000000B07 /* AereFixMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9A200000000000000000F04 /* AereFixMark.swift */; };
+		E9A200000000000000000B06 /* AereFixMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9A200000000000000000F04 /* AereFixMark.swift */; };
+		E9A200000000000000000B05 /* AereFixMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9A200000000000000000F04 /* AereFixMark.swift */; };
+		E9A200000000000000000B04 /* InkPanelControlsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9A200000000000000000F03 /* InkPanelControlsTests.swift */; };
+		E9A200000000000000000B03 /* InkPanelControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9A200000000000000000F02 /* InkPanelControls.swift */; };
+		E9A200000000000000000B02 /* InkPanelControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9A200000000000000000F02 /* InkPanelControls.swift */; };
+		E9A200000000000000000B01 /* InkStyleShotsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9A200000000000000000F01 /* InkStyleShotsUITests.swift */; };
+		E4A00000000000000000B106 /* KeysSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4A0000000000000000F0006 /* KeysSettingsSection.swift */; };
+		E4A00000000000000000B405 /* KeysUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4A0000000000000000F0005 /* KeysUITests.swift */; };
+		E4A00000000000000000B304 /* KeysFeaturesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4A0000000000000000F0004 /* KeysFeaturesTests.swift */; };
+		E4A00000000000000000B303 /* KeysPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4A0000000000000000F0003 /* KeysPanels.swift */; };
+		E4A00000000000000000B203 /* KeysPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4A0000000000000000F0003 /* KeysPanels.swift */; };
+		E4A00000000000000000B302 /* KeysFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4A0000000000000000F0002 /* KeysFeatures.swift */; };
+		E4A00000000000000000B202 /* KeysFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4A0000000000000000F0002 /* KeysFeatures.swift */; };
+		E4A00000000000000000B301 /* KeysSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4A0000000000000000F0001 /* KeysSettings.swift */; };
+		E4A00000000000000000B201 /* KeysSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4A0000000000000000F0001 /* KeysSettings.swift */; };
+		E4A00000000000000000B101 /* KeysSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4A0000000000000000F0001 /* KeysSettings.swift */; };
+		E5A000000000000000000011 /* KeyboardEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A000000000000000000001 /* KeyboardEvents.swift */; };
+		E5A000000000000000000012 /* KeyboardEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A000000000000000000001 /* KeyboardEvents.swift */; };
+		E5A000000000000000000013 /* KeyboardEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A000000000000000000001 /* KeyboardEvents.swift */; };
+		E5A000000000000000000021 /* Lessons.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A000000000000000000002 /* Lessons.swift */; };
+		E5A000000000000000000022 /* Lessons.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A000000000000000000002 /* Lessons.swift */; };
+		E5A000000000000000000031 /* LessonViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A000000000000000000003 /* LessonViews.swift */; };
+		E5A000000000000000000041 /* LessonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A000000000000000000004 /* LessonTests.swift */; };
+		E5A000000000000000000051 /* LessonPracticeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A000000000000000000005 /* LessonPracticeTests.swift */; };
+		E2A000000000000000000002 /* DictationWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A000000000000000000001 /* DictationWords.swift */; };
+		E2A000000000000000000003 /* DictationWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A000000000000000000001 /* DictationWords.swift */; };
+		E2A000000000000000000004 /* DictationWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A000000000000000000001 /* DictationWords.swift */; };
+		E2A000000000000000000006 /* DictationVocabulary.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A000000000000000000005 /* DictationVocabulary.swift */; };
+		E2A000000000000000000007 /* DictationVocabulary.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A000000000000000000005 /* DictationVocabulary.swift */; };
+		E2A000000000000000000009 /* DictationEditLearning.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A000000000000000000008 /* DictationEditLearning.swift */; };
+		E2A00000000000000000000A /* DictationEditLearning.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A000000000000000000008 /* DictationEditLearning.swift */; };
+		E2A00000000000000000000C /* MyWordsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A00000000000000000000B /* MyWordsView.swift */; };
+		E2A00000000000000000000E /* DictationWordsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A00000000000000000000D /* DictationWordsTests.swift */; };
+		E2A000000000000000000010 /* MyWordsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A00000000000000000000F /* MyWordsUITests.swift */; };
+		E1A000000000000000000101 /* SpokenFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000001 /* SpokenFormatting.swift */; };
+		E1A000000000000000000102 /* SpokenFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000001 /* SpokenFormatting.swift */; };
+		E1A000000000000000000103 /* VoiceDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000002 /* VoiceDictation.swift */; };
+		E1A000000000000000000104 /* VoiceDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000002 /* VoiceDictation.swift */; };
+		E1A000000000000000000105 /* VoiceSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000003 /* VoiceSettings.swift */; };
+		E1A000000000000000000106 /* VoiceSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000003 /* VoiceSettings.swift */; };
+		E1A000000000000000000107 /* VoiceSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000003 /* VoiceSettings.swift */; };
+		E1A000000000000000000108 /* VoiceSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000004 /* VoiceSettingsSection.swift */; };
+		E1A000000000000000000109 /* VoiceDictationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000005 /* VoiceDictationTests.swift */; };
+		E1A00000000000000000010A /* VoiceDictationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000006 /* VoiceDictationUITests.swift */; };
+		B07A00000000000000000B01 /* KeyboardBottomRowLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07A00000000000000000F01 /* KeyboardBottomRowLayout.swift */; };
+		B07A00000000000000000B02 /* KeyboardBottomRowLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07A00000000000000000F01 /* KeyboardBottomRowLayout.swift */; };
+		B07A00000000000000000B03 /* KeyboardBottomRowLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07A00000000000000000F01 /* KeyboardBottomRowLayout.swift */; };
+		B07A00000000000000000B04 /* BottomRowSolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07A00000000000000000F02 /* BottomRowSolver.swift */; };
+		B07A00000000000000000B05 /* BottomRowSolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07A00000000000000000F02 /* BottomRowSolver.swift */; };
+		B07A00000000000000000B06 /* BottomRowSolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07A00000000000000000F02 /* BottomRowSolver.swift */; };
+		B07A00000000000000000B07 /* BottomRowEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07A00000000000000000F03 /* BottomRowEditorView.swift */; };
+		B07A00000000000000000B08 /* BottomRowLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07A00000000000000000F04 /* BottomRowLayoutTests.swift */; };
+		B07A00000000000000000B09 /* KeycapRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EC0AB000000000000000F01 /* KeycapRendering.swift */; };
+		B07A00000000000000000B0A /* KeyboardLayoutData.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000180000000000000018 /* KeyboardLayoutData.swift */; };
+		5B5E00000000000000000011 /* SpokenSymbols.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B5E00000000000000000001 /* SpokenSymbols.swift */; };
+		5B5E00000000000000000012 /* SpokenSymbols.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B5E00000000000000000001 /* SpokenSymbols.swift */; };
+		5B5E00000000000000000013 /* SpokenSymbolsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B5E00000000000000000002 /* SpokenSymbolsTests.swift */; };
+		9A7E00000000000000000B01 /* ParakeetSpeechModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7E00000000000000000F01 /* ParakeetSpeechModel.swift */; };
+		9A7E00000000000000000B02 /* ParakeetSpeechModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7E00000000000000000F01 /* ParakeetSpeechModel.swift */; };
+		9A7E00000000000000000B03 /* ParakeetSpeechModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7E00000000000000000F01 /* ParakeetSpeechModel.swift */; };
+		9A7E00000000000000000B04 /* KeyboardParakeet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7E00000000000000000F02 /* KeyboardParakeet.swift */; };
+		9A7E00000000000000000B05 /* KeyboardParakeet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7E00000000000000000F02 /* KeyboardParakeet.swift */; };
+		9A7E00000000000000000B06 /* ParakeetModelDownload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7E00000000000000000F03 /* ParakeetModelDownload.swift */; };
+		9A7E00000000000000000B07 /* ParakeetRoutingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7E00000000000000000F04 /* ParakeetRoutingTests.swift */; };
+		9A7E00000000000000000B08 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 9A7E00000000000000000D01 /* FluidAudio */; };
+		9A7E00000000000000000B0A /* ParakeetDownloadPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7E00000000000000000F05 /* ParakeetDownloadPlan.swift */; };
+		9A7E00000000000000000B0B /* ParakeetDownloadPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7E00000000000000000F05 /* ParakeetDownloadPlan.swift */; };
+		9A7E00000000000000000B0C /* ParakeetDownloadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7E00000000000000000F06 /* ParakeetDownloadTests.swift */; };
+		9A7E00000000000000000B09 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 9A7E00000000000000000D02 /* FluidAudio */; };
+		E9A100000000000000000011 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = E9A100000000000000000001 /* PrivacyInfo.xcprivacy */; };
+		E9A100000000000000000012 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = E9A100000000000000000002 /* PrivacyInfo.xcprivacy */; };
+		B10000010000000000000001 /* AppGroupConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000001 /* AppGroupConfig.swift */; };
+		B10000950000000000000095 /* DictationVisualStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000950000000000000095 /* DictationVisualStyle.swift */; };
+		D7A510010000000000000001 /* OnDeviceSpeechModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500010000000000000001 /* OnDeviceSpeechModel.swift */; };
+		D7A520010000000000000001 /* OnDeviceSpeechModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500010000000000000001 /* OnDeviceSpeechModel.swift */; };
+		D7A530010000000000000001 /* OnDeviceSpeechModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500010000000000000001 /* OnDeviceSpeechModel.swift */; };
+		D7A520020000000000000002 /* SpeechRecognitionBackends.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500020000000000000002 /* SpeechRecognitionBackends.swift */; };
+		D7A530020000000000000002 /* SpeechRecognitionBackends.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500020000000000000002 /* SpeechRecognitionBackends.swift */; };
+		D7A520030000000000000003 /* DictationTextFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500030000000000000003 /* DictationTextFormatter.swift */; };
+		D7A510030000000000000003 /* DictationTextFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500030000000000000003 /* DictationTextFormatter.swift */; };
+		D7A530030000000000000003 /* DictationTextFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500030000000000000003 /* DictationTextFormatter.swift */; };
+		B10000050000000000000005 /* AereApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000050000000000000005 /* AereApp.swift */; };
+		B10000070000000000000007 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000070000000000000007 /* ContentView.swift */; };
+		B10000100000000000000010 /* HostTouchTelemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000250000000000000025 /* HostTouchTelemetry.swift */; };
+		B10000080000000000000008 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F10000080000000000000008 /* Assets.xcassets */; };
+		B10000090000000000000009 /* AereKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F20000020000000000000002 /* AereKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B20000010000000000000001 /* AppGroupConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000001 /* AppGroupConfig.swift */; };
+		B20000950000000000000095 /* DictationVisualStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000950000000000000095 /* DictationVisualStyle.swift */; };
+		B20000050000000000000005 /* KeyboardViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000110000000000000011 /* KeyboardViewModel.swift */; };
+		B20000060000000000000006 /* KeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000120000000000000012 /* KeyboardView.swift */; };
+		B20000070000000000000007 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000130000000000000013 /* KeyboardViewController.swift */; };
+		B20000080000000000000008 /* WebViewDictationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000160000000000000016 /* WebViewDictationEngine.swift */; };
+		B20000090000000000000009 /* KeyboardFeedbackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000170000000000000017 /* KeyboardFeedbackEngine.swift */; };
+		B20000100000000000000010 /* KeyboardLayoutData.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000180000000000000018 /* KeyboardLayoutData.swift */; };
+		B20000110000000000000011 /* TextPredictionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000190000000000000019 /* TextPredictionEngine.swift */; };
+		4EC0AB000000000000000B01 /* KeycapRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EC0AB000000000000000F01 /* KeycapRendering.swift */; };
+		4EC0AB000000000000000B02 /* KeycapRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EC0AB000000000000000F01 /* KeycapRendering.swift */; };
+		B20000120000000000000012 /* NativeKeyboardGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000200000000000000020 /* NativeKeyboardGridView.swift */; };
+		B20000130000000000000013 /* TouchTelemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000240000000000000024 /* TouchTelemetry.swift */; };
+		B30000130000000000000013 /* TouchTelemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000240000000000000024 /* TouchTelemetry.swift */; };
+		B30000010000000000000001 /* AutocorrectBehaviorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000210000000000000021 /* AutocorrectBehaviorTests.swift */; };
+		B30000020000000000000002 /* TextPredictionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000190000000000000019 /* TextPredictionEngine.swift */; };
+		B30000030000000000000003 /* KeyboardViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000110000000000000011 /* KeyboardViewModel.swift */; };
+		B30000040000000000000004 /* KeyboardLayoutData.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000180000000000000018 /* KeyboardLayoutData.swift */; };
+		B30000050000000000000005 /* KeyboardFeedbackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000170000000000000017 /* KeyboardFeedbackEngine.swift */; };
+		B30000060000000000000006 /* WebViewDictationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000160000000000000016 /* WebViewDictationEngine.swift */; };
+		B30000070000000000000007 /* AppGroupConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000001 /* AppGroupConfig.swift */; };
+		B30000950000000000000095 /* DictationVisualStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000950000000000000095 /* DictationVisualStyle.swift */; };
+		B30000110000000000000011 /* NativeKeyboardGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000200000000000000020 /* NativeKeyboardGridView.swift */; };
+		B30000120000000000000012 /* KeyboardFeaturesUnitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000220000000000000022 /* KeyboardFeaturesUnitTests.swift */; };
+		D5B1D0000000000000000B01 /* DuoSplitViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5B1D0000000000000000F01 /* DuoSplitViewTests.swift */; };
+		B4D0D0010000000000000001 /* DuoUnfoldedKeyboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1D0D0010000000000000001 /* DuoUnfoldedKeyboardTests.swift */; };
+		B40000010000000000000001 /* KeyboardEndToEndTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000230000000000000023 /* KeyboardEndToEndTests.swift */; };
+		E3A400000000000000000007 /* BarToolsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3A000000000000000000007 /* BarToolsUITests.swift */; };
+		B20000140000000000000014 /* EmojiData.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000260000000000000026 /* EmojiData.swift */; };
+		B20000150000000000000015 /* EmojiStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000270000000000000027 /* EmojiStore.swift */; };
+		B20000160000000000000016 /* EmojiKeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000280000000000000028 /* EmojiKeyboardView.swift */; };
+		B20000170000000000000017 /* emoji.json in Resources */ = {isa = PBXBuildFile; fileRef = F10000290000000000000029 /* emoji.json */; };
+		B30000140000000000000014 /* EmojiData.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000260000000000000026 /* EmojiData.swift */; };
+		B30000150000000000000015 /* EmojiStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000270000000000000027 /* EmojiStore.swift */; };
+		B30000160000000000000016 /* EmojiKeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000280000000000000028 /* EmojiKeyboardView.swift */; };
+		B30000170000000000000017 /* emoji.json in Resources */ = {isa = PBXBuildFile; fileRef = F10000290000000000000029 /* emoji.json */; };
+		B30000180000000000000018 /* EmojiKeyboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000300000000000000030 /* EmojiKeyboardTests.swift */; };
+		B20000430000000000000043 /* SwipeDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000430000000000000043 /* SwipeDecoder.swift */; };
+		B30000430000000000000043 /* SwipeDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000430000000000000043 /* SwipeDecoder.swift */; };
+		B30000440000000000000044 /* SwipeDecoderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000440000000000000044 /* SwipeDecoderTests.swift */; };
+		B20000400000000000000040 /* LanguageModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000400000000000000040 /* LanguageModel.swift */; };
+		AB1E0000000000000000B002 /* NeuralPredictor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1E0000000000000000F002 /* NeuralPredictor.swift */; };
+		B30000400000000000000040 /* LanguageModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000400000000000000040 /* LanguageModel.swift */; };
+		AB1E0000000000000000B003 /* NeuralPredictor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1E0000000000000000F002 /* NeuralPredictor.swift */; };
+		AE0A0000000000000000B002 /* RealWordRescorer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0A0000000000000000F001 /* RealWordRescorer.swift */; };
+		AE0A0000000000000000B003 /* RealWordRescorer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0A0000000000000000F001 /* RealWordRescorer.swift */; };
+		B20000410000000000000041 /* AutocorrectDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000410000000000000041 /* AutocorrectDecoder.swift */; };
+		B30000410000000000000041 /* AutocorrectDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000410000000000000041 /* AutocorrectDecoder.swift */; };
+		B20000420000000000000042 /* en_US.kbdict in Resources */ = {isa = PBXBuildFile; fileRef = F10000420000000000000042 /* en_US.kbdict */; };
+		AB1E0000000000000000B004 /* NextWord.mlmodelc in Resources */ = {isa = PBXBuildFile; fileRef = AB1E0000000000000000F003 /* NextWord.mlmodelc */; };
+		AB1E0000000000000000B006 /* nextword_vocab.bin in Resources */ = {isa = PBXBuildFile; fileRef = AB1E0000000000000000F004 /* nextword_vocab.bin */; };
+		B30000420000000000000042 /* en_US.kbdict in Resources */ = {isa = PBXBuildFile; fileRef = F10000420000000000000042 /* en_US.kbdict */; };
+		AB1E0000000000000000B005 /* NextWord.mlmodelc in Resources */ = {isa = PBXBuildFile; fileRef = AB1E0000000000000000F003 /* NextWord.mlmodelc */; };
+		AB1E0000000000000000B007 /* nextword_vocab.bin in Resources */ = {isa = PBXBuildFile; fileRef = AB1E0000000000000000F004 /* nextword_vocab.bin */; };
+		A7C1D0000000000000000011 /* DictationStreakView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C1D0000000000000000001 /* DictationStreakView.swift */; };
+		A7C1D0000000000000000012 /* DictationStreakView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C1D0000000000000000001 /* DictationStreakView.swift */; };
+		A7C1D0000000000000000013 /* DictationStreakTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C1D0000000000000000002 /* DictationStreakTests.swift */; };
+		7D1C00000000000000000B01 /* ScribbleDictationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D1C00000000000000000F01 /* ScribbleDictationView.swift */; };
+		7D1C00000000000000000B02 /* ScribbleInkGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D1C00000000000000000F02 /* ScribbleInkGeometry.swift */; };
+		7E4E000100000000000B0000 /* InkPrimitives.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E4E00010000000000000F00 /* InkPrimitives.swift */; };
+		7E4E000400000000000B0000 /* InkBarControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E4E00040000000000000F00 /* InkBarControls.swift */; };
+		7D1C00000000000000000B11 /* ScribbleDictationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D1C00000000000000000F01 /* ScribbleDictationView.swift */; };
+		7D1C00000000000000000B12 /* ScribbleInkGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D1C00000000000000000F02 /* ScribbleInkGeometry.swift */; };
+		7E4E000100000000000B0001 /* InkPrimitives.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E4E00010000000000000F00 /* InkPrimitives.swift */; };
+		7E4E000400000000000B0001 /* InkBarControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E4E00040000000000000F00 /* InkBarControls.swift */; };
+		7D1C00000000000000000B13 /* ScribbleDictationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D1C00000000000000000F03 /* ScribbleDictationTests.swift */; };
+		7E4E000700000000000B0000 /* DictationBarInkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E4E00070000000000000F00 /* DictationBarInkTests.swift */; };
+		D5B1D0000000000000000B02 /* DuoSplitViewKeyboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5B1D0000000000000000F02 /* DuoSplitViewKeyboardTests.swift */; };
+		D5B1D0000000000000000B10 /* SplitKeyboardOrientationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5B1D0000000000000000F10 /* SplitKeyboardOrientationTests.swift */; };
+		B1A4C0DE000000000000B001 /* KeyboardLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1A4C0DE000000000000F001 /* KeyboardLifecycleTests.swift */; };
+		A7C1D0000000000000000014 /* KeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000120000000000000012 /* KeyboardView.swift */; };
+		B10000500000000000000050 /* AppBrand.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000500000000000000050 /* AppBrand.swift */; };
+		B30000500000000000000050 /* AppBrand.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000500000000000000050 /* AppBrand.swift */; };
+		B10000510000000000000051 /* KeyboardSetupStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000510000000000000051 /* KeyboardSetupStatus.swift */; };
+		B20000510000000000000051 /* KeyboardSetupStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000510000000000000051 /* KeyboardSetupStatus.swift */; };
+		B30000510000000000000051 /* KeyboardSetupStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000510000000000000051 /* KeyboardSetupStatus.swift */; };
+		B10000520000000000000052 /* LaunchOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000520000000000000052 /* LaunchOptions.swift */; };
+		B30000520000000000000052 /* LaunchOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000520000000000000052 /* LaunchOptions.swift */; };
+		B10000530000000000000053 /* KeyboardSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000530000000000000053 /* KeyboardSettings.swift */; };
+		B30000530000000000000053 /* KeyboardSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000530000000000000053 /* KeyboardSettings.swift */; };
+		B10000550000000000000055 /* StyledComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000550000000000000055 /* StyledComponents.swift */; };
+		B10000560000000000000056 /* KeyboardStatusMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000560000000000000056 /* KeyboardStatusMonitor.swift */; };
+		B10000570000000000000057 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000570000000000000057 /* HomeView.swift */; };
+		B10000580000000000000058 /* SettingsPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000580000000000000058 /* SettingsPages.swift */; };
+		B10000590000000000000059 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000590000000000000059 /* AboutView.swift */; };
+		B10000600000000000000060 /* DeveloperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000600000000000000060 /* DeveloperView.swift */; };
+		B10000610000000000000061 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000610000000000000061 /* OnboardingView.swift */; };
+		B30000620000000000000062 /* KeyboardAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000620000000000000062 /* KeyboardAppTests.swift */; };
+		B10000630000000000000063 /* THIRD_PARTY_NOTICES.md in Resources */ = {isa = PBXBuildFile; fileRef = F10000630000000000000063 /* THIRD_PARTY_NOTICES.md */; };
+		C1EA00000000000000000011 /* DictationCleanupStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1EA00000000000000000001 /* DictationCleanupStyle.swift */; };
+		C1EA00000000000000000012 /* DictationCleanupStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1EA00000000000000000001 /* DictationCleanupStyle.swift */; };
+		C1EA00000000000000000013 /* DictationCleanupStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1EA00000000000000000001 /* DictationCleanupStyle.swift */; };
+		C1EA00000000000000000021 /* FillerWordCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1EA00000000000000000002 /* FillerWordCleaner.swift */; };
+		C1EA00000000000000000022 /* FillerWordCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1EA00000000000000000002 /* FillerWordCleaner.swift */; };
+		C1EA00000000000000000023 /* FillerWordCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1EA00000000000000000002 /* FillerWordCleaner.swift */; };
+		C1EA00000000000000000031 /* DictationCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1EA00000000000000000003 /* DictationCleaner.swift */; };
+		C1EA00000000000000000032 /* DictationCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1EA00000000000000000003 /* DictationCleaner.swift */; };
+		C1EA00000000000000000033 /* DictationCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1EA00000000000000000003 /* DictationCleaner.swift */; };
+		C1EA00000000000000000041 /* DictationCleanupSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1EA00000000000000000004 /* DictationCleanupSettingsView.swift */; };
+		D7A51014000000000000014A /* DictationTranslationSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A50014000000000000014A /* DictationTranslationSettingsView.swift */; };
+		C1EA00000000000000000053 /* DictationCleanupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1EA00000000000000000005 /* DictationCleanupTests.swift */; };
+		D7A530040000000000000004 /* DictationFormattingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500040000000000000004 /* DictationFormattingTests.swift */; };
+		D7A530050000000000000005 /* PerformanceBenchmarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500050000000000000005 /* PerformanceBenchmarks.swift */; };
+		D7A530060000000000000006 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000130000000000000013 /* KeyboardViewController.swift */; };
+		D7A520070000000000000007 /* KeyboardSignpost.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500070000000000000007 /* KeyboardSignpost.swift */; };
+		D7A530070000000000000007 /* KeyboardSignpost.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500070000000000000007 /* KeyboardSignpost.swift */; };
+		D7A520080000000000000008 /* FieldContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500080000000000000008 /* FieldContext.swift */; };
+		D7A530080000000000000008 /* FieldContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500080000000000000008 /* FieldContext.swift */; };
+		D7A530090000000000000009 /* FieldPrivacyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500090000000000000009 /* FieldPrivacyTests.swift */; };
+		D7A530150000000000000009 /* KeyboardBarFeaturesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500150000000000000009 /* KeyboardBarFeaturesTests.swift */; };
+		D7A530160000000000000016 /* SwipeReplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500160000000000000016 /* SwipeReplayTests.swift */; };
+		D7A5AAA30002000000000000 /* BrandTypoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A5AAA30001000000000000 /* BrandTypoTests.swift */; };
+		D7A5AAA20002000000000000 /* SwipeSpacingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A5AAA20001000000000000 /* SwipeSpacingTests.swift */; };
+		D7A5AAA10002000000000000 /* PauseCommitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A5AAA10001000000000000 /* PauseCommitTests.swift */; };
+		D7A5100A000000000000000A /* MyInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A5000A000000000000000A /* MyInfo.swift */; };
+		D7A51013000000000000000A /* DictationTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A50013000000000000000A /* DictationTranslation.swift */; };
+		D7A5200A000000000000000A /* MyInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A5000A000000000000000A /* MyInfo.swift */; };
+		D7A52013000000000000000A /* DictationTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A50013000000000000000A /* DictationTranslation.swift */; };
+		D7A5300A000000000000000A /* MyInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A5000A000000000000000A /* MyInfo.swift */; };
+		D7A53013000000000000000A /* DictationTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A50013000000000000000A /* DictationTranslation.swift */; };
+		D7A5200B000000000000000B /* SmartChips.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A5000B000000000000000B /* SmartChips.swift */; };
+		D7A5300B000000000000000B /* SmartChips.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A5000B000000000000000B /* SmartChips.swift */; };
+		D7A5100C000000000000000C /* SmartSuggestionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A5000C000000000000000C /* SmartSuggestionsView.swift */; };
+		D7A5300D000000000000000D /* SmartChipsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A5000D000000000000000D /* SmartChipsTests.swift */; };
+		E3A200000000000000000001 /* BarTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3A000000000000000000001 /* BarTools.swift */; };
+		E3A300000000000000000001 /* BarTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3A000000000000000000001 /* BarTools.swift */; };
+		E3A200000000000000000002 /* ClipboardHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3A000000000000000000002 /* ClipboardHistory.swift */; };
+		E3A300000000000000000002 /* ClipboardHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3A000000000000000000002 /* ClipboardHistory.swift */; };
+		E3A200000000000000000003 /* WritingTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3A000000000000000000003 /* WritingTools.swift */; };
+		E3A300000000000000000003 /* WritingTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3A000000000000000000003 /* WritingTools.swift */; };
+		E3A200000000000000000004 /* PhotoTextScan.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3A000000000000000000004 /* PhotoTextScan.swift */; };
+		E3A300000000000000000004 /* PhotoTextScan.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3A000000000000000000004 /* PhotoTextScan.swift */; };
+		E3A100000000000000000005 /* BarFeatureSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3A000000000000000000005 /* BarFeatureSettings.swift */; };
+		E3A200000000000000000005 /* BarFeatureSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3A000000000000000000005 /* BarFeatureSettings.swift */; };
+		E3A300000000000000000005 /* BarFeatureSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3A000000000000000000005 /* BarFeatureSettings.swift */; };
+		E3A300000000000000000006 /* BarToolsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3A000000000000000000006 /* BarToolsTests.swift */; };
+		E10A00000000000000000002 /* ProofreadGrammarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10A00000000000000000001 /* ProofreadGrammarTests.swift */; };
+		D7A5300E000000000000000E /* TypingReplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A5000E000000000000000E /* TypingReplayTests.swift */; };
+		D7A5304D0000000000004D4D /* MultiWordAutocorrectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A5004D0000000000004D4D /* MultiWordAutocorrectTests.swift */; };
+		D7A5305E00000000000E5E5E /* SpaceMergeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A5005E00000000000E5E5E /* SpaceMergeTests.swift */; };
+		AE0A0000000000000000B004 /* RealWordCorrectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0A0000000000000000F002 /* RealWordCorrectionTests.swift */; };
+		D7A5300F000000000000000F /* TypingReplayCorpus.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A5000F000000000000000F /* TypingReplayCorpus.swift */; };
+		E7A53E020000000000000E02 /* PredictionReplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A50E020000000000000E02 /* PredictionReplayTests.swift */; };
+		E7A53E010000000000000E01 /* EvalCorpus.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A50E010000000000000E01 /* EvalCorpus.swift */; };
+		AB1E0000000000000000B001 /* NeuralPredictionReplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1E0000000000000000F001 /* NeuralPredictionReplayTests.swift */; };
+		D7A52010000000000000010A /* TouchModelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A50010000000000000010A /* TouchModelStore.swift */; };
+		D7A53010000000000000010A /* TouchModelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A50010000000000000010A /* TouchModelStore.swift */; };
+		D7A52011000000000000011A /* PersonalLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A50011000000000000011A /* PersonalLanguage.swift */; };
+		D7A52012000000000000011A /* KeyboardBarFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A50012000000000000011A /* KeyboardBarFeatures.swift */; };
+		D7A52014000000000000011A /* TrackpadLineNavigator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A50014000000000000011A /* TrackpadLineNavigator.swift */; };
+		D7A53014000000000000011A /* TrackpadLineNavigator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A50014000000000000011A /* TrackpadLineNavigator.swift */; };
+		D7A530160000000000000009 /* TrackpadVerticalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500160000000000000009 /* TrackpadVerticalTests.swift */; };
+		D7A53011000000000000011A /* PersonalLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A50011000000000000011A /* PersonalLanguage.swift */; };
+		D7A53012000000000000011A /* KeyboardBarFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A50012000000000000011A /* KeyboardBarFeatures.swift */; };
+		5C2100000000000000000B01 /* ScribbleKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C2100000000000000000F01 /* ScribbleKit.swift */; };
+		5C2100000000000000000B02 /* ScribbleShapes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C2100000000000000000F02 /* ScribbleShapes.swift */; };
+		5C2100000000000000000B03 /* ScribbleComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C2100000000000000000F03 /* ScribbleComponents.swift */; };
+		5C2100000000000000000B04 /* ScribbleAnimations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C2100000000000000000F04 /* ScribbleAnimations.swift */; };
+		5C2100000000000000000B05 /* ScribbleOnboardingArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C2100000000000000000F05 /* ScribbleOnboardingArt.swift */; };
+		D5B1D0000000000000000B03 /* WebFormTestPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5B1D0000000000000000F03 /* WebFormTestPage.swift */; };
+		5C2100000000000000000B06 /* ScribbleGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C2100000000000000000F06 /* ScribbleGallery.swift */; };
+		AA00C6EA85EEB412384D70D9 /* HeldDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA009A71FBC73B62805F4C01 /* HeldDictation.swift */; };
+		AA0016232CFCFDE0345A1BDB /* HeldDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA009A71FBC73B62805F4C01 /* HeldDictation.swift */; };
+		AA008979352FB9FBFDD0AFB5 /* HeldDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA009A71FBC73B62805F4C01 /* HeldDictation.swift */; };
+		AA00F4CE2757610AC8BA478D /* KeyboardLanguages.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA003422AD3C575E51F8DCA5 /* KeyboardLanguages.swift */; };
+		AA00330E03A22E5CC7588E1A /* KeyboardLanguages.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA003422AD3C575E51F8DCA5 /* KeyboardLanguages.swift */; };
+		AA0051B9CFCC2D41AC05F2ED /* KeyboardLanguages.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA003422AD3C575E51F8DCA5 /* KeyboardLanguages.swift */; };
+		AA518D338D0A06EA455AF884 /* TypingLanguageLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA510AF43913AD55D2DA1B78 /* TypingLanguageLayout.swift */; };
+		AA51DE21C58C4E623CDAF88A /* LanguageFolding.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA51ECD42521ABAC09455F4B /* LanguageFolding.swift */; };
+		AA5189756AA4BA41C8E5DD1C /* TypingLanguageEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA51F38150AEBC9E96B4638B /* TypingLanguageEngine.swift */; };
+		AA518C4D66576FACB7F5083F /* TypingLanguageState.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5134FBBE69B66CCF97F818 /* TypingLanguageState.swift */; };
+		AA518CD1846E4909E4A213CB /* TypingLanguageState.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5134FBBE69B66CCF97F818 /* TypingLanguageState.swift */; };
+		AA512EE79DB11764F4F87172 /* TypingLanguageState.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5134FBBE69B66CCF97F818 /* TypingLanguageState.swift */; };
+		AA51D27FD4BA1D06EB220F69 /* TypingLanguageLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA510AF43913AD55D2DA1B78 /* TypingLanguageLayout.swift */; };
+		AA5159946E69A86D63BCD23C /* LanguageFolding.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA51ECD42521ABAC09455F4B /* LanguageFolding.swift */; };
+		AA513CE4DBA92525DA04C2F1 /* TypingLanguageEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA51F38150AEBC9E96B4638B /* TypingLanguageEngine.swift */; };
+		AA51DBE3E6C6D1A4F6F274EB /* TypingLanguagesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA51E249CE6E2A04B93F1A3F /* TypingLanguagesTests.swift */; };
+		AA514390FB9E0F3DCC9E3B5D /* es_fixture.kbdict in Resources */ = {isa = PBXBuildFile; fileRef = AA51DB55CE46CFC9916E8B41 /* es_fixture.kbdict */; };
+		AA5172C276FB38B9706F904E /* fr_fixture.kbdict in Resources */ = {isa = PBXBuildFile; fileRef = AA51572E1FEA8180AE3D9A6A /* fr_fixture.kbdict */; };
+		AA513C222DA2BB96F857E892 /* de_fixture.kbdict in Resources */ = {isa = PBXBuildFile; fileRef = AA511C6821AA2FA83F2FAF04 /* de_fixture.kbdict */; };
+		AA51771A7A09AE2946687078 /* pt_fixture.kbdict in Resources */ = {isa = PBXBuildFile; fileRef = AA51B7DCBDD6F7408CA6BAC1 /* pt_fixture.kbdict */; };
+		AA510491FF5A64CBC44B691B /* LanguagesSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA51CD89D7AA9E3FEBB97B28 /* LanguagesSettingsView.swift */; };
+		AA51BF94B351F3A96CA36F7F /* TypingLanguagesUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA514519852E547C81DD1C1D /* TypingLanguagesUITests.swift */; };
+		AA50B9716FE390FCA292604B /* es_ES.kbdict in Resources */ = {isa = PBXBuildFile; fileRef = AA50397A87BEB9FB4D004E27 /* es_ES.kbdict */; };
+		AA50458F00BB1DF3B9E65EE8 /* es_ES.kbdict in Resources */ = {isa = PBXBuildFile; fileRef = AA50397A87BEB9FB4D004E27 /* es_ES.kbdict */; };
+		AA50198EEE46060617D2DD5E /* es_ES.accents.tsv in Resources */ = {isa = PBXBuildFile; fileRef = AA50246DDF80F26AE0F9FEA2 /* es_ES.accents.tsv */; };
+		AA508417285AEBD96FCEF470 /* es_ES.accents.tsv in Resources */ = {isa = PBXBuildFile; fileRef = AA50246DDF80F26AE0F9FEA2 /* es_ES.accents.tsv */; };
+		AA50B3A22C32779038CD8452 /* en_es.homographs.tsv in Resources */ = {isa = PBXBuildFile; fileRef = AA507EBD00D05811D78D57CD /* en_es.homographs.tsv */; };
+		AA5087D9FA972AE2131401A3 /* en_es.homographs.tsv in Resources */ = {isa = PBXBuildFile; fileRef = AA507EBD00D05811D78D57CD /* en_es.homographs.tsv */; };
+		AA50FB11E57EAFD1C6BF89EF /* fr_FR.kbdict in Resources */ = {isa = PBXBuildFile; fileRef = AA50B7C9F90B201A9F3B671D /* fr_FR.kbdict */; };
+		AA503C354B0FC0C21BC0BE9E /* fr_FR.kbdict in Resources */ = {isa = PBXBuildFile; fileRef = AA50B7C9F90B201A9F3B671D /* fr_FR.kbdict */; };
+		AA5064C0A18A0CF52492301F /* fr_FR.accents.tsv in Resources */ = {isa = PBXBuildFile; fileRef = AA50187AC51E3E0614E94700 /* fr_FR.accents.tsv */; };
+		AA50732FAD8EC6A2129926DE /* fr_FR.accents.tsv in Resources */ = {isa = PBXBuildFile; fileRef = AA50187AC51E3E0614E94700 /* fr_FR.accents.tsv */; };
+		AA50525E53A9B2C6CEE04B7C /* en_fr.homographs.tsv in Resources */ = {isa = PBXBuildFile; fileRef = AA502AD52E889BA018EFA67A /* en_fr.homographs.tsv */; };
+		AA507A1A60BA0F35B095E8B4 /* en_fr.homographs.tsv in Resources */ = {isa = PBXBuildFile; fileRef = AA502AD52E889BA018EFA67A /* en_fr.homographs.tsv */; };
+		AA50B513B174F9C82E7053CE /* de_DE.kbdict in Resources */ = {isa = PBXBuildFile; fileRef = AA506EFA2B1D6F6A0396D1F9 /* de_DE.kbdict */; };
+		AA506BFD64CFA3BDD219B383 /* de_DE.kbdict in Resources */ = {isa = PBXBuildFile; fileRef = AA506EFA2B1D6F6A0396D1F9 /* de_DE.kbdict */; };
+		AA500A204389C7D7C96F71FE /* de_DE.accents.tsv in Resources */ = {isa = PBXBuildFile; fileRef = AA5051DE6B0BD77F0E4C3946 /* de_DE.accents.tsv */; };
+		AA50C55271361B16424F0131 /* de_DE.accents.tsv in Resources */ = {isa = PBXBuildFile; fileRef = AA5051DE6B0BD77F0E4C3946 /* de_DE.accents.tsv */; };
+		AA50E8E32F45DD8C1CB32BDF /* en_de.homographs.tsv in Resources */ = {isa = PBXBuildFile; fileRef = AA50561CD851E2707DBA6503 /* en_de.homographs.tsv */; };
+		AA50EB144E323CC3D939CCB6 /* en_de.homographs.tsv in Resources */ = {isa = PBXBuildFile; fileRef = AA50561CD851E2707DBA6503 /* en_de.homographs.tsv */; };
+		AA50211E5C45D87456D8AD70 /* pt_BR.kbdict in Resources */ = {isa = PBXBuildFile; fileRef = AA50EF3D2D72F5BF37D66796 /* pt_BR.kbdict */; };
+		AA5084430AEE588B809E6431 /* pt_BR.kbdict in Resources */ = {isa = PBXBuildFile; fileRef = AA50EF3D2D72F5BF37D66796 /* pt_BR.kbdict */; };
+		AA508B89043BF762C8A10353 /* pt_BR.accents.tsv in Resources */ = {isa = PBXBuildFile; fileRef = AA503F0EB2795B6F4BE0B169 /* pt_BR.accents.tsv */; };
+		AA501560AABC4A1AD266D224 /* pt_BR.accents.tsv in Resources */ = {isa = PBXBuildFile; fileRef = AA503F0EB2795B6F4BE0B169 /* pt_BR.accents.tsv */; };
+		AA50F07468C7B321F59B5B7D /* en_pt.homographs.tsv in Resources */ = {isa = PBXBuildFile; fileRef = AA50EFDCBA2B91A0CBE9D1B1 /* en_pt.homographs.tsv */; };
+		AA501CBBD301BD7C3D3C1DED /* en_pt.homographs.tsv in Resources */ = {isa = PBXBuildFile; fileRef = AA50EFDCBA2B91A0CBE9D1B1 /* en_pt.homographs.tsv */; };
+		AA50A124C136D37218ADBF01 /* LanguageDataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA50AB3B15ADA00C77766865 /* LanguageDataTests.swift */; };
+		AA4000000000000000000B01 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = AA4000000000000000000D01 /* FluidAudio */; };
+		AA40E5E9E8710E6DC34C0951 /* SpeechRecognitionBackends.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A500020000000000000002 /* SpeechRecognitionBackends.swift */; };
+		AA400C698C1F81148B2C0806 /* KeyboardParakeet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7E00000000000000000F02 /* KeyboardParakeet.swift */; };
+		AA4057BB460D89AC22850E6C /* SpokenSymbols.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B5E00000000000000000001 /* SpokenSymbols.swift */; };
+		AA4026620CA084985334F9F1 /* SpokenFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000001 /* SpokenFormatting.swift */; };
+		AA40E7595413FD5B5A580C5F /* DictationVocabulary.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A000000000000000000005 /* DictationVocabulary.swift */; };
+		AA409F2D873DECB678D6038C /* KeyboardBarFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A50012000000000000011A /* KeyboardBarFeatures.swift */; };
+		AA402E089342D1A43459B591 /* OutsideDictationController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA40FC8CEA73521A8D4671E4 /* OutsideDictationController.swift */; };
+		AA408B0F0920E4EBFEEE21D8 /* OutsideDictationController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA40FC8CEA73521A8D4671E4 /* OutsideDictationController.swift */; };
+		AA40600832D0F1C7F4C50FB4 /* OutsideDictationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA4008582E08FCFD2F9426B1 /* OutsideDictationEngine.swift */; };
+		AA4089BF3592605E1222D7E9 /* OutsideDictationLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA40CFA6418ED678EDF442A4 /* OutsideDictationLiveActivity.swift */; };
+		AA407DC877F723990738B374 /* OutsideDictationShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA40934EDDCBE86F6B89D51E /* OutsideDictationShortcuts.swift */; };
+		AA400714C56D8EF3DBD32357 /* OutsideDictationKeyboardShims.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA40EB5D6ECFAA79A5196B54 /* OutsideDictationKeyboardShims.swift */; };
+		AA407369C519DC6D69CE30D3 /* OutsideDictationSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA40B3C5F577C28060160460 /* OutsideDictationSection.swift */; };
+		AA405123E6C28439C6337221 /* OutsideDictationActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA40330744377600956DD06F /* OutsideDictationActivity.swift */; };
+		AA407B4530432D75B293F32F /* OutsideDictationActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA40330744377600956DD06F /* OutsideDictationActivity.swift */; };
+		AA40B5ADCF89D8CC0D6A8DE6 /* EmojiData.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000260000000000000026 /* EmojiData.swift */; };
+		AA406FEC55ABC06A488E89EA /* emoji.json in Resources */ = {isa = PBXBuildFile; fileRef = F10000290000000000000029 /* emoji.json */; };
+		AA4000000000000000000B02 /* AereWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA4000000000000000000F01 /* AereWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AA404D48C799F1BB185570F7 /* AereWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA40CA40F92772C24DD2B662 /* AereWidgetsBundle.swift */; };
+		AA4018E5545D53B0EF99E49B /* AereDictationControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA409C7122BDAB1740FFEDF5 /* AereDictationControl.swift */; };
+		AA40AEC81B6AD0F6B2038423 /* AereDictationLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA408D4CB3F5BB7C5B3B36BC /* AereDictationLiveActivity.swift */; };
+		AA40CC8FB207FF724DAC0AFC /* OutsideDictationActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA40330744377600956DD06F /* OutsideDictationActivity.swift */; };
+		AA40B0CCEA9712624D3EE73C /* OutsideDictationPolisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA4077B62A94A1A67BA4930E /* OutsideDictationPolisher.swift */; };
+		AA4091B47F5BD812A12B2746 /* OutsideDictationPolisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA4077B62A94A1A67BA4930E /* OutsideDictationPolisher.swift */; };
+		AA40845BDFBD9505BA975260 /* OutsideDictationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA4094F0B445851BAA7768BA /* OutsideDictationTests.swift */; };
+		AA405B1FE05F6891C8B604D6 /* OutsideDictationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA4054524C506D098680A76B /* OutsideDictationUITests.swift */; };
+		AA10B2B4FD0100C4FD935F2A /* DictationInputSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1012FA92736015070FE77A /* DictationInputSettings.swift */; };
+		AA107E9EE54A5457E93FBCB9 /* DictationInputSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1012FA92736015070FE77A /* DictationInputSettings.swift */; };
+		AA108D628FBF0759F207365F /* DictationInputSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1012FA92736015070FE77A /* DictationInputSettings.swift */; };
+		AA10F39215084E623F9DDD2D /* MicrophoneSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA10D49DF1F126BC7E380CE8 /* MicrophoneSettingsSection.swift */; };
+		AA103FE5382701DE7A68DE2A /* HeldDictationRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1086944EE2204A04AA56AD /* HeldDictationRecording.swift */; };
+		AA10B2ECA26E41751C302684 /* HeldDictationRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1086944EE2204A04AA56AD /* HeldDictationRecording.swift */; };
+		AA100BC56A13AA42642DEF7B /* HeldDictationRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA102C95F1A0F085F8882832 /* HeldDictationRecovery.swift */; };
+		AA100F5D8BD1D4901C800073 /* HeldDictationRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA102C95F1A0F085F8882832 /* HeldDictationRecovery.swift */; };
+		AA10378570EC17523AE71C3F /* HeldDictationChipView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA10B3EB8484233613D8C36B /* HeldDictationChipView.swift */; };
+		AA10E06DB40D66117DA2E3F7 /* HeldDictationChipView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA10B3EB8484233613D8C36B /* HeldDictationChipView.swift */; };
+		AA109879CE952BC60BA0C805 /* KeyboardViewController+HeldDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA10F3B720AF8EDB4D1EC989 /* KeyboardViewController+HeldDictation.swift */; };
+		AA103C66C3ED84545662C888 /* KeyboardViewController+HeldDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA10F3B720AF8EDB4D1EC989 /* KeyboardViewController+HeldDictation.swift */; };
+		AA10D322D07EBF13F313E707 /* DictationReliabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1064E3017316C59A2D996E /* DictationReliabilityTests.swift */; };
+		AA105E93BF94335272C213C7 /* HeldDictationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA10859FC5860FCEFAE7824E /* HeldDictationUITests.swift */; };
+		AA5124C1AEDC4E1C4E0AC1F5 /* typing-sets.txt in Resources */ = {isa = PBXBuildFile; fileRef = AA512D1673C820BA2E6253D9 /* typing-sets.txt */; };
+		AA607C43023759DEE3EC7BE4 /* MultilingualDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA60A35BF0E489604D83974E /* MultilingualDictation.swift */; };
+		AA60401301B2E53987F3B064 /* MultilingualDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA60A35BF0E489604D83974E /* MultilingualDictation.swift */; };
+		AA60E7FDB88E686C6BE91DB9 /* MultilingualDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA60A35BF0E489604D83974E /* MultilingualDictation.swift */; };
+		AA60E6029A241E01DAC4F245 /* SpokenSymbolsLanguages.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA603790BFDF0E50407614E0 /* SpokenSymbolsLanguages.swift */; };
+		AA60657F1A89CFFFD4D1EF05 /* SpokenSymbolsLanguages.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA603790BFDF0E50407614E0 /* SpokenSymbolsLanguages.swift */; };
+		AA6050D835F7D3E4866C352E /* VoiceCommandLanguages.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA60449A81E50A86E248CB53 /* VoiceCommandLanguages.swift */; };
+		AA6044F8076E4085C10D610E /* VoiceCommandLanguages.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA60449A81E50A86E248CB53 /* VoiceCommandLanguages.swift */; };
+		AA6028E40EFDDB5530C1A33E /* TwoLanguageMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA603A5CDBBF532CDD83B69F /* TwoLanguageMerge.swift */; };
+		AA608159013B13B21ADE6BD0 /* TwoLanguageMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA603A5CDBBF532CDD83B69F /* TwoLanguageMerge.swift */; };
+		AA60C63C25A6C3A10B04DC57 /* TwoLanguageDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA60BF36D8BC60BD3161F273 /* TwoLanguageDictation.swift */; };
+		AA604E91C0FFDB22F9B52300 /* TwoLanguageDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA60BF36D8BC60BD3161F273 /* TwoLanguageDictation.swift */; };
+		AA606EEE55C7E38095A6487E /* MultilingualDictationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA60E0187B56FCC4DF8F4AB4 /* MultilingualDictationTests.swift */; };
+		AA60CE423CEB4B2D406058C0 /* TwoLanguageMergeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA606D43B803F69364668F84 /* TwoLanguageMergeTests.swift */; };
+		AA70B112D4C326C0D5733697 /* SpokenSymbolsLanguages.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA603790BFDF0E50407614E0 /* SpokenSymbolsLanguages.swift */; };
+		AA70F0F3ADCE2088345BFBC5 /* TwoLanguageDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA60BF36D8BC60BD3161F273 /* TwoLanguageDictation.swift */; };
+		AA70236B76161B381D043E1A /* TwoLanguageMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA603A5CDBBF532CDD83B69F /* TwoLanguageMerge.swift */; };
+		AA3056B07C41797CF383AC30 /* KeyLookRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA305E0B65DD0FA12BE7BE26 /* KeyLookRenderTests.swift */; };
+		AA308A7F68504DAF6ACD39D7 /* KeyColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA300D375C100384DD93AFD5 /* KeyColors.swift */; };
+		AA3085D2DD37B777498C52E8 /* KeyColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA300D375C100384DD93AFD5 /* KeyColors.swift */; };
+		AA30EFD1D675626456BB9BAB /* KeyColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA300D375C100384DD93AFD5 /* KeyColors.swift */; };
+		AA3073EDD22EC04F045A5C37 /* KeyFlickSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA30E54CA779E35E6968F4D0 /* KeyFlickSettings.swift */; };
+		AA30578CCC7811F1ED05643F /* KeyFlickSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA30E54CA779E35E6968F4D0 /* KeyFlickSettings.swift */; };
+		AA303CEFE65732FCE9ED3B7D /* KeyFlickSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA30E54CA779E35E6968F4D0 /* KeyFlickSettings.swift */; };
+		AA30F8388727CA4D41E5A231 /* KeyInkKeycaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA308F5F34079129EE650F87 /* KeyInkKeycaps.swift */; };
+		AA300134CFC7C806F310FC5B /* KeyInkKeycaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA308F5F34079129EE650F87 /* KeyInkKeycaps.swift */; };
+		AA3010007F1FF2E76F766E13 /* KeyInkKeycaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA308F5F34079129EE650F87 /* KeyInkKeycaps.swift */; };
+		AA30CBA3722D8FC85B0B05ED /* KeyFlicks.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA301BCFC1CBE1211DA8C7BF /* KeyFlicks.swift */; };
+		AA30A027E245F676CA960EF9 /* KeyFlicks.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA301BCFC1CBE1211DA8C7BF /* KeyFlicks.swift */; };
+		AA3032ADE85EEA48C97D141E /* KeyFlicks.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA301BCFC1CBE1211DA8C7BF /* KeyFlicks.swift */; };
+		AA30000000000000000E1A01 /* InkPrimitives.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E4E00010000000000000F00 /* InkPrimitives.swift */; };
+		AA30A02001570445531C172B /* KeyLookSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA3026033F86A3688FA4C314 /* KeyLookSettingsSection.swift */; };
+		AA3061F0A4A627076DD18AF4 /* KeyColorsAndFlicksTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA30088F1B92A2E5D0EEDC8D /* KeyColorsAndFlicksTests.swift */; };
+		AA30446366EBA8B1CEA04B4F /* KeyLookUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA306E8785B0435F9E626205 /* KeyLookUITests.swift */; };
+		AA20EC9115E506C6D094A9E2 /* ContextSmartsSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA204DE71176CE185D0B2A52 /* ContextSmartsSettings.swift */; };
+		AA206074A28DABADD74EC387 /* ContextSmartsSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA204DE71176CE185D0B2A52 /* ContextSmartsSettings.swift */; };
+		AA20FD5AF692C92679D2455F /* ContextSmartsSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA204DE71176CE185D0B2A52 /* ContextSmartsSettings.swift */; };
+		AA209AE632C5BE04C006F7A7 /* FieldVocabulary.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2091E1C8D2C426235A8A78 /* FieldVocabulary.swift */; };
+		AA208C238AEB8C6D99A56048 /* FieldVocabulary.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2091E1C8D2C426235A8A78 /* FieldVocabulary.swift */; };
+		AA20A7FAEBBA6D7F5DA93B3C /* EmojiMeaning.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20E7D8DF11C34866C82F18 /* EmojiMeaning.swift */; };
+		AA20E1BF0BB65E9A021F3BAF /* EmojiMeaning.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20E7D8DF11C34866C82F18 /* EmojiMeaning.swift */; };
+		AA209183D0AAE94F37844FAC /* emoji_meaning.txt in Resources */ = {isa = PBXBuildFile; fileRef = AA207F078B63916926AD330A /* emoji_meaning.txt */; };
+		AA20A4B75E4EB369FB47A91E /* emoji_meaning.txt in Resources */ = {isa = PBXBuildFile; fileRef = AA207F078B63916926AD330A /* emoji_meaning.txt */; };
+		AA20FB64255496930DC42624 /* ContextSmartsToggleRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20BE1DE860803D14FC3596 /* ContextSmartsToggleRows.swift */; };
+		AA20BB15E49E408CCE4F849B /* ContextSmartsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20B2172EE9096545D0337A /* ContextSmartsTests.swift */; };
+		AA20BE94065F84B285973F3A /* ContextSmartsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA204DF3FE2D7F3C2A2FD062 /* ContextSmartsUITests.swift */; };
+		AA70B57D4262E20581443C22 /* FieldVocabulary.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2091E1C8D2C426235A8A78 /* FieldVocabulary.swift */; };
+		AA7095B3CB34B1D95C45A287 /* LanguageModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000400000000000000040 /* LanguageModel.swift */; };
+		AA70C22F60F48230968FD341 /* KeyboardViewModel+FieldWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA7047A3B197EC9A2D88D627 /* KeyboardViewModel+FieldWords.swift */; };
+		AA70D3ECFF2EA1B44A7879EA /* KeyboardViewModel+FieldWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA7047A3B197EC9A2D88D627 /* KeyboardViewModel+FieldWords.swift */; };
+		AB108485509576E079E606D3 /* KeyboardHeightConsistencyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB10BDE97FE010EAD16ACDCA /* KeyboardHeightConsistencyTests.swift */; };
+		AB103B0286FD33F4E2F6241F /* KeyboardPresentationTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB103BFA504B167F3AF9F7AC /* KeyboardPresentationTracker.swift */; };
+		AB101190FB38D029392D72E0 /* KeyboardPresentationTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB103BFA504B167F3AF9F7AC /* KeyboardPresentationTracker.swift */; };
+		AB101057FDCA942F2D635FA0 /* KeyboardPresentationTrackerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB10BB9DBEE2B24FEA820BD3 /* KeyboardPresentationTrackerTests.swift */; };
+		AB305DEFBE1C0DE066892E73 /* KeyboardHapticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB308E24D55BE3FD10E7693D /* KeyboardHapticsTests.swift */; };
+		AB304D57ECC1819276C91597 /* KeyboardHapticsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB3098507FE3C6825BE6AEF4 /* KeyboardHapticsUITests.swift */; };
+		AB206602DF82FB964BCD1A78 /* KeyboardGeometryUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB20642DD96B50A2D1533223 /* KeyboardGeometryUITests.swift */; };
+		AB20840FB487A893B70B0BBE /* AppleKeyboardGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB206B7E7A34AB60DCA455A2 /* AppleKeyboardGeometryTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		C10000010000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = P10000010000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000020000000000000002;
+			remoteInfo = AereKeyboard;
+		};
+		C10000020000000000000002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = P10000010000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000010000000000000001;
+			remoteInfo = Aere;
+		};
+		C10000030000000000000003 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = P10000010000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000010000000000000001;
+			remoteInfo = Aere;
+		};
+		AA4000000000000000000C01 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = P10000010000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA4000000000000000000A01;
+			remoteInfo = AereWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		E10000010000000000000001 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B10000090000000000000009 /* AereKeyboard.appex in Embed Foundation Extensions */,
+				AA4000000000000000000B02 /* AereWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		E9A200000000000000000F04 /* AereFixMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AereFixMark.swift; sourceTree = "<group>"; };
+		E9A200000000000000000F03 /* InkPanelControlsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InkPanelControlsTests.swift; sourceTree = "<group>"; };
+		E9A200000000000000000F02 /* InkPanelControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InkPanelControls.swift; sourceTree = "<group>"; };
+		E9A200000000000000000F01 /* InkStyleShotsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InkStyleShotsUITests.swift; sourceTree = "<group>"; };
+		E4A0000000000000000F0006 /* KeysSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeysSettingsSection.swift; sourceTree = "<group>"; };
+		E4A0000000000000000F0005 /* KeysUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeysUITests.swift; sourceTree = "<group>"; };
+		E4A0000000000000000F0004 /* KeysFeaturesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeysFeaturesTests.swift; sourceTree = "<group>"; };
+		E4A0000000000000000F0003 /* KeysPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeysPanels.swift; sourceTree = "<group>"; };
+		E4A0000000000000000F0002 /* KeysFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeysFeatures.swift; sourceTree = "<group>"; };
+		E4A0000000000000000F0001 /* KeysSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeysSettings.swift; sourceTree = "<group>"; };
+		E5A000000000000000000001 /* KeyboardEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardEvents.swift; sourceTree = "<group>"; };
+		E5A000000000000000000002 /* Lessons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Lessons.swift; sourceTree = "<group>"; };
+		E5A000000000000000000003 /* LessonViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LessonViews.swift; sourceTree = "<group>"; };
+		E5A000000000000000000004 /* LessonTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LessonTests.swift; sourceTree = "<group>"; };
+		E5A000000000000000000005 /* LessonPracticeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LessonPracticeTests.swift; sourceTree = "<group>"; };
+		E2A000000000000000000001 /* DictationWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationWords.swift; sourceTree = "<group>"; };
+		E2A000000000000000000005 /* DictationVocabulary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationVocabulary.swift; sourceTree = "<group>"; };
+		E2A000000000000000000008 /* DictationEditLearning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationEditLearning.swift; sourceTree = "<group>"; };
+		E2A00000000000000000000B /* MyWordsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyWordsView.swift; sourceTree = "<group>"; };
+		E2A00000000000000000000D /* DictationWordsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationWordsTests.swift; sourceTree = "<group>"; };
+		E2A00000000000000000000F /* MyWordsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyWordsUITests.swift; sourceTree = "<group>"; };
+		E1A000000000000000000001 /* SpokenFormatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpokenFormatting.swift; sourceTree = "<group>"; };
+		E1A000000000000000000002 /* VoiceDictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDictation.swift; sourceTree = "<group>"; };
+		E1A000000000000000000003 /* VoiceSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSettings.swift; sourceTree = "<group>"; };
+		E1A000000000000000000004 /* VoiceSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSettingsSection.swift; sourceTree = "<group>"; };
+		E1A000000000000000000005 /* VoiceDictationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDictationTests.swift; sourceTree = "<group>"; };
+		E1A000000000000000000006 /* VoiceDictationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDictationUITests.swift; sourceTree = "<group>"; };
+		B07A00000000000000000F01 /* KeyboardBottomRowLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardBottomRowLayout.swift; sourceTree = "<group>"; };
+		B07A00000000000000000F02 /* BottomRowSolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomRowSolver.swift; sourceTree = "<group>"; };
+		B07A00000000000000000F03 /* BottomRowEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomRowEditorView.swift; sourceTree = "<group>"; };
+		B07A00000000000000000F04 /* BottomRowLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomRowLayoutTests.swift; sourceTree = "<group>"; };
+		5B5E00000000000000000001 /* SpokenSymbols.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpokenSymbols.swift; sourceTree = "<group>"; };
+		5B5E00000000000000000002 /* SpokenSymbolsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpokenSymbolsTests.swift; sourceTree = "<group>"; };
+		9A7E00000000000000000F01 /* ParakeetSpeechModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParakeetSpeechModel.swift; sourceTree = "<group>"; };
+		9A7E00000000000000000F02 /* KeyboardParakeet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardParakeet.swift; sourceTree = "<group>"; };
+		9A7E00000000000000000F03 /* ParakeetModelDownload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParakeetModelDownload.swift; sourceTree = "<group>"; };
+		9A7E00000000000000000F05 /* ParakeetDownloadPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParakeetDownloadPlan.swift; sourceTree = "<group>"; };
+		9A7E00000000000000000F06 /* ParakeetDownloadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParakeetDownloadTests.swift; sourceTree = "<group>"; };
+		9A7E00000000000000000F04 /* ParakeetRoutingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParakeetRoutingTests.swift; sourceTree = "<group>"; };
+		E9A100000000000000000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		E9A100000000000000000002 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		F10000010000000000000001 /* AppGroupConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroupConfig.swift; sourceTree = "<group>"; };
+		F10000950000000000000095 /* DictationVisualStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationVisualStyle.swift; sourceTree = "<group>"; };
+		D7A500010000000000000001 /* OnDeviceSpeechModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnDeviceSpeechModel.swift; sourceTree = "<group>"; };
+		D7A500020000000000000002 /* SpeechRecognitionBackends.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechRecognitionBackends.swift; sourceTree = "<group>"; };
+		D7A500030000000000000003 /* DictationTextFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationTextFormatter.swift; sourceTree = "<group>"; };
+		F10000050000000000000005 /* AereApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AereApp.swift; sourceTree = "<group>"; };
+		F10000250000000000000025 /* HostTouchTelemetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostTouchTelemetry.swift; sourceTree = "<group>"; };
+		F10000070000000000000007 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		F10000080000000000000008 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F10000090000000000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		F10000100000000000000010 /* Aere.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Aere.entitlements; sourceTree = "<group>"; };
+		F10000110000000000000011 /* KeyboardViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewModel.swift; sourceTree = "<group>"; };
+		F10000120000000000000012 /* KeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardView.swift; sourceTree = "<group>"; };
+		F10000130000000000000013 /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
+		F10000160000000000000016 /* WebViewDictationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebViewDictationEngine.swift; sourceTree = "<group>"; };
+		F10000240000000000000024 /* TouchTelemetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchTelemetry.swift; sourceTree = "<group>"; };
+		F10000170000000000000017 /* KeyboardFeedbackEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardFeedbackEngine.swift; sourceTree = "<group>"; };
+		F10000180000000000000018 /* KeyboardLayoutData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLayoutData.swift; sourceTree = "<group>"; };
+		F10000190000000000000019 /* TextPredictionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextPredictionEngine.swift; sourceTree = "<group>"; };
+		4EC0AB000000000000000F01 /* KeycapRendering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeycapRendering.swift; sourceTree = "<group>"; };
+		F10000200000000000000020 /* NativeKeyboardGridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeKeyboardGridView.swift; sourceTree = "<group>"; };
+		F10000210000000000000021 /* AutocorrectBehaviorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutocorrectBehaviorTests.swift; sourceTree = "<group>"; };
+		F10000220000000000000022 /* KeyboardFeaturesUnitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardFeaturesUnitTests.swift; sourceTree = "<group>"; };
+		D5B1D0000000000000000F01 /* DuoSplitViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoSplitViewTests.swift; sourceTree = "<group>"; };
+		F1D0D0010000000000000001 /* DuoUnfoldedKeyboardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoUnfoldedKeyboardTests.swift; sourceTree = "<group>"; };
+		F10000230000000000000023 /* KeyboardEndToEndTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardEndToEndTests.swift; sourceTree = "<group>"; };
+		E3A000000000000000000007 /* BarToolsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarToolsUITests.swift; sourceTree = "<group>"; };
+		F10000140000000000000014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		F10000150000000000000015 /* AereKeyboard.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AereKeyboard.entitlements; sourceTree = "<group>"; };
+		F20000010000000000000001 /* Aere.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Aere.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F20000020000000000000002 /* AereKeyboard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AereKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		F20000030000000000000003 /* AereKeyboardTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AereKeyboardTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F20000040000000000000004 /* AereKeyboardUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AereKeyboardUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F10000260000000000000026 /* EmojiData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiData.swift; sourceTree = "<group>"; };
+		F10000270000000000000027 /* EmojiStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiStore.swift; sourceTree = "<group>"; };
+		F10000280000000000000028 /* EmojiKeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiKeyboardView.swift; sourceTree = "<group>"; };
+		F10000290000000000000029 /* emoji.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = emoji.json; path = Resources/emoji.json; sourceTree = "<group>"; };
+		F10000300000000000000030 /* EmojiKeyboardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiKeyboardTests.swift; sourceTree = "<group>"; };
+		F10000430000000000000043 /* SwipeDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeDecoder.swift; sourceTree = "<group>"; };
+		F10000440000000000000044 /* SwipeDecoderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeDecoderTests.swift; sourceTree = "<group>"; };
+		F10000400000000000000040 /* LanguageModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageModel.swift; sourceTree = "<group>"; };
+		AB1E0000000000000000F002 /* NeuralPredictor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeuralPredictor.swift; sourceTree = "<group>"; };
+		AE0A0000000000000000F001 /* RealWordRescorer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealWordRescorer.swift; sourceTree = "<group>"; };
+		F10000410000000000000041 /* AutocorrectDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutocorrectDecoder.swift; sourceTree = "<group>"; };
+		F10000420000000000000042 /* en_US.kbdict */ = {isa = PBXFileReference; lastKnownFileType = file; name = en_US.kbdict; path = Resources/en_US.kbdict; sourceTree = "<group>"; };
+		AB1E0000000000000000F003 /* NextWord.mlmodelc */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NextWord.mlmodelc; path = Resources/NextWord.mlmodelc; sourceTree = "<group>"; };
+		AB1E0000000000000000F004 /* nextword_vocab.bin */ = {isa = PBXFileReference; lastKnownFileType = file; name = nextword_vocab.bin; path = Resources/nextword_vocab.bin; sourceTree = "<group>"; };
+		A7C1D0000000000000000001 /* DictationStreakView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationStreakView.swift; sourceTree = "<group>"; };
+		A7C1D0000000000000000002 /* DictationStreakTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationStreakTests.swift; sourceTree = "<group>"; };
+		7D1C00000000000000000F01 /* ScribbleDictationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScribbleDictationView.swift; sourceTree = "<group>"; };
+		7D1C00000000000000000F02 /* ScribbleInkGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScribbleInkGeometry.swift; sourceTree = "<group>"; };
+		7E4E00010000000000000F00 /* InkPrimitives.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InkPrimitives.swift; sourceTree = "<group>"; };
+		7E4E00040000000000000F00 /* InkBarControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InkBarControls.swift; sourceTree = "<group>"; };
+		7D1C00000000000000000F03 /* ScribbleDictationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScribbleDictationTests.swift; sourceTree = "<group>"; };
+		7E4E00070000000000000F00 /* DictationBarInkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationBarInkTests.swift; sourceTree = "<group>"; };
+		D5B1D0000000000000000F02 /* DuoSplitViewKeyboardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoSplitViewKeyboardTests.swift; sourceTree = "<group>"; };
+		D5B1D0000000000000000F10 /* SplitKeyboardOrientationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitKeyboardOrientationTests.swift; sourceTree = "<group>"; };
+		B1A4C0DE000000000000F001 /* KeyboardLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLifecycleTests.swift; sourceTree = "<group>"; };
+		F10000500000000000000050 /* AppBrand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppBrand.swift; sourceTree = "<group>"; };
+		F10000510000000000000051 /* KeyboardSetupStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSetupStatus.swift; sourceTree = "<group>"; };
+		F10000520000000000000052 /* LaunchOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchOptions.swift; sourceTree = "<group>"; };
+		F10000530000000000000053 /* KeyboardSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSettings.swift; sourceTree = "<group>"; };
+		F10000550000000000000055 /* StyledComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyledComponents.swift; sourceTree = "<group>"; };
+		F10000560000000000000056 /* KeyboardStatusMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardStatusMonitor.swift; sourceTree = "<group>"; };
+		F10000570000000000000057 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		F10000580000000000000058 /* SettingsPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPages.swift; sourceTree = "<group>"; };
+		F10000590000000000000059 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
+		F10000600000000000000060 /* DeveloperView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperView.swift; sourceTree = "<group>"; };
+		F10000610000000000000061 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		F10000620000000000000062 /* KeyboardAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardAppTests.swift; sourceTree = "<group>"; };
+		F10000630000000000000063 /* THIRD_PARTY_NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = THIRD_PARTY_NOTICES.md; sourceTree = "<group>"; };
+		C1EA00000000000000000001 /* DictationCleanupStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationCleanupStyle.swift; sourceTree = "<group>"; };
+		C1EA00000000000000000002 /* FillerWordCleaner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FillerWordCleaner.swift; sourceTree = "<group>"; };
+		C1EA00000000000000000003 /* DictationCleaner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationCleaner.swift; sourceTree = "<group>"; };
+		C1EA00000000000000000004 /* DictationCleanupSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationCleanupSettingsView.swift; sourceTree = "<group>"; };
+		D7A50014000000000000014A /* DictationTranslationSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationTranslationSettingsView.swift; sourceTree = "<group>"; };
+		C1EA00000000000000000005 /* DictationCleanupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationCleanupTests.swift; sourceTree = "<group>"; };
+		D7A500040000000000000004 /* DictationFormattingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationFormattingTests.swift; sourceTree = "<group>"; };
+		D7A500050000000000000005 /* PerformanceBenchmarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceBenchmarks.swift; sourceTree = "<group>"; };
+		D7A500070000000000000007 /* KeyboardSignpost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSignpost.swift; sourceTree = "<group>"; };
+		D7A500080000000000000008 /* FieldContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FieldContext.swift; sourceTree = "<group>"; };
+		D7A500090000000000000009 /* FieldPrivacyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FieldPrivacyTests.swift; sourceTree = "<group>"; };
+		D7A500150000000000000009 /* KeyboardBarFeaturesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardBarFeaturesTests.swift; sourceTree = "<group>"; };
+		D7A500160000000000000016 /* SwipeReplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeReplayTests.swift; sourceTree = "<group>"; };
+		D7A5AAA30001000000000000 /* BrandTypoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrandTypoTests.swift; sourceTree = "<group>"; };
+		D7A5AAA20001000000000000 /* SwipeSpacingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeSpacingTests.swift; sourceTree = "<group>"; };
+		D7A5AAA10001000000000000 /* PauseCommitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PauseCommitTests.swift; sourceTree = "<group>"; };
+		D7A5000A000000000000000A /* MyInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyInfo.swift; sourceTree = "<group>"; };
+		D7A50013000000000000000A /* DictationTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationTranslation.swift; sourceTree = "<group>"; };
+		D7A5000B000000000000000B /* SmartChips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartChips.swift; sourceTree = "<group>"; };
+		D7A5000C000000000000000C /* SmartSuggestionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartSuggestionsView.swift; sourceTree = "<group>"; };
+		D7A5000D000000000000000D /* SmartChipsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartChipsTests.swift; sourceTree = "<group>"; };
+		E3A000000000000000000001 /* BarTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarTools.swift; sourceTree = "<group>"; };
+		E3A000000000000000000002 /* ClipboardHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardHistory.swift; sourceTree = "<group>"; };
+		E3A000000000000000000003 /* WritingTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WritingTools.swift; sourceTree = "<group>"; };
+		E3A000000000000000000004 /* PhotoTextScan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoTextScan.swift; sourceTree = "<group>"; };
+		E3A000000000000000000005 /* BarFeatureSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarFeatureSettings.swift; sourceTree = "<group>"; };
+		E3A000000000000000000006 /* BarToolsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarToolsTests.swift; sourceTree = "<group>"; };
+		E10A00000000000000000001 /* ProofreadGrammarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProofreadGrammarTests.swift; sourceTree = "<group>"; };
+		D7A5000E000000000000000E /* TypingReplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypingReplayTests.swift; sourceTree = "<group>"; };
+		D7A5004D0000000000004D4D /* MultiWordAutocorrectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiWordAutocorrectTests.swift; sourceTree = "<group>"; };
+		D7A5005E00000000000E5E5E /* SpaceMergeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceMergeTests.swift; sourceTree = "<group>"; };
+		AE0A0000000000000000F002 /* RealWordCorrectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealWordCorrectionTests.swift; sourceTree = "<group>"; };
+		D7A5000F000000000000000F /* TypingReplayCorpus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypingReplayCorpus.swift; sourceTree = "<group>"; };
+		E7A50E020000000000000E02 /* PredictionReplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PredictionReplayTests.swift; sourceTree = "<group>"; };
+		E7A50E010000000000000E01 /* EvalCorpus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EvalCorpus.swift; sourceTree = "<group>"; };
+		AB1E0000000000000000F001 /* NeuralPredictionReplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeuralPredictionReplayTests.swift; sourceTree = "<group>"; };
+		D7A50010000000000000010A /* TouchModelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchModelStore.swift; sourceTree = "<group>"; };
+		D7A50011000000000000011A /* PersonalLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalLanguage.swift; sourceTree = "<group>"; };
+		D7A50012000000000000011A /* KeyboardBarFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardBarFeatures.swift; sourceTree = "<group>"; };
+		D7A50014000000000000011A /* TrackpadLineNavigator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackpadLineNavigator.swift; sourceTree = "<group>"; };
+		D7A500160000000000000009 /* TrackpadVerticalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackpadVerticalTests.swift; sourceTree = "<group>"; };
+		5C2100000000000000000F01 /* ScribbleKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScribbleKit.swift; sourceTree = "<group>"; };
+		5C2100000000000000000F02 /* ScribbleShapes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScribbleShapes.swift; sourceTree = "<group>"; };
+		5C2100000000000000000F03 /* ScribbleComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScribbleComponents.swift; sourceTree = "<group>"; };
+		5C2100000000000000000F04 /* ScribbleAnimations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScribbleAnimations.swift; sourceTree = "<group>"; };
+		5C2100000000000000000F05 /* ScribbleOnboardingArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScribbleOnboardingArt.swift; sourceTree = "<group>"; };
+		D5B1D0000000000000000F03 /* WebFormTestPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebFormTestPage.swift; sourceTree = "<group>"; };
+		5C2100000000000000000F06 /* ScribbleGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScribbleGallery.swift; sourceTree = "<group>"; };
+		AA009A71FBC73B62805F4C01 /* HeldDictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeldDictation.swift; sourceTree = "<group>"; };
+		AA003422AD3C575E51F8DCA5 /* KeyboardLanguages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLanguages.swift; sourceTree = "<group>"; };
+		AA510AF43913AD55D2DA1B78 /* TypingLanguageLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypingLanguageLayout.swift; sourceTree = "<group>"; };
+		AA51ECD42521ABAC09455F4B /* LanguageFolding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageFolding.swift; sourceTree = "<group>"; };
+		AA51F38150AEBC9E96B4638B /* TypingLanguageEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypingLanguageEngine.swift; sourceTree = "<group>"; };
+		AA5134FBBE69B66CCF97F818 /* TypingLanguageState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypingLanguageState.swift; sourceTree = "<group>"; };
+		AA51E249CE6E2A04B93F1A3F /* TypingLanguagesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypingLanguagesTests.swift; sourceTree = "<group>"; };
+		AA51DB55CE46CFC9916E8B41 /* es_fixture.kbdict */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fixtures/es_fixture.kbdict; sourceTree = "<group>"; };
+		AA51572E1FEA8180AE3D9A6A /* fr_fixture.kbdict */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fixtures/fr_fixture.kbdict; sourceTree = "<group>"; };
+		AA511C6821AA2FA83F2FAF04 /* de_fixture.kbdict */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fixtures/de_fixture.kbdict; sourceTree = "<group>"; };
+		AA51B7DCBDD6F7408CA6BAC1 /* pt_fixture.kbdict */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fixtures/pt_fixture.kbdict; sourceTree = "<group>"; };
+		AA51CD89D7AA9E3FEBB97B28 /* LanguagesSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagesSettingsView.swift; sourceTree = "<group>"; };
+		AA514519852E547C81DD1C1D /* TypingLanguagesUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypingLanguagesUITests.swift; sourceTree = "<group>"; };
+		AA50397A87BEB9FB4D004E27 /* es_ES.kbdict */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/es_ES.kbdict; sourceTree = "<group>"; };
+		AA50246DDF80F26AE0F9FEA2 /* es_ES.accents.tsv */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/es_ES.accents.tsv; sourceTree = "<group>"; };
+		AA507EBD00D05811D78D57CD /* en_es.homographs.tsv */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/en_es.homographs.tsv; sourceTree = "<group>"; };
+		AA50B7C9F90B201A9F3B671D /* fr_FR.kbdict */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/fr_FR.kbdict; sourceTree = "<group>"; };
+		AA50187AC51E3E0614E94700 /* fr_FR.accents.tsv */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/fr_FR.accents.tsv; sourceTree = "<group>"; };
+		AA502AD52E889BA018EFA67A /* en_fr.homographs.tsv */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/en_fr.homographs.tsv; sourceTree = "<group>"; };
+		AA506EFA2B1D6F6A0396D1F9 /* de_DE.kbdict */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/de_DE.kbdict; sourceTree = "<group>"; };
+		AA5051DE6B0BD77F0E4C3946 /* de_DE.accents.tsv */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/de_DE.accents.tsv; sourceTree = "<group>"; };
+		AA50561CD851E2707DBA6503 /* en_de.homographs.tsv */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/en_de.homographs.tsv; sourceTree = "<group>"; };
+		AA50EF3D2D72F5BF37D66796 /* pt_BR.kbdict */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/pt_BR.kbdict; sourceTree = "<group>"; };
+		AA503F0EB2795B6F4BE0B169 /* pt_BR.accents.tsv */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/pt_BR.accents.tsv; sourceTree = "<group>"; };
+		AA50EFDCBA2B91A0CBE9D1B1 /* en_pt.homographs.tsv */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/en_pt.homographs.tsv; sourceTree = "<group>"; };
+		AA50AB3B15ADA00C77766865 /* LanguageDataTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageDataTests.swift; sourceTree = "<group>"; };
+		AA40FC8CEA73521A8D4671E4 /* OutsideDictationController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutsideDictationController.swift; sourceTree = "<group>"; };
+		AA4008582E08FCFD2F9426B1 /* OutsideDictationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutsideDictationEngine.swift; sourceTree = "<group>"; };
+		AA40CFA6418ED678EDF442A4 /* OutsideDictationLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutsideDictationLiveActivity.swift; sourceTree = "<group>"; };
+		AA40934EDDCBE86F6B89D51E /* OutsideDictationShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutsideDictationShortcuts.swift; sourceTree = "<group>"; };
+		AA40EB5D6ECFAA79A5196B54 /* OutsideDictationKeyboardShims.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutsideDictationKeyboardShims.swift; sourceTree = "<group>"; };
+		AA40B3C5F577C28060160460 /* OutsideDictationSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutsideDictationSection.swift; sourceTree = "<group>"; };
+		AA40330744377600956DD06F /* OutsideDictationActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutsideDictationActivity.swift; sourceTree = "<group>"; };
+		AA4000000000000000000F01 /* AereWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AereWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA4000000000000000000F02 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AA4000000000000000000F03 /* AereWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AereWidgets.entitlements; sourceTree = "<group>"; };
+		AA40CA40F92772C24DD2B662 /* AereWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AereWidgetsBundle.swift; sourceTree = "<group>"; };
+		AA409C7122BDAB1740FFEDF5 /* AereDictationControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AereDictationControl.swift; sourceTree = "<group>"; };
+		AA408D4CB3F5BB7C5B3B36BC /* AereDictationLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AereDictationLiveActivity.swift; sourceTree = "<group>"; };
+		AA4077B62A94A1A67BA4930E /* OutsideDictationPolisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutsideDictationPolisher.swift; sourceTree = "<group>"; };
+		AA4094F0B445851BAA7768BA /* OutsideDictationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutsideDictationTests.swift; sourceTree = "<group>"; };
+		AA4054524C506D098680A76B /* OutsideDictationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutsideDictationUITests.swift; sourceTree = "<group>"; };
+		AA1012FA92736015070FE77A /* DictationInputSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationInputSettings.swift; sourceTree = "<group>"; };
+		AA10D49DF1F126BC7E380CE8 /* MicrophoneSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicrophoneSettingsSection.swift; sourceTree = "<group>"; };
+		AA1086944EE2204A04AA56AD /* HeldDictationRecording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeldDictationRecording.swift; sourceTree = "<group>"; };
+		AA102C95F1A0F085F8882832 /* HeldDictationRecovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeldDictationRecovery.swift; sourceTree = "<group>"; };
+		AA10B3EB8484233613D8C36B /* HeldDictationChipView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeldDictationChipView.swift; sourceTree = "<group>"; };
+		AA10F3B720AF8EDB4D1EC989 /* KeyboardViewController+HeldDictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KeyboardViewController+HeldDictation.swift"; sourceTree = "<group>"; };
+		AA1064E3017316C59A2D996E /* DictationReliabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationReliabilityTests.swift; sourceTree = "<group>"; };
+		AA10859FC5860FCEFAE7824E /* HeldDictationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeldDictationUITests.swift; sourceTree = "<group>"; };
+		AA512D1673C820BA2E6253D9 /* typing-sets.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = Fixtures/typing-sets.txt; sourceTree = "<group>"; };
+		AA60A35BF0E489604D83974E /* MultilingualDictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultilingualDictation.swift; sourceTree = "<group>"; };
+		AA603790BFDF0E50407614E0 /* SpokenSymbolsLanguages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpokenSymbolsLanguages.swift; sourceTree = "<group>"; };
+		AA60449A81E50A86E248CB53 /* VoiceCommandLanguages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCommandLanguages.swift; sourceTree = "<group>"; };
+		AA603A5CDBBF532CDD83B69F /* TwoLanguageMerge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoLanguageMerge.swift; sourceTree = "<group>"; };
+		AA60BF36D8BC60BD3161F273 /* TwoLanguageDictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoLanguageDictation.swift; sourceTree = "<group>"; };
+		AA60E0187B56FCC4DF8F4AB4 /* MultilingualDictationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultilingualDictationTests.swift; sourceTree = "<group>"; };
+		AA606D43B803F69364668F84 /* TwoLanguageMergeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoLanguageMergeTests.swift; sourceTree = "<group>"; };
+		AA305E0B65DD0FA12BE7BE26 /* KeyLookRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyLookRenderTests.swift; sourceTree = "<group>"; };
+		AA300D375C100384DD93AFD5 /* KeyColors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyColors.swift; sourceTree = "<group>"; };
+		AA30E54CA779E35E6968F4D0 /* KeyFlickSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyFlickSettings.swift; sourceTree = "<group>"; };
+		AA308F5F34079129EE650F87 /* KeyInkKeycaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyInkKeycaps.swift; sourceTree = "<group>"; };
+		AA301BCFC1CBE1211DA8C7BF /* KeyFlicks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyFlicks.swift; sourceTree = "<group>"; };
+		AA3026033F86A3688FA4C314 /* KeyLookSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyLookSettingsSection.swift; sourceTree = "<group>"; };
+		AA30088F1B92A2E5D0EEDC8D /* KeyColorsAndFlicksTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyColorsAndFlicksTests.swift; sourceTree = "<group>"; };
+		AA306E8785B0435F9E626205 /* KeyLookUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyLookUITests.swift; sourceTree = "<group>"; };
+		AA204DE71176CE185D0B2A52 /* ContextSmartsSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextSmartsSettings.swift; sourceTree = "<group>"; };
+		AA2091E1C8D2C426235A8A78 /* FieldVocabulary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FieldVocabulary.swift; sourceTree = "<group>"; };
+		AA20E7D8DF11C34866C82F18 /* EmojiMeaning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiMeaning.swift; sourceTree = "<group>"; };
+		AA207F078B63916926AD330A /* emoji_meaning.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = Resources/emoji_meaning.txt; sourceTree = "<group>"; };
+		AA20BE1DE860803D14FC3596 /* ContextSmartsToggleRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextSmartsToggleRows.swift; sourceTree = "<group>"; };
+		AA20B2172EE9096545D0337A /* ContextSmartsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextSmartsTests.swift; sourceTree = "<group>"; };
+		AA204DF3FE2D7F3C2A2FD062 /* ContextSmartsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextSmartsUITests.swift; sourceTree = "<group>"; };
+		AA7047A3B197EC9A2D88D627 /* KeyboardViewModel+FieldWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KeyboardViewModel+FieldWords.swift"; sourceTree = "<group>"; };
+		AB10BDE97FE010EAD16ACDCA /* KeyboardHeightConsistencyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardHeightConsistencyTests.swift; sourceTree = "<group>"; };
+		AB103BFA504B167F3AF9F7AC /* KeyboardPresentationTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPresentationTracker.swift; sourceTree = "<group>"; };
+		AB10BB9DBEE2B24FEA820BD3 /* KeyboardPresentationTrackerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPresentationTrackerTests.swift; sourceTree = "<group>"; };
+		AB308E24D55BE3FD10E7693D /* KeyboardHapticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardHapticsTests.swift; sourceTree = "<group>"; };
+		AB3098507FE3C6825BE6AEF4 /* KeyboardHapticsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardHapticsUITests.swift; sourceTree = "<group>"; };
+		AB20642DD96B50A2D1533223 /* KeyboardGeometryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardGeometryUITests.swift; sourceTree = "<group>"; };
+		AB206B7E7A34AB60DCA455A2 /* AppleKeyboardGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleKeyboardGeometryTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D10000010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA4000000000000000000B01 /* FluidAudio in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D10000020000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9A7E00000000000000000B08 /* FluidAudio in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D10000030000000000000003 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9A7E00000000000000000B09 /* FluidAudio in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D10000040000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA4000000000000000000502 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		G10000010000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				G10000020000000000000002 /* Shared */,
+				G10000030000000000000003 /* Aere */,
+				G10000040000000000000004 /* AereKeyboard */,
+				G10000060000000000000006 /* AereKeyboardTests */,
+				G10000070000000000000007 /* AereKeyboardUITests */,
+				AA4000000000000000000601 /* AereWidgets */,
+				G10000050000000000000005 /* Products */,
+				F10000630000000000000063 /* THIRD_PARTY_NOTICES.md */,
+			);
+			sourceTree = "<group>";
+		};
+		G10000020000000000000002 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				E4A0000000000000000F0001 /* KeysSettings.swift */,
+				E5A000000000000000000001 /* KeyboardEvents.swift */,
+				E2A000000000000000000001 /* DictationWords.swift */,
+				9A7E00000000000000000F01 /* ParakeetSpeechModel.swift */,
+				F10000010000000000000001 /* AppGroupConfig.swift */,
+				E9A200000000000000000F04 /* AereFixMark.swift */,
+				F10000950000000000000095 /* DictationVisualStyle.swift */,
+				D7A500010000000000000001 /* OnDeviceSpeechModel.swift */,
+				D7A5000A000000000000000A /* MyInfo.swift */,
+				E3A000000000000000000005 /* BarFeatureSettings.swift */,
+				D7A50013000000000000000A /* DictationTranslation.swift */,
+				F10000500000000000000050 /* AppBrand.swift */,
+				F10000510000000000000051 /* KeyboardSetupStatus.swift */,
+				B07A00000000000000000F01 /* KeyboardBottomRowLayout.swift */,
+				C1EA00000000000000000001 /* DictationCleanupStyle.swift */,
+				E1A000000000000000000003 /* VoiceSettings.swift */,
+				AA009A71FBC73B62805F4C01 /* HeldDictation.swift */,
+				AA003422AD3C575E51F8DCA5 /* KeyboardLanguages.swift */,
+				AA40330744377600956DD06F /* OutsideDictationActivity.swift */,
+				AA1012FA92736015070FE77A /* DictationInputSettings.swift */,
+				AA5134FBBE69B66CCF97F818 /* TypingLanguageState.swift */,
+				AA60A35BF0E489604D83974E /* MultilingualDictation.swift */,
+				AA300D375C100384DD93AFD5 /* KeyColors.swift */,
+				AA30E54CA779E35E6968F4D0 /* KeyFlickSettings.swift */,
+				AA204DE71176CE185D0B2A52 /* ContextSmartsSettings.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		G10000030000000000000003 /* Aere */ = {
+			isa = PBXGroup;
+			children = (
+				E4A0000000000000000F0006 /* KeysSettingsSection.swift */,
+				E5A000000000000000000003 /* LessonViews.swift */,
+				E5A000000000000000000002 /* Lessons.swift */,
+				E2A00000000000000000000B /* MyWordsView.swift */,
+				9A7E00000000000000000F03 /* ParakeetModelDownload.swift */,
+				9A7E00000000000000000F05 /* ParakeetDownloadPlan.swift */,
+				F10000050000000000000005 /* AereApp.swift */,
+				F10000070000000000000007 /* ContentView.swift */,
+				F10000250000000000000025 /* HostTouchTelemetry.swift */,
+				F10000080000000000000008 /* Assets.xcassets */,
+				F10000090000000000000009 /* Info.plist */,
+				E9A100000000000000000001 /* PrivacyInfo.xcprivacy */,
+				F10000100000000000000010 /* Aere.entitlements */,
+				F10000520000000000000052 /* LaunchOptions.swift */,
+				F10000530000000000000053 /* KeyboardSettings.swift */,
+				F10000550000000000000055 /* StyledComponents.swift */,
+				F10000560000000000000056 /* KeyboardStatusMonitor.swift */,
+				F10000570000000000000057 /* HomeView.swift */,
+				F10000580000000000000058 /* SettingsPages.swift */,
+				B07A00000000000000000F03 /* BottomRowEditorView.swift */,
+				F10000590000000000000059 /* AboutView.swift */,
+				F10000600000000000000060 /* DeveloperView.swift */,
+				D7A5000C000000000000000C /* SmartSuggestionsView.swift */,
+				F10000610000000000000061 /* OnboardingView.swift */,
+				D5B1D0000000000000000F03 /* WebFormTestPage.swift */,
+				C1EA00000000000000000004 /* DictationCleanupSettingsView.swift */,
+				D7A50014000000000000014A /* DictationTranslationSettingsView.swift */,
+				E1A000000000000000000004 /* VoiceSettingsSection.swift */,
+				5C2100000000000000000A01 /* Scribble */,
+				AA40FC8CEA73521A8D4671E4 /* OutsideDictationController.swift */,
+				AA4008582E08FCFD2F9426B1 /* OutsideDictationEngine.swift */,
+				AA40CFA6418ED678EDF442A4 /* OutsideDictationLiveActivity.swift */,
+				AA40934EDDCBE86F6B89D51E /* OutsideDictationShortcuts.swift */,
+				AA40EB5D6ECFAA79A5196B54 /* OutsideDictationKeyboardShims.swift */,
+				AA40B3C5F577C28060160460 /* OutsideDictationSection.swift */,
+				AA4077B62A94A1A67BA4930E /* OutsideDictationPolisher.swift */,
+				AA10D49DF1F126BC7E380CE8 /* MicrophoneSettingsSection.swift */,
+				AA51CD89D7AA9E3FEBB97B28 /* LanguagesSettingsView.swift */,
+				AA3026033F86A3688FA4C314 /* KeyLookSettingsSection.swift */,
+				AA20BE1DE860803D14FC3596 /* ContextSmartsToggleRows.swift */,
+			);
+			path = Aere;
+			sourceTree = "<group>";
+		};
+		G10000040000000000000004 /* AereKeyboard */ = {
+			isa = PBXGroup;
+			children = (
+				E4A0000000000000000F0003 /* KeysPanels.swift */,
+				E4A0000000000000000F0002 /* KeysFeatures.swift */,
+				E2A000000000000000000008 /* DictationEditLearning.swift */,
+				E2A000000000000000000005 /* DictationVocabulary.swift */,
+				9A7E00000000000000000F02 /* KeyboardParakeet.swift */,
+				F10000110000000000000011 /* KeyboardViewModel.swift */,
+				F10000120000000000000012 /* KeyboardView.swift */,
+				A7C1D0000000000000000001 /* DictationStreakView.swift */,
+				7D1C00000000000000000F01 /* ScribbleDictationView.swift */,
+				7D1C00000000000000000F02 /* ScribbleInkGeometry.swift */,
+				7E4E00010000000000000F00 /* InkPrimitives.swift */,
+				7E4E00040000000000000F00 /* InkBarControls.swift */,
+				E9A200000000000000000F02 /* InkPanelControls.swift */,
+				F10000130000000000000013 /* KeyboardViewController.swift */,
+				F10000160000000000000016 /* WebViewDictationEngine.swift */,
+				D7A500020000000000000002 /* SpeechRecognitionBackends.swift */,
+				D7A500030000000000000003 /* DictationTextFormatter.swift */,
+				5B5E00000000000000000001 /* SpokenSymbols.swift */,
+				E1A000000000000000000002 /* VoiceDictation.swift */,
+				E1A000000000000000000001 /* SpokenFormatting.swift */,
+				D7A500070000000000000007 /* KeyboardSignpost.swift */,
+				D7A500080000000000000008 /* FieldContext.swift */,
+				D7A5000B000000000000000B /* SmartChips.swift */,
+				E3A000000000000000000004 /* PhotoTextScan.swift */,
+				E3A000000000000000000003 /* WritingTools.swift */,
+				E3A000000000000000000002 /* ClipboardHistory.swift */,
+				E3A000000000000000000001 /* BarTools.swift */,
+				D7A50010000000000000010A /* TouchModelStore.swift */,
+				D7A50011000000000000011A /* PersonalLanguage.swift */,
+				D7A50012000000000000011A /* KeyboardBarFeatures.swift */,
+				D7A50014000000000000011A /* TrackpadLineNavigator.swift */,
+				F10000170000000000000017 /* KeyboardFeedbackEngine.swift */,
+				F10000180000000000000018 /* KeyboardLayoutData.swift */,
+				F10000190000000000000019 /* TextPredictionEngine.swift */,
+				4EC0AB000000000000000F01 /* KeycapRendering.swift */,
+				B07A00000000000000000F02 /* BottomRowSolver.swift */,
+				F10000200000000000000020 /* NativeKeyboardGridView.swift */,
+				F10000240000000000000024 /* TouchTelemetry.swift */,
+				F10000260000000000000026 /* EmojiData.swift */,
+				F10000270000000000000027 /* EmojiStore.swift */,
+				F10000280000000000000028 /* EmojiKeyboardView.swift */,
+				F10000290000000000000029 /* emoji.json */,
+				F10000430000000000000043 /* SwipeDecoder.swift */,
+				F10000400000000000000040 /* LanguageModel.swift */,
+				AB1E0000000000000000F002 /* NeuralPredictor.swift */,
+				AE0A0000000000000000F001 /* RealWordRescorer.swift */,
+				F10000410000000000000041 /* AutocorrectDecoder.swift */,
+				F10000420000000000000042 /* en_US.kbdict */,
+				AB1E0000000000000000F003 /* NextWord.mlmodelc */,
+				AB1E0000000000000000F004 /* nextword_vocab.bin */,
+				F10000140000000000000014 /* Info.plist */,
+				E9A100000000000000000002 /* PrivacyInfo.xcprivacy */,
+				F10000150000000000000015 /* AereKeyboard.entitlements */,
+				C1EA00000000000000000002 /* FillerWordCleaner.swift */,
+				C1EA00000000000000000003 /* DictationCleaner.swift */,
+				AA510AF43913AD55D2DA1B78 /* TypingLanguageLayout.swift */,
+				AA51ECD42521ABAC09455F4B /* LanguageFolding.swift */,
+				AA51F38150AEBC9E96B4638B /* TypingLanguageEngine.swift */,
+				AA50397A87BEB9FB4D004E27 /* es_ES.kbdict */,
+				AA50246DDF80F26AE0F9FEA2 /* es_ES.accents.tsv */,
+				AA507EBD00D05811D78D57CD /* en_es.homographs.tsv */,
+				AA50B7C9F90B201A9F3B671D /* fr_FR.kbdict */,
+				AA50187AC51E3E0614E94700 /* fr_FR.accents.tsv */,
+				AA502AD52E889BA018EFA67A /* en_fr.homographs.tsv */,
+				AA506EFA2B1D6F6A0396D1F9 /* de_DE.kbdict */,
+				AA5051DE6B0BD77F0E4C3946 /* de_DE.accents.tsv */,
+				AA50561CD851E2707DBA6503 /* en_de.homographs.tsv */,
+				AA50EF3D2D72F5BF37D66796 /* pt_BR.kbdict */,
+				AA503F0EB2795B6F4BE0B169 /* pt_BR.accents.tsv */,
+				AA50EFDCBA2B91A0CBE9D1B1 /* en_pt.homographs.tsv */,
+				AA1086944EE2204A04AA56AD /* HeldDictationRecording.swift */,
+				AA102C95F1A0F085F8882832 /* HeldDictationRecovery.swift */,
+				AA10B3EB8484233613D8C36B /* HeldDictationChipView.swift */,
+				AA10F3B720AF8EDB4D1EC989 /* KeyboardViewController+HeldDictation.swift */,
+				AA603790BFDF0E50407614E0 /* SpokenSymbolsLanguages.swift */,
+				AA60449A81E50A86E248CB53 /* VoiceCommandLanguages.swift */,
+				AA603A5CDBBF532CDD83B69F /* TwoLanguageMerge.swift */,
+				AA60BF36D8BC60BD3161F273 /* TwoLanguageDictation.swift */,
+				AA308F5F34079129EE650F87 /* KeyInkKeycaps.swift */,
+				AA301BCFC1CBE1211DA8C7BF /* KeyFlicks.swift */,
+				AA2091E1C8D2C426235A8A78 /* FieldVocabulary.swift */,
+				AA20E7D8DF11C34866C82F18 /* EmojiMeaning.swift */,
+				AA207F078B63916926AD330A /* emoji_meaning.txt */,
+				AA7047A3B197EC9A2D88D627 /* KeyboardViewModel+FieldWords.swift */,
+				AB103BFA504B167F3AF9F7AC /* KeyboardPresentationTracker.swift */,
+			);
+			path = AereKeyboard;
+			sourceTree = "<group>";
+		};
+		G10000060000000000000006 /* AereKeyboardTests */ = {
+			isa = PBXGroup;
+			children = (
+				E4A0000000000000000F0004 /* KeysFeaturesTests.swift */,
+				E5A000000000000000000004 /* LessonTests.swift */,
+				E2A00000000000000000000D /* DictationWordsTests.swift */,
+				9A7E00000000000000000F04 /* ParakeetRoutingTests.swift */,
+				9A7E00000000000000000F06 /* ParakeetDownloadTests.swift */,
+				F10000210000000000000021 /* AutocorrectBehaviorTests.swift */,
+				F10000220000000000000022 /* KeyboardFeaturesUnitTests.swift */,
+				F10000300000000000000030 /* EmojiKeyboardTests.swift */,
+				F10000440000000000000044 /* SwipeDecoderTests.swift */,
+				A7C1D0000000000000000002 /* DictationStreakTests.swift */,
+				7D1C00000000000000000F03 /* ScribbleDictationTests.swift */,
+				7E4E00070000000000000F00 /* DictationBarInkTests.swift */,
+				E9A200000000000000000F03 /* InkPanelControlsTests.swift */,
+				B1A4C0DE000000000000F001 /* KeyboardLifecycleTests.swift */,
+				D5B1D0000000000000000F02 /* DuoSplitViewKeyboardTests.swift */,
+				D5B1D0000000000000000F10 /* SplitKeyboardOrientationTests.swift */,
+				F10000620000000000000062 /* KeyboardAppTests.swift */,
+				B07A00000000000000000F04 /* BottomRowLayoutTests.swift */,
+				C1EA00000000000000000005 /* DictationCleanupTests.swift */,
+				D7A500040000000000000004 /* DictationFormattingTests.swift */,
+				D7A500050000000000000005 /* PerformanceBenchmarks.swift */,
+				5B5E00000000000000000002 /* SpokenSymbolsTests.swift */,
+				E1A000000000000000000005 /* VoiceDictationTests.swift */,
+				D7A500090000000000000009 /* FieldPrivacyTests.swift */,
+				D7A500150000000000000009 /* KeyboardBarFeaturesTests.swift */,
+				D7A500160000000000000009 /* TrackpadVerticalTests.swift */,
+				D7A500160000000000000016 /* SwipeReplayTests.swift */,
+				D7A5AAA30001000000000000 /* BrandTypoTests.swift */,
+				D7A5AAA20001000000000000 /* SwipeSpacingTests.swift */,
+				D7A5AAA10001000000000000 /* PauseCommitTests.swift */,
+				D7A5000D000000000000000D /* SmartChipsTests.swift */,
+				E3A000000000000000000006 /* BarToolsTests.swift */,
+				E10A00000000000000000001 /* ProofreadGrammarTests.swift */,
+				D7A5000E000000000000000E /* TypingReplayTests.swift */,
+				D7A5004D0000000000004D4D /* MultiWordAutocorrectTests.swift */,
+				D7A5005E00000000000E5E5E /* SpaceMergeTests.swift */,
+				AE0A0000000000000000F002 /* RealWordCorrectionTests.swift */,
+				D7A5000F000000000000000F /* TypingReplayCorpus.swift */,
+				E7A50E020000000000000E02 /* PredictionReplayTests.swift */,
+				E7A50E010000000000000E01 /* EvalCorpus.swift */,
+				AB1E0000000000000000F001 /* NeuralPredictionReplayTests.swift */,
+				AA51E249CE6E2A04B93F1A3F /* TypingLanguagesTests.swift */,
+				AA51DB55CE46CFC9916E8B41 /* es_fixture.kbdict */,
+				AA51572E1FEA8180AE3D9A6A /* fr_fixture.kbdict */,
+				AA511C6821AA2FA83F2FAF04 /* de_fixture.kbdict */,
+				AA51B7DCBDD6F7408CA6BAC1 /* pt_fixture.kbdict */,
+				AA50AB3B15ADA00C77766865 /* LanguageDataTests.swift */,
+				AA4094F0B445851BAA7768BA /* OutsideDictationTests.swift */,
+				AA1064E3017316C59A2D996E /* DictationReliabilityTests.swift */,
+				AA512D1673C820BA2E6253D9 /* typing-sets.txt */,
+				AA60E0187B56FCC4DF8F4AB4 /* MultilingualDictationTests.swift */,
+				AA606D43B803F69364668F84 /* TwoLanguageMergeTests.swift */,
+				AA305E0B65DD0FA12BE7BE26 /* KeyLookRenderTests.swift */,
+				AA30088F1B92A2E5D0EEDC8D /* KeyColorsAndFlicksTests.swift */,
+				AA20B2172EE9096545D0337A /* ContextSmartsTests.swift */,
+				AB10BB9DBEE2B24FEA820BD3 /* KeyboardPresentationTrackerTests.swift */,
+				AB308E24D55BE3FD10E7693D /* KeyboardHapticsTests.swift */,
+				AB206B7E7A34AB60DCA455A2 /* AppleKeyboardGeometryTests.swift */,
+			);
+			path = AereKeyboardTests;
+			sourceTree = "<group>";
+		};
+		G10000070000000000000007 /* AereKeyboardUITests */ = {
+			isa = PBXGroup;
+			children = (
+				E4A0000000000000000F0005 /* KeysUITests.swift */,
+				E9A200000000000000000F01 /* InkStyleShotsUITests.swift */,
+				E5A000000000000000000005 /* LessonPracticeTests.swift */,
+				E2A00000000000000000000F /* MyWordsUITests.swift */,
+				F1D0D0010000000000000001 /* DuoUnfoldedKeyboardTests.swift */,
+				F10000230000000000000023 /* KeyboardEndToEndTests.swift */,
+				E3A000000000000000000007 /* BarToolsUITests.swift */,
+				D5B1D0000000000000000F01 /* DuoSplitViewTests.swift */,
+				E1A000000000000000000006 /* VoiceDictationUITests.swift */,
+				AA4054524C506D098680A76B /* OutsideDictationUITests.swift */,
+				AA10859FC5860FCEFAE7824E /* HeldDictationUITests.swift */,
+				AA514519852E547C81DD1C1D /* TypingLanguagesUITests.swift */,
+				AA306E8785B0435F9E626205 /* KeyLookUITests.swift */,
+				AA204DF3FE2D7F3C2A2FD062 /* ContextSmartsUITests.swift */,
+				AB10BDE97FE010EAD16ACDCA /* KeyboardHeightConsistencyTests.swift */,
+				AB3098507FE3C6825BE6AEF4 /* KeyboardHapticsUITests.swift */,
+				AB20642DD96B50A2D1533223 /* KeyboardGeometryUITests.swift */,
+			);
+			path = AereKeyboardUITests;
+			sourceTree = "<group>";
+		};
+		G10000050000000000000005 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F20000010000000000000001 /* Aere.app */,
+				F20000020000000000000002 /* AereKeyboard.appex */,
+				AA4000000000000000000F01 /* AereWidgets.appex */,
+				F20000030000000000000003 /* AereKeyboardTests.xctest */,
+				F20000040000000000000004 /* AereKeyboardUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		5C2100000000000000000A01 /* Scribble */ = {
+			isa = PBXGroup;
+			children = (
+				5C2100000000000000000F01 /* ScribbleKit.swift */,
+				5C2100000000000000000F02 /* ScribbleShapes.swift */,
+				5C2100000000000000000F03 /* ScribbleComponents.swift */,
+				5C2100000000000000000F04 /* ScribbleAnimations.swift */,
+				5C2100000000000000000F05 /* ScribbleOnboardingArt.swift */,
+				5C2100000000000000000F06 /* ScribbleGallery.swift */,
+			);
+			path = Scribble;
+			sourceTree = "<group>";
+		};
+		AA4000000000000000000601 /* AereWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				AA4000000000000000000F02 /* Info.plist */,
+				AA4000000000000000000F03 /* AereWidgets.entitlements */,
+				AA40CA40F92772C24DD2B662 /* AereWidgetsBundle.swift */,
+				AA409C7122BDAB1740FFEDF5 /* AereDictationControl.swift */,
+				AA408D4CB3F5BB7C5B3B36BC /* AereDictationLiveActivity.swift */,
+			);
+			path = AereWidgets;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A10000010000000000000001 /* Aere */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = L10000020000000000000002 /* Build configuration list for PBXNativeTarget "Aere" */;
+			buildPhases = (
+				S10000010000000000000001 /* Sources */,
+				D10000010000000000000001 /* Frameworks */,
+				R10000010000000000000001 /* Resources */,
+				E10000010000000000000001 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				T10000010000000000000001 /* PBXTargetDependency */,
+				AA4000000000000000000E01 /* PBXTargetDependency */,
+			);
+			name = Aere;
+			packageProductDependencies = (
+				AA4000000000000000000D01 /* FluidAudio */,
+			);
+			productName = Aere;
+			productReference = F20000010000000000000001 /* Aere.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A10000020000000000000002 /* AereKeyboard */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = L10000030000000000000003 /* Build configuration list for PBXNativeTarget "AereKeyboard" */;
+			buildPhases = (
+				S10000020000000000000002 /* Sources */,
+				D10000020000000000000002 /* Frameworks */,
+				R10000020000000000000002 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AereKeyboard;
+			packageProductDependencies = (
+				9A7E00000000000000000D01 /* FluidAudio */,
+			);
+			productName = AereKeyboard;
+			productReference = F20000020000000000000002 /* AereKeyboard.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		A10000030000000000000003 /* AereKeyboardTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = L10000040000000000000004 /* Build configuration list for PBXNativeTarget "AereKeyboardTests" */;
+			buildPhases = (
+				S10000030000000000000003 /* Sources */,
+				D10000030000000000000003 /* Frameworks */,
+				R10000030000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				T10000020000000000000002 /* PBXTargetDependency */,
+			);
+			name = AereKeyboardTests;
+			packageProductDependencies = (
+				9A7E00000000000000000D02 /* FluidAudio */,
+			);
+			productName = AereKeyboardTests;
+			productReference = F20000030000000000000003 /* AereKeyboardTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		A10000040000000000000004 /* AereKeyboardUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = L10000050000000000000005 /* Build configuration list for PBXNativeTarget "AereKeyboardUITests" */;
+			buildPhases = (
+				S10000040000000000000004 /* Sources */,
+				D10000040000000000000004 /* Frameworks */,
+				R10000040000000000000004 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				T10000030000000000000003 /* PBXTargetDependency */,
+			);
+			name = AereKeyboardUITests;
+			productName = AereKeyboardUITests;
+			productReference = F20000040000000000000004 /* AereKeyboardUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		AA4000000000000000000A01 /* AereWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA4000000000000000000C1D /* Build configuration list for PBXNativeTarget "AereWidgets" */;
+			buildPhases = (
+				AA4000000000000000000501 /* Sources */,
+				AA4000000000000000000502 /* Frameworks */,
+				AA4000000000000000000503 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AereWidgets;
+			productName = AereWidgets;
+			productReference = AA4000000000000000000F01 /* AereWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		P10000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2730;
+				TargetAttributes = {
+					A10000010000000000000001 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					A10000020000000000000002 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					A10000030000000000000003 = {
+						CreatedOnToolsVersion = 27.3;
+						TestTargetID = A10000010000000000000001;
+					};
+					A10000040000000000000004 = {
+						CreatedOnToolsVersion = 27.3;
+						TestTargetID = A10000010000000000000001;
+					};
+					AA4000000000000000000A01 = {
+						CreatedOnToolsVersion = 27.3;
+					};
+				};
+			};
+			buildConfigurationList = L10000010000000000000001 /* Build configuration list for PBXProject "Aere" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = G10000010000000000000001;
+			packageReferences = (
+				9A7E00000000000000000P01 /* XCRemoteSwiftPackageReference "FluidAudio" */,
+			);
+			productRefGroup = G10000050000000000000005 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A10000010000000000000001 /* Aere */,
+				A10000020000000000000002 /* AereKeyboard */,
+				A10000030000000000000003 /* AereKeyboardTests */,
+				A10000040000000000000004 /* AereKeyboardUITests */,
+				AA4000000000000000000A01 /* AereWidgets */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		R10000010000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA406FEC55ABC06A488E89EA /* emoji.json in Resources */,
+				B10000080000000000000008 /* Assets.xcassets in Resources */,
+				B10000630000000000000063 /* THIRD_PARTY_NOTICES.md in Resources */,
+				E9A100000000000000000011 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		R10000020000000000000002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA50F07468C7B321F59B5B7D /* en_pt.homographs.tsv in Resources */,
+				AA508B89043BF762C8A10353 /* pt_BR.accents.tsv in Resources */,
+				AA50211E5C45D87456D8AD70 /* pt_BR.kbdict in Resources */,
+				AA50E8E32F45DD8C1CB32BDF /* en_de.homographs.tsv in Resources */,
+				AA500A204389C7D7C96F71FE /* de_DE.accents.tsv in Resources */,
+				AA50B513B174F9C82E7053CE /* de_DE.kbdict in Resources */,
+				AA50525E53A9B2C6CEE04B7C /* en_fr.homographs.tsv in Resources */,
+				AA5064C0A18A0CF52492301F /* fr_FR.accents.tsv in Resources */,
+				AA50FB11E57EAFD1C6BF89EF /* fr_FR.kbdict in Resources */,
+				AA50B3A22C32779038CD8452 /* en_es.homographs.tsv in Resources */,
+				AA50198EEE46060617D2DD5E /* es_ES.accents.tsv in Resources */,
+				AA50B9716FE390FCA292604B /* es_ES.kbdict in Resources */,
+				AA209183D0AAE94F37844FAC /* emoji_meaning.txt in Resources */,
+				B20000170000000000000017 /* emoji.json in Resources */,
+				B20000420000000000000042 /* en_US.kbdict in Resources */,
+				AB1E0000000000000000B004 /* NextWord.mlmodelc in Resources */,
+				AB1E0000000000000000B006 /* nextword_vocab.bin in Resources */,
+				E9A100000000000000000012 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		R10000030000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA5124C1AEDC4E1C4E0AC1F5 /* typing-sets.txt in Resources */,
+				AA51771A7A09AE2946687078 /* pt_fixture.kbdict in Resources */,
+				AA513C222DA2BB96F857E892 /* de_fixture.kbdict in Resources */,
+				AA5172C276FB38B9706F904E /* fr_fixture.kbdict in Resources */,
+				AA514390FB9E0F3DCC9E3B5D /* es_fixture.kbdict in Resources */,
+				AA501CBBD301BD7C3D3C1DED /* en_pt.homographs.tsv in Resources */,
+				AA501560AABC4A1AD266D224 /* pt_BR.accents.tsv in Resources */,
+				AA5084430AEE588B809E6431 /* pt_BR.kbdict in Resources */,
+				AA50EB144E323CC3D939CCB6 /* en_de.homographs.tsv in Resources */,
+				AA50C55271361B16424F0131 /* de_DE.accents.tsv in Resources */,
+				AA506BFD64CFA3BDD219B383 /* de_DE.kbdict in Resources */,
+				AA507A1A60BA0F35B095E8B4 /* en_fr.homographs.tsv in Resources */,
+				AA50732FAD8EC6A2129926DE /* fr_FR.accents.tsv in Resources */,
+				AA503C354B0FC0C21BC0BE9E /* fr_FR.kbdict in Resources */,
+				AA5087D9FA972AE2131401A3 /* en_es.homographs.tsv in Resources */,
+				AA508417285AEBD96FCEF470 /* es_ES.accents.tsv in Resources */,
+				AA50458F00BB1DF3B9E65EE8 /* es_ES.kbdict in Resources */,
+				AA20A4B75E4EB369FB47A91E /* emoji_meaning.txt in Resources */,
+				B30000170000000000000017 /* emoji.json in Resources */,
+				B30000420000000000000042 /* en_US.kbdict in Resources */,
+				AB1E0000000000000000B005 /* NextWord.mlmodelc in Resources */,
+				AB1E0000000000000000B007 /* nextword_vocab.bin in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		R10000040000000000000004 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA4000000000000000000503 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		S10000010000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA7095B3CB34B1D95C45A287 /* LanguageModel.swift in Sources */,
+				AA70B57D4262E20581443C22 /* FieldVocabulary.swift in Sources */,
+				AA70236B76161B381D043E1A /* TwoLanguageMerge.swift in Sources */,
+				AA70F0F3ADCE2088345BFBC5 /* TwoLanguageDictation.swift in Sources */,
+				AA70B112D4C326C0D5733697 /* SpokenSymbolsLanguages.swift in Sources */,
+				AA40B0CCEA9712624D3EE73C /* OutsideDictationPolisher.swift in Sources */,
+				AA40B5ADCF89D8CC0D6A8DE6 /* EmojiData.swift in Sources */,
+				AA405123E6C28439C6337221 /* OutsideDictationActivity.swift in Sources */,
+				AA407369C519DC6D69CE30D3 /* OutsideDictationSection.swift in Sources */,
+				AA400714C56D8EF3DBD32357 /* OutsideDictationKeyboardShims.swift in Sources */,
+				AA407DC877F723990738B374 /* OutsideDictationShortcuts.swift in Sources */,
+				AA4089BF3592605E1222D7E9 /* OutsideDictationLiveActivity.swift in Sources */,
+				AA40600832D0F1C7F4C50FB4 /* OutsideDictationEngine.swift in Sources */,
+				AA402E089342D1A43459B591 /* OutsideDictationController.swift in Sources */,
+				AA409F2D873DECB678D6038C /* KeyboardBarFeatures.swift in Sources */,
+				AA40E7595413FD5B5A580C5F /* DictationVocabulary.swift in Sources */,
+				AA4026620CA084985334F9F1 /* SpokenFormatting.swift in Sources */,
+				AA4057BB460D89AC22850E6C /* SpokenSymbols.swift in Sources */,
+				AA400C698C1F81148B2C0806 /* KeyboardParakeet.swift in Sources */,
+				AA40E5E9E8710E6DC34C0951 /* SpeechRecognitionBackends.swift in Sources */,
+				AA10F39215084E623F9DDD2D /* MicrophoneSettingsSection.swift in Sources */,
+				AA10B2B4FD0100C4FD935F2A /* DictationInputSettings.swift in Sources */,
+				AA510491FF5A64CBC44B691B /* LanguagesSettingsView.swift in Sources */,
+				AA518C4D66576FACB7F5083F /* TypingLanguageState.swift in Sources */,
+				AA607C43023759DEE3EC7BE4 /* MultilingualDictation.swift in Sources */,
+				AA30A02001570445531C172B /* KeyLookSettingsSection.swift in Sources */,
+				AA30CBA3722D8FC85B0B05ED /* KeyFlicks.swift in Sources */,
+				AA30F8388727CA4D41E5A231 /* KeyInkKeycaps.swift in Sources */,
+				AA3073EDD22EC04F045A5C37 /* KeyFlickSettings.swift in Sources */,
+				AA308A7F68504DAF6ACD39D7 /* KeyColors.swift in Sources */,
+				AA20FB64255496930DC42624 /* ContextSmartsToggleRows.swift in Sources */,
+				AA20EC9115E506C6D094A9E2 /* ContextSmartsSettings.swift in Sources */,
+				AA00F4CE2757610AC8BA478D /* KeyboardLanguages.swift in Sources */,
+				AA00C6EA85EEB412384D70D9 /* HeldDictation.swift in Sources */,
+				E9A200000000000000000B05 /* AereFixMark.swift in Sources */,
+				E4A00000000000000000B106 /* KeysSettingsSection.swift in Sources */,
+				E4A00000000000000000B101 /* KeysSettings.swift in Sources */,
+				E5A000000000000000000031 /* LessonViews.swift in Sources */,
+				E5A000000000000000000021 /* Lessons.swift in Sources */,
+				E5A000000000000000000011 /* KeyboardEvents.swift in Sources */,
+				E2A00000000000000000000C /* MyWordsView.swift in Sources */,
+				E2A000000000000000000002 /* DictationWords.swift in Sources */,
+				E1A000000000000000000108 /* VoiceSettingsSection.swift in Sources */,
+				E1A000000000000000000105 /* VoiceSettings.swift in Sources */,
+				9A7E00000000000000000B01 /* ParakeetSpeechModel.swift in Sources */,
+				9A7E00000000000000000B06 /* ParakeetModelDownload.swift in Sources */,
+				9A7E00000000000000000B0A /* ParakeetDownloadPlan.swift in Sources */,
+				C1EA00000000000000000041 /* DictationCleanupSettingsView.swift in Sources */,
+				D7A51014000000000000014A /* DictationTranslationSettingsView.swift in Sources */,
+				C1EA00000000000000000031 /* DictationCleaner.swift in Sources */,
+				D7A510030000000000000003 /* DictationTextFormatter.swift in Sources */,
+				C1EA00000000000000000021 /* FillerWordCleaner.swift in Sources */,
+				C1EA00000000000000000011 /* DictationCleanupStyle.swift in Sources */,
+				B10000010000000000000001 /* AppGroupConfig.swift in Sources */,
+				B10000950000000000000095 /* DictationVisualStyle.swift in Sources */,
+				D7A510010000000000000001 /* OnDeviceSpeechModel.swift in Sources */,
+				D7A5100A000000000000000A /* MyInfo.swift in Sources */,
+				E3A100000000000000000005 /* BarFeatureSettings.swift in Sources */,
+				D7A51013000000000000000A /* DictationTranslation.swift in Sources */,
+				B10000050000000000000005 /* AereApp.swift in Sources */,
+				B10000070000000000000007 /* ContentView.swift in Sources */,
+				B10000100000000000000010 /* HostTouchTelemetry.swift in Sources */,
+				B10000500000000000000050 /* AppBrand.swift in Sources */,
+				B10000510000000000000051 /* KeyboardSetupStatus.swift in Sources */,
+				B10000520000000000000052 /* LaunchOptions.swift in Sources */,
+				B10000530000000000000053 /* KeyboardSettings.swift in Sources */,
+				B10000550000000000000055 /* StyledComponents.swift in Sources */,
+				B10000560000000000000056 /* KeyboardStatusMonitor.swift in Sources */,
+				B10000570000000000000057 /* HomeView.swift in Sources */,
+				B10000580000000000000058 /* SettingsPages.swift in Sources */,
+				B07A00000000000000000B07 /* BottomRowEditorView.swift in Sources */,
+				B07A00000000000000000B01 /* KeyboardBottomRowLayout.swift in Sources */,
+				B07A00000000000000000B04 /* BottomRowSolver.swift in Sources */,
+				B07A00000000000000000B09 /* KeycapRendering.swift in Sources */,
+				AA30000000000000000E1A01 /* InkPrimitives.swift in Sources */,
+				B07A00000000000000000B0A /* KeyboardLayoutData.swift in Sources */,
+				B10000590000000000000059 /* AboutView.swift in Sources */,
+				B10000600000000000000060 /* DeveloperView.swift in Sources */,
+				D7A5100C000000000000000C /* SmartSuggestionsView.swift in Sources */,
+				B10000610000000000000061 /* OnboardingView.swift in Sources */,
+				D5B1D0000000000000000B03 /* WebFormTestPage.swift in Sources */,
+				5C2100000000000000000B01 /* ScribbleKit.swift in Sources */,
+				5C2100000000000000000B02 /* ScribbleShapes.swift in Sources */,
+				5C2100000000000000000B03 /* ScribbleComponents.swift in Sources */,
+				5C2100000000000000000B04 /* ScribbleAnimations.swift in Sources */,
+				5C2100000000000000000B05 /* ScribbleOnboardingArt.swift in Sources */,
+				5C2100000000000000000B06 /* ScribbleGallery.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		S10000020000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AB103B0286FD33F4E2F6241F /* KeyboardPresentationTracker.swift in Sources */,
+				AA70C22F60F48230968FD341 /* KeyboardViewModel+FieldWords.swift in Sources */,
+				AA109879CE952BC60BA0C805 /* KeyboardViewController+HeldDictation.swift in Sources */,
+				AA10378570EC17523AE71C3F /* HeldDictationChipView.swift in Sources */,
+				AA100BC56A13AA42642DEF7B /* HeldDictationRecovery.swift in Sources */,
+				AA103FE5382701DE7A68DE2A /* HeldDictationRecording.swift in Sources */,
+				AA107E9EE54A5457E93FBCB9 /* DictationInputSettings.swift in Sources */,
+				AA518CD1846E4909E4A213CB /* TypingLanguageState.swift in Sources */,
+				AA5189756AA4BA41C8E5DD1C /* TypingLanguageEngine.swift in Sources */,
+				AA51DE21C58C4E623CDAF88A /* LanguageFolding.swift in Sources */,
+				AA518D338D0A06EA455AF884 /* TypingLanguageLayout.swift in Sources */,
+				AA60C63C25A6C3A10B04DC57 /* TwoLanguageDictation.swift in Sources */,
+				AA6028E40EFDDB5530C1A33E /* TwoLanguageMerge.swift in Sources */,
+				AA6050D835F7D3E4866C352E /* VoiceCommandLanguages.swift in Sources */,
+				AA60E6029A241E01DAC4F245 /* SpokenSymbolsLanguages.swift in Sources */,
+				AA60401301B2E53987F3B064 /* MultilingualDictation.swift in Sources */,
+				AA30A027E245F676CA960EF9 /* KeyFlicks.swift in Sources */,
+				AA300134CFC7C806F310FC5B /* KeyInkKeycaps.swift in Sources */,
+				AA30578CCC7811F1ED05643F /* KeyFlickSettings.swift in Sources */,
+				AA3085D2DD37B777498C52E8 /* KeyColors.swift in Sources */,
+				AA20A7FAEBBA6D7F5DA93B3C /* EmojiMeaning.swift in Sources */,
+				AA209AE632C5BE04C006F7A7 /* FieldVocabulary.swift in Sources */,
+				AA206074A28DABADD74EC387 /* ContextSmartsSettings.swift in Sources */,
+				AA00330E03A22E5CC7588E1A /* KeyboardLanguages.swift in Sources */,
+				AA0016232CFCFDE0345A1BDB /* HeldDictation.swift in Sources */,
+				E9A200000000000000000B06 /* AereFixMark.swift in Sources */,
+				E9A200000000000000000B02 /* InkPanelControls.swift in Sources */,
+				E4A00000000000000000B203 /* KeysPanels.swift in Sources */,
+				E4A00000000000000000B202 /* KeysFeatures.swift in Sources */,
+				E4A00000000000000000B201 /* KeysSettings.swift in Sources */,
+				E5A000000000000000000012 /* KeyboardEvents.swift in Sources */,
+				E2A000000000000000000009 /* DictationEditLearning.swift in Sources */,
+				E2A000000000000000000006 /* DictationVocabulary.swift in Sources */,
+				E2A000000000000000000003 /* DictationWords.swift in Sources */,
+				E1A000000000000000000106 /* VoiceSettings.swift in Sources */,
+				E1A000000000000000000103 /* VoiceDictation.swift in Sources */,
+				E1A000000000000000000101 /* SpokenFormatting.swift in Sources */,
+				9A7E00000000000000000B02 /* ParakeetSpeechModel.swift in Sources */,
+				9A7E00000000000000000B04 /* KeyboardParakeet.swift in Sources */,
+				C1EA00000000000000000032 /* DictationCleaner.swift in Sources */,
+				C1EA00000000000000000022 /* FillerWordCleaner.swift in Sources */,
+				C1EA00000000000000000012 /* DictationCleanupStyle.swift in Sources */,
+				B20000010000000000000001 /* AppGroupConfig.swift in Sources */,
+				B20000950000000000000095 /* DictationVisualStyle.swift in Sources */,
+				D7A520010000000000000001 /* OnDeviceSpeechModel.swift in Sources */,
+				D7A520020000000000000002 /* SpeechRecognitionBackends.swift in Sources */,
+				D7A520030000000000000003 /* DictationTextFormatter.swift in Sources */,
+				5B5E00000000000000000011 /* SpokenSymbols.swift in Sources */,
+				D7A520070000000000000007 /* KeyboardSignpost.swift in Sources */,
+				D7A520080000000000000008 /* FieldContext.swift in Sources */,
+				D7A5200A000000000000000A /* MyInfo.swift in Sources */,
+				D7A52013000000000000000A /* DictationTranslation.swift in Sources */,
+				D7A5200B000000000000000B /* SmartChips.swift in Sources */,
+				E3A200000000000000000005 /* BarFeatureSettings.swift in Sources */,
+				E3A200000000000000000004 /* PhotoTextScan.swift in Sources */,
+				E3A200000000000000000003 /* WritingTools.swift in Sources */,
+				E3A200000000000000000002 /* ClipboardHistory.swift in Sources */,
+				E3A200000000000000000001 /* BarTools.swift in Sources */,
+				D7A52010000000000000010A /* TouchModelStore.swift in Sources */,
+				D7A52011000000000000011A /* PersonalLanguage.swift in Sources */,
+				D7A52012000000000000011A /* KeyboardBarFeatures.swift in Sources */,
+				D7A52014000000000000011A /* TrackpadLineNavigator.swift in Sources */,
+				B20000050000000000000005 /* KeyboardViewModel.swift in Sources */,
+				B20000060000000000000006 /* KeyboardView.swift in Sources */,
+				A7C1D0000000000000000011 /* DictationStreakView.swift in Sources */,
+				7D1C00000000000000000B01 /* ScribbleDictationView.swift in Sources */,
+				7D1C00000000000000000B02 /* ScribbleInkGeometry.swift in Sources */,
+				7E4E000100000000000B0000 /* InkPrimitives.swift in Sources */,
+				7E4E000400000000000B0000 /* InkBarControls.swift in Sources */,
+				B20000070000000000000007 /* KeyboardViewController.swift in Sources */,
+				B20000080000000000000008 /* WebViewDictationEngine.swift in Sources */,
+				B20000090000000000000009 /* KeyboardFeedbackEngine.swift in Sources */,
+				B20000100000000000000010 /* KeyboardLayoutData.swift in Sources */,
+				B20000110000000000000011 /* TextPredictionEngine.swift in Sources */,
+				4EC0AB000000000000000B01 /* KeycapRendering.swift in Sources */,
+				B07A00000000000000000B02 /* KeyboardBottomRowLayout.swift in Sources */,
+				B07A00000000000000000B05 /* BottomRowSolver.swift in Sources */,
+				B20000120000000000000012 /* NativeKeyboardGridView.swift in Sources */,
+				B20000130000000000000013 /* TouchTelemetry.swift in Sources */,
+				B20000140000000000000014 /* EmojiData.swift in Sources */,
+				B20000150000000000000015 /* EmojiStore.swift in Sources */,
+				B20000160000000000000016 /* EmojiKeyboardView.swift in Sources */,
+				B20000430000000000000043 /* SwipeDecoder.swift in Sources */,
+				B20000400000000000000040 /* LanguageModel.swift in Sources */,
+				AB1E0000000000000000B002 /* NeuralPredictor.swift in Sources */,
+				AE0A0000000000000000B002 /* RealWordRescorer.swift in Sources */,
+				B20000410000000000000041 /* AutocorrectDecoder.swift in Sources */,
+				B20000510000000000000051 /* KeyboardSetupStatus.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		S10000030000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AB101057FDCA942F2D635FA0 /* KeyboardPresentationTrackerTests.swift in Sources */,
+				AB101190FB38D029392D72E0 /* KeyboardPresentationTracker.swift in Sources */,
+				AB305DEFBE1C0DE066892E73 /* KeyboardHapticsTests.swift in Sources */,
+				AB20840FB487A893B70B0BBE /* AppleKeyboardGeometryTests.swift in Sources */,
+				AA70D3ECFF2EA1B44A7879EA /* KeyboardViewModel+FieldWords.swift in Sources */,
+				AA51DBE3E6C6D1A4F6F274EB /* TypingLanguagesTests.swift in Sources */,
+				AA513CE4DBA92525DA04C2F1 /* TypingLanguageEngine.swift in Sources */,
+				AA5159946E69A86D63BCD23C /* LanguageFolding.swift in Sources */,
+				AA51D27FD4BA1D06EB220F69 /* TypingLanguageLayout.swift in Sources */,
+				AA512EE79DB11764F4F87172 /* TypingLanguageState.swift in Sources */,
+				AA50A124C136D37218ADBF01 /* LanguageDataTests.swift in Sources */,
+				AA40845BDFBD9505BA975260 /* OutsideDictationTests.swift in Sources */,
+				AA4091B47F5BD812A12B2746 /* OutsideDictationPolisher.swift in Sources */,
+				AA407B4530432D75B293F32F /* OutsideDictationActivity.swift in Sources */,
+				AA408B0F0920E4EBFEEE21D8 /* OutsideDictationController.swift in Sources */,
+				AA10D322D07EBF13F313E707 /* DictationReliabilityTests.swift in Sources */,
+				AA103C66C3ED84545662C888 /* KeyboardViewController+HeldDictation.swift in Sources */,
+				AA10E06DB40D66117DA2E3F7 /* HeldDictationChipView.swift in Sources */,
+				AA100F5D8BD1D4901C800073 /* HeldDictationRecovery.swift in Sources */,
+				AA10B2ECA26E41751C302684 /* HeldDictationRecording.swift in Sources */,
+				AA108D628FBF0759F207365F /* DictationInputSettings.swift in Sources */,
+				AA60CE423CEB4B2D406058C0 /* TwoLanguageMergeTests.swift in Sources */,
+				AA606EEE55C7E38095A6487E /* MultilingualDictationTests.swift in Sources */,
+				AA604E91C0FFDB22F9B52300 /* TwoLanguageDictation.swift in Sources */,
+				AA608159013B13B21ADE6BD0 /* TwoLanguageMerge.swift in Sources */,
+				AA6044F8076E4085C10D610E /* VoiceCommandLanguages.swift in Sources */,
+				AA60657F1A89CFFFD4D1EF05 /* SpokenSymbolsLanguages.swift in Sources */,
+				AA60E7FDB88E686C6BE91DB9 /* MultilingualDictation.swift in Sources */,
+				AA3061F0A4A627076DD18AF4 /* KeyColorsAndFlicksTests.swift in Sources */,
+				AA3032ADE85EEA48C97D141E /* KeyFlicks.swift in Sources */,
+				AA3010007F1FF2E76F766E13 /* KeyInkKeycaps.swift in Sources */,
+				AA303CEFE65732FCE9ED3B7D /* KeyFlickSettings.swift in Sources */,
+				AA30EFD1D675626456BB9BAB /* KeyColors.swift in Sources */,
+				AA3056B07C41797CF383AC30 /* KeyLookRenderTests.swift in Sources */,
+				AA20BB15E49E408CCE4F849B /* ContextSmartsTests.swift in Sources */,
+				AA20E1BF0BB65E9A021F3BAF /* EmojiMeaning.swift in Sources */,
+				AA208C238AEB8C6D99A56048 /* FieldVocabulary.swift in Sources */,
+				AA20FD5AF692C92679D2455F /* ContextSmartsSettings.swift in Sources */,
+				AA0051B9CFCC2D41AC05F2ED /* KeyboardLanguages.swift in Sources */,
+				AA008979352FB9FBFDD0AFB5 /* HeldDictation.swift in Sources */,
+				E9A200000000000000000B07 /* AereFixMark.swift in Sources */,
+				E9A200000000000000000B04 /* InkPanelControlsTests.swift in Sources */,
+				E9A200000000000000000B03 /* InkPanelControls.swift in Sources */,
+				E4A00000000000000000B304 /* KeysFeaturesTests.swift in Sources */,
+				E4A00000000000000000B303 /* KeysPanels.swift in Sources */,
+				E4A00000000000000000B302 /* KeysFeatures.swift in Sources */,
+				E4A00000000000000000B301 /* KeysSettings.swift in Sources */,
+				E5A000000000000000000041 /* LessonTests.swift in Sources */,
+				E5A000000000000000000022 /* Lessons.swift in Sources */,
+				E5A000000000000000000013 /* KeyboardEvents.swift in Sources */,
+				E2A00000000000000000000E /* DictationWordsTests.swift in Sources */,
+				E2A00000000000000000000A /* DictationEditLearning.swift in Sources */,
+				E2A000000000000000000007 /* DictationVocabulary.swift in Sources */,
+				E2A000000000000000000004 /* DictationWords.swift in Sources */,
+				E1A000000000000000000109 /* VoiceDictationTests.swift in Sources */,
+				E1A000000000000000000107 /* VoiceSettings.swift in Sources */,
+				E1A000000000000000000104 /* VoiceDictation.swift in Sources */,
+				E1A000000000000000000102 /* SpokenFormatting.swift in Sources */,
+				9A7E00000000000000000B03 /* ParakeetSpeechModel.swift in Sources */,
+				9A7E00000000000000000B05 /* KeyboardParakeet.swift in Sources */,
+				9A7E00000000000000000B07 /* ParakeetRoutingTests.swift in Sources */,
+				9A7E00000000000000000B0B /* ParakeetDownloadPlan.swift in Sources */,
+				9A7E00000000000000000B0C /* ParakeetDownloadTests.swift in Sources */,
+				C1EA00000000000000000053 /* DictationCleanupTests.swift in Sources */,
+				D7A530040000000000000004 /* DictationFormattingTests.swift in Sources */,
+				5B5E00000000000000000012 /* SpokenSymbols.swift in Sources */,
+				5B5E00000000000000000013 /* SpokenSymbolsTests.swift in Sources */,
+				D7A530050000000000000005 /* PerformanceBenchmarks.swift in Sources */,
+				D7A530060000000000000006 /* KeyboardViewController.swift in Sources */,
+				D7A530070000000000000007 /* KeyboardSignpost.swift in Sources */,
+				D7A530080000000000000008 /* FieldContext.swift in Sources */,
+				D7A5300A000000000000000A /* MyInfo.swift in Sources */,
+				D7A53013000000000000000A /* DictationTranslation.swift in Sources */,
+				D7A5300B000000000000000B /* SmartChips.swift in Sources */,
+				E3A300000000000000000006 /* BarToolsTests.swift in Sources */,
+				E10A00000000000000000002 /* ProofreadGrammarTests.swift in Sources */,
+				E3A300000000000000000005 /* BarFeatureSettings.swift in Sources */,
+				E3A300000000000000000004 /* PhotoTextScan.swift in Sources */,
+				E3A300000000000000000003 /* WritingTools.swift in Sources */,
+				E3A300000000000000000002 /* ClipboardHistory.swift in Sources */,
+				E3A300000000000000000001 /* BarTools.swift in Sources */,
+				D7A53010000000000000010A /* TouchModelStore.swift in Sources */,
+				D7A53011000000000000011A /* PersonalLanguage.swift in Sources */,
+				D7A53012000000000000011A /* KeyboardBarFeatures.swift in Sources */,
+				D7A53014000000000000011A /* TrackpadLineNavigator.swift in Sources */,
+				D7A530090000000000000009 /* FieldPrivacyTests.swift in Sources */,
+				D7A530150000000000000009 /* KeyboardBarFeaturesTests.swift in Sources */,
+				D7A530160000000000000009 /* TrackpadVerticalTests.swift in Sources */,
+				D7A530160000000000000016 /* SwipeReplayTests.swift in Sources */,
+				D7A5AAA30002000000000000 /* BrandTypoTests.swift in Sources */,
+				D7A5AAA20002000000000000 /* SwipeSpacingTests.swift in Sources */,
+				D7A5AAA10002000000000000 /* PauseCommitTests.swift in Sources */,
+				D7A5300D000000000000000D /* SmartChipsTests.swift in Sources */,
+				D7A5300E000000000000000E /* TypingReplayTests.swift in Sources */,
+				D7A5304D0000000000004D4D /* MultiWordAutocorrectTests.swift in Sources */,
+				D7A5305E00000000000E5E5E /* SpaceMergeTests.swift in Sources */,
+				AE0A0000000000000000B004 /* RealWordCorrectionTests.swift in Sources */,
+				D7A5300F000000000000000F /* TypingReplayCorpus.swift in Sources */,
+				E7A53E020000000000000E02 /* PredictionReplayTests.swift in Sources */,
+				E7A53E010000000000000E01 /* EvalCorpus.swift in Sources */,
+				AB1E0000000000000000B001 /* NeuralPredictionReplayTests.swift in Sources */,
+				C1EA00000000000000000033 /* DictationCleaner.swift in Sources */,
+				C1EA00000000000000000023 /* FillerWordCleaner.swift in Sources */,
+				C1EA00000000000000000013 /* DictationCleanupStyle.swift in Sources */,
+				B30000010000000000000001 /* AutocorrectBehaviorTests.swift in Sources */,
+				B30000020000000000000002 /* TextPredictionEngine.swift in Sources */,
+				B30000030000000000000003 /* KeyboardViewModel.swift in Sources */,
+				B30000040000000000000004 /* KeyboardLayoutData.swift in Sources */,
+				B30000050000000000000005 /* KeyboardFeedbackEngine.swift in Sources */,
+				B30000060000000000000006 /* WebViewDictationEngine.swift in Sources */,
+				B30000070000000000000007 /* AppGroupConfig.swift in Sources */,
+				B30000950000000000000095 /* DictationVisualStyle.swift in Sources */,
+				D7A530010000000000000001 /* OnDeviceSpeechModel.swift in Sources */,
+				D7A530020000000000000002 /* SpeechRecognitionBackends.swift in Sources */,
+				D7A530030000000000000003 /* DictationTextFormatter.swift in Sources */,
+				4EC0AB000000000000000B02 /* KeycapRendering.swift in Sources */,
+				B07A00000000000000000B03 /* KeyboardBottomRowLayout.swift in Sources */,
+				B07A00000000000000000B06 /* BottomRowSolver.swift in Sources */,
+				B07A00000000000000000B08 /* BottomRowLayoutTests.swift in Sources */,
+				B30000110000000000000011 /* NativeKeyboardGridView.swift in Sources */,
+				B30000130000000000000013 /* TouchTelemetry.swift in Sources */,
+				B30000140000000000000014 /* EmojiData.swift in Sources */,
+				B30000150000000000000015 /* EmojiStore.swift in Sources */,
+				B30000160000000000000016 /* EmojiKeyboardView.swift in Sources */,
+				B30000120000000000000012 /* KeyboardFeaturesUnitTests.swift in Sources */,
+				B30000180000000000000018 /* EmojiKeyboardTests.swift in Sources */,
+				B30000430000000000000043 /* SwipeDecoder.swift in Sources */,
+				B30000440000000000000044 /* SwipeDecoderTests.swift in Sources */,
+				A7C1D0000000000000000012 /* DictationStreakView.swift in Sources */,
+				A7C1D0000000000000000013 /* DictationStreakTests.swift in Sources */,
+				7D1C00000000000000000B11 /* ScribbleDictationView.swift in Sources */,
+				7D1C00000000000000000B12 /* ScribbleInkGeometry.swift in Sources */,
+				7E4E000100000000000B0001 /* InkPrimitives.swift in Sources */,
+				7E4E000400000000000B0001 /* InkBarControls.swift in Sources */,
+				7D1C00000000000000000B13 /* ScribbleDictationTests.swift in Sources */,
+				7E4E000700000000000B0000 /* DictationBarInkTests.swift in Sources */,
+				B1A4C0DE000000000000B001 /* KeyboardLifecycleTests.swift in Sources */,
+				D5B1D0000000000000000B02 /* DuoSplitViewKeyboardTests.swift in Sources */,
+				D5B1D0000000000000000B10 /* SplitKeyboardOrientationTests.swift in Sources */,
+				A7C1D0000000000000000014 /* KeyboardView.swift in Sources */,
+				B30000400000000000000040 /* LanguageModel.swift in Sources */,
+				AB1E0000000000000000B003 /* NeuralPredictor.swift in Sources */,
+				AE0A0000000000000000B003 /* RealWordRescorer.swift in Sources */,
+				B30000410000000000000041 /* AutocorrectDecoder.swift in Sources */,
+				B30000500000000000000050 /* AppBrand.swift in Sources */,
+				B30000510000000000000051 /* KeyboardSetupStatus.swift in Sources */,
+				B30000520000000000000052 /* LaunchOptions.swift in Sources */,
+				B30000530000000000000053 /* KeyboardSettings.swift in Sources */,
+				B30000620000000000000062 /* KeyboardAppTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		S10000040000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AB108485509576E079E606D3 /* KeyboardHeightConsistencyTests.swift in Sources */,
+				AB304D57ECC1819276C91597 /* KeyboardHapticsUITests.swift in Sources */,
+				AB206602DF82FB964BCD1A78 /* KeyboardGeometryUITests.swift in Sources */,
+				AA405B1FE05F6891C8B604D6 /* OutsideDictationUITests.swift in Sources */,
+				AA105E93BF94335272C213C7 /* HeldDictationUITests.swift in Sources */,
+				AA51BF94B351F3A96CA36F7F /* TypingLanguagesUITests.swift in Sources */,
+				AA30446366EBA8B1CEA04B4F /* KeyLookUITests.swift in Sources */,
+				AA20BE94065F84B285973F3A /* ContextSmartsUITests.swift in Sources */,
+				E9A200000000000000000B01 /* InkStyleShotsUITests.swift in Sources */,
+				E4A00000000000000000B405 /* KeysUITests.swift in Sources */,
+				E5A000000000000000000051 /* LessonPracticeTests.swift in Sources */,
+				E2A000000000000000000010 /* MyWordsUITests.swift in Sources */,
+				E1A00000000000000000010A /* VoiceDictationUITests.swift in Sources */,
+				B4D0D0010000000000000001 /* DuoUnfoldedKeyboardTests.swift in Sources */,
+				B40000010000000000000001 /* KeyboardEndToEndTests.swift in Sources */,
+				E3A400000000000000000007 /* BarToolsUITests.swift in Sources */,
+				D5B1D0000000000000000B01 /* DuoSplitViewTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA4000000000000000000501 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA40CC8FB207FF724DAC0AFC /* OutsideDictationActivity.swift in Sources */,
+				AA40AEC81B6AD0F6B2038423 /* AereDictationLiveActivity.swift in Sources */,
+				AA4018E5545D53B0EF99E49B /* AereDictationControl.swift in Sources */,
+				AA404D48C799F1BB185570F7 /* AereWidgetsBundle.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		T10000010000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000020000000000000002 /* AereKeyboard */;
+			targetProxy = C10000010000000000000001 /* PBXContainerItemProxy */;
+		};
+		T10000020000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000010000000000000001 /* Aere */;
+			targetProxy = C10000020000000000000002 /* PBXContainerItemProxy */;
+		};
+		T10000030000000000000003 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000010000000000000001 /* Aere */;
+			targetProxy = C10000030000000000000003 /* PBXContainerItemProxy */;
+		};
+		AA4000000000000000000E01 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA4000000000000000000A01 /* AereWidgets */;
+			targetProxy = AA4000000000000000000C01 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		X10000010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = UK7W47N4TX;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		X10000020000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = UK7W47N4TX;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		X10000030000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Aere/Aere.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Aere/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sanskarthapa.aere;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		X10000040000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Aere/Aere.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Aere/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sanskarthapa.aere;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		X10000050000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = AereKeyboard/AereKeyboard.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AereKeyboard/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sanskarthapa.aere.keyboard;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		X10000060000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = AereKeyboard/AereKeyboard.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AereKeyboard/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sanskarthapa.aere.keyboard;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		X10000070000000000000007 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sanskarthapa.aere.DictationKeyboardTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Aere.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Aere";
+			};
+			name = Debug;
+		};
+		X10000080000000000000008 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sanskarthapa.aere.DictationKeyboardTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Aere.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Aere";
+			};
+			name = Release;
+		};
+		X10000090000000000000009 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sanskarthapa.aere.DictationKeyboardUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Aere;
+			};
+			name = Debug;
+		};
+		X10000100000000000000010 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sanskarthapa.aere.DictationKeyboardUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Aere;
+			};
+			name = Release;
+		};
+		AA4000000000000000000CF1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = "";
+				CODE_SIGN_ENTITLEMENTS = AereWidgets/AereWidgets.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AereWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sanskarthapa.aere.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		AA4000000000000000000CF2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = "";
+				CODE_SIGN_ENTITLEMENTS = AereWidgets/AereWidgets.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AereWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sanskarthapa.aere.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		L10000010000000000000001 /* Build configuration list for PBXProject "Aere" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				X10000010000000000000001 /* Debug */,
+				X10000020000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		L10000020000000000000002 /* Build configuration list for PBXNativeTarget "Aere" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				X10000030000000000000003 /* Debug */,
+				X10000040000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		L10000030000000000000003 /* Build configuration list for PBXNativeTarget "AereKeyboard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				X10000050000000000000005 /* Debug */,
+				X10000060000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		L10000040000000000000004 /* Build configuration list for PBXNativeTarget "AereKeyboardTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				X10000070000000000000007 /* Debug */,
+				X10000080000000000000008 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		L10000050000000000000005 /* Build configuration list for PBXNativeTarget "AereKeyboardUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				X10000090000000000000009 /* Debug */,
+				X10000100000000000000010 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA4000000000000000000C1D /* Build configuration list for PBXNativeTarget "AereWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA4000000000000000000CF1 /* Debug */,
+				AA4000000000000000000CF2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		9A7E00000000000000000P01 /* XCRemoteSwiftPackageReference "FluidAudio" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/FluidInference/FluidAudio.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.15.5;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		9A7E00000000000000000D01 /* FluidAudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 9A7E00000000000000000P01 /* XCRemoteSwiftPackageReference "FluidAudio" */;
+			productName = FluidAudio;
+		};
+		9A7E00000000000000000D02 /* FluidAudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 9A7E00000000000000000P01 /* XCRemoteSwiftPackageReference "FluidAudio" */;
+			productName = FluidAudio;
+		};
+		AA4000000000000000000D01 /* FluidAudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 9A7E00000000000000000P01 /* XCRemoteSwiftPackageReference "FluidAudio" */;
+			productName = FluidAudio;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = P10000010000000000000001 /* Project object */;
+}

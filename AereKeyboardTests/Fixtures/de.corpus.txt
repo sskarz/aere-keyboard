@@ -1,0 +1,94 @@
+# German test corpus (written for Aere's unit tests; not a shipping model).
+Hallo, wie geht es dir?
+Mir geht es gut, danke. Und dir?
+Wo bist du jetzt?
+Ich bin zu Hause mit meiner Familie.
+Morgen habe ich ein sehr wichtiges Treffen.
+Willst du einen Kaffee mit mir trinken?
+Ja, ich liebe Kaffee.
+Ich weiß nicht, ob ich morgen kommen kann.
+Ich rufe dich später an.
+Um wie viel Uhr kommst du an?
+Ich komme um acht Uhr abends an.
+Mein Bruder wohnt in Berlin.
+Wir fahren am Wochenende an den Strand.
+Es ist heute sehr heiß.
+Wie viel kostet die Fahrkarte?
+Der Zug fährt um neun Uhr ab.
+Ich muss Brot und Milch kaufen.
+Kannst du mir dabei helfen?
+Natürlich, kein Problem.
+Vielen Dank für alles.
+Gern geschehen, liebe Grüße.
+Diese Woche bin ich sehr beschäftigt.
+Sie ist im Büro.
+Wie geht es deiner Mutter?
+Meiner Mutter geht es besser, danke.
+Er will nicht kommen.
+Letztes Jahr waren wir in Österreich.
+Dieses Jahr will ich Englisch lernen.
+Das Essen ist sehr lecker.
+Was willst du heute essen?
+Ich will Fisch mit Reis essen.
+Ich muss am Samstag arbeiten.
+Am Montag fange ich eine neue Arbeit an.
+Bist du schon zu Hause?
+Noch nicht, ich bin im Bus.
+Wir sprechen uns später.
+Wir sehen uns morgen früh.
+Tut mir leid, ich bin spät dran.
+Mach dir keine Sorgen.
+Hast du Zeit zu reden?
+Jetzt nicht, ich bin in einem Treffen.
+Ich mag dieses Lied sehr.
+Hast du den neuen Film gesehen?
+Ja, er ist sehr gut.
+Meine Tochter ist fünf Jahre alt.
+Heute hat mein Vater Geburtstag.
+Alles Gute zum Geburtstag, hab einen schönen Tag.
+Wo ist die Toilette?
+Sie ist am Ende des Flurs.
+Ich möchte einen Tisch für zwei Personen.
+Die Rechnung, bitte.
+Kannst du mir die Adresse schicken?
+Ich schicke dir die Adresse per Nachricht.
+Ich bin müde, ich gehe schlafen.
+Gute Nacht, bis morgen.
+Guten Morgen, hast du gut geschlafen?
+Ich habe sehr gut geschlafen.
+Was machst du heute Nachmittag?
+Ich gehe in die Bibliothek lernen.
+Mein Handy hat keinen Akku mehr.
+Fertig, alles ist bereit.
+Ich glaube, es wird regnen.
+Ich brauche einen Arzt.
+Kannst du langsamer sprechen?
+Ich verstehe nicht, was du sagst.
+Mein Haus ist hier in der Nähe.
+Ich wohne in einer kleinen Stadt.
+Der Hund ist im Garten.
+Ich habe Hunger und Durst.
+Kommst du am Freitag zur Party?
+Ja, ich bin dabei.
+Ich liebe deutsche Musik.
+Das Treffen ist um zehn Uhr.
+Der Arzt sagt, dass alles gut ist.
+Danke für die Information.
+Perfekt, wir sehen uns dort.
+Warum hast du mich nicht angerufen?
+Weil ich gearbeitet habe.
+Mein Freund spricht Englisch und Deutsch.
+Ich will im August in den Urlaub fahren.
+Das Mädchen spielt im Park.
+Du hast recht.
+Das ist sehr schwierig.
+Ich will auch kommen.
+Nach dem Essen gehen wir ins Kino.
+Du kommst immer zu spät.
+Ich war noch nie in Deutschland.
+Das Haus ist groß und schön.
+Die Straße ist sehr lang.
+Ich muss heute noch einkaufen.
+@essen 20
+@schon 30
+@schön 15

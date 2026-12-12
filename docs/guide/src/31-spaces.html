@@ -1,0 +1,140 @@
+<section class="scene" id="s-spaces" data-part="typing" data-title="Missing spaces" aria-labelledby="s-spaces-h">
+  <div class="words">
+    <p class="kicker">Typing · 2 of 6</p>
+    <h2 class="h" id="s-spaces-h">Missing spaces</h2>
+    <p>Thumbs aimed at the space bar often land low on c, v, b, n or m. The idea comes from Android's open-source keyboard (AOSP LatinIME): any letter tap close to the space bar might have been a space, so the search is allowed to split the word there.</p>
+    <ul class="facts">
+      <li>Reading a tap as a space costs 0.20 + 0.35 × max(0, best letter − space), using that tap's own scores, and never more than 2.5.</li>
+      <li>A space that was never tapped at all ("thecat") costs a flat 0.45.</li>
+      <li>One typed word can become two or three words, and each piece must be a real, not-too-rare word.</li>
+    </ul>
+    <p>In the unit test, "thisbis" with the b tap scoring b −0.7 and space −0.4 nats becomes "this is". The same letters typed dead centre stay one word.</p>
+    <p class="files"><code>AereKeyboard/AutocorrectDecoder.swift</code><code>AereKeyboard/NativeKeyboardGridView.swift</code><code>AereKeyboardTests/MultiWordAutocorrectTests.swift</code></p>
+  </div>
+  <figure class="stage sheet" aria-label="The letters t h i s b i s. The b tap landed low on b, close to the space bar, so the decoder tries reading it as a space for a cost of 0.20. Reading it as b gives thisbis, not a word. Reading it as a space gives this is, which wins.">
+    <svg viewBox="0 0 540 400" aria-hidden="true" id="sp-svg"></svg>
+    <div class="chips" role="group" aria-label="Where the b tap landed">
+      <button type="button" class="chip" id="sp-near" aria-pressed="true">Tap low on b</button>
+      <button type="button" class="chip" id="sp-far" aria-pressed="false">Tap in b's centre</button>
+    </div>
+    <figcaption class="cap">Two readings of the same taps. The cheaper one wins, so a tap far from the space bar can't open a split.</figcaption>
+  </figure>
+</section>
+<style>
+#s-spaces .only-far { display: none; }
+#s-spaces .far .only-far { display: inline; }
+#s-spaces .far .only-near { display: none; }
+#s-spaces .sp-letter { font-weight: 700; }
+#s-spaces #sp-dot { transition: transform .45s var(--move); }
+#s-spaces .far #sp-dot { transform: translateY(-26px); }
+#s-spaces .chips { margin-top: -2px; }
+</style>
+<script>
+(function () {
+  var A = Aere, P = A.pen, M = '−';
+  var VALS = {
+    near: { b: M + '0.7', sp: M + '0.4', cost: '0.20', f2: '= 0.20 + 0.35 × max(0, ' + M + '0.7 + 0.4) = 0.20' },
+    far: { b: M + '0.05', sp: M + '9', cost: '2.5', f2: '= 0.20 + 0.35 × 8.95 = 3.33, capped at 2.5' }
+  };
+
+  function setMode(sec, mode) {
+    var s = sec.querySelector('#sp-svg'), v = VALS[mode];
+    s.classList.toggle('far', mode === 'far');
+    sec.querySelector('#sp-vb').textContent = v.b;
+    sec.querySelector('#sp-vs').textContent = v.sp;
+    sec.querySelector('#sp-cost').textContent = v.cost;
+    sec.querySelector('#sp-f2').textContent = v.f2;
+    sec.querySelector('#sp-near').setAttribute('aria-pressed', String(mode === 'near'));
+    sec.querySelector('#sp-far').setAttribute('aria-pressed', String(mode === 'far'));
+  }
+
+  A.scene('s-spaces', {
+    loop: 10,
+    build: function (sec) {
+      var s = sec.querySelector('#sp-svg');
+
+      // A slice of the keyboard: c v b n m over the space bar, and the 5th tap.
+      'cvbnm'.split('').forEach(function (c, i) {
+        var x = 122 + i * 60;
+        A.el('path', { d: P.rect(x + 2, 14.5, 52, 46, 9), 'class': 'fill-chk' }, s);
+        A.el('path', { d: P.rect(x, 12, 52, 46, 9), 'class': 'fill-card' }, s);
+        A.ink(s, P.box(x, 12, 52, 46, 9, 60 + i, 0.6), { cls: '', w: c === 'b' ? 2.4 : 1.6, c: c === 'b' ? '' : 'ink2' });
+        A.text(s, x + 26, 42, c, { size: 20, anchor: 'middle', cls: 'sp-letter' + (c === 'b' ? '' : ' t-2') });
+      });
+      A.el('path', { d: P.rect(124, 72.5, 290, 40, 9), 'class': 'fill-chk' }, s);
+      A.el('path', { d: P.rect(122, 70, 290, 40, 9), 'class': 'fill-card' }, s);
+      A.ink(s, P.box(122, 70, 290, 40, 9, 66, 0.6), { cls: '', w: 1.6, c: 'ink2' });
+      A.text(s, 267, 96, 'space', { size: 15, anchor: 'middle', cls: 't-2' });
+      var dot = A.el('g', { id: 'sp-dot' }, s);
+      A.el('circle', { cx: 270, cy: 61, r: 9, 'class': 'fill-card pop', style: '--d:1.1s' }, dot);
+      A.el('circle', { cx: 270, cy: 61, r: 5.5, 'class': 'fill-ink pop', style: '--d:1.1s' }, dot);
+      A.text(s, 20, 40, '5th tap', { size: 15, cls: 't-2', d: 1.0 });
+      A.text(s, 430, 41, 'b', { size: 18, cls: 't-bold', d: 1.4 });
+      var vb = A.text(s, 456, 41, '', { size: 16, cls: 't-mono', d: 1.4 }); vb.id = 'sp-vb';
+      A.text(s, 430, 96, '␣', { size: 18, cls: 't-bold', d: 1.6 });
+      var vs = A.text(s, 456, 96, '', { size: 16, cls: 't-mono', d: 1.6 }); vs.id = 'sp-vs';
+
+      // The shared start of both readings.
+      'this'.split('').forEach(function (c, i) {
+        A.text(s, 30 + i * 22, 219, c, { size: 24, anchor: 'middle', cls: 'sp-letter', d: 0.2 + i * 0.12 });
+      });
+      A.ink(s, P.curve([[112, 211], [140, 208], [160, 176], [186, 170]], 3, 0.3), { d: 2.1, t: 0.5 });
+      A.ink(s, P.curve([[112, 211], [140, 214], [160, 246], [186, 252]], 4, 0.3), { d: 2.3, t: 0.5 });
+
+      // Reading 1: the tap was b.
+      A.card(s, 188, 150, 40, 40, 9, 31, 2.6, { off: 3 });
+      A.text(s, 208, 178, 'b', { size: 22, anchor: 'middle', cls: 'sp-letter', d: 2.7 });
+      A.ink(s, P.line(232, 170, 254, 170, 5, 0.3), { d: 3.0, t: 0.25 });
+      A.text(s, 265, 178, 'i', { size: 24, anchor: 'middle', cls: 'sp-letter', d: 3.1 });
+      A.text(s, 286, 178, 's', { size: 24, anchor: 'middle', cls: 'sp-letter', d: 3.2 });
+      A.ink(s, P.line(302, 170, 322, 170, 6, 0.3), { d: 3.3, t: 0.2 });
+      A.ink(s, P.head(326, 170, 0, 8), { d: 3.45, t: 0.1 });
+      A.text(s, 338, 178, 'thisbis', { size: 22, d: 3.6 });
+      A.text(s, 338, 201, 'not a word', { size: 15, cls: 't-2 only-near', d: 3.8 });
+      A.text(s, 338, 201, 'b stays a letter', { size: 15, cls: 't-2 only-far' });
+      var st1 = A.ink(s, P.line(333, 168, 420, 166, 7, 0.4), { c: 'red', d: 4.2, t: 0.3, w: 3 });
+      st1.classList.add('only-near');
+
+      // Reading 2: the tap was a space.
+      A.card(s, 188, 232, 40, 40, 9, 32, 2.8, { off: 3 });
+      A.text(s, 208, 260, '␣', { size: 22, anchor: 'middle', cls: 'sp-letter', d: 2.9 });
+      A.text(s, 208, 296, 'cost', { size: 14, anchor: 'middle', cls: 't-2', d: 3.0 });
+      var cost = A.text(s, 208, 316, '', { size: 16, anchor: 'middle', cls: 't-mono t-bold', d: 3.0 }); cost.id = 'sp-cost';
+      A.ink(s, P.line(232, 252, 254, 252, 8, 0.3), { d: 4.6, t: 0.25 });
+      A.text(s, 265, 260, 'i', { size: 24, anchor: 'middle', cls: 'sp-letter', d: 4.7 });
+      A.text(s, 286, 260, 's', { size: 24, anchor: 'middle', cls: 'sp-letter', d: 4.8 });
+      A.ink(s, P.line(302, 252, 322, 252, 9, 0.3), { d: 4.9, t: 0.2 });
+      A.ink(s, P.head(326, 252, 0, 8), { d: 5.05, t: 0.1 });
+      A.text(s, 338, 260, 'this is', { size: 22, cls: 't-bold', d: 5.2 });
+      A.text(s, 338, 283, 'the cheaper reading', { size: 15, cls: 't-2 only-near', d: 5.4 });
+      A.text(s, 338, 283, 'too dear: no split', { size: 15, cls: 't-2 only-far' });
+      var ring = A.ink(s, P.loop(372, 252, 48, 20, 5), { c: 'red', d: 5.6, t: 0.5, w: 2.8 });
+      ring.classList.add('only-near');
+      var st2 = A.ink(s, P.line(333, 250, 412, 248, 10, 0.4), { c: 'red', w: 3, cls: '' });
+      st2.classList.add('only-far');
+
+      // The price of reading a letter tap as a space.
+      A.ink(s, P.line(20, 336, 520, 336, 11, 0.4), { c: 'faint thin', cls: '' });
+      var f1 = A.text(s, 20, 360, 'as space: 0.20 + 0.35 × max(0, letter ' + M + ' space)', { size: 15, cls: 't-mono t-2 wr' });
+      f1.style.setProperty('--d', '6.0s');
+      var f2 = A.text(s, 20, 386, '', { size: 16, cls: 't-mono t-bold wr' }); f2.id = 'sp-f2';
+      f2.style.setProperty('--d', '6.5s');
+
+      function pick(mode) {
+        sec._spUser = mode;
+        if (sec._ctx) A.stopScene(sec); else setMode(sec, mode);
+      }
+      sec.querySelector('#sp-near').addEventListener('click', function () { pick('near'); });
+      sec.querySelector('#sp-far').addEventListener('click', function () { pick('far'); });
+      sec.querySelector('.stage').addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('.replay')) sec._spUser = null;
+      }, true);
+    },
+    rest: function (sec) { setMode(sec, sec._spUser || 'near'); },
+    live: function (sec) {
+      if (sec._spUser) { A.stopScene(sec); return; }
+      setMode(sec, 'near');
+    }
+  });
+})();
+</script>

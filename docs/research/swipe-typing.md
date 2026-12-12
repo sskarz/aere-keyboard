@@ -1,0 +1,134 @@
+# Swipe (glide) typing: Keyfold vs Hex, benchmark, and changes
+
+Users reported that swipe typing "doesn't feel accurate like the iOS keyboard". This note compares our decoder
+with Hex's (open source, MIT) and describes the swipe replay benchmark built to measure it. It then covers what
+changed and what's left.
+
+## Result in one table
+
+Held-out sentences from `SwipeReplayTests` (3 seeds, 2,436 swipes). Times are from the iPhone Duo simulator
+with a Debug (-Onone) build, measured in the test process.
+
+| Decoder | Typical finger top-1 | top-3 | Sloppy finger top-1 | top-3 | Decode p50 | p95 |
+|---|---|---|---|---|---|---|
+| Before (SHARK2-lite) | 87.48% | 92.00% | 66.67% | 71.35% | 1.69 ms | 12.66 ms |
+| **After (Hex-style)** | **95.07%** | **99.18%** | **85.30%** | **93.97%** | 1.71 ms | **5.63 ms** |
+
+- "top-3" means the word is either the one inserted or one of the two alternatives in the suggestion bar.
+- Dev sentences, typical finger: 88.39% → 95.12% top-1, 92.38% → 99.02% top-3.
+- Fast taps misread as swipes: 0 of 3,000, before and after.
+- Swipes the live tap-vs-swipe rule recognises (typical finger, held-out): 99.1% → 99.3%.
+
+## 1. Algorithm comparison
+
+References: "before" is the decoder as it was at the start of this work (`git show :DictationKeyboard/SwipeDecoder.swift`).
+"After" is `AereKeyboard/SwipeDecoder.swift` now. Hex paths are relative to `ios/HEXShared/FullKeyboard/`.
+
+| Aspect | Keyfold before | Hex | Keyfold after |
+|---|---|---|---|
+| Units | Key width for both axes (before:72-79). A row (about 1.2 key widths) counted more than a key. | Key pitch across and row pitch down (`SwipeDecoder.swift:240`, `:393-404`). | Key pitch across, row pitch (`a.y - q.y`) down (after:170-180). |
+| Resampling | 64 equidistant points, raw path (before:85-89, 205-233). | Repeated points dropped, 32 points (`:39`, `:433-449`, `:608-628`). | Repeated points dropped, 32 points (after:183-201, 546). |
+| Start / end keys | Nearest key plus neighbours within best+0.5 and ≤ 1.2 keys, at most 3 each (before:183-192). **The word is never considered if the finger lands or lifts off a neighbour** (you→toy, see→zee, coming→none). Every start/end key counts the same. | Up to 4 start keys within 1.6 pitches and 8 end keys within 2.1, nearest two always (`:42-45`, `:586-591`). Each is costed by a two-Gaussian mixture (`:54-58`, `:115-120`, `:250-258`). | Same: 4 start keys / 1.6, 7 end keys / 2.1, mixture costs σ 0.3/0.35 with stray σ 0.8/0.9 (after:41-55, 107, 216-221). |
+| Candidate generation | LM (first, last) letter index (`LanguageModel.swift:402-417`); length within 1.5 + 0.5·L of the gesture (before:104, 134). | Model words starting with a start key (sorted-list range, `:300-308`). Kept only if they end on an end key, **every key lies within 1.5 pitches of the path**, and ideal/gesture length is in 0.4–1.8 (`:271-299`). | Our (first, last) index for every start × end key pair. Same near-path filter (1.4) and length ratio (after:228-292). |
+| Location channel | Mean point-to-point distance, squared, σ 0.5 (before:136-144). It weighed almost nothing next to shape. | Mean squared distance, 30 nats/pitch². DTW with a 10% band for the best 80 (`:61`, `:320-333`, `:671-688`). | Mean squared distance, 20 nats/pitch² in the quick pass. Banded DTW (15%) for the best 48 (after:57, 73, 333-347, 647). |
+| Shape channel | Unit-box shape, σ 0.11 (before:146-153). | Unit-box shape, 60 nats (`:62`, `:653-661`). | Same, 60 nats (after:620). |
+| Corners / dwell | None. | Turn and pause evidence: an edit distance in which each turn or pause must be explained by a key of the word, and each key the word turns at, or goes straight through without pausing, must show one. Pauses use `UITouch` timestamps (`:79-111`, `:468-574`). | Turn evidence ported (after:400-505). Pause evidence is implemented but needs touch timestamps, which our capture does not pass (see "What's left"). |
+| Language model | `contextLogProb` (trigram → bigram → unigram stupid backoff), weight 0.35 (before:28, 142). | -ln P(word \| previous word), bigram with 0.4 backoff, weight 1.0. The quick pass uses the unigram only (`:64`, `:339`, `:347`, `:368-382`). | Rough prefilter uses the unigram. Quick and aligned passes use our trigram/bigram context with weight 1.15 (after:60, 279-305). We keep two words of context, which Hex doesn't. |
+| Names / rare words | Nothing. Rare capitalised words won (Kyrgyz, GPU, Chumash). | `nameCost` of 4 nats for a rare word known only capitalised (`SwipeTyping.swift:55-57`, `:224-235`). | `rareCasedCost` of 4 nats when unigram ln P < -10 and the display form is cased (after:61-65, 279-284). "I", "I'm" and "Monday" stay free. |
+| Length prior | Implicit (length tolerance only). | None beyond the length ratio. | `letterCost` exists but is 0: ±0.3 per letter didn't help on dev. |
+| Double letters / short words | Repeats collapse ("good" = g-o-d); the LM picks good vs god. | Same (`:283`). One-letter words are not read; a slid tap goes in as a tap (`SwipeTyping.swift:185-212`). | Same collapse. A single-key word is only read from a path ≤ 1.5 pitches (after:278). |
+| Pruning / speed | Exact top-K bound on location + LM before shape. | Prefilter to 1,500 by nearness + unigram, quick pass, then the aligned pass for 80. | Prefilter to 400 by rough cost (histogram selection, after:365), quick pass, aligned pass for 48. Hot loops on raw buffers (fast even at -Onone). Transient arrays only; nothing is kept between swipes. |
+| Alternatives | Top 3: insert #1, bar shows #2 and #3 (`KeyboardViewModel.swift:858-884`). | Decodes 8 and re-ranks (names). The strip shows the next 3 readings with the likeliest in the centre (`FullKeyboardEngine+SwipeTyping.swift:46-53`). | Unchanged (top 3). Top-3 now 99.2%. |
+| Swipe vs tap | Displacement > 1 key, then ≥ 0.10 pt/ms within 500 ms. Never a swipe after 500 ms. Threshold rises to 3 keys right after a tap (before:44-59). Swipes under 100 ms commit as taps (`NativeKeyboardGridView.swift:2004-2017`). | Displacement > one pitch, no time or speed limit (`SwipeTyping.swift:69-70`, `:123`). A swipe that comes back to its own key within 1.6 pitches is a tap (`:197-212`). | Same rules, plus: a slow drag is a swipe once it has travelled more than 2 keys (after:138-153). Before, slow, deliberate swipers typed the first letter. |
+| Capture | Points only, no timestamps. Pre-recognition points are one per event; coalesced points after (`NativeKeyboardGridView.swift:1828-1830`, `:1894-1913`). | Points and `UITouch.timestamp` (`SwipeTyping.swift:25-33`). Live preview decode every 70 ms (`:241-260`). | Unchanged. |
+| Context passed | prev2, prev1, sentence start (`KeyboardViewModel.swift:895-910`). | One previous word (`FullKeyboardEngine+SwipeTyping.swift:39-42`). | Unchanged. |
+
+Hex also reads English contractions and your own words as extra entries with their own costs (`SwipeDecoder.swift:123-211`). Our LM already contains contractions ("can't", "it's"), so we didn't port that part.
+
+## 2. The benchmark (`AereKeyboardTests/SwipeReplayTests.swift`)
+
+The benchmark is the swipe version of `TypingReplayTests`, with the same corpus and split: `TypingReplayCorpus`, first 60 sentences for dev and the rest held out.
+
+- **Words:** every word of two or more letters is swiped. One-letter words are tapped in real use.
+- **Geometry:** the real grid (`NativeKeyboardGridView`, 452×220, `letterKeyCenters` and `letterKeyWidth`), as the live keyboard passes them.
+- **Context:** the reference sentence so far, through `KeyboardViewModel.swipeContext`, exactly as `handleSwipe` does it.
+- **Finger model:** `SwipeReplayTests.Finger` and `synthesize` (line 253). It is a documented assumption, not measured data. Units are key pitches across and row pitches down.
+  - **Aiming:** each distinct letter's key centre, missed by N(0, 0.20/0.18). The first and last keys get N(0, 0.28).
+  - **Offset:** a per-swipe systematic offset (0.08 rows low ± 0.07).
+  - **Corners:** cut with a quadratic curve, 10–45% of the shorter adjacent segment, capped at 0.8 pitch.
+  - **Ends:** a lead-in before the first key in 20% of swipes; overshoot of 0.15–0.55 pitch past the last key in 35%.
+  - **Speed and sampling:**
+    - Speed: 5–11 pitches/s.
+    - Timing: Fitts-like per-segment timing with lognormal jitter, and a blend of minimum-jerk and constant speed.
+    - Start: a 20–60 ms still touch-down.
+    - Sampling: 60 or 120 Hz with ±15% jitter, plus 0.015 pitch of sensor noise.
+- **Sloppy finger:** σ 0.30/0.27, ends σ 0.40, larger cuts, more overshoot, 7–14 pitches/s.
+- **Seeds:** dev 11/12/13, test 23/24/25.
+- **Metrics:** top-1, top-3, top-1 by letter count, decode p50/p95, and the share the live rule recognises as swipes (`recognisedAsSwipe`, line 241).
+- **Detection test:** `testFastTapsAreNotReadAsSwipes` (line 136) counts fast taps that the live rule would read as swipes. It uses 3,000 taps of 40–160 ms with realistic drift, 3% hard slips, and 80–430 ms since the last tap.
+- **Gate (the same mechanism as the tap replay):** `testSwipeReplayTestSet` and `testSwipeReplaySloppyFinger` run in every `scripts/verify.sh` unit-test pass and fail when:
+  - top-1 < 94%;
+  - top-3 < 98.5%;
+  - sloppy top-1 < 84%;
+  - p95 ≥ 40 ms (loose, so a busy host doesn't flake);
+  - fewer than 97% of swipes are recognised.
+- **Tuning:** `SWIPE_TUNE=1` runs `testTuneSwipeDecoder`, which tries `TuneVariants` on dev sentences with both fingers.
+- **Debugging:** `SWIPE_VERBOSE=1` prints dev misses.
+
+**Real recorded swipes.** Hex's replay of real swipes (commit 045f75a, `ios/HEXMobileTests/TypingReplayTests.swift`, `ios/benchmark/typing-replay/`) doesn't vendor any recordings. Its converter reads public datasets that you download yourself:
+- FUTO swipe (MIT, about 300 MB per split);
+- How We Swipe (Leiva et al., MIT, 70 MB).
+
+Nothing usable is in the repo, and downloading them was outside this task's permissions, so all numbers here are synthetic. Hex's converter outputs a unit-grid JSON (x 0…1 across q…p, rows at 1/6, 1/2, 5/6, times in ms). A real-swipe test for us would read that same format into `replay`'s path/times pair. See "What's left".
+
+## 3. What changed, measured on dev (typical finger top-1 / top-3 unless noted)
+
+1. **Rewrite to the Hex-style pipeline.** Start/end mixture costs, wider start/end key sets, near-path filter, length ratio, pitch units, 32 samples, DTW shortlist, turn evidence, location 30, shape 60, LM 1.0. Dev went 89.4/93.4 → 94.8/98.8 with the first generator, and test 87.8 → 93.6.
+2. **Generator fix.** Corner cuts were capped at 0.8 pitch (before, a long segment could swing a corner more than a pitch off its key, so "downstairs" was unreadable for any decoder). Every number in this note uses the capped generator. The baseline was re-measured with it.
+3. **Rare capitalised words cost 4 nats:** 94.77 → 94.95.
+4. **Corner key cost 2 → 1:** 94.95 → 95.66. The turn evidence is still worth +0.5 over having none.
+5. **Location 30 → 20, LM 1.0 → 1.15, DTW band 0.10 → 0.15.** Chosen on the average of the typical and sloppy fingers. Typical: 95.66 → 95.12. Sloppy: 84.04 → 87.23. Real fingers are rarely as neat as "typical", so we accepted the trade.
+6. **Speed.**
+   - Raw-pointer inner loops took the aligned pass from 4.9 to 0.3 ms per swipe at -Onone.
+   - A histogram selection replaced the full sort.
+   - Key distances are now measured against at most 64 path points.
+   - The rough prefilter uses the unigram, and the context LM runs only for the 400 prefiltered words. Accuracy was unchanged at prefilter 400; at 200, sloppy lost 0.4.
+7. **Slow-swipe rule.** A drag past 2 keys is a swipe even after 500 ms. Recognition went 99.1% → 99.6% on dev, still with 0 false swipes from fast taps.
+
+These were tried and gave nothing on dev, so they stay at their defaults:
+- 48 samples;
+- ±0.3 nats per letter;
+- shortlist 24 or 32;
+- near radius 1.2 or 1.7;
+- 5 or 9 end keys;
+- turn thresholds 25° or 50°;
+- unexplained-turn cost 3–8;
+- evidence σ 0.5.
+
+Accuracy by word length on held-out swipes (typical finger), before → after:
+
+| Letters | 2 | 3 | 4 | 5 | 6 | 7 | ≥ 8 |
+|---|---|---|---|---|---|---|---|
+| Before | 92.6% | 91.5% | 85.3% | 81.5% | 83.5% | 85.2% | 83.3% |
+| After | 97.8% | 97.6% | 94.1% | 88.5% | 94.1% | 93.4% | 95.0% |
+
+Performance budget (`docs/performance.md`):
+- Replay decode p95 fell from 12.7 to 5.6 ms (Debug simulator), well under the 16 ms target.
+- `testPerfSwipeDecode` (8 long words on exact key-centre paths): p50 2.2 → 4.5 ms, p95 10.6 → 6.6 ms. Its median rose because more start/end keys and more words are scored.
+- Memory: only per-swipe arrays (a few thousand entries) and nothing resident. The model is still read in place from the mapped file.
+
+## 4. What's left
+
+- **Touch timestamps (pause evidence): measured, not shipped.** The decoder accepts `times:` and already has the pause logic. On dev it adds +0.9 (typical, 95.66 → 96.54) and +2.2 (sloppy, 84.04 → 86.26) top-1.
+  - That gain is optimistic: our generator slows into keys by construction.
+  - Shipping it needs `NativeKeyboardGridView` to record `touch.timestamp` beside `swipePoints` (including coalesced touches) and pass it through `onSwipeCompleted`, plus the matching change in `KeyboardViewController` and `KeyboardViewModel.handleSwipe`.
+  - That's outside this change because the grid is being edited for the bottom-row layout.
+- **Real swipes.** Convert FUTO or How We Swipe data (Hex's `convert.py`), replay it through `SwipeReplayTests.replay`, and re-tune the finger-free parameters (location, shape, LM, evidence) on real data. The synthetic finger can't settle how much real thumbs cut corners.
+- **Adjacent-key two-letter words** ("we", "as", "re") need more than one key of travel to count as a swipe. Unless the finger overshoots, they stay taps. Hex has the same threshold.
+- **Strip and UX parity with Hex.** Several Hex behaviours are absent:
+  - a live preview while swiping (decoded every 70 ms);
+  - three alternatives with the likeliest in the centre;
+  - a slid tap coming back to its own key typing its letter;
+  - a pending space after a swiped word;
+  - your own words (`PersonalLanguage`) as extra entries with their own cost.
+- **Device numbers.** All timings here are Debug builds in the simulator. A Release build on a device will be several times faster.

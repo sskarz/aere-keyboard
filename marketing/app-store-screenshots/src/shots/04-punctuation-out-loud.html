@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>04 Punctuation out loud</title>
+<link rel="stylesheet" href="../lib/aere.css">
+<script src="../lib/aere.js"></script>
+</head>
+<body>
+<main class="stage">
+  <header class="copy">
+    <h1>Punctuation, <span class="mk">out loud.</span></h1>
+    <p>Say “question mark”, “new line” or “laughing emoji”. Times like “five thirty” come out as 5:30.</p>
+  </header>
+</main>
+<script>
+Aere.shot({
+  portrait: function (env) {
+    var d = Aere.place(env); d.src = '../captures/iphone/punct-done.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'note', at: ['s', 0.5, 0.3], center: true, w: 960, h: 400, rot: 0.6, seed: 8,
+          html: '<div class="label" style="font-size:38px;margin-bottom:18px">you say</div>' +
+                '<div class="hand" style="font-size:62px;line-height:1.6">are you free tonight<br><span class="ring">question mark</span> &nbsp;&nbsp;<span class="ring">laughing emoji</span></div>' }
+      ],
+      marks: [
+        { type: 'arrow', pts: [['s', 0.62, 0.4], ['s', 0.66, 0.5], ['s', 0.6, 0.575]], red: true, w: 8, seed: 6, head: 34 }
+      ]
+    };
+  },
+  landscape: function (env) {
+    var d = Aere.place(env); d.src = '../captures/duo/punct-done.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'note', at: ['s', 0.64, 0.33], center: true, w: 1320, h: 300, rot: 0.6, seed: 8,
+          html: '<div class="label" style="font-size:40px;margin-bottom:12px">you say</div>' +
+                '<div class="hand" style="font-size:64px;line-height:1.5">are you free tonight <span class="ring">question mark</span> &nbsp;&nbsp;<span class="ring">laughing emoji</span></div>' }
+      ],
+      marks: [
+        { type: 'arrow', pts: [['s', 0.5, 0.43], ['s', 0.48, 0.5], ['s', 0.52, 0.55]], red: true, w: 8, seed: 6, head: 34 }
+      ]
+    };
+  },
+  closed: function (env) {
+    var d = Aere.place(env); d.src = '../captures/duo-closed/punct-done.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'note', at: ['s', 0.45, 0.3], center: true, w: 1060, h: 320, rot: 0.6, seed: 8,
+          html: '<div class="label" style="font-size:36px;margin-bottom:14px">you say</div>' +
+                '<div class="hand" style="font-size:58px;line-height:1.6">are you free tonight<br><span class="ring">question mark</span> &nbsp;&nbsp;<span class="ring">laughing emoji</span></div>' }
+      ],
+      marks: [
+        { type: 'arrow', pts: [['s', 0.62, 0.41], ['s', 0.6, 0.44], ['s', 0.5, 0.475]], red: true, w: 8, seed: 6, head: 30 }
+      ]
+    };
+  }
+});
+</script>
+</body>
+</html>

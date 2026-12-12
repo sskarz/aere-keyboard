@@ -1,0 +1,97 @@
+<section class="scene" id="s-cast" data-part="intro" data-title="Who's who" aria-labelledby="s-cast-h">
+  <div class="words">
+    <p class="kicker">Before we start</p>
+    <h2 class="h" id="s-cast-h">Who's who</h2>
+    <p>Aere ships as two programs that iOS keeps apart. The app is for setup. The keyboard extension is where everything in this guide runs, inside whatever app you're typing in.</p>
+    <ul class="facts">
+      <li>The <b>app</b> asks for the mic and speech permissions, installs Apple's speech model, downloads the 464 MB Parakeet model and hosts the bottom-row editor. After that you can force-quit it.</li>
+      <li>The <b>keyboard</b> records, transcribes, cleans up, autocorrects and predicts. It has no network code.</li>
+      <li>They share an <b>App Group</b> folder (settings, logs, model files) and nudge each other with <b>Darwin notifications</b>, tiny system-wide pings with no payload, like "keyboard appeared" or "parakeet ready".</li>
+    </ul>
+    <p class="files"><code>Aere/</code><code>AereKeyboard/</code><code>Shared/AppGroupConfig.swift</code><code>Shared/KeyboardSetupStatus.swift</code></p>
+  </div>
+  <figure class="stage sheet" aria-label="The Aere app and the keyboard share an App Group folder and ping each other. The app is force-quit and the keyboard keeps working. A cloud server is crossed out.">
+    <svg viewBox="0 0 560 390" aria-hidden="true" id="cast-svg"></svg>
+    <figcaption class="cap">Setup happens in the app once. After that the keyboard works alone, with nothing sent to a server.</figcaption>
+  </figure>
+</section>
+<style>
+#s-cast #cast-app { transition: opacity .5s var(--move); }
+#s-cast #cast-app.quit { opacity: .38; }
+</style>
+<script>
+(function () {
+  var A = Aere, P = A.pen;
+  A.scene('s-cast', {
+    loop: 9,
+    build: function (sec) {
+      var s = sec.querySelector('#cast-svg');
+      // Cloud, crossed out
+      A.ink(s, P.cloud(280, 46, 46, 22, 4), { c: 'faint', d: 0.1, t: 0.8, w: 2.2 });
+      A.text(s, 280, 52, 'server', { size: 16, anchor: 'middle', cls: 't-2', d: 0.3 });
+      A.ink(s, P.line(238, 22, 322, 72, 5, 0.6), { c: 'red', d: 3.9, t: 0.3, w: 3 });
+      A.ink(s, P.line(322, 22, 238, 72, 6, 0.6), { c: 'red', d: 4.15, t: 0.3, w: 3 });
+
+      // App card
+      var app = A.el('g', { id: 'cast-app' }, s);
+      A.card(s, 14, 116, 204, 140, 14, 11, 0.2, { parent: app });
+      A.text(s, 30, 150, 'Aere app', { size: 23, cls: 't-serif', d: 0.5, parent: app });
+      ['permissions', 'speech model install', '464 MB Parakeet download', 'bottom-row editor'].forEach(function (l, i) {
+        A.text(s, 30, 178 + i * 20, l, { size: 15, cls: 't-2', d: 0.6 + i * 0.08, parent: app });
+      });
+      A.ink(s, P.line(8, 110, 224, 262, 7, 0.8), { c: 'red', d: 4.5, t: 0.3, w: 3.2, cls: 'draw quit-x' });
+      A.ink(s, P.line(224, 110, 8, 262, 8, 0.8), { c: 'red', d: 4.75, t: 0.3, w: 3.2, cls: 'draw quit-x' });
+      A.text(s, 16, 290, 'force-quit.', { size: 20, cls: 't-hand t-2', d: 5.1 });
+      A.text(s, 16, 312, 'the keyboard', { size: 20, cls: 't-hand t-2', d: 5.3 });
+      A.text(s, 16, 334, 'keeps working', { size: 20, cls: 't-hand t-2', d: 5.5 });
+
+      // Keyboard card
+      A.card(s, 342, 116, 204, 140, 14, 12, 0.4);
+      A.text(s, 358, 150, 'Keyboard', { size: 23, cls: 't-serif', d: 0.7 });
+      ['mic and speech', 'cleanup', 'autocorrect, predictions', 'no network code'].forEach(function (l, i) {
+        A.text(s, 358, 178 + i * 20, l, { size: 15, cls: 't-2', d: 0.8 + i * 0.08 });
+      });
+      A.el('circle', { cx: 520, cy: 142, r: 8, 'class': 'fill-ink pop', style: '--d:.9s' }, s);
+      A.el('circle', { id: 'cast-ring', cx: 520, cy: 142, r: 13, 'class': 'ink thin' }, s);
+
+      // App Group
+      A.card(s, 172, 296, 264, 82, 12, 13, 1.1);
+      A.text(s, 190, 324, 'App Group', { size: 20, cls: 't-serif', d: 1.3 });
+      A.text(s, 190, 345, 'group.com.sanskarthapa.aere', { size: 13, cls: 't-mono t-2', d: 1.35 });
+      A.text(s, 190, 366, 'settings · logs · model files', { size: 15, cls: 't-2', d: 1.4 });
+      A.ink(s, P.curve([[110, 258], [120, 300], [164, 334]], 2), { d: 1.5, t: 0.4 });
+      A.ink(s, P.head(166, 335, 0.6, 9), { d: 1.85, t: 0.15 });
+      A.ink(s, P.curve([[470, 258], [468, 300], [444, 334]], 3), { d: 1.6, t: 0.4 });
+      A.ink(s, P.head(442, 335, Math.PI - 0.6, 9), { d: 1.95, t: 0.15 });
+
+      // Darwin ping arc
+      var arc = A.ink(s, P.curve([[372, 112], [330, 92], [230, 92], [188, 112]], 9, 0.2), { c: 'ink2 dash thin', cls: 'pop', d: 2.0 });
+      arc.id = 'cast-arc';
+      A.text(s, 280, 116, 'Darwin pings', { size: 15, anchor: 'middle', cls: 't-2', d: 2.1 });
+      A.el('circle', { id: 'cast-spark', cx: -20, cy: -20, r: 4.5, 'class': 'fill-ink' }, s);
+    },
+    rest: function (sec) {
+      sec.querySelector('#cast-app').classList.add('quit');
+      var sp = sec.querySelector('#cast-spark'); sp.setAttribute('cx', -20);
+      var ring = sec.querySelector('#cast-ring'); ring.setAttribute('r', 13); ring.style.opacity = '';
+    },
+    live: function (sec, ctx) {
+      var app = sec.querySelector('#cast-app'); app.classList.remove('quit');
+      ctx.after(4600, function () { app.classList.add('quit'); });
+      var arc = sec.querySelector('#cast-arc'), sp = sec.querySelector('#cast-spark'), ring = sec.querySelector('#cast-ring');
+      var L = arc.getTotalLength ? arc.getTotalLength() : 0;
+      ctx.raf(function (t) {
+        // Pings: keyboard → app ("keyboard appeared"), then app → keyboard ("parakeet ready"), until the quit.
+        var k = t - 2.2;
+        if (k > 0 && k < 2.4 && L) {
+          var f = (k % 1.2) / 1.2, fwd = k < 1.2;
+          var pt = arc.getPointAtLength(L * (fwd ? f : 1 - f));
+          sp.setAttribute('cx', pt.x); sp.setAttribute('cy', pt.y);
+        } else sp.setAttribute('cx', -20);
+        var m = (t % 1.1) / 1.1;
+        ring.setAttribute('r', 9 + m * 11); ring.style.opacity = String(1 - m);
+      });
+    }
+  });
+})();
+</script>

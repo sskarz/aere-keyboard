@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>05 Fix it in one tap</title>
+<link rel="stylesheet" href="../lib/aere.css">
+<script src="../lib/aere.js"></script>
+</head>
+<body>
+<main class="stage">
+  <header class="copy">
+    <h1>Fix it in <span class="mk">one tap.</span></h1>
+    <p>Aere spots a slip and offers Fix. Apple Intelligence rewrites it on your iPhone, with Undo.</p>
+  </header>
+</main>
+<script>
+Aere.shot({
+  portrait: function (env) {
+    var d = Aere.place(env); d.src = '../captures/iphone/fix-chip.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'zoom', src: '../captures/iphone/fix-done.png', crop: [40, 930, 1000, 160], at: ['s', 0.5, 0.5], center: true, w: 900, rot: -1.5, r: 44, bg: '#F7F5EF' }
+      ],
+      free: [
+        { html: '<div class="hand" style="font-size:58px">one tap later</div>', at: ['s', 0.5, 0.415], rot: -3 }
+      ],
+      marks: [
+        { type: 'loop', c: ['s', 0.215, 0.663], rx: 150, ry: 54, w: 8, seed: 4 },
+        { type: 'arrow', pts: [['s', 0.08, 0.64], ['s', 0.0, 0.58], ['s', 0.04, 0.5]], red: true, w: 8, seed: 6, head: 32 }
+      ]
+    };
+  },
+  landscape: function (env) {
+    var d = Aere.place(env); d.src = '../captures/duo/fix-chip.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'zoom', src: '../captures/duo/fix-done.png', crop: [510, 690, 780, 120], at: ['s', 0.77, 0.45], center: true, w: 780, rot: -1.5, r: 34, bg: '#F7F5EF' }
+      ],
+      free: [
+        { html: '<div class="hand" style="font-size:60px">one tap later</div>', at: ['s', 0.76, 0.31], rot: -3 }
+      ],
+      marks: [
+        { type: 'loop', c: ['s', 0.25, 0.645], rx: 230, ry: 48, w: 8, seed: 4 },
+        { type: 'arrow', pts: [['s', 0.38, 0.645], ['s', 0.55, 0.6], ['s', 0.64, 0.51]], red: true, w: 8, seed: 6, head: 34 }
+      ]
+    };
+  },
+  closed: function (env) {
+    var d = Aere.place(env); d.src = '../captures/duo-closed/fix-chip.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'zoom', src: '../captures/duo-closed/fix-done.png', crop: [30, 745, 1030, 150], at: ['s', 0.52, 0.255], center: true, w: 960, rot: -1.5, r: 40, bg: '#F7F5EF' }
+      ],
+      marks: [
+        { type: 'loop', c: ['s', 0.235, 0.587], rx: 160, ry: 44, w: 8, seed: 4 },
+        { type: 'arrow', pts: [['s', 0.07, 0.565], ['s', -0.04, 0.45], ['s', -0.02, 0.33], ['s', 0.04, 0.3]], red: true, w: 8, seed: 6, head: 30 }
+      ]
+    };
+  }
+});
+</script>
+</body>
+</html>

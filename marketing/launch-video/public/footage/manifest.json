@@ -1,0 +1,148 @@
+{
+  "recorded": "2026-11-24",
+  "build": "release-perf-dictation (Debug, simulator, signed), iOS 27.3 simulator, light appearance, status bar 9:41",
+  "format": "H.264, 60 fps CFR, yuv420p; raw simctl recordings in raw/",
+  "timestampNote": "Seconds into the normalized mp4. Taps were scripted with XCUITest; times come from the test's log aligned to the recording start plus on-screen change detection, accurate to about +/-0.15 s.",
+  "speech": "Audio is macOS 'say' TTS injected through the Debug-only diagnostics.injectAudioClip path (same pipeline as the mic). Final text is real Parakeet TDT 0.6B v2 (CPU in the simulator) plus real Apple Foundation Model cleanup (Casual). No live caption in real takes: Apple's SpeechAnalyzer model is unavailable in the simulator.",
+  "clips": [
+    {
+      "file": "17pro-dictate.mp4",
+      "device": "iPhone 17 Pro",
+      "size": [1206, 2622],
+      "duration": 18.33,
+      "real": true,
+      "spoken": "Um, so, dinner at five... actually, nevermind, six?",
+      "finalText": "Dinner at six?",
+      "keyFrame": "17pro-dictate.png",
+      "extraFrames": ["17pro-dictate-ink.png"],
+      "moments": {
+        "still": "0.0-2.6 Messages thread, Aere keyboard up",
+        "micTap": 2.6,
+        "inkScribbling": "2.6-9.3 (style chip Casual, ink loops in the bar)",
+        "checkTap": 9.4,
+        "inkUntangles": "9.4-10.0",
+        "transcribing": 9.5,
+        "cleaningUp": 10.6,
+        "textLands": 11.67,
+        "undoCleanupChipVisible": "11.7-end",
+        "endStill": "11.7-18.3"
+      }
+    },
+    {
+      "file": "17pro-dictate-synthetic.mp4",
+      "device": "iPhone 17 Pro",
+      "size": [1206, 2622],
+      "duration": 15.65,
+      "real": false,
+      "note": "Debug synthetic session (debug.syntheticDictationStyle=scribble+phases) WITH a live caption 'um so dinner at 5… nevermind, 6' in the bar. Starts recording when the keyboard appears (no mic tap). Inserts no text.",
+      "keyFrame": "17pro-dictate-synthetic.png",
+      "moments": {
+        "still": "0.0-2.7 Messages list",
+        "threadOpens": 2.72,
+        "recordingWithCaption": "3.55-7.9",
+        "checkTap": 7.9,
+        "transcribing": 8.0,
+        "cleaningUp": 9.1,
+        "idle": 11.4
+      }
+    },
+    {
+      "file": "17pro-typing.mp4",
+      "device": "iPhone 17 Pro",
+      "size": [1206, 2622],
+      "duration": 16.5,
+      "real": true,
+      "finalText": "On my way see you soon",
+      "keyFrame": "17pro-typing.png",
+      "moments": {
+        "typingStarts": 2.6,
+        "predictionsWaWayWatch": "6.5-7.2 ('way' highlighted in the middle slot)",
+        "predictionTap": 7.2,
+        "typingEnds": 13.9,
+        "endStill": "13.9-16.5"
+      },
+      "note": "XCUITest taps are ~0.45 s apart, so typing is slow; speed it up in the edit."
+    },
+    {
+      "file": "17pro-editor.mp4",
+      "device": "iPhone 17 Pro",
+      "size": [1206, 2622],
+      "duration": 19.15,
+      "real": true,
+      "keyFrame": "17pro-editor.png",
+      "moments": {
+        "still": "0.0-3.0 Bottom Row page",
+        "longPress123": 3.07,
+        "dragAcross": "4.3-6.6 (123 key slides right)",
+        "drop": 6.7,
+        "dropResult": "emoji key moves to the right of space; 123 settles at the left (the solver's reorder)",
+        "resizeSeam": "8.6-10.0 (123 grows to 3 keys wide; panel shows '3 keys wide')",
+        "deselect": 11.4,
+        "sizeS": 13.0,
+        "sizeL": 14.4,
+        "sizeXL": 15.8,
+        "sizeM": 17.2,
+        "endStill": "17.2-19.15"
+      }
+    },
+    {
+      "file": "17pro-emoji.mp4",
+      "device": "iPhone 17 Pro",
+      "size": [1206, 2622],
+      "duration": 16.45,
+      "real": true,
+      "spoken": "no way, question mark, laughing emoji",
+      "finalText": "No way? 😂",
+      "keyFrame": "17pro-emoji.png",
+      "moments": {
+        "micTap": 2.55,
+        "checkTap": 7.9,
+        "cleaningUp": 9.0,
+        "textLands": 9.42,
+        "endStill": "9.4-16.45"
+      }
+    },
+    {
+      "file": "duo-closed.mp4",
+      "device": "iPhone Duo, closed (cover screen, display 1)",
+      "size": [1398, 2034],
+      "duration": 18.75,
+      "real": true,
+      "spoken": "Um, so, dinner at five... actually, nevermind, six?",
+      "finalText": "Dinner at six?",
+      "keyFrame": "duo-closed.png",
+      "extraFrames": ["duo-closed-ink.png"],
+      "moments": {
+        "still": "0.0-3.3 full keyboard",
+        "micTap": 3.3,
+        "inkScribbling": "3.3-9.7",
+        "checkTap": 9.8,
+        "transcribing": 9.9,
+        "cleaningUp": 12.1,
+        "textLands": 14.07,
+        "endStill": "14.1-18.75"
+      }
+    },
+    {
+      "file": "duo-open.mp4",
+      "device": "iPhone Duo, unfolded (inner screen, display 3, landscape)",
+      "size": [2852, 2006],
+      "duration": 20.48,
+      "real": true,
+      "spoken": "Um, so, dinner at five... actually, nevermind, six?",
+      "finalText": "Dinner at six?",
+      "keyFrame": "duo-open.png",
+      "extraFrames": ["duo-open-ink.png"],
+      "moments": {
+        "still": "0.0-3.75 split keyboard, Messages two-column",
+        "micTap": 3.75,
+        "inkScribbling": "3.75-11.5 (ink bar spans the full width across the split)",
+        "checkTap": 11.6,
+        "transcribing": 11.7,
+        "cleaningUp": 15.0,
+        "textLands": 15.82,
+        "endStill": "15.8-20.48"
+      }
+    }
+  ]
+}

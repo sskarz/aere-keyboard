@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Aere: say it messy, send it clean</title>
+  <meta name="description" content="Aere is a private iPhone keyboard. Dictate the way you talk and it writes clean, concise text, on your iPhone. No servers, no accounts, no analytics.">
+  <meta name="theme-color" content="#F7F5EF" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    /* Hide-then-draw only when the script can run; undo it if site.js never arrives. */
+    (function (d) {
+      var h = d.documentElement; h.classList.add('js');
+      try {
+        if (sessionStorage.getItem('aere-wipe')) h.classList.add('wipe-in');
+        else if (!sessionStorage.getItem('aere-intro') && !location.hash &&
+                 !matchMedia('(prefers-reduced-motion: reduce)').matches) h.classList.add('intro-pending');
+      } catch (e) {}
+      setTimeout(function () { if (!window.__aere) h.classList.remove('js', 'wipe-in', 'intro-pending'); }, 2500);
+    })(document);
+  </script>
+  <script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<!-- Shared fills for the drawings (checkerboard shadow). -->
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <pattern id="chk" width="3" height="3" patternUnits="userSpaceOnUse">
+      <rect class="chk" width="1.5" height="1.5"/><rect class="chk" x="1.5" y="1.5" width="1.5" height="1.5"/>
+    </pattern>
+    <pattern id="chk-big" width="5" height="5" patternUnits="userSpaceOnUse">
+      <rect class="chk" width="2.5" height="2.5"/><rect class="chk" x="2.5" y="2.5" width="2.5" height="2.5"/>
+    </pattern>
+  </defs>
+</svg>
+
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="index.html" aria-label="Aere home"><img src="assets/mark.svg" alt="" width="30" height="30"><span>Aere</span></a>
+    <nav aria-label="Primary">
+      <ul>
+        <li><a href="#how">How it works</a></li>
+        <li><a href="privacy.html">Privacy</a></li>
+        <li><a href="support.html">Support</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="hero scene" id="top" aria-labelledby="hero-title">
+    <div class="wrap">
+      <h1 class="headline" id="hero-title"><span class="l">Say it messy.</span> <span class="l">Send it clean.</span></h1>
+      <p class="hand margin-note" aria-hidden="true">that&rsquo;s the whole idea
+        <svg viewBox="0 0 90 60" data-art="note-arrow"></svg></p>
+      <p class="sub wr" style="--d:.15s">An iPhone keyboard that turns the way you talk into tidy text. On your phone, never a server.</p>
+      <div class="cta fade" style="--d:.35s">
+        <a class="btn" href="https://testflight.apple.com/join/S5NNvTRe">Join the beta</a>
+        <a class="btn ghost" href="#how">See how it works</a>
+      </div>
+    </div>
+    <svg class="divider" viewBox="0 0 640 60" preserveAspectRatio="xMidYMid meet" data-art="divider" aria-hidden="true" style="--d:.4s"></svg>
+  </section>
+
+  <section class="demo" id="how" aria-labelledby="how-title">
+    <div class="wrap split">
+      <div class="copy scene">
+        <h2 class="h wr" id="how-title">Watch it untangle.</h2>
+        <p class="lede fade" style="--d:.2s">Fillers out. Thoughts in order. Written in the style you pick.</p>
+        <p class="small fade" style="--d:.35s">Apple Intelligence does the cleanup on your iPhone. <em>Undo Cleanup</em> gives back exactly what you said.</p>
+      </div>
+
+      <figure class="stage scene" data-demo>
+        <div class="said" aria-hidden="true">
+          <svg class="mic" viewBox="0 0 44 64" data-art="mic"></svg>
+          <p class="hand words">
+            <span class="w f">um</span> <span class="w f">so</span> <span class="w f">like</span> <span class="w">I</span> <span class="w">was</span> <span class="w">thinking</span> <span class="w">we</span> <span class="w">could,</span> <span class="w f">uh,</span> <span class="w">meet</span> <span class="w">at</span> <span class="w">six?</span> <span class="w">maybe</span> <span class="w">grab</span> <span class="w">dinner</span> <span class="w">after?</span>
+          </p>
+        </div>
+        <svg class="arrow" viewBox="0 0 60 56" data-art="arrow" aria-hidden="true"></svg>
+        <div class="field sheet" aria-hidden="true"><span class="out"></span><span class="caret"></span></div>
+        <div class="chips" role="radiogroup" aria-label="Cleanup style">
+          <button type="button" class="chip" role="radio" aria-checked="true" data-style="casual">Casual</button>
+          <button type="button" class="chip" role="radio" aria-checked="false" tabindex="-1" data-style="polished">Polished</button>
+          <button type="button" class="chip" role="radio" aria-checked="false" tabindex="-1" data-style="concise">Concise</button>
+          <button type="button" class="chip" role="radio" aria-checked="false" tabindex="-1" data-style="bullets">Bullet List</button>
+        </div>
+        <figcaption class="sr-only">You say: &ldquo;um so like I was thinking we could, uh, meet at six? maybe grab dinner after?&rdquo; Aere writes, in the Casual style: &ldquo;Meet at six? Maybe grab dinner after?&rdquo;</figcaption>
+        <p class="sr-only" aria-live="polite" data-live></p>
+      </figure>
+    </div>
+  </section>
+
+  <section class="private" id="private" aria-labelledby="private-title">
+    <div class="wrap split flip">
+      <div class="copy scene">
+        <h2 class="h wr" id="private-title">Nothing leaves your iPhone.</h2>
+        <ul class="nos" aria-label="What Aere doesn't have">
+          <li style="--k:0"><span class="sr-only">No </span><span class="struck">servers<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path class="ink red draw" pathLength="1" d="M2 12 C30 8 62 14 98 9"/></svg></span></li>
+          <li style="--k:1"><span class="sr-only">No </span><span class="struck">accounts<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path class="ink red draw" pathLength="1" d="M2 9 C34 13 66 8 98 12"/></svg></span></li>
+          <li style="--k:2"><span class="sr-only">No </span><span class="struck">analytics<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path class="ink red draw" pathLength="1" d="M2 11 C28 14 70 7 98 10"/></svg></span></li>
+          <li style="--k:3"><span class="sr-only">No </span><span class="struck">trackers<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path class="ink red draw" pathLength="1" d="M2 10 C36 7 64 13 98 11"/></svg></span></li>
+        </ul>
+        <p class="lede fade" style="--d:1.2s">Dictation and cleanup run on Apple&rsquo;s on-device models. Audio is never saved or sent.</p>
+        <p class="fade" style="--d:1.35s"><a href="privacy.html">Read the privacy policy</a></p>
+      </div>
+      <div class="art-wrap scene">
+        <svg class="art" viewBox="0 0 360 250" data-art="privacy" aria-hidden="true"></svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="duo" id="duo" aria-labelledby="duo-title">
+    <div class="wrap split">
+      <div class="copy scene">
+        <h2 class="h wr" id="duo-title">Folded or unfolded.</h2>
+        <p class="lede fade" style="--d:.2s">Made for iPhone Duo: a full keyboard when it&rsquo;s closed, split for your thumbs when it&rsquo;s open. On any other iPhone, it feels like the keyboard you know.</p>
+        <p class="fade" style="--d:.3s"><button type="button" class="btn ghost" data-fold>Fold it</button></p>
+      </div>
+      <div class="art-wrap scene" data-duo>
+        <svg class="art" viewBox="0 0 360 260" data-art="duo" aria-hidden="true"></svg>
+        <p class="hand duo-label" aria-hidden="true"><span class="open">open: split for thumbs</span><span class="closed">closed: the whole keyboard</span></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="extras" aria-labelledby="extras-title">
+    <div class="wrap">
+      <h2 class="h wr scene" id="extras-title">And the everyday stuff.</h2>
+      <ul class="vigs">
+        <li class="scene"><svg viewBox="0 0 220 130" data-art="translate" aria-hidden="true"></svg><h3>Speak one language, type another.</h3></li>
+        <li class="scene"><svg viewBox="0 0 220 130" data-art="swipe" aria-hidden="true"></svg><h3>Swipe to type.</h3></li>
+        <li class="scene"><svg viewBox="0 0 220 130" data-art="learn" aria-hidden="true"></svg><h3>Autocorrect that learns your words.</h3></li>
+        <li class="scene"><svg viewBox="0 0 220 130" data-art="secure" aria-hidden="true"></svg><h3>Quiet in password fields.</h3></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="get scene" id="get" aria-labelledby="get-title">
+    <div class="wrap">
+      <div class="stamp">
+        <svg class="stamp-edge" data-art="stamp" aria-hidden="true"></svg>
+        <h2 id="get-title">Try the beta.</h2>
+        <p>Free on TestFlight. Open the link on your iPhone. The App Store comes later.</p>
+        <p class="stamp-cta"><a class="btn" href="https://testflight.apple.com/join/S5NNvTRe">Join on TestFlight</a></p>
+      </div>
+      <p class="small fade" style="--d:.6s">Needs iOS 18 or later. Cleanup needs an iPhone with Apple Intelligence.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <a class="brand" href="index.html" aria-label="Aere home"><img src="assets/mark.svg" alt="" width="26" height="26"><span>Aere</span></a>
+    <nav aria-label="Footer">
+      <ul>
+        <li><a href="privacy.html">Privacy</a></li>
+        <li><a href="terms.html">Terms</a></li>
+        <li><a href="support.html">Support</a></li>
+      </ul>
+    </nav>
+    <small>&copy; 2026 Sanskar Thapa. iPhone and App Store are trademarks of Apple Inc.</small>
+  </div>
+</footer>
+</body>
+</html>

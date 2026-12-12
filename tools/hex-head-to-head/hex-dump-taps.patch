@@ -1,0 +1,53 @@
+diff --git a/ios/HEXMobileTests/AutocorrectBenchmarkTests.swift b/ios/HEXMobileTests/AutocorrectBenchmarkTests.swift
+index 53b8581..a80f3a7 100644
+--- a/ios/HEXMobileTests/AutocorrectBenchmarkTests.swift
++++ b/ios/HEXMobileTests/AutocorrectBenchmarkTests.swift
+@@ -138,9 +138,14 @@ final class AutocorrectBenchmarkTests: XCTestCase {
+             ["small", "details", "matter", "more", "than", "speed"],
+             ["keep", "those", "tickets", "inside", "your", "pocket"],
+         ]
++        var dumpSentences: [[String: Any]] = []
++        let qK = engine.layout.key(.character("q"))!.frame, pK = engine.layout.key(.character("p"))!.frame, zK = engine.layout.key(.character("z"))!.frame
+         for round in 0..<5 {
+             for sentence in sentences {
+                 resetField()
++                var dumpTaps: [[String: Any]] = []
++                var dumpClock = 0.0
++                var dumpTyped: [String] = []
+                 for word in sentence {
+                     let prefixLen = target.text.count
+                     for ch in word {
+@@ -158,12 +163,17 @@ final class AutocorrectBenchmarkTests: XCTestCase {
+                             clamped = CGPoint(x: (c.x + raw.x) * 0.5, y: (c.y + raw.y) * 0.5)
+                         }
+                         tapPoint(clamped)
++                        dumpClock += 180
++                        dumpTaps.append(["x": [0.05 + 0.9 * Double((clamped.x - qK.midX) / (pK.midX - qK.midX))], "y": [1.0 / 6 + Double((clamped.y - qK.midY) / (zK.midY - qK.midY)) * (2.0 / 3)], "t": [dumpClock]])
+                     }
+                     let stripCandidates = engine.suggestions.map { Self.normalize($0.replacement) }
+                     let t0 = CACurrentMediaTime()
+                     tapPoint(spaceCenter)
++                    dumpClock += 180
++                    dumpTaps.append(["x": [0.5], "y": [1.25], "t": [dumpClock]])
+                     latenciesMs.append((CACurrentMediaTime() - t0) * 1_000)
+                     let produced = Self.normalize(String(target.text.dropFirst(prefixLen)))
++                    dumpTyped.append(produced)
+                     let expected = Self.normalize(word)
+                     tapTotal += 1
+                     if produced == expected {
+@@ -173,8 +183,15 @@ final class AutocorrectBenchmarkTests: XCTestCase {
+                         tapTop3 += 1
+                     }
+                 }
++                dumpSentences.append(["words": sentence, "taps": dumpTaps, "typed": dumpTyped])
+             }
+         }
++        if let out = ProcessInfo.processInfo.environment["HEX_DUMP_DIR"] {
++            let taps = dumpSentences.enumerated().map { ["source": "hex-synthetic", "session": "r\($0.offset)", "words": $0.element["words"]!, "taps": $0.element["taps"]!] as [String: Any] }
++            let typed = dumpSentences.map { ["intended": $0["words"]!, "typed": $0["typed"]!] as [String: Any] }
++            try JSONSerialization.data(withJSONObject: ["sentences": taps]).write(to: URL(fileURLWithPath: out + "/hex-taps.json"))
++            try JSONSerialization.data(withJSONObject: ["sentences": typed]).write(to: URL(fileURLWithPath: out + "/hex-own-typed.json"))
++        }
+ 
+         // 1B. 180 explicit transposition, adjacent-slip, omission, and contraction cases (3x60).
+         let typoPairs: [(prev: String, typed: String, expected: String)] = [

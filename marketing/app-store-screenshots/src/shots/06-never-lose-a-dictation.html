@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>06 Never lose a dictation</title>
+<link rel="stylesheet" href="../lib/aere.css">
+<script src="../lib/aere.js"></script>
+</head>
+<body>
+<main class="stage">
+  <header class="copy">
+    <h1>Never lose a <span class="mk">dictation.</span></h1>
+    <p>Tapped ✕ by mistake? Undo. Phone locked mid-sentence? Your words wait to be pasted.</p>
+  </header>
+</main>
+<script>
+Aere.shot({
+  portrait: function (env) {
+    var d = Aere.place(env); d.src = '../captures/iphone/discarded-undo.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'zoom', src: d.src, crop: [360, 1822, 600, 152], at: ['s', 0.5, 0.33], center: true, w: 900, rot: -2, r: 46, bg: '#E4E4E9' }
+      ],
+      free: [
+        { html: '<div class="hand" style="font-size:58px">13 seconds of talking,<br>back with one tap</div>', at: ['s', 0.08, 0.43], rot: -2 }
+      ],
+      marks: [
+        { type: 'loop', c: ['s', 0.5, 0.664], rx: 210, ry: 54, w: 8, seed: 4 },
+        { type: 'arrow', pts: [['s', 0.8, 0.4], ['s', 0.86, 0.52], ['s', 0.72, 0.63]], red: true, w: 8, seed: 6, head: 32 }
+      ]
+    };
+  },
+  landscape: function (env) {
+    var d = Aere.place(env); d.src = '../captures/duo/held-paste.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'zoom', src: d.src, crop: [940, 1230, 880, 120], at: ['s', 0.66, 0.3], center: true, w: 1000, rot: -2, r: 40, bg: '#E4E4E9' }
+      ],
+      free: [
+        { html: '<div class="hand" style="font-size:60px">locked mid-sentence?<br>it\'s still here</div>', at: ['s', 0.06, 0.42], rot: -3 }
+      ],
+      marks: [
+        { type: 'loop', c: ['s', 0.47, 0.643], rx: 300, ry: 46, w: 8, seed: 4 },
+        { type: 'arrow', pts: [['s', 0.62, 0.36], ['s', 0.58, 0.5], ['s', 0.52, 0.6]], red: true, w: 8, seed: 6, head: 32 }
+      ]
+    };
+  },
+  closed: function (env) {
+    var d = Aere.place(env); d.src = '../captures/duo-closed/discarded-undo.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'zoom', src: d.src, crop: [380, 1140, 620, 110], at: ['s', 0.47, 0.29], center: true, w: 960, rot: -2, r: 40, bg: '#E4E4E9' }
+      ],
+      free: [
+        { html: '<div class="hand" style="font-size:52px">13 seconds, back in one tap</div>', at: ['s', 0.05, 0.365], rot: -2 }
+      ],
+      marks: [
+        { type: 'loop', c: ['s', 0.493, 0.585], rx: 270, ry: 46, w: 8, seed: 4 },
+        { type: 'arrow', pts: [['s', 0.93, 0.33], ['s', 0.98, 0.45], ['s', 0.82, 0.565]], red: true, w: 8, seed: 6, head: 30 }
+      ]
+    };
+  }
+});
+</script>
+</body>
+</html>

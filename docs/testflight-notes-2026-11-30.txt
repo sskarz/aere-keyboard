@@ -1,0 +1,60 @@
+What's new in Aere
+
+Dictation that does more
+- Your words appear in the text box as you speak.
+- Voice commands: say "delete that" or "send".
+- Edit by voice: "change Saturday to Sunday", "make it shorter".
+- Times and lists come out formatted: "five thirty" becomes 5:30.
+- Open mic: double-tap the mic, talk with pauses, say "stop" to end.
+- My Words: teach Aere a name and how it sounds.
+- Fix a dictated word the same way twice and Aere learns it.
+- Names already in the text box help dictation spell them.
+- Dictation starts faster after you tap the mic.
+
+Never lose a dictation
+- If the keyboard is interrupted mid-dictation (phone locked, app switched), what you said is kept and offered back to paste.
+- Cancel a dictation of 10 seconds or more and you get Undo for a few seconds.
+- Dictate anywhere: start from the "Dictate with Aere" shortcut, Control Center, the Lock Screen or Home. The text is copied for you to paste.
+
+Type in more languages
+- Spanish, French (AZERTY), German (QWERTZ) and Portuguese, each with accents, autocorrect and predictions. Add them in Aere › Languages.
+- With two languages on, one keyboard types both. Dictation can do two languages too.
+- Globe key: tap for the next language, hold for the iOS keyboard list.
+
+New tools in the ••• menu
+- Fix: after a sentence that looks wrong, tap Fix to correct it. Undo is one tap away.
+- Writing Tools, Scan Text from a photo, Clipboard history, an Edit panel and one-handed mode.
+- Paste Last Dictation and Paste Dictation.
+
+Faster typing
+- Slide left from delete to erase whole words.
+- Type :smile for emoji by name, or a word like "celebrate" for emoji by meaning.
+- Incognito (••• menu): Aere doesn't learn words or keep history while it's on.
+
+Paste chips that stay out of the way
+- The Paste chip shows right after you copy and goes away once you start typing.
+- A dictation Paste chip shows once, then lives in the ••• menu.
+
+Looks
+- Aere's own buttons and menus have a new hand-drawn look.
+- Key Colors: Paper, Ink, Red, Blue or Green keys (off by default).
+- Key Flicks: pull a letter down for the number or symbol above it.
+- Landscape now matches Apple's keyboard on iPhone and iPhone Duo.
+
+Learn by doing
+- Short "Try it" lessons show each feature for real, and What's New shows only what's new.
+
+Fixes
+- Haptics no longer cut out when you type fast.
+- The keyboard keeps the same height after rotating, switching apps, using the globe or folding.
+- Chips in the suggestion bar are no longer cut off at the top.
+- Emoji search no longer gets stuck after you send an emoji.
+- Reset Learned Words now clears every language.
+
+Please try
+1. Type as fast as you can: haptics should never stop.
+2. Dictate, lock the phone mid-sentence, then come back and paste.
+3. Say "delete that", then "change X to Y" while dictating.
+4. Copy something and paste it from the chip, then type and see it leave.
+5. Add a second language and type in both.
+6. Tap the mic and start talking right away: your first word should never be cut off.

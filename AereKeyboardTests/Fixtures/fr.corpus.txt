@@ -1,0 +1,101 @@
+# French test corpus (written for Aere's unit tests; not a shipping model).
+Salut, ça va ?
+Ça va bien, merci. Et toi ?
+Où es-tu maintenant ?
+Je suis à la maison avec ma famille.
+Demain j'ai une réunion très importante.
+Tu veux prendre un café avec moi ?
+Oui, j'adore le café.
+Je ne sais pas si je peux venir demain.
+Je t'appelle plus tard.
+Tu arrives à quelle heure ?
+J'arrive à huit heures du soir.
+Mon frère habite à Paris.
+On va à la plage ce week-end.
+Il fait très chaud aujourd'hui.
+Combien coûte le billet ?
+Le train part à neuf heures.
+Je dois acheter du pain et du lait.
+Tu peux m'aider avec ça ?
+Bien sûr, pas de problème.
+Merci beaucoup pour tout.
+De rien, bisous.
+Cette semaine je suis très occupé.
+Elle est au bureau.
+Comment va ta mère ?
+Ma mère va mieux, merci.
+Il ne veut pas venir.
+L'année dernière nous sommes allés au Canada.
+Cette année je veux apprendre l'anglais.
+Le repas est délicieux.
+Qu'est-ce que tu veux manger ?
+Je veux manger du poisson avec du riz.
+Je dois travailler samedi.
+Lundi je commence un nouveau travail.
+Tu es déjà rentré à la maison ?
+Pas encore, je suis dans le bus.
+On se parle plus tard.
+On se voit demain matin.
+Désolé, je suis en retard.
+Ne t'inquiète pas.
+Tu as le temps de parler ?
+Pas maintenant, je suis en réunion.
+J'aime beaucoup cette chanson.
+Tu as vu le nouveau film ?
+Oui, il est très bien.
+Ma fille a cinq ans.
+C'est l'anniversaire de mon père aujourd'hui.
+Joyeux anniversaire, passe une belle journée.
+Où sont les toilettes ?
+C'est au bout du couloir.
+Je voudrais une table pour deux personnes.
+L'addition, s'il vous plaît.
+Tu peux m'envoyer l'adresse ?
+Je t'envoie l'adresse par message.
+Je suis fatigué, je vais dormir.
+Bonne nuit, à demain.
+Bonjour, tu as bien dormi ?
+J'ai très bien dormi.
+Qu'est-ce que tu fais cet après-midi ?
+Je vais étudier à la bibliothèque.
+Mon téléphone n'a plus de batterie.
+C'est bon, tout est prêt.
+Je crois qu'il va pleuvoir.
+J'ai besoin d'un médecin.
+Tu peux parler plus lentement ?
+Je ne comprends pas ce que tu dis.
+Ma maison est près d'ici.
+J'habite dans une petite ville.
+Le chien est dans le jardin.
+J'ai faim et j'ai soif.
+Tu viens à la fête vendredi ?
+Oui, j'y serai.
+J'adore la musique française.
+La réunion est à dix heures.
+Le médecin dit que je vais bien.
+Merci pour l'information.
+Parfait, on se voit là-bas.
+Pourquoi tu ne m'as pas appelé ?
+Parce que je travaillais.
+Mon ami parle anglais et français.
+Je veux partir en vacances en août.
+La petite fille joue dans le parc.
+Tu as raison.
+C'est très difficile.
+Moi aussi je veux venir.
+Après le repas on va au cinéma.
+Tu es toujours en retard.
+Je ne suis jamais allé en France.
+Où est la gare ?
+Il est où ton frère ?
+Je suis sûr que c'est vrai.
+Ça coûte trop cher.
+@ou 30
+@où 30
+@a 80
+@à 90
+@la 120
+@là 20
+@sur 30
+@sûr 15
+@du 60

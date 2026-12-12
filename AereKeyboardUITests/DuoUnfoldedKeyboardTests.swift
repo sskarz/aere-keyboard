@@ -1,0 +1,730 @@
+import XCTest
+
+// MARK: - Where the live keyboard is, read from the keyboard itself
+
+/// The three keyboard configurations the UI tests run on (see "UI tests on the iPhone Duo" in CLAUDE.md).
+enum KeyboardTestConfiguration: String {
+    /// Any iPhone without a hinge (iPhone 17 Pro in the gate).
+    case iPhone
+    /// iPhone Duo, closed: the cover display, one keyboard inset 7pt from the screen edges.
+    case duoClosed
+    /// iPhone Duo, unfolded: the inner display, split keyboard inset ~75pt from the screen edges.
+    case duoUnfolded
+
+    static var current: KeyboardTestConfiguration {
+        guard let hinge = XCUIDevice.shared.hinge else { return .iPhone }
+        return hinge.angle > .pi / 2 ? .duoUnfolded : .duoClosed
+    }
+
+    /// Visible keyboard top (the system platter) -> top of the first key row, in points. Apple's keyboard: 52 closed,
+    /// 50 unfolded; regular iPhones: 47 below 420pt wide (Aere trims the bar there, see
+    /// docs/native-keyboard-measurements.md), 52 on the large ones. A taller gap is the "forehead", a shorter one a
+    /// squashed suggestion bar.
+    func expectedPlatterToFirstRow(screenWidth: CGFloat) -> CGFloat {
+        switch self {
+        case .duoClosed: return 52
+        case .duoUnfolded: return 50
+        case .iPhone: return screenWidth < 420 ? 47 : 52
+        }
+    }
+
+    /// How much of the platter the system draws above the extension view: 12pt on the Duo (less after a
+    /// re-presentation, which Aere makes up for with a taller bar), none on other iPhones.
+    var maxPlatterStripAboveView: CGFloat { self == .iPhone ? 1.5 : 12.5 }
+}
+
+/// `TEST_RUNNER_DUO_POSTURE=open|closed` runs the whole UI suite with an iPhone Duo unfolded or closed: every test's
+/// setUp moves the hinge there if it isn't (a test that folds puts it back, and a failed one is put right here).
+enum DuoPosture {
+    static var requested: String? { ProcessInfo.processInfo.environment["DUO_POSTURE"] }
+
+    static func applyRequested() {
+        // Every test starts with the device upright: a test that failed or was killed while turned (its teardown
+        // never ran) would otherwise leave every later test in landscape.
+        if XCUIDevice.shared.orientation != .portrait {
+            XCUIDevice.shared.orientation = .portrait
+            Thread.sleep(forTimeInterval: 1.5)
+        }
+        guard let posture = requested, let hinge = XCUIDevice.shared.hinge else { return }
+        let angle: CGFloat = posture == "open" ? .pi : 0
+        guard abs(hinge.angle - angle) > 0.1 else { return }
+        hinge.angle = angle
+        Thread.sleep(forTimeInterval: 2.5)
+    }
+}
+
+/// Frames of the live keyboard, from one accessibility snapshot of the host app. The keyboard extension exposes
+/// every key (`keyboard.key.<name>`, duplicates as `.2`) with its hit frame (the key face plus half of each gap;
+/// edge keys reach the view edges) and the bar's buttons (`keyboard.suggestion.N`, `keyboard.dictation`, ...).
+/// Nothing here is calibrated per device: positions come from the keyboard's own layout.
+struct KeyboardFrames {
+    /// The extension view (suggestion bar + key grid), in screen points.
+    let view: CGRect
+    /// Every element whose identifier starts with "keyboard." or "emoji.".
+    let elements: [String: CGRect]
+
+    func key(_ name: String) -> CGRect? { elements["keyboard.key.\(name)"] }
+    var keyNames: [String] {
+        elements.keys.filter { $0.hasPrefix("keyboard.key.") }.map { String($0.dropFirst("keyboard.key.".count)) }
+    }
+    /// Top of the key grid (row 1's hit frames start there).
+    var gridTop: CGFloat? { key("q")?.minY ?? key("1")?.minY }
+    /// Suggestion bar height: view top -> grid top.
+    var barHeight: CGFloat? { gridTop.map { $0 - view.minY } }
+
+    static let letters = Array("qwertyuiopasdfghjklzxcvbnm").map(String.init)
+
+    /// Reads the keyboard out of `app`. Nil when our keyboard isn't up (blank, dismissed or another keyboard).
+    static func read(_ app: XCUIApplication) -> KeyboardFrames? {
+        guard let root = try? app.snapshot() else { return nil }
+        var elements: [String: CGRect] = [:]
+        var qPath: [XCUIElementSnapshot] = []
+        func walk(_ node: XCUIElementSnapshot, path: [XCUIElementSnapshot]) {
+            let id = node.identifier
+            if id.hasPrefix("keyboard.") || id.hasPrefix("emoji.") {
+                elements[id] = node.frame
+                if id == "keyboard.key.q" || (qPath.isEmpty && (id == "emoji.keyboard" || id == "keyboard.panel")) { qPath = path }
+            }
+            for child in node.children { walk(child, path: path + [node]) }
+        }
+        walk(root, path: [])
+        guard !qPath.isEmpty else { return nil }
+        // A snapshot gives the keyboard extension's elements in the extension's own coordinates (unlike a resolved
+        // element, whose frame is on screen): shift everything by where one key really is.
+        // The letters, else the emoji keyboard, else a bar-tools panel (the ••• menu, clipboard...) in place of the keys.
+        let anchorID = elements["keyboard.key.q"] != nil ? "keyboard.key.q"
+            : (elements["emoji.keyboard"] != nil ? "emoji.keyboard" : "keyboard.panel")
+        let anchor = app.descendants(matching: .any)[anchorID]
+        guard let local = elements[anchorID], anchor.exists else { return nil }
+        let onScreen = anchor.frame
+        let dx = onScreen.minX - local.minX, dy = onScreen.minY - local.minY
+        if abs(onScreen.width - local.width) > 1 { return nil } // changed between the two reads
+        elements = elements.mapValues { $0.offsetBy(dx: dx, dy: dy) }
+        let pathFrames = qPath.map { $0.frame.offsetBy(dx: dx, dy: dy) }
+        // The extension view: the highest ancestor of the keys that is exactly as wide as the key rows (the window
+        // and the host's platter containers are wider).
+        let keys = elements.filter { $0.key.hasPrefix("keyboard.key.") }.map(\.value)
+        let span: CGRect
+        if let first = keys.first {
+            span = keys.dropFirst().reduce(first) { $0.union($1) }
+        } else {
+            span = elements["emoji.keyboard"] ?? elements["keyboard.panel"] ?? .zero
+        }
+        let view = pathFrames.first { abs($0.minX - span.minX) < 1 && abs($0.width - span.width) < 1 } ?? span
+        return KeyboardFrames(view: view, elements: elements)
+    }
+}
+
+/// The screen as RGBA pixels in screen points, upright whatever the display's raw orientation (the unfolded Duo's
+/// screenshots come rotated).
+struct ScreenPixels {
+    let image: UIImage
+    let scale: CGFloat
+    private let width: Int, height: Int
+    private let data: [UInt8]
+
+    init(_ screenshot: XCUIScreenshot = XCUIScreen.main.screenshot()) {
+        let raw = screenshot.image
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = raw.scale
+        format.preferredRange = .standard
+        let upright = UIGraphicsImageRenderer(size: raw.size, format: format).image { _ in raw.draw(at: .zero) }
+        image = upright
+        scale = upright.scale
+        let cg = upright.cgImage!
+        let w = cg.width, h = cg.height
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        bytes.withUnsafeMutableBytes { buffer in
+            let ctx = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8,
+                                bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        width = w
+        height = h
+        data = bytes
+    }
+
+    /// (r, g, b) at a screen point.
+    func rgb(_ x: CGFloat, _ y: CGFloat) -> (Int, Int, Int) {
+        let px = min(max(Int(x * scale), 0), width - 1), py = min(max(Int(y * scale), 0), height - 1)
+        let i = (py * width + px) * 4
+        return (Int(data[i]), Int(data[i + 1]), Int(data[i + 2]))
+    }
+
+    static func distance(_ a: (Int, Int, Int), _ b: (Int, Int, Int)) -> Int {
+        max(abs(a.0 - b.0), abs(a.1 - b.1), abs(a.2 - b.2))
+    }
+
+    /// Scans up (`step` < 0) or down from `y` at `x` and returns where the colour first changes by more than
+    /// `tolerance` from the colour at the start (two pixels in a row), in points.
+    func edge(x: CGFloat, from y: CGFloat, step: CGFloat, limit: CGFloat, tolerance: Int = 9) -> CGFloat? {
+        let reference = rgb(x, y)
+        let pixel = 1 / scale
+        var run = 0
+        var cursor = y
+        while abs(cursor - y) < limit {
+            cursor += step < 0 ? -pixel : pixel
+            if Self.distance(rgb(x, cursor), reference) > tolerance {
+                run += 1
+                // The edge is the first changed pixel's boundary: its top when scanning up, its top when scanning down.
+                if run == 2 { return step < 0 ? cursor + 2 * pixel : cursor - pixel }
+            } else {
+                run = 0
+            }
+        }
+        return nil
+    }
+}
+
+/// What the keyboard looks like on screen: the visible platter top, the first key row's top, whether each key is
+/// drawn. Measured from pixels, so it sees what the person sees (an extra strip of platter, a blank grid).
+struct KeyboardGeometry: CustomStringConvertible {
+    let frames: KeyboardFrames
+    /// Visible keyboard (system platter) top, in screen points.
+    let platterTop: CGFloat?
+    /// Top of the first letter row's key faces (pixels), in screen points.
+    let firstRowTop: CGFloat?
+    /// Keys whose face isn't drawn (same colour as the platter around it).
+    let undrawnKeys: [String]
+    let pixels: ScreenPixels
+
+    var platterToFirstRow: CGFloat? {
+        guard let platterTop, let firstRowTop else { return nil }
+        return firstRowTop - platterTop
+    }
+    var stripAboveView: CGFloat? { platterTop.map { frames.view.minY - $0 } }
+
+    var description: String {
+        func f(_ v: CGFloat?) -> String { v.map { String(format: "%.2f", $0) } ?? "nil" }
+        return "view \(frames.view.integral) platterTop \(f(platterTop)) stripAboveView \(f(stripAboveView)) " +
+            "bar \(f(frames.barHeight)) firstRowTop \(f(firstRowTop)) platter->row1 \(f(platterToFirstRow)) " +
+            "undrawn \(undrawnKeys)"
+    }
+
+    /// A point on the key face, clear of the glyph, for a key whose face is about as wide as its hit frame.
+    static func faceSample(_ hit: CGRect) -> CGPoint { CGPoint(x: hit.midX + hit.width * 0.28, y: hit.midY) }
+
+    static func measure(_ frames: KeyboardFrames, pixels: ScreenPixels = ScreenPixels()) -> KeyboardGeometry {
+        // 1. First row: scan down from the grid top, over the key's top inset, to the key face.
+        var firstRowTop: CGFloat?
+        if let q = frames.key("q"), let top = frames.gridTop {
+            firstRowTop = pixels.edge(x: faceSample(q).x, from: top + 0.5, step: 1, limit: q.height / 2)
+        }
+        // 2. Platter top: from just above the first row, scan up every few points across the view. Columns that
+        //    meet suggestion text or a hairline stop low; the rest stop at the platter's top edge. Take the most
+        //    common answer (half-point bins), then the highest value in that bin.
+        var platterTop: CGFloat?
+        if let row = firstRowTop {
+            var tops: [CGFloat] = []
+            var x = frames.view.minX + 2
+            while x < frames.view.maxX - 2 {
+                if let edge = pixels.edge(x: x, from: row - 1.5, step: -1, limit: 120) { tops.append(edge) }
+                x += 3
+            }
+            let bins = Dictionary(grouping: tops) { ($0 * 2).rounded() }
+            if let best = bins.max(by: { $0.value.count < $1.value.count || ($0.value.count == $1.value.count && $0.key > $1.key) }) {
+                platterTop = best.value.min()
+            }
+        }
+        // 3. Every key is drawn: along the middle of its hit frame, a good part (the face) differs from the platter
+        //    in the gap just above it. A blank keyboard has the accessibility elements but only platter pixels.
+        var undrawn: [String] = []
+        for name in frames.keyNames {
+            guard let hit = frames.key(name) else { continue }
+            let platter = pixels.rgb(hit.midX, hit.minY + 1)
+            var differing = 0, samples = 0
+            var x = hit.minX + 1
+            while x < hit.maxX - 1 {
+                samples += 1
+                if ScreenPixels.distance(pixels.rgb(x, hit.midY), platter) > 12 { differing += 1 }
+                x += 1
+            }
+            if Double(differing) < 0.3 * Double(max(samples, 1)) { undrawn.append(name) }
+        }
+        return KeyboardGeometry(frames: frames, platterTop: platterTop, firstRowTop: firstRowTop,
+                                undrawnKeys: undrawn.sorted(), pixels: pixels)
+    }
+}
+
+/// Drives the live keyboard in the Aere app's Try It field.
+struct LiveKeyboard {
+    let app: XCUIApplication
+    let test: XCTestCase
+
+    var field: XCUIElement {
+        app.textViews["liveTestField"].exists ? app.textViews["liveTestField"] : app.textFields["liveTestField"]
+    }
+    var value: String { (field.value as? String) ?? "" }
+    var configuration: KeyboardTestConfiguration { .current }
+
+    func element(_ identifier: String) -> XCUIElement { app.descendants(matching: .any)[identifier] }
+    func key(_ name: String) -> XCUIElement { element("keyboard.key.\(name)") }
+
+    /// Launches the app with the Try It field focused and waits for the Aere keyboard.
+    @discardableResult
+    static func launch(_ test: XCTestCase, prefill: String = "Go", extraArguments: [String] = [],
+                       file: StaticString = #filePath, line: UInt = #line) -> LiveKeyboard {
+        let app = XCUIApplication()
+        app.launchArguments = ["--focus-test-field", "--skip-onboarding", "--prefill-text", prefill] + extraArguments
+        app.launch()
+        let keyboard = LiveKeyboard(app: app, test: test)
+        XCTAssertTrue(keyboard.field.waitForExistence(timeout: 6), "Live Test Field must appear", file: file, line: line)
+        keyboard.requireAere(file: file, line: line)
+        return keyboard
+    }
+
+    /// The live tests only mean something when OUR keyboard is the one on screen.
+    func requireAere(file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element("tryIt.keyboardActive").waitForExistence(timeout: 6),
+                      "The Aere keyboard is not the active keyboard on this simulator (run scripts/prepare-sim.sh <udid>)",
+                      file: file, line: line)
+        XCTAssertTrue(waitForKeys(), "The Aere keyboard's keys must come up", file: file, line: line)
+    }
+
+    /// Waits until the letter keys are in the accessibility tree and stable (the keyboard finished presenting).
+    @discardableResult
+    func waitForKeys(timeout: TimeInterval = 6) -> Bool {
+        guard key("q").waitForExistence(timeout: timeout) else { return false }
+        var last = KeyboardFrames.read(app)?.view
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.35)
+            let now = KeyboardFrames.read(app)?.view
+            if let now, now == last { return true }
+            last = now
+        }
+        return last != nil
+    }
+
+    func frames(file: StaticString = #filePath, line: UInt = #line) -> KeyboardFrames? {
+        let frames = KeyboardFrames.read(app)
+        XCTAssertNotNil(frames, "The Aere keyboard must be up", file: file, line: line)
+        return frames
+    }
+
+    /// A screen point (the window's frame is in the display's current orientation, like the element frames).
+    func coordinate(_ point: CGPoint) -> XCUICoordinate {
+        app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y))
+    }
+
+    func tap(_ point: CGPoint, wait: TimeInterval = 0.25) {
+        coordinate(point).tap()
+        Thread.sleep(forTimeInterval: wait)
+    }
+
+    /// Taps the centre of a key's face (`name` as in `keyboard.key.<name>`).
+    func tapKey(_ name: String, wait: TimeInterval = 0.25, file: StaticString = #filePath, line: UInt = #line) {
+        let element = key(name)
+        XCTAssertTrue(element.waitForExistence(timeout: 3), "key \(name) must exist", file: file, line: line)
+        guard element.exists else { return }
+        tap(CGPoint(x: element.frame.midX, y: element.frame.midY), wait: wait)
+    }
+
+    /// Types letters and spaces key by key (frames read once, so this is quick).
+    func type(_ text: String, wait: TimeInterval = 0.15, file: StaticString = #filePath, line: UInt = #line) {
+        guard let frames = frames(file: file, line: line) else { return }
+        for ch in text {
+            let name = ch == " " ? "space" : String(ch).lowercased()
+            guard let hit = frames.key(name) else {
+                XCTFail("no key for \(ch)", file: file, line: line)
+                continue
+            }
+            tap(CGPoint(x: hit.midX, y: hit.midY), wait: wait)
+        }
+    }
+
+    /// Closes the keyboard the way a person does on Aere's Home (`scrollDismissesKeyboard(.interactively)`): drag the
+    /// page down from near its top through the keyboard to the bottom, along the page's left margin: a drag over the
+    /// focused field's text can select it, one from a button can tap it, and one near the closed Duo's right edge
+    /// (its status bar) opens Control Center.
+    func dismiss(file: StaticString = #filePath, line: UInt = #line) {
+        let page = app.scrollViews.containing(.any, identifier: "liveTestField").firstMatch
+        let target = page.exists ? page : app
+        for attempt in 0..<4 where key("q").exists {
+            if attempt == 1 {
+                target.swipeDown() // what the closed-Duo test always did; on some rounds the margin drag isn't enough
+            } else {
+                let start = target.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: attempt == 0 ? 0.12 : 0.3))
+                start.press(forDuration: 0.05, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.99)),
+                            withVelocity: .fast, thenHoldForDuration: 0)
+            }
+            _ = key("q").waitForNonExistence(timeout: 2)
+        }
+        if key("q").exists { screenshot("keyboard-did-not-close") }
+        XCTAssertFalse(key("q").exists, "The keyboard must close", file: file, line: line)
+    }
+
+    /// Opens the keyboard again from the field.
+    func reshow(file: StaticString = #filePath, line: UInt = #line) {
+        let page = app.scrollViews.containing(.any, identifier: "liveTestField").firstMatch
+        for attempt in 0..<6 where !field.isHittable {
+            let target = page.exists ? page : app
+            // Back towards the top, where the field is in portrait; in landscape (a regular iPhone's Home column, the
+            // closed Duo's short display) it is further down, so after three tries scroll the other way.
+            guard attempt < 3 else {
+                target.swipeUp(velocity: .slow)
+                continue
+            }
+            target.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.12))
+                .press(forDuration: 0.05, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5)),
+                       withVelocity: .fast, thenHoldForDuration: 0)
+        }
+        let before = value
+        // At the end of the text: a tap on a word can select it, and the next key would replace the selection.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        if !waitForKeys() {
+            screenshot("no-keyboard-after-reshow")
+            XCTFail("The keyboard must come back", file: file, line: line)
+        }
+        XCTAssertEqual(value, before, "Re-focusing the field must not change its text", file: file, line: line)
+    }
+
+    /// Aere's Home moves the Try It field between the sidebar (wide) and the single column (narrow), so a fold, an
+    /// unfold or a rotation that changes the width class ends the field's focus and closes the keyboard (a host
+    /// app behaviour, not the keyboard's). Notes it and opens the keyboard again from the field.
+    func reshowIfClosedByTheApp(_ context: String) {
+        guard !waitForKeys(timeout: 3) else { return }
+        test.add(XCTAttachment(string: "\(context): the host's layout change closed the keyboard; re-focusing the field"))
+        screenshot("\(context.replacingOccurrences(of: " ", with: "-"))-closed-by-host")
+        reshow()
+    }
+
+    /// Measures the keyboard on screen and checks it is fully drawn with native platter geometry.
+    @discardableResult
+    func assertFullyDrawn(_ context: String, screenshot name: String? = nil,
+                          file: StaticString = #filePath, line: UInt = #line) -> KeyboardGeometry? {
+        guard let frames = frames(file: file, line: line) else { return nil }
+        let geometry = KeyboardGeometry.measure(frames)
+        if let name { attach(geometry.pixels.image, name: name) }
+        let config = configuration
+        let screenWidth = app.windows.firstMatch.frame.width
+        // Every letter key is there, inside the view.
+        for letter in KeyboardFrames.letters {
+            guard let hit = frames.key(letter) else {
+                XCTFail("\(context): key \(letter) missing (\(config))", file: file, line: line)
+                continue
+            }
+            XCTAssertTrue(frames.view.insetBy(dx: -0.5, dy: -0.5).contains(hit),
+                          "\(context): key \(letter) \(hit) outside the keyboard view \(frames.view)", file: file, line: line)
+        }
+        XCTAssertEqual(geometry.undrawnKeys, [], "\(context): keys not drawn. \(geometry)", file: file, line: line)
+        // The visible keyboard: platter top -> first row as native, i.e. no extra "forehead" and no short bar.
+        let expected = config.expectedPlatterToFirstRow(screenWidth: screenWidth)
+        if let gap = geometry.platterToFirstRow {
+            XCTAssertEqual(gap, expected, accuracy: 1.5,
+                           "\(context): platter top -> first key row must be \(expected)pt (\(config)). \(geometry)",
+                           file: file, line: line)
+        } else {
+            XCTFail("\(context): could not measure the platter. \(geometry)", file: file, line: line)
+        }
+        if let strip = geometry.stripAboveView {
+            XCTAssertLessThanOrEqual(strip, config.maxPlatterStripAboveView,
+                                     "\(context): platter strip above the keyboard view. \(geometry)", file: file, line: line)
+            // The measured platter top is good to about a point (the platter's top edge is a soft gradient).
+            XCTAssertGreaterThanOrEqual(strip, -1.5, "\(context): the view starts above the platter. \(geometry)",
+                                        file: file, line: line)
+        }
+        test.add(XCTAttachment(string: "\(context) [\(config)]: \(geometry)"))
+        return geometry
+    }
+
+    func attach(_ image: UIImage, name: String) {
+        let attachment = XCTAttachment(image: image)
+        attachment.name = "\(configuration.rawValue)-\(name)"
+        attachment.lifetime = .keepAlways
+        test.add(attachment)
+        // TEST_RUNNER_AERE_KEYBOARD_SHOTS=<folder>: also write it there (for reviews). Not AERE_SCREENSHOT_DIR: that
+        // one opts in to the Parakeet walkthrough, which downloads the 464 MB model.
+        if let dir = ProcessInfo.processInfo.environment["AERE_KEYBOARD_SHOTS"], let png = image.pngData() {
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(attachment.name ?? name).png"))
+        }
+    }
+
+    func screenshot(_ name: String) { attach(ScreenPixels().image, name: name) }
+}
+
+// MARK: - Tests that run on every configuration, with the unfolded inner display first in mind
+
+/// Live keyboard checks that read key positions from the keyboard itself, so the same test runs on a regular iPhone,
+/// the closed iPhone Duo and the unfolded one (split keyboard in an inset platter). Run the suite once per
+/// configuration: `scripts/verify.sh` does, and `TEST_RUNNER_DUO_POSTURE=open|closed` picks the Duo's posture.
+final class DuoUnfoldedKeyboardTests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = true
+        DuoPosture.applyRequested()
+    }
+
+    /// The keyboard comes up with every key drawn, inside its view, under a native-height platter. Unfolded: two
+    /// halves (Q–T, A–G, Z–V on the left; Y–P, G–L, V–M on the right) with a centre channel between them.
+    func testKeyboardDrawsEveryKeyOnBothHalves() throws {
+        let keyboard = LiveKeyboard.launch(self)
+        guard let geometry = keyboard.assertFullyDrawn("fresh", screenshot: "keyboard") else { return }
+        let frames = geometry.frames
+        guard keyboard.configuration == .duoUnfolded else { return }
+
+        // Split layout: the left half ends and the right half starts either side of the view's centre.
+        let mid = frames.view.midX
+        for name in ["q", "w", "e", "r", "t", "a", "s", "d", "f", "g", "z", "x", "c", "v", "shift"] {
+            XCTAssertLessThan(frames.key(name)?.maxX ?? .infinity, mid, "\(name) is on the left half")
+        }
+        for name in ["y", "u", "i", "o", "p", "g.2", "h", "j", "k", "l", "v.2", "b", "n", "m", "delete", "return"] {
+            XCTAssertGreaterThan(frames.key(name)?.minX ?? -.infinity, mid, "\(name) is on the right half")
+        }
+        if let t = frames.key("t"), let y = frames.key("y") {
+            XCTAssertGreaterThanOrEqual(y.minX - t.maxX, 56, "centre channel between the halves")
+        }
+        // The view is the system's inset platter (~800pt of the 951pt display), not the full width.
+        let screen = keyboard.app.windows.firstMatch.frame
+        XCTAssertGreaterThan(frames.view.minX, 40, "unfolded: the keyboard view is inset from the display edge")
+        XCTAssertEqual(frames.view.midX, screen.midX, accuracy: 2, "unfolded: the keyboard is centred")
+        // Every element of the bar sits inside the keyboard view (so VoiceOver and taps find it where it's drawn).
+        for (id, frame) in frames.elements where id.hasPrefix("keyboard.") && !id.hasPrefix("keyboard.key.") {
+            XCTAssertTrue(frames.view.insetBy(dx: -1, dy: -1).contains(CGPoint(x: frame.midX, y: frame.midY)),
+                          "\(id) at \(frame) must be inside the keyboard view \(frames.view)")
+        }
+    }
+
+    /// Typing on both halves (and both duplicated keys, G and V, when split) inserts exactly what was tapped.
+    func testTypingOnBothHalvesInsertsText() throws {
+        let keyboard = LiveKeyboard.launch(self, prefill: "Go")
+        // No space: autocorrect only acts on a space, so the text stays exactly as typed.
+        let letters = "qwertyuiopasdfghjklzxcvbnm"
+        keyboard.type(letters, wait: 0.2)
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(keyboard.value, "Go" + letters, "every letter key types its letter")
+        if keyboard.configuration == .duoUnfolded {
+            keyboard.tapKey("g.2")
+            keyboard.tapKey("v.2")
+            Thread.sleep(forTimeInterval: 0.4)
+            XCTAssertEqual(keyboard.value, "Go" + letters + "gv", "the right half's duplicated G and V type too")
+        }
+        let before = keyboard.value
+        keyboard.tapKey("delete", wait: 0.5)
+        XCTAssertEqual(keyboard.value, String(before.dropLast()), "delete removes one character")
+        keyboard.screenshot("typed")
+    }
+
+    /// Globe to Apple's keyboard and back: Aere comes back fully drawn with the native platter.
+    func testGlobeSwitchAndBack() throws {
+        let keyboard = LiveKeyboard.launch(self)
+        guard keyboard.key("globe").waitForExistence(timeout: 2) else {
+            throw XCTSkip("No globe key in Aere's bottom row here (the system draws it in the chin)")
+        }
+        keyboard.tapKey("globe", wait: 1.0)
+        XCTAssertTrue(keyboard.key("q").waitForNonExistence(timeout: 3), "the globe switches away from Aere")
+        keyboard.screenshot("apple-keyboard")
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for _ in 0..<4 where !keyboard.key("q").exists {
+            for target in [keyboard.app, springboard] where target.buttons["Continue"].exists { target.buttons["Continue"].tap() }
+            if let next = [keyboard.app.buttons["Next keyboard"], springboard.buttons["Next keyboard"]].first(where: { $0.exists }) {
+                next.tap()
+            }
+            _ = keyboard.key("q").waitForExistence(timeout: 2)
+        }
+        XCTAssertTrue(keyboard.waitForKeys(), "Apple's Next keyboard key brings Aere back")
+        keyboard.assertFullyDrawn("after globe and back", screenshot: "globe-back")
+        let before = keyboard.value
+        keyboard.tapKey("t", wait: 0.5)
+        XCTAssertEqual(keyboard.value.count, before.count + 1, "Aere types after coming back")
+    }
+
+    /// iPhone Duo: fold and unfold while the keyboard is up. Each posture gets its own layout, fully drawn under a
+    /// native platter, and types. Leaves the Duo in the posture it started in. Aere's own Home moves the Try It field
+    /// between its sidebar and single column on a posture change, which ends the field's focus; the test then focuses
+    /// it again (`reshowIfClosedByTheApp`), so what it checks is the keyboard presented right after the change.
+    func testFoldAndUnfoldWithTheKeyboardUp() throws {
+        guard let hinge = XCUIDevice.shared.hinge else { throw XCTSkip("Only the iPhone Duo folds") }
+        let start = hinge.angle
+        addTeardownBlock { hinge.angle = start; Thread.sleep(forTimeInterval: 2) }
+        let keyboard = LiveKeyboard.launch(self, prefill: "Go")
+        keyboard.assertFullyDrawn("before folding")
+        for (round, angle) in [(1, start > .pi / 2 ? 0 : .pi), (2, start)].map({ ($0.0, CGFloat($0.1)) }) {
+            hinge.angle = angle
+            Thread.sleep(forTimeInterval: 2.5)
+            keyboard.reshowIfClosedByTheApp("hinge round \(round)")
+            let config = keyboard.configuration
+            guard let geometry = keyboard.assertFullyDrawn("after \(config == .duoUnfolded ? "unfolding" : "folding")",
+                                                           screenshot: "hinge-\(round)") else { continue }
+            let splitHalves = (geometry.frames.key("g.2") != nil)
+            XCTAssertEqual(splitHalves, config == .duoUnfolded, "split layout only when unfolded")
+            let before = keyboard.value
+            keyboard.tapKey("y", wait: 0.5)
+            XCTAssertEqual(keyboard.value.count, before.count + 1, "round \(round): types after the hinge moved")
+        }
+    }
+
+    /// Rotation on the inner display: the keyboard follows the display into portrait and back, fully drawn.
+    func testRotationOnTheUnfoldedDisplay() throws {
+        guard KeyboardTestConfiguration.current == .duoUnfolded else { throw XCTSkip("Unfolded iPhone Duo only") }
+        let keyboard = LiveKeyboard.launch(self, prefill: "Go")
+        let device = XCUIDevice.shared
+        let startOrientation = device.orientation
+        addTeardownBlock { device.orientation = startOrientation; Thread.sleep(forTimeInterval: 1.5) }
+        let startWidth = keyboard.app.windows.firstMatch.frame.width
+        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait, .landscapeRight] where orientation != startOrientation {
+            device.orientation = orientation
+            Thread.sleep(forTimeInterval: 2)
+            let width = keyboard.app.windows.firstMatch.frame.width
+            keyboard.reshowIfClosedByTheApp("orientation \(orientation.rawValue)")
+            if abs(width - startWidth) < 1 && orientation != .portrait { continue } // the display didn't rotate
+            keyboard.screenshot("rotated-\(orientation.rawValue)")
+            guard let frames = keyboard.frames() else { continue }
+            for letter in KeyboardFrames.letters {
+                XCTAssertNotNil(frames.key(letter), "orientation \(orientation.rawValue): key \(letter)")
+            }
+            let geometry = KeyboardGeometry.measure(frames)
+            XCTAssertEqual(geometry.undrawnKeys, [], "orientation \(orientation.rawValue): \(geometry)")
+            add(XCTAttachment(string: "orientation \(orientation.rawValue) window \(width): \(geometry)"))
+            let before = keyboard.value
+            keyboard.tapKey("p", wait: 0.5)
+            XCTAssertEqual(keyboard.value.count, before.count + 1, "orientation \(orientation.rawValue): types")
+        }
+        device.orientation = startOrientation
+        Thread.sleep(forTimeInterval: 2)
+        keyboard.reshowIfClosedByTheApp("orientation back")
+        keyboard.assertFullyDrawn("rotated back", screenshot: "rotated-back")
+    }
+
+    /// Split per orientation on the inner display: the ••• menu's Split / Full sets the choice for the way the display
+    /// is turned, and turning it switches between the two choices by itself. Sets landscape = Split and
+    /// portrait = Full through the menu, rotates back and forth without tapping anything, and checks each orientation
+    /// keeps its own layout. Puts both back to Split (the default) and the display back where it started.
+    func testSplitFollowsTheOrientationOnTheUnfoldedDisplay() throws {
+        guard KeyboardTestConfiguration.current == .duoUnfolded else { throw XCTSkip("Unfolded iPhone Duo only") }
+        let keyboard = LiveKeyboard.launch(self, prefill: "Go")
+        let device = XCUIDevice.shared
+        let startOrientation = device.orientation
+
+        /// The display's own orientation (the inner display is landscape when the device is held in portrait).
+        func displayIsLandscape() -> Bool {
+            let frame = keyboard.app.windows.firstMatch.frame
+            return frame.width > frame.height
+        }
+        /// Turns the device until the display is in `landscape` (or not), and waits for the keyboard to come back.
+        func turnDisplay(landscape: Bool, _ context: String) -> Bool {
+            for orientation in [UIDeviceOrientation.portrait, .landscapeLeft, .landscapeRight, .portraitUpsideDown] {
+                if displayIsLandscape() == landscape { break }
+                device.orientation = orientation
+                Thread.sleep(forTimeInterval: 2)
+            }
+            keyboard.reshowIfClosedByTheApp(context)
+            return displayIsLandscape() == landscape && keyboard.waitForKeys()
+        }
+        func isSplit() -> Bool? {
+            guard keyboard.waitForKeys(), let frames = keyboard.frames() else { return nil }
+            return frames.key("g.2") != nil // the right half's duplicated G
+        }
+        /// ••• -> Split or Full.
+        /// Where a bar element is on screen. Read through `KeyboardFrames` (shifted by where a key really is): a
+        /// resolved SwiftUI element's frame can come back in the extension's own coordinates, which on the inset
+        /// landscape keyboard (x ≈ 75) lands the tap beside it.
+        func barElement(_ identifier: String) -> CGRect? {
+            let deadline = Date().addingTimeInterval(3)
+            repeat {
+                if let frame = KeyboardFrames.read(keyboard.app)?.elements[identifier] { return frame }
+                Thread.sleep(forTimeInterval: 0.3)
+            } while Date() < deadline
+            return nil
+        }
+        /// ••• -> Split or Full.
+        func choose(_ chip: String, _ context: String) {
+            guard let more = barElement("keyboard.more") else { return XCTFail("\(context): the ••• button") }
+            keyboard.tap(CGPoint(x: more.midX, y: more.midY), wait: 0.8)
+            guard let button = barElement("keyboard.more.\(chip)") else { return XCTFail("\(context): the \(chip) chip") }
+            keyboard.tap(CGPoint(x: button.midX, y: button.midY), wait: 1.0)
+            _ = keyboard.waitForKeys()
+        }
+        /// Every letter key is there and drawn (the platter checks of `assertFullyDrawn` are measured for the
+        /// landscape inner display only), and a screenshot for the record.
+        func assertDrawn(_ context: String, screenshot name: String) {
+            keyboard.screenshot(name)
+            guard let frames = keyboard.frames() else { return }
+            for letter in KeyboardFrames.letters {
+                XCTAssertNotNil(frames.key(letter), "\(context): key \(letter)")
+            }
+            let geometry = KeyboardGeometry.measure(frames)
+            XCTAssertEqual(geometry.undrawnKeys, [], "\(context): \(geometry)")
+        }
+        addTeardownBlock {
+            // Back to the default (split in both) and the starting orientation, for the tests after this one.
+            if turnDisplay(landscape: false, "teardown portrait") { choose("split", "teardown portrait") }
+            if turnDisplay(landscape: true, "teardown landscape") { choose("split", "teardown landscape") }
+            device.orientation = startOrientation
+            Thread.sleep(forTimeInterval: 1.5)
+        }
+
+        // Landscape: Split.
+        guard turnDisplay(landscape: true, "landscape") else { throw XCTSkip("The inner display didn't turn to landscape") }
+        choose("split", "landscape")
+        XCTAssertEqual(isSplit(), true, "landscape: split after ••• Split")
+
+        // Portrait: Full, through the menu. Only portrait changes.
+        guard turnDisplay(landscape: false, "portrait") else { throw XCTSkip("The inner display didn't turn to portrait") }
+        XCTAssertEqual(isSplit(), true, "portrait starts split (the default)")
+        choose("full", "portrait")
+        XCTAssertEqual(isSplit(), false, "portrait: one full keyboard after ••• Full")
+        if let frames = keyboard.frames(), let t = frames.key("t"), let y = frames.key("y") {
+            XCTAssertLessThan(y.minX - t.maxX, 1, "full keyboard: T and Y are neighbours (no centre channel)")
+        }
+        assertDrawn("portrait full", screenshot: "orientation-portrait-full")
+
+        // Back to landscape: split again with nothing tapped.
+        XCTAssertTrue(turnDisplay(landscape: true, "landscape again"))
+        XCTAssertEqual(isSplit(), true, "landscape keeps its own choice (split) after the rotation")
+        keyboard.assertFullyDrawn("landscape split", screenshot: "orientation-landscape-split")
+        let before = keyboard.value
+        keyboard.tapKey("g.2", wait: 0.5)
+        // Not a count: re-focusing the field after a rotation can leave its word selected, and a key replaces it.
+        XCTAssertNotEqual(keyboard.value, before, "landscape: the split keyboard types")
+
+        // And portrait again: full, by itself.
+        XCTAssertTrue(turnDisplay(landscape: false, "portrait again"))
+        XCTAssertEqual(isSplit(), false, "portrait keeps its own choice (full) after the rotation")
+        assertDrawn("portrait full again", screenshot: "orientation-portrait-full-again")
+        let typed = keyboard.value
+        keyboard.tapKey("g", wait: 0.5)
+        XCTAssertNotEqual(keyboard.value, typed, "portrait: the full keyboard types")
+    }
+
+    /// The dictation bar (Scribble by default) spans the whole keyboard width: × and the style chip at the left edge,
+    /// the language chip and ✓ at the right, the paper note in between. Needs the fake recording session, which the
+    /// host turns on in the App Group (scripts/verify.sh does, around this test):
+    /// `debug.syntheticDictationStyle = scribble`, `debug.syntheticCaption = <text>`.
+    func testDictationBarSpansTheFullWidth() throws {
+        let keyboard = LiveKeyboard.launch(self, prefill: "Go")
+        let style = keyboard.element("keyboard.dictation.styleChip")
+        guard style.waitForExistence(timeout: 4) else {
+            throw XCTSkip("Needs the fake dictation session: set debug.syntheticDictationStyle in the App Group (scripts/verify.sh)")
+        }
+        Thread.sleep(forTimeInterval: 1.5) // let the ink draw
+        guard let frames = KeyboardFrames.read(keyboard.app),
+              let styleChip = frames.elements["keyboard.dictation.styleChip"],
+              let language = frames.elements["keyboard.dictation.languageChip"] else {
+            return XCTFail("dictation bar chips")
+        }
+        let pixels = ScreenPixels()
+        keyboard.attach(pixels.image, name: "dictation-bar")
+        let view = frames.view
+        // × sits before the style chip and ✓ after the language chip: each chip starts within a fifth of the view's
+        // width from its edge (closed: ~84pt, unfolded: ~95pt of 800), so nothing is squeezed into the middle.
+        let edge = max(100, view.width * 0.2)
+        XCTAssertLessThan(styleChip.minX - view.minX, edge, "style chip at the left edge: \(styleChip) in \(view)")
+        XCTAssertLessThan(view.maxX - language.maxX, edge, "language chip at the right edge: \(language) in \(view)")
+        XCTAssertGreaterThan(language.minX - styleChip.maxX, view.width * 0.4, "the note fills the middle")
+        // The note is drawn between the chips: along the bar's middle, most of the span isn't bare platter.
+        let y = styleChip.midY
+        let platter = pixels.rgb(view.minX + 2, frames.gridTop.map { $0 + 1 } ?? view.maxY - 2)
+        var drawn = 0, total = 0
+        var x = styleChip.maxX + 8
+        while x < language.minX - 8 {
+            total += 1
+            // Look a few points up and down: the note's paper or its ink.
+            if [-6, 0, 6].contains(where: { ScreenPixels.distance(pixels.rgb(x, y + CGFloat($0)), platter) > 10 }) { drawn += 1 }
+            x += 4
+        }
+        XCTAssertGreaterThan(Double(drawn) / Double(max(total, 1)), 0.8,
+                             "the Scribble note spans the bar between the chips (\(drawn)/\(total) columns drawn)")
+    }
+}

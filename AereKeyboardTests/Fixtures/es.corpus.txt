@@ -1,0 +1,105 @@
+# Spanish test corpus (written for Aere's unit tests; not a shipping model).
+Hola, ¿qué tal estás?
+Estoy bien, gracias. ¿Y tú?
+¿Dónde estás ahora?
+Estoy en casa con mi familia.
+Mañana tengo una reunión muy importante.
+¿Quieres tomar un café conmigo?
+Sí, me encanta el café.
+No sé si puedo ir mañana.
+Te llamo más tarde.
+¿A qué hora llegas?
+Llego a las ocho de la noche.
+Mi hermano vive en Madrid.
+Vamos a la playa este fin de semana.
+Hace mucho calor hoy.
+¿Cuánto cuesta el billete?
+El tren sale a las nueve.
+Necesito comprar pan y leche.
+¿Puedes ayudarme con esto?
+Claro que sí, no hay problema.
+Muchas gracias por todo.
+De nada, un abrazo.
+Esta semana estoy muy ocupado.
+Ella está en la oficina.
+¿Cómo está tu madre?
+Mi madre está mejor, gracias.
+Él no quiere venir.
+El año pasado fuimos a México.
+Este año quiero aprender inglés.
+La comida está muy rica.
+¿Qué quieres comer hoy?
+Quiero comer pescado con arroz.
+Tengo que trabajar el sábado.
+El lunes empiezo un trabajo nuevo.
+¿Ya llegaste a casa?
+Todavía no, estoy en el autobús.
+Hablamos luego.
+Nos vemos mañana por la mañana.
+Lo siento, llego tarde.
+No te preocupes.
+¿Tienes tiempo para hablar?
+Ahora no puedo, estoy en una reunión.
+Me gusta mucho esta canción.
+¿Has visto la película nueva?
+Sí, es muy buena.
+Mi hija tiene cinco años.
+Hoy es el cumpleaños de mi padre.
+Feliz cumpleaños, que pases un día genial.
+¿Dónde está el baño?
+Está al final del pasillo.
+Quiero una mesa para dos personas.
+La cuenta, por favor.
+¿Me puedes enviar la dirección?
+Te mando la dirección por mensaje.
+Estoy cansado, me voy a dormir.
+Buenas noches, hasta mañana.
+Buenos días, ¿cómo dormiste?
+Dormí muy bien.
+¿Qué vas a hacer esta tarde?
+Voy a estudiar en la biblioteca.
+Mi teléfono no tiene batería.
+Ya está, todo listo.
+Creo que va a llover.
+Necesito un médico.
+¿Puedes hablar más despacio?
+No entiendo lo que dices.
+Mi casa está cerca de aquí.
+Vivo en una ciudad pequeña.
+El perro está en el jardín.
+Tengo hambre y sed.
+¿Vienes a la fiesta el viernes?
+Sí, allí estaré.
+Me encanta la música española.
+La reunión es a las diez.
+El médico dice que estoy bien.
+Gracias por la información.
+Perfecto, nos vemos allí.
+¿Por qué no me llamaste?
+Porque estaba trabajando.
+Mi amigo habla francés y español.
+Quiero ir de vacaciones en agosto.
+La niña está jugando en el parque.
+Tú tienes razón.
+Esto es muy difícil.
+También quiero ir.
+Después de comer vamos al cine.
+Siempre llegas tarde.
+Nunca he estado en España.
+Mi número de teléfono es nuevo.
+@cafetería 3
+@ano 2
+@si 40
+@sí 30
+@el 150
+@él 20
+@tu 40
+@tú 15
+@mas 3
+@más 40
+@esta 40
+@está 50
+@como 30
+@cómo 20
+@que 120
+@qué 60

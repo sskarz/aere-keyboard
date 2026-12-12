@@ -1,0 +1,169 @@
+<section class="scene" id="s-clock" data-part="voice" data-step="8" data-title="When the clock stops" aria-labelledby="s-clock-h">
+  <div class="words">
+    <p class="kicker">Voice · step 8 of 8</p>
+    <h2 class="h" id="s-clock-h">When the clock stops</h2>
+    <p>On a real iPhone, display links inside the keyboard extension can stop delivering frames. It never happens in the simulator. The dictation ink froze mid-sentence while everything else kept working.</p>
+    <ul class="facts">
+      <li>The ink runs on a display link at up to 30 frames a second. A wall-clock check replaces a link that delivered no frame for 0.4 s.</li>
+      <li>If the replacement stops too, a main-run-loop <code>Timer</code> drives the frames for the rest of the process. A timer fires whatever the display link does.</li>
+      <li>The emoji grid glides itself (<code>EmojiMomentumScroller</code>). Each step computes the offset from the time since the flick, so a late frame lands where the glide should be. UIKit's own deceleration stalled and left the grid ignoring taps.</li>
+    </ul>
+    <p class="files"><code>AereKeyboard/ScribbleDictationView.swift</code><code>AereKeyboard/EmojiKeyboardView.swift</code></p>
+  </div>
+  <figure class="stage sheet" aria-label="A timeline of frames. The first display link stops; after 0.4 seconds it is replaced. The new link stops too, and a timer takes over. Below, an emoji glide's position follows its curve; after a gap with no frames, the next frame lands back on the curve.">
+    <svg viewBox="0 0 540 450" aria-hidden="true" id="clock-svg"></svg>
+    <figcaption class="cap">Frames come from whichever clock still ticks, and motion is worked out from the wall clock.</figcaption>
+  </figure>
+</section>
+<style>
+#s-clock #clock-head { opacity: 0; }
+#s-clock.is-live #clock-head { opacity: 1; }
+</style>
+<script>
+(function () {
+  var A = Aere, P = A.pen;
+  var X0 = 104, K = 132, T_END = 3.1;                 // x = X0 + K * seconds
+  function X(t) { return X0 + K * t; }
+  var LANES = [
+    { y: 92, label: 'link', from: 0, to: 1.0, stall: 1.0, strike: true },
+    { y: 132, label: 'new link', from: 1.4, to: 2.0, stall: 2.0, strike: true },
+    { y: 172, label: 'Timer', from: 2.4, to: T_END + 0.01 }
+  ];
+  function flowing(t) { return t < 1.0 || (t >= 1.4 && t < 2.0) || t >= 2.4; }
+
+  // Emoji glide: UIKit's .normal rate (0.998 per ms) from 3 pt/ms, as EmojiMomentumScroller computes it.
+  var RATE = 0.998, V = 3, DUR = Math.log(0.01 / V) / Math.log(RATE) / 1000, GAP = [0.35, 0.85];
+  var GY0 = 412, GH = 104;
+  function glide(t) { var ms = Math.min(t, DUR) * 1000; return (1 - Math.pow(RATE, ms)) / (1 - Math.pow(RATE, DUR * 1000)); }
+  function GY(t) { return GY0 - GH * glide(t); }
+
+  function wedge(cx, cy, r, f) {
+    if (f >= 0.999) return 'M' + cx + ' ' + (cy - r) + 'A' + r + ' ' + r + ' 0 1 1 ' + (cx - 0.01) + ' ' + (cy - r) + 'Z';
+    if (f <= 0) return 'M0 0';
+    var a = -Math.PI / 2 + f * Math.PI * 2;
+    return 'M' + cx + ' ' + cy + 'L' + cx + ' ' + (cy - r) + 'A' + r + ' ' + r + ' 0 ' + (f > 0.5 ? 1 : 0) + ' 1 ' +
+      (cx + r * Math.cos(a)).toFixed(1) + ' ' + (cy + r * Math.sin(a)).toFixed(1) + 'Z';
+  }
+  function scribble(seed) {
+    var p = [], n = 40;
+    for (var i = 0; i <= n; i++) {
+      var u = i / n, t = u * Math.PI * 7;
+      p.push([352 + 152 * u - 6 * Math.sin(t), 31 - 9 * Math.cos(t) * (0.75 + 0.35 * A.noise(t * 0.6, seed))]);
+    }
+    return P.curve(p, seed, 0.4);
+  }
+
+  function frame(sec, t) {
+    // t: seconds of wall clock shown; null = the final frame.
+    var all = t == null, tt = all ? T_END : t;
+    sec.querySelector('#clock-clip-r').setAttribute('width', (X(tt) - X0 + 2).toFixed(1));
+    sec.querySelector('#clock-gclip-r').setAttribute('width', (X(tt) - X0 + 8).toFixed(1));
+    var head = sec.querySelector('#clock-head');
+    head.setAttribute('transform', 'translate(' + X(tt).toFixed(1) + ' 0)');
+    LANES.forEach(function (l, i) {
+      if (l.stall == null) return;
+      var f = all ? 1 : A.clamp((tt - l.stall) / 0.4);
+      sec.querySelector('#clock-pie' + i).setAttribute('d', wedge(X(l.stall + 0.2), l.y, 9, f));
+      var st = sec.querySelector('#clock-strike' + i), gone = all ? 1 : A.clamp((tt - l.stall - 0.4) / 0.15);
+      st.style.strokeDasharray = all ? '' : '1 2';
+      st.style.strokeDashoffset = all ? '' : String(1 - gone);
+    });
+    // The ink note moves only while some clock delivers frames.
+    if (all) sec.querySelector('#clock-ink').setAttribute('d', scribble(5));
+    else if (flowing(tt)) {
+      var k = Math.floor(tt * 15);
+      if (k !== sec._clockK) { sec._clockK = k; sec.querySelector('#clock-ink').setAttribute('d', scribble(5 + k)); }
+    }
+    sec.querySelector('#clock-state').textContent = all || flowing(tt) ? 'ink moving' : 'ink frozen';
+    // The glide marker: held still in the gap, then back on the curve.
+    var gt = Math.min(tt, DUR), inGap = !all && gt > GAP[0] && gt < GAP[1];
+    var m = sec.querySelector('#clock-mark'), mt = inGap ? GAP[0] : gt;
+    m.setAttribute('cx', X(gt).toFixed(1));
+    m.setAttribute('cy', GY(mt).toFixed(1));
+  }
+
+  A.scene('s-clock', {
+    loop: 10,
+    build: function (sec) {
+      var s = sec.querySelector('#clock-svg');
+      var defs = A.el('defs', {}, s);
+      var cp = A.el('clipPath', { id: 'clock-clip' }, defs);
+      A.el('rect', { id: 'clock-clip-r', x: X0 - 1, y: 60, width: K * T_END + 4, height: 140 }, cp);
+      var gp = A.el('clipPath', { id: 'clock-gclip' }, defs);
+      A.el('rect', { id: 'clock-gclip-r', x: X0 - 6, y: 290, width: K * T_END + 10, height: 140 }, gp);
+
+      // Part 1: the dictation ink's frame clock.
+      A.text(s, 20, 34, 'Dictation ink', { size: 21, cls: 't-serif', d: 0.1 });
+      A.card(s, 340, 8, 180, 46, 12, 91, 0.1);
+      A.el('path', { id: 'clock-ink', d: scribble(5), 'class': 'ink', style: 'stroke-width:2.2' }, s);
+      A.text(s, 430, 72, 'ink moving', { size: 14, cls: 't-2', anchor: 'middle' }).id = 'clock-state';
+
+      var ticks = A.el('g', { 'clip-path': 'url(#clock-clip)' }, s);
+      LANES.forEach(function (l, i) {
+        A.text(s, 20, l.y + 5, l.label, { size: 15, cls: 't-bold', d: 0.2 + i * 0.1 });
+        A.ink(s, P.line(X0, l.y, X(T_END), l.y, 92 + i, 0.3), { c: 'faint thin', cls: '' });
+        var d = '';
+        for (var t = l.from; t < l.to - 1e-6; t += 1 / 30) d += 'M' + X(t).toFixed(1) + ' ' + (l.y - 9) + 'V' + (l.y + 9);
+        A.el('path', { d: d, 'class': 'ink thin', style: 'stroke-width:1.6' }, ticks);
+        if (l.stall != null) {
+          var cx = X(l.stall + 0.2);
+          A.el('circle', { cx: cx, cy: l.y, r: 9, 'class': 'fill-card' }, ticks);
+          A.el('path', { id: 'clock-pie' + i, d: wedge(cx, l.y, 9, 1), 'class': 'fill-ink' }, ticks);
+          A.el('circle', { cx: cx, cy: l.y, r: 9, 'class': 'ink thin' }, ticks);
+          A.text(s, cx, l.y + 27, '0.4 s', { size: 14, cls: 't-2', anchor: 'middle', parent: ticks });
+          var w = l.label.length * 8.6;
+          var st = A.ink(s, P.line(16, l.y + 1, 24 + w, l.y - 3, 95 + i, 0.4), { c: 'red', cls: '', w: 2.8 });
+          st.id = 'clock-strike' + i;
+        }
+      });
+      A.text(s, X(T_END), 197, 'from now on, for the rest of the process', { size: 14, cls: 't-2', anchor: 'end', d: 5.2 });
+      A.ink(s, P.line(X0, 214, X(T_END), 214, 98, 0.4), { cls: '', c: 'ink2 thin' });
+      [0, 1, 2, 3].forEach(function (k) {
+        A.ink(s, 'M' + X(k) + ' 209V219', { cls: '', c: 'ink2 thin' });
+        A.text(s, X(k), 234, k + ' s', { size: 14, cls: 't-2', anchor: 'middle' });
+      });
+      A.text(s, 20, 234, 'wall clock', { size: 14, cls: 't-2' });
+
+      // Part 2: the emoji glide, worked out from the wall clock.
+      A.ink(s, P.line(20, 258, 520, 258, 99, 0.4), { c: 'faint dash thin', cls: '' });
+      A.text(s, 20, 290, 'Emoji glide', { size: 21, cls: 't-serif' });
+      A.text(s, 20, 348, 'strip', { size: 14, cls: 't-2' });
+      A.text(s, 20, 366, 'position', { size: 14, cls: 't-2' });
+      var c = [];
+      for (var u = 0; u <= DUR + 0.2; u += 0.05) c.push([X(u), GY(u)]);
+      A.ink(s, P.curve(c, 100, 0.2), { c: 'faint', cls: '', w: 2.2 });
+      A.ink(s, P.line(X0, GY0 + 6, X(T_END), GY0 + 6, 101, 0.4), { cls: '', c: 'ink2 thin' });
+      A.text(s, X0, GY0 + 28, 'time since the flick', { size: 14, cls: 't-2' });
+      var dots = A.el('g', { 'clip-path': 'url(#clock-gclip)' }, s);
+      for (var g = 0; g <= DUR + 1e-6; g += 0.1) {
+        if (g > GAP[0] + 1e-6 && g < GAP[1] - 1e-6) continue;
+        A.el('circle', { cx: X(g).toFixed(1), cy: GY(g).toFixed(1), r: 3.2, 'class': 'fill-ink' }, dots);
+      }
+      A.ink(s, P.line(X(GAP[0]), GY(GAP[0]), X(GAP[1]), GY(GAP[0]), 102, 0.3), { c: 'ink2 dash thin', cls: '', parent: dots });
+      A.text(s, (X(GAP[0]) + X(GAP[1])) / 2, GY(GAP[0]) + 22, 'no frames', { size: 14, cls: 't-2', anchor: 'middle', parent: dots });
+      A.ink(s, P.line(X(GAP[1]), GY(GAP[0]) - 3, X(GAP[1]), GY(GAP[1]) + 7, 103, 0.3), { c: 'ink2 thin', cls: '', parent: dots });
+      A.ink(s, P.loop(X(GAP[1]), GY(GAP[1]), 10, 10, 104), { c: 'red', cls: '', parent: dots });
+      A.text(s, X(GAP[1]) + 18, GY(GAP[1]) + 34, 'the next frame lands', { size: 14, cls: 't-2', parent: dots });
+      A.text(s, X(GAP[1]) + 18, GY(GAP[1]) + 52, 'on the curve', { size: 14, cls: 't-2', parent: dots });
+      A.el('circle', { id: 'clock-mark', cx: X(DUR), cy: GY(DUR), r: 6.5, 'class': 'ink fill-card', style: 'stroke-width:2.4' }, s);
+
+      // Playhead (only while playing).
+      var head = A.el('g', { id: 'clock-head' }, s);
+      A.ink(s, 'M0 66V196', { c: 'ink2', cls: '', w: 1.6, parent: head });
+      A.ink(s, 'M0 300V' + (GY0 + 6), { c: 'ink2', cls: '', w: 1.6, parent: head });
+    },
+    rest: function (sec) { sec._clockK = null; frame(sec, null); },
+    live: function (sec, ctx) {
+      frame(sec, 0);
+      ctx.after(400, function () {
+        // Half speed: 3.1 s of wall clock plays over 6.2 s, then holds.
+        ctx.raf(function (t) {
+          var w = Math.min(T_END, t / 2);
+          frame(sec, w);
+          if (w >= T_END) { ctx.after(300, function () { frame(sec, null); }); return false; }
+        });
+      });
+    }
+  });
+})();
+</script>

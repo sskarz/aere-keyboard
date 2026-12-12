@@ -1,0 +1,50 @@
+{
+ "args": {
+  "data": "prep_v3",
+  "out": "run_v3",
+  "tuning": "bench/tuning.txt",
+  "emb": 256,
+  "hidden": 1024,
+  "layers": 2,
+  "dropout": 0.1,
+  "batch": 512,
+  "max_len": 24,
+  "epochs": 1.0,
+  "lr": 0.003,
+  "max_steps": 0,
+  "seed": 7
+ },
+ "parameters": 8937472,
+ "history": [
+  {
+   "step": 4000,
+   "val_ppl": 28.398569979164392,
+   "tuning_next_top3": 0.37261698440207974,
+   "elapsed_s": 448.74832105636597
+  },
+  {
+   "step": 8000,
+   "val_ppl": 23.785106589774,
+   "tuning_next_top3": 0.3968804159445407,
+   "elapsed_s": 816.373242855072
+  },
+  {
+   "step": 12000,
+   "val_ppl": 20.881673989668343,
+   "tuning_next_top3": 0.41767764298093585,
+   "elapsed_s": 1216.8365387916565
+  },
+  {
+   "step": 16000,
+   "val_ppl": 19.844362175636522,
+   "tuning_next_top3": 0.41074523396880414,
+   "elapsed_s": 1591.8854427337646
+  },
+  {
+   "step": 18213,
+   "val_ppl": 19.355451630779605,
+   "tuning_next_top3": 0.41594454072790293,
+   "elapsed_s": 1809.0962278842926
+  }
+ ]
+}

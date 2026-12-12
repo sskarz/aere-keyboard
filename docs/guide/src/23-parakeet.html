@@ -1,0 +1,116 @@
+<section class="scene" id="s-parakeet" data-part="voice" data-step="4" data-title="The big ear" aria-labelledby="s-parakeet-h">
+  <div class="words">
+    <p class="kicker">Voice · step 4 of 8</p>
+    <h2 class="h" id="s-parakeet-h">The big ear</h2>
+    <p>When you tap ✓, the final words come from a much bigger model: NVIDIA's Parakeet TDT 0.6B v2, running inside the keyboard on the Neural Engine.</p>
+    <p>A model that size shouldn't fit in a keyboard. It does because of where iOS counts the memory. The Neural Engine's copy of the weights, about 470 MB, goes on its own ledger, outside the keyboard's limit. The keyboard itself goes from 56 MB to about 72 MB.</p>
+    <ul class="facts">
+      <li>It runs on a 6 GB iPhone with iOS 27, when 58 MB is free to load it and the recording is 90 s or less. Otherwise Apple writes the text.</li>
+      <li>On ✓, Parakeet and Apple's finish run side by side. Parakeet wins whenever it returned text. 9.4 s of speech took 0.28 s on an iPhone 17 Pro.</li>
+      <li>The app downloads it once in the background: 21 files, 464 MB. The 445 MB encoder comes in 27 pieces of 16 MiB, so a cut connection resumes, and each weights file is checked with SHA-256.</li>
+    </ul>
+    <p class="files"><code>AereKeyboard/KeyboardParakeet.swift</code><code>Shared/ParakeetSpeechModel.swift</code><code>Aere/ParakeetModelDownload.swift</code></p>
+  </div>
+  <figure class="stage sheet" aria-label="The model downloads in 27 pieces. Two tanks drawn to one scale: the keyboard's memory stays small under its 177 MB limit while the Neural Engine fills with 468 MB that isn't counted against it. On the check button, Parakeet and Apple run side by side and Parakeet's text wins.">
+    <svg viewBox="0 0 540 400" aria-hidden="true" id="pk-svg"></svg>
+    <div class="utter" data-at="words"></div>
+    <figcaption class="cap">Two tanks, one scale: the model's weights sit on the Neural Engine, so the keyboard stays small.</figcaption>
+  </figure>
+</section>
+<style>
+#s-parakeet .pk-pc { fill: var(--card); stroke: var(--faint); stroke-width: 1.6; stroke-linejoin: round; }
+#s-parakeet .pk-pc.got { fill: var(--ink); stroke: var(--ink); }
+#s-parakeet .ink.pk-on { stroke: var(--on-ink); }
+</style>
+<script>
+(function () {
+  var A = Aere, P = A.pen;
+  var MB = 0.4, BOT = 234;                         // one scale for both tanks: 0.4 units per MB
+  var KB_REC = 56, KB_PEAK = 72, KB_LIMIT = 177, NE = 468;
+  var GX = 290, GY = 62, CELL = 26, PS = 23, TAB = 3.4;
+  var ORDER = [];
+  for (var i = 0; i < 27; i++) ORDER.push(i);
+  ORDER.sort(function (a, b) { return A.hash(a, 41) - A.hash(b, 41); });
+
+  function piece(c, r) {
+    var x = GX + c * CELL, y = GY + r * CELL, h = PS / 2 - TAB, d = 'M' + x + ' ' + y + 'h' + PS;
+    d += c < 8 ? 'v' + h + 'a' + TAB + ' ' + TAB + ' 0 0 1 0 ' + 2 * TAB + 'v' + h : 'v' + PS;
+    d += r < 2 ? 'h' + -h + 'a' + TAB + ' ' + TAB + ' 0 0 1 ' + -2 * TAB + ' 0h' + -h : 'h' + -PS;
+    return d + 'Z';
+  }
+  function setTank(sec, kb, ne) {
+    var k = sec.querySelector('#pk-kb'), n = sec.querySelector('#pk-ne');
+    k.setAttribute('y', (BOT - kb * MB).toFixed(1)); k.setAttribute('height', (kb * MB).toFixed(1));
+    n.setAttribute('y', (BOT - ne * MB).toFixed(1)); n.setAttribute('height', Math.max(0, ne * MB).toFixed(1));
+    sec.querySelector('#pk-kb-t').textContent = Math.round(kb) + ' MB';
+    var nt = sec.querySelector('#pk-ne-t');
+    nt.textContent = Math.round(ne) + ' MB';
+    nt.style.opacity = ne > 120 ? '1' : '0';
+  }
+  function setPieces(sec, n) {
+    var pcs = sec.querySelectorAll('.pk-pc');
+    ORDER.forEach(function (idx, k) { pcs[idx].classList.toggle('got', k < n); });
+    sec.querySelector('#pk-done').style.opacity = n >= 27 ? '1' : '0';
+  }
+
+  A.scene('s-parakeet', {
+    loop: 10,
+    build: function (sec) {
+      var s = sec.querySelector('#pk-svg');
+
+      // Tanks, to one scale
+      A.text(s, 75, 140, 'limit', { size: 14, anchor: 'middle', cls: 't-2', d: 0.5 });
+      A.text(s, 75, 157, KB_LIMIT + ' MB', { size: 14, anchor: 'middle', cls: 't-2 t-bold', d: 0.55 });
+      A.el('rect', { id: 'pk-kb', x: 42, y: BOT, width: 66, height: 0, rx: 3, 'class': 'fill-ink' }, s);
+      A.el('rect', { id: 'pk-ne', x: 152, y: BOT, width: 80, height: 0, rx: 3, 'class': 'fill-ink' }, s);
+      A.el('text', { id: 'pk-kb-t', x: 75, y: 226, 'font-size': 15, 'text-anchor': 'middle', 'class': 't-on t-bold' }, s);
+      A.el('text', { id: 'pk-ne-t', x: 192, y: 150, 'font-size': 18, 'text-anchor': 'middle', 'class': 't-on t-bold' }, s);
+      A.ink(s, P.box(38, BOT + 2 - KB_LIMIT * MB, 74, KB_LIMIT * MB, 6, 3), { d: 0.1, t: 0.5, w: 2.8 });
+      A.ink(s, P.box(148, BOT + 2 - NE * MB, 88, NE * MB, 6, 4), { d: 0.3, t: 0.7, w: 2.8 });
+      A.ink(s, P.line(24, BOT + 2 - KB_LIMIT * MB, 252, BOT + 2 - KB_LIMIT * MB, 5, 0.3), { c: 'faint dash', d: 0.6, t: 0.4, w: 2.2 });
+      A.text(s, 75, 262, 'keyboard', { size: 19, anchor: 'middle', cls: 't-serif', d: 0.7 });
+      A.text(s, 75, 281, 'counted', { size: 14, anchor: 'middle', cls: 't-2', d: 0.75 });
+      A.text(s, 192, 262, 'Neural Engine', { size: 19, anchor: 'middle', cls: 't-serif', d: 0.8 });
+      A.text(s, 192, 281, 'outside the limit', { size: 14, anchor: 'middle', cls: 't-2', d: 0.85 });
+
+      // The download: 27 pieces of the encoder
+      A.text(s, GX, 46, 'the download', { size: 20, cls: 't-serif', d: 0.2 });
+      for (var r = 0; r < 3; r++) for (var c = 0; c < 9; c++) A.el('path', { 'class': 'pk-pc', d: piece(c, r) }, s);
+      var done = A.el('g', { id: 'pk-done' }, s);
+      A.ink(s, P.curve([[478, 36], [486, 44], [502, 26]], 6), { cls: '', w: 3, parent: done });
+      A.text(s, GX, 160, 'encoder: 27 pieces of 16 MiB', { size: 14, cls: 't-2', d: 0.4 });
+      A.text(s, GX, 178, 'each weights file SHA-256 checked', { size: 14, cls: 't-2', d: 0.45 });
+      A.text(s, GX, 196, '21 files, 464 MB in all', { size: 14, cls: 't-2', d: 0.5 });
+
+      // On ✓: both engines run, Parakeet's text wins
+      var D = 5.4;
+      A.text(s, 16, 314, 'tap ✓', { size: 15, cls: 't-2', d: D });
+      A.el('circle', { cx: 40, cy: 350, r: 22, 'class': 'fill-ink pop', style: '--d:' + D + 's' }, s);
+      A.ink(s, 'M30 351L37 358L51 342', { c: 'pk-on', d: D + 0.15, t: 0.2, w: 3.2 });
+      A.ink(s, P.curve([[64, 344], [100, 324], [150, 322]], 7), { d: D + 0.3, t: 0.35 });
+      A.ink(s, P.curve([[64, 356], [100, 376], [150, 378]], 8), { d: D + 0.35, t: 0.35 });
+      A.card(s, 152, 302, 168, 40, 10, 9, D + 0.5, { off: 4 });
+      A.text(s, 166, 329, 'Parakeet', { size: 19, cls: 't-serif', d: D + 0.6 });
+      A.text(s, 308, 328, '0.28 s', { size: 14, anchor: 'end', cls: 't-2 t-bold', d: D + 0.65 });
+      A.ink(s, P.box(152, 360, 168, 36, 10, 10), { c: 'ink2', d: D + 0.6, t: 0.5 });
+      A.text(s, 166, 384, "Apple's finish", { size: 16, cls: 't-2', d: D + 0.7 });
+      A.ink(s, P.line(326, 322, 384, 322, 11, 0.3), { d: D + 1.1, t: 0.25 });
+      A.ink(s, P.head(386, 322, 0, 9), { d: D + 1.35, t: 0.1 });
+      A.text(s, 398, 328, 'final text', { size: 18, cls: 't-bold', d: D + 1.4 });
+      A.ink(s, P.loop(443, 322, 58, 20, 12), { c: 'red', d: D + 1.7, t: 0.5, w: 2.8 });
+      A.ink(s, P.line(326, 378, 384, 378, 13, 0.3), { c: 'faint dash', d: D + 1.2, t: 0.25 });
+      A.text(s, 398, 383, 'fallback', { size: 15, cls: 't-2', d: D + 1.3 });
+    },
+    rest: function (sec) { setPieces(sec, 27); setTank(sec, KB_PEAK, NE); },
+    live: function (sec, ctx) {
+      setPieces(sec, 0); setTank(sec, KB_REC, 0);
+      ctx.raf(function (t) {
+        setPieces(sec, Math.floor(27 * A.clamp((t - 0.8) / 2.8)) + (t >= 3.6 ? 1 : 0));
+        var u = A.smooth(A.clamp((t - 3.9) / 1.3));
+        setTank(sec, KB_REC + (KB_PEAK - KB_REC) * u, NE * u);
+        if (t > 5.4) return false;
+      });
+    }
+  });
+})();
+</script>

@@ -1,0 +1,172 @@
+{
+  "lang": "es",
+  "accent_map": {
+    "file": "es_ES.accents.tsv",
+    "lines": 10878,
+    "bytes": 226328,
+    "ambiguous_folds": 1172
+  },
+  "bilingual": {
+    "homographs_file": "en_es.homographs.tsv",
+    "homographs": 1727,
+    "bytes": 36050,
+    "top100_es_in_english_pct": 26.0,
+    "top100_english_in_es_pct": 25.0,
+    "top1000_es_in_english_pct": 13.5,
+    "top1000_english_in_es_pct": 11.0,
+    "top10000_es_in_english_pct": 7.8,
+    "top10000_english_in_es_pct": 7.7,
+    "test_tokens_also_english_pct": 21.5,
+    "test_tokens_ambiguous_within_2_nats_pct": 10.3,
+    "test_tokens_ambiguous_examples": [
+      "a",
+      "no",
+      "los",
+      "me",
+      "favor",
+      "son",
+      "soy",
+      "era",
+      "mayor",
+      "sea",
+      "solo",
+      "persona",
+      "dice",
+      "madrid",
+      "sale"
+    ],
+    "test_tokens_fold_also_english_pct": 22.7,
+    "top_homographs": [
+      [
+        "la",
+        -9.83,
+        -7.17
+      ],
+      [
+        "a",
+        -5.42,
+        -7.33
+      ],
+      [
+        "los",
+        -9.42,
+        -7.58
+      ],
+      [
+        "no",
+        -7.5,
+        -7.67
+      ],
+      [
+        "una",
+        -11.92,
+        -7.67
+      ],
+      [
+        "con",
+        -10.83,
+        -7.75
+      ],
+      [
+        "del",
+        -10.92,
+        -7.75
+      ],
+      [
+        "las",
+        -10.75,
+        -7.75
+      ],
+      [
+        "como",
+        -11.58,
+        -8.08
+      ],
+      [
+        "dime",
+        -11.67,
+        -8.33
+      ],
+      [
+        "john",
+        -8.33,
+        -8.33
+      ],
+      [
+        "son",
+        -8.33,
+        -8.33
+      ],
+      [
+        "dame",
+        -11.0,
+        -8.42
+      ],
+      [
+        "ella",
+        -11.42,
+        -8.5
+      ],
+      [
+        "ya",
+        -10.58,
+        -8.5
+      ],
+      [
+        "era",
+        -9.5,
+        -8.58
+      ],
+      [
+        "me",
+        -6.83,
+        -8.58
+      ],
+      [
+        "hay",
+        -11.08,
+        -8.67
+      ],
+      [
+        "casa",
+        -11.92,
+        -8.75
+      ],
+      [
+        "ese",
+        -12.33,
+        -8.75
+      ],
+      [
+        "vida",
+        -11.92,
+        -8.75
+      ],
+      [
+        "durante",
+        -12.5,
+        -8.83
+      ],
+      [
+        "gran",
+        -11.33,
+        -8.83
+      ],
+      [
+        "han",
+        -11.0,
+        -8.83
+      ],
+      [
+        "solo",
+        -9.83,
+        -8.83
+      ]
+    ]
+  },
+  "accent_test": {
+    "file": "es.accents-test.tsv",
+    "items": 1337,
+    "items_needing_an_accent": 508
+  }
+}

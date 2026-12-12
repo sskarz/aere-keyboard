@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>03 Edit with your voice</title>
+<link rel="stylesheet" href="../lib/aere.css">
+<script src="../lib/aere.js"></script>
+</head>
+<body>
+<main class="stage">
+  <header class="copy">
+    <h1>Edit with your <span class="mk">voice.</span></h1>
+    <p>Say <b>“change Saturday to Sunday”</b>, and it's done. Or “delete that”, “undo”, “send”.</p>
+  </header>
+</main>
+<script>
+Aere.shot({
+  portrait: function (env) {
+    var d = Aere.place(env); d.src = '../captures/iphone/edit-done.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'zoom', src: '../captures/iphone/edit-command.png', crop: [430, 1822, 560, 152], at: ['s', 0.5, 0.3], center: true, w: 860, rot: -2, r: 46, bg: '#E4E4E9' }
+      ],
+      free: [
+        { html: '<div class="hand" style="font-size:58px">then you say</div>', at: ['s', 0.1, 0.155], rot: -3 },
+        { html: '<div class="hand" style="font-size:58px">and it\'s changed</div>', at: ['s', 0.08, 0.465], rot: -2 }
+      ],
+      marks: [
+        { type: 'arrow', pts: [['s', 0.7, 0.37], ['s', 0.74, 0.47], ['s', 0.62, 0.58]], red: true, w: 8, seed: 6, head: 34 },
+        { type: 'loop', c: ['s', 0.5, 0.666], rx: 150, ry: 54, w: 8, seed: 4 }
+      ]
+    };
+  },
+  landscape: function (env) {
+    var d = Aere.place(env); d.src = '../captures/duo/edit-command.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'zoom', src: '../captures/iphone/edit-done.png', crop: [0, 1640, 1320, 345], at: ['s', 0.66, 0.3], center: true, w: 980, rot: -2, r: 44 }
+      ],
+      free: [
+        { html: '<div class="hand" style="font-size:60px">you say it…</div>', at: ['s', 0.06, 0.5], rot: -3 },
+        { html: '<div class="hand" style="font-size:60px">…tap ✓, and it\'s changed</div>', at: ['s', 0.5, 0.41], rot: -2 }
+      ],
+      marks: [
+        { type: 'loop', c: ['s', 0.72, 0.648], rx: 330, ry: 56, w: 8, seed: 4 },
+        { type: 'arrow', pts: [['s', 0.15, 0.56], ['s', 0.3, 0.64], ['s', 0.48, 0.65]], red: true, w: 8, seed: 3, head: 32 },
+        { type: 'arrow', pts: [['s', 0.9, 0.6], ['s', 0.96, 0.5], ['s', 0.88, 0.4]], red: true, w: 8, seed: 6, head: 32 }
+      ]
+    };
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,225 @@
+<section class="scene" id="s-trackpad" data-part="typing" data-title="Space-bar trackpad" aria-labelledby="s-trackpad-h">
+  <div class="words">
+    <p class="kicker">Typing · 5 of 6</p>
+    <h2 class="h" id="s-trackpad-h">Space-bar trackpad</h2>
+    <p>Hold space and drag to move the cursor, sideways or up and down. A keyboard can't place the cursor on screen. It can only ask the host to move it by an offset, so "one line up" has to be worked out from the text around the cursor.</p>
+    <ul class="facts">
+      <li>Lines that end in a return are exact. Wrapped lines are estimated with a word wrap at (keyboard width − 40 pt) ÷ the font's average character width, about 47 columns on an iPhone 17 Pro.</li>
+      <li>The goal column is sticky: a short line clamps the cursor, and the next line gets the column back. A sideways move resets it.</li>
+      <li>The offset counts UTF-16 units, so 😂 counts 2.</li>
+      <li>8.5 pt of drag is one character, 18 pt is one line, and only one axis moves at a time.</li>
+    </ul>
+    <p class="files"><code>AereKeyboard/TrackpadLineNavigator.swift</code><code>AereKeyboardTests/TrackpadVerticalTests.swift</code><code>docs/research/vertical-trackpad.md</code></p>
+  </div>
+  <figure class="stage sheet" aria-label="A paragraph with estimated line wraps. The cursor steps up four lines, holding its goal column through a short line, and the offset sent to the host is shown, with the emoji counted as 2.">
+    <svg viewBox="0 0 540 400" aria-hidden="true" id="s-trackpad-svg"></svg>
+    <div class="chips" id="s-trackpad-keys" role="group" aria-label="Move the cursor">
+      <button type="button" class="chip" data-move="up" aria-label="Move the cursor up one line">↑ up</button>
+      <button type="button" class="chip" data-move="down" aria-label="Move the cursor down one line">↓ down</button>
+      <button type="button" class="chip" data-move="left" aria-label="Move the cursor left one character">← left</button>
+      <button type="button" class="chip" data-move="right" aria-label="Move the cursor right one character">→ right</button>
+    </div>
+    <p class="vh" aria-live="polite" id="s-trackpad-live"></p>
+    <figcaption class="cap">Try the buttons, or drag on the drawn space bar. The wrap here is 30 columns so it fits the drawing.</figcaption>
+  </figure>
+</section>
+<style>
+#s-trackpad .chip { font-size: 15px; padding: 8px 14px; }
+#s-trackpad #s-trackpad-bar { cursor: grab; touch-action: none; }
+#s-trackpad #s-trackpad-bar.drag { cursor: grabbing; }
+#s-trackpad .s-trackpad-num { font-variant-numeric: tabular-nums; }
+#s-trackpad #s-trackpad-cur { transition: x .18s var(--move), y .18s var(--move); }
+#s-trackpad #s-trackpad-goal { transition: transform .18s var(--move); }
+.reduce #s-trackpad #s-trackpad-cur, .reduce #s-trackpad #s-trackpad-goal { transition: none; }
+@media (prefers-reduced-motion: reduce) { #s-trackpad #s-trackpad-cur, #s-trackpad #s-trackpad-goal { transition: none; } }
+</style>
+<script>
+(function () {
+  var A = Aere, P = A.pen;
+  var TEXT = Array.from('see you at 6 😂 bring the cake and the blue chairs from the hall by the door\nthanks!\nps it starts at 7');
+  var WRAP = 30, X0 = 40, CW = 12, Y0 = 52, LH = 36;
+  var START = 94, DEMO = ['up', 'up', 'up', 'up'];
+
+  // A port of TrackpadLineNavigator.lines / move / hostOffset.
+  function lines(text, w) {
+    var out = [], ls = 0;
+    for (var i = 0; i <= text.length; i++) {
+      if (i === text.length || text[i] === '\n') {
+        var s = ls;
+        while (i - s > w) {
+          var brk = s + w, j = s + w;
+          while (j > s) { if (/\s/.test(text[j])) { brk = j + 1; break; } j--; }
+          out.push({ start: s, end: brk, hard: false });
+          s = brk;
+        }
+        out.push({ start: s, end: i, hard: true });
+        ls = i + 1;
+      }
+    }
+    return out;
+  }
+  var LINES = lines(TEXT, WRAP);
+  function maxCol(l) { return l.hard ? l.end - l.start : Math.max(0, l.end - l.start - 1); }
+  function lineOf(pos) {
+    for (var i = 0; i < LINES.length; i++) { var l = LINES[i]; if (pos >= l.start && (pos < l.end || (l.hard && pos === l.end))) return i; }
+    return LINES.length - 1;
+  }
+  function units(ch) { return ch.length; } // JS strings are UTF-16, like the host's offsets
+  function hostOffset(from, to) {
+    var lo = Math.min(from, to), hi = Math.max(from, to), u = 0;
+    for (var i = lo; i < hi; i++) u += units(TEXT[i]);
+    return to > from ? u : -u;
+  }
+
+  function fresh() { return { pos: START, goal: null, last: null }; }
+  function step(st, dir) {
+    var from = st.pos, li = lineOf(from), col = from - LINES[li].start, note;
+    if (dir === 'up' || dir === 'down') {
+      var goal = st.goal == null ? col : st.goal, t = li + (dir === 'up' ? -1 : 1);
+      if (t < 0) st.pos = 0; else if (t >= LINES.length) st.pos = TEXT.length;
+      else st.pos = LINES[t].start + Math.min(goal, maxCol(LINES[t]));
+      st.goal = goal;
+      note = dir + ' 1 line';
+    } else {
+      st.pos = Math.max(0, Math.min(TEXT.length, from + (dir === 'left' ? -1 : 1)));
+      st.goal = null;
+      note = dir + ' 1 character';
+    }
+    var lo = Math.min(from, st.pos), hi = Math.max(from, st.pos), emoji = false;
+    for (var i = lo; i < hi; i++) if (units(TEXT[i]) > 1) emoji = true;
+    st.last = { note: note, chars: hi - lo, off: hostOffset(from, st.pos), emoji: emoji, clamp: st.goal != null && (st.pos - LINES[lineOf(st.pos)].start) < st.goal };
+    return st;
+  }
+  function demoFinal() { var st = fresh(); DEMO.forEach(function (d) { step(st, d); }); return st; }
+
+  function render(sec, st) {
+    var m = sec._t, li = lineOf(st.pos), col = st.pos - LINES[li].start;
+    m.cur.setAttribute('x', (X0 + col * CW - 1.5).toFixed(1));
+    m.cur.setAttribute('y', (Y0 + li * LH - 21).toFixed(1));
+    var g = st.goal;
+    m.goal.style.opacity = g == null ? 0 : 1;
+    m.goal.style.transform = 'translateX(' + ((g == null ? col : g) * CW) + 'px)';
+    var L = st.last;
+    m.emo.style.opacity = L && L.emoji ? 1 : 0;
+    if (!L) {
+      m.call.textContent = 'adjustTextPosition(byCharacterOffset: 0)';
+      m.why.textContent = 'drag the space bar, or use the buttons';
+    } else {
+      var off = (L.off > 0 ? '+' : L.off < 0 ? '−' : '') + Math.abs(L.off);
+      m.call.textContent = 'adjustTextPosition(byCharacterOffset: ' + off + ')';
+      m.why.textContent = L.note + ' · ' + L.chars + (L.chars === 1 ? ' character' : ' characters') +
+        (L.emoji ? ' · 😂 counts 2' : '') + (L.clamp ? ' · short line, goal kept' : '');
+    }
+    if (sec._said) sec.querySelector('#s-trackpad-live').textContent = m.call.textContent + '. ' + m.why.textContent + '.';
+  }
+
+  A.scene('s-trackpad', {
+    loop: 9,
+    build: function (sec) {
+      var s = sec.querySelector('#s-trackpad-svg'), m = sec._t = {};
+      A.card(s, 16, 10, 508, 222, 14, 61, 0);
+
+      // Estimated wrap edge and per-line labels.
+      var edge = X0 + WRAP * CW;
+      A.ink(s, P.line(edge, 22, edge, 204, 62, 0.4), { c: 'faint dash thin', cls: 'pop', d: 0.5 });
+      A.text(s, 34, 222, 'wrap estimated at 30 columns here (47 on an iPhone 17 Pro)', { size: 14, cls: 't-2', d: 0.6 });
+
+      // The goal column: a faint guide and a red tick.
+      m.goal = A.el('g', { id: 's-trackpad-goal' }, s);
+      A.el('path', { d: 'M' + X0 + ' 24V204', 'class': 'ink faint thin', style: 'stroke-dasharray:2 5' }, m.goal);
+      A.el('path', { d: 'M' + X0 + ' 16V28', 'class': 'ink red', style: 'stroke-width:3' }, m.goal);
+      A.text(s, X0 + 6, 27, 'goal column', { size: 14, cls: 't-2', parent: m.goal });
+
+      LINES.forEach(function (l, i) {
+        var y = Y0 + i * LH;
+        var g = A.el('g', { 'class': 'wr', style: '--d:' + (0.15 + i * 0.12).toFixed(2) + 's;--t:.5s' }, s);
+        for (var k = l.start; k < l.end; k++) {
+          if (TEXT[k] === ' ') continue;
+          A.text(s, X0 + (k - l.start) * CW + CW / 2, y, TEXT[k], { size: 20, anchor: 'middle', cls: 't-mono', parent: g });
+        }
+        var hard = l.hard && i < LINES.length - 1;
+        if (!l.hard) A.text(s, 512, y, 'wraps (est.)', { size: 14, anchor: 'end', cls: 't-2', d: 0.7 + i * 0.05 });
+        else if (hard) A.text(s, 512, y, '⏎ return', { size: 14, anchor: 'end', cls: 't-2', d: 0.7 + i * 0.05 });
+      });
+      var ei = TEXT.indexOf('😂');
+      m.emo = A.ink(s, P.loop(X0 + ei * CW + CW / 2, Y0 - 7, 14, 15, 63), { c: 'red', cls: '' });
+      m.emo.style.transition = 'opacity .2s';
+      m.cur = A.el('rect', { id: 's-trackpad-cur', x: X0, y: Y0 - 21, width: 3, height: 27, rx: 1, 'class': 'fill-red' }, s);
+
+      // What the keyboard sends.
+      m.call = A.text(s, 20, 264, '', { size: 16, cls: 't-mono s-trackpad-num' });
+      m.why = A.text(s, 20, 290, '', { size: 15, cls: 't-2 s-trackpad-num' });
+
+      // The space bar, draggable.
+      var bar = A.el('g', { id: 's-trackpad-bar' }, s);
+      A.el('path', { d: P.rect(25, 325, 280, 56, 12), 'class': 'fill-chk pop', style: '--d:.3s' }, bar);
+      A.el('path', { d: P.rect(20, 320, 280, 56, 12), 'class': 'fill-card' }, bar);
+      A.ink(s, P.box(20, 320, 280, 56, 12, 64), { d: 0.3, t: 0.5, parent: bar });
+      A.text(s, 44, 355, 'space', { size: 18, cls: 't-2', parent: bar });
+      m.finger = A.el('circle', { cx: 190, cy: 348, r: 15, 'class': 'ink', style: 'stroke-width:2.4' }, bar);
+      m.finger.style.opacity = 0;
+      ['hold space, then drag', '18 pt = one line', '8.5 pt = one character', 'one axis at a time'].forEach(function (t, i) {
+        A.text(s, 322, 336 + i * 20, t, { size: 15, cls: i ? 't-2' : '', d: 0.5 + i * 0.08 });
+      });
+
+      // Reader input: buttons and dragging. Either one pauses the auto-play.
+      function act(dir) {
+        sec._user = true; sec._said = true;
+        if (!sec._st) sec._st = demoFinal();
+        if (sec._ctx) A.stopScene(sec);
+        step(sec._st, dir);
+        render(sec, sec._st);
+      }
+      sec.querySelectorAll('#s-trackpad-keys .chip').forEach(function (b) {
+        b.addEventListener('click', function () { act(b.getAttribute('data-move')); });
+      });
+      var drag = null;
+      bar.addEventListener('pointerdown', function (e) {
+        drag = { x: e.clientX, y: e.clientY, ax: 0, ay: 0 };
+        bar.classList.add('drag');
+        try { bar.setPointerCapture(e.pointerId); } catch (er) {}
+        m.finger.style.opacity = 1;
+        e.preventDefault();
+      });
+      bar.addEventListener('pointermove', function (e) {
+        if (!drag) return;
+        drag.ax += e.clientX - drag.x; drag.ay += e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+        var r = s.getBoundingClientRect(), k = 540 / (r.width || 540);
+        m.finger.setAttribute('cx', Math.max(35, Math.min(285, (e.clientX - r.left) * k)).toFixed(1));
+        m.finger.setAttribute('cy', Math.max(300, Math.min(372, (e.clientY - r.top) * k)).toFixed(1));
+        var ax = Math.abs(drag.ax), ay = Math.abs(drag.ay);
+        if (ay >= 18 && ay > 1.5 * ax) { act(drag.ay < 0 ? 'up' : 'down'); drag.ax = 0; drag.ay = 0; }
+        else if (ax >= 8.5 && ax > 1.5 * ay) { act(drag.ax < 0 ? 'left' : 'right'); drag.ax = 0; drag.ay = 0; }
+      });
+      function end() { drag = null; bar.classList.remove('drag'); m.finger.style.opacity = 0; m.finger.setAttribute('cx', 190); m.finger.setAttribute('cy', 348); }
+      bar.addEventListener('pointerup', end);
+      bar.addEventListener('pointercancel', end);
+      // Replay hands the stage back to the auto-play.
+      sec.querySelector('.stage').addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('.replay')) { sec._user = false; sec._said = false; }
+      }, true);
+    },
+    rest: function (sec) {
+      if (!sec._user) sec._st = demoFinal();
+      sec._t.finger.style.opacity = 0;
+      render(sec, sec._st);
+    },
+    live: function (sec, ctx) {
+      if (sec._user) return;
+      var m = sec._t, st = fresh();
+      sec._st = st;
+      render(sec, st);
+      m.finger.style.opacity = 1;
+      m.finger.setAttribute('cy', 360);
+      DEMO.forEach(function (d, i) {
+        ctx.after(1400 + i * 1000, function () {
+          step(st, d);
+          render(sec, st);
+          m.finger.setAttribute('cy', (360 - (i + 1) * 9).toFixed(1));
+        });
+      });
+      ctx.after(1400 + DEMO.length * 1000 + 300, function () { m.finger.style.opacity = 0; });
+    }
+  });
+})();
+</script>

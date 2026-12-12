@@ -1,0 +1,48 @@
+{
+ "soda": {
+  "seen": 11279454,
+  "kept": 7391244,
+  "words": 70386102,
+  "not_prose": 37522,
+  "eval_overlap_removed": 218064,
+  "oov": 17840,
+  "length": 20673,
+  "repeat_cap": 3594111
+ },
+ "synthetic-persona-chat": {
+  "seen": 724259,
+  "repeat_cap": 351847,
+  "kept": 357530,
+  "words": 3016063,
+  "eval_overlap_removed": 10287,
+  "oov": 2782,
+  "not_prose": 1703,
+  "length": 110
+ },
+ "fineweb": {
+  "seen": 13510245,
+  "not_prose": 1120149,
+  "oov": 485804,
+  "web_filtered": 10276047,
+  "kept": 1596248,
+  "words": 15820971,
+  "repeat_cap": 27902,
+  "eval_overlap_removed": 4095
+ },
+ "overlap_check": {
+  "eval_sentences": 2324,
+  "eval_5grams": 6764,
+  "overlapping_after_filter": 0,
+  "official_tool": {
+   "tool": "dedupe_against_eval.py",
+   "dropped": 0,
+   "dropped_on_recheck": 0
+  }
+ },
+ "vocab": {
+  "size": 16384,
+  "token_coverage": 0.9946895979494462
+ },
+ "sentences": 9345022,
+ "tokens": 93170878
+}

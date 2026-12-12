@@ -1,0 +1,242 @@
+<section class="scene" id="s-tap" data-part="typing" data-title="A tap is a guess" aria-labelledby="s-tap-h">
+  <div class="words">
+    <p class="kicker">Typing · 1 of 6</p>
+    <h2 class="h" id="s-tap-h">A tap is a guess</h2>
+    <p>A thumb rarely lands where it aims. So every tap is scored against each key near it, with a bell curve (a 2D Gaussian) around each key's centre. The key types one letter, and autocorrect gets the whole list of scores with it.</p>
+    <ul class="facts">
+      <li>The curve's spread is 0.40 of a key sideways and 0.38 of a row up and down.</li>
+      <li>The middle of a key always types that key. Near a seam, mid-word, a letter that almost never comes next (under 3%) can lose to its neighbour: "testin" plus a tap just inside f types g.</li>
+      <li>After 20 taps on a key it learns where you hit it, and moves that key's centre by at most 0.35 of a key.</li>
+      <li>The top edges of the space bar (0.10 of a row, mid-word), return (0.25) and "." (0.10) are weighed against the letters above them.</li>
+    </ul>
+    <p>Scores travel as log-probabilities in nats: 0 is certain, −1 is about 37%, and each nat is about 2.7 times less likely. Tap the drawn keys to drop your own tap.</p>
+    <p class="files"><code>AereKeyboard/NativeKeyboardGridView.swift</code><code>AereKeyboard/TouchModelStore.swift</code></p>
+  </div>
+  <figure class="stage sheet" aria-label="A keyboard with a tap landing near the seam of f and g. Rings around the tap give each nearby key a probability; f scores 0.72 and g 0.21, but after testin the keyboard types g.">
+    <svg viewBox="0 0 540 414" aria-hidden="true" id="tap-svg"></svg>
+    <figcaption class="cap">Rings mark one and two spreads around the tap. Checkered strips are the edge bands. Your own taps are scored roughly as in an empty field, without learned offsets.</figcaption>
+    <p class="vh" aria-live="polite" id="tap-said"></p>
+  </figure>
+</section>
+<style>
+#s-tap .tap-hit { cursor: crosshair; touch-action: manipulation; }
+#s-tap .tap-key-l { font-weight: 700; }
+#s-tap .tap-prob { font-family: var(--mono); font-weight: 700; fill: var(--ink); paint-order: stroke; stroke: var(--card); stroke-width: 5px; stroke-linejoin: round; }
+#s-tap .tap-ring { pointer-events: none; }
+#s-tap #tap-dyn { pointer-events: none; }
+</style>
+<script>
+(function () {
+  var A = Aere, P = A.pen;
+  var PX = 50, RY = 56, SX = 0.40 * PX, SY = 0.38 * RY, KH = 46;
+  var MINUS = '−';
+  var keys = [], space = null;
+
+  /* Presets the loop plays; the rest frame is the seam tap. */
+  var TAPS = [
+    { x: 324, y: 151, before: 't', typed: 'h', note: 'the middle of a key always types it' },
+    { x: 236, y: 147, before: 'testin', typed: 'g', strike: 'f', note: 'f almost never follows “testin”, so g' },
+    { x: 321, y: 223, before: 'this', typed: 'b', note: 'b, and its space score goes along (next scene)' }
+  ];
+  var REST = 1;
+
+  function fmt(v) { return (v < 0 ? MINUS : '+') + Math.abs(v).toFixed(2); }
+
+  function score(x, y) {
+    var raw = [], max = -Infinity;
+    keys.forEach(function (k) {
+      if (!k.letter) return;
+      var dx = (x - k.cx) / SX, dy = (y - k.cy) / SY;
+      if (Math.abs(dx) >= 3.6 || Math.abs(dy) >= 3.0) return;
+      var ll = -0.5 * (dx * dx + dy * dy);
+      raw.push({ k: k, ll: ll }); if (ll > max) max = ll;
+    });
+    if (!raw.length) return { list: [], space: null };
+    var sum = 0; raw.forEach(function (r) { sum += Math.exp(r.ll - max); });
+    var logSum = max + Math.log(sum);
+    raw.forEach(function (r) { r.lp = r.ll - logSum; r.p = Math.exp(r.lp); });
+    raw.sort(function (a, b) { return b.lp - a.lp; });
+    var sdx = Math.max(0, space.x - x, x - (space.x + space.w)) / SX, sdy = (y - space.cy) / SY;
+    var sll = -0.5 * (sdx * sdx + sdy * sdy);
+    return { list: raw, space: sll > -18 ? sll - logSum : null };
+  }
+  function hit(x, y) {
+    var best = null, bd = Infinity;
+    keys.forEach(function (k) {
+      var cx = Math.min(Math.max(x, k.x - 3), k.x + k.w + 3), cy = Math.min(Math.max(y, k.y - 5), k.y + KH + 5);
+      var d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+      if (d < bd) { bd = d; best = k; }
+    });
+    return best;
+  }
+
+  function addKey(s, g, ch, label, x, y, w, letter, i) {
+    var k = { ch: ch, label: label, x: x, y: y, w: w, cx: x + w / 2, cy: y + KH / 2, letter: letter };
+    A.shape(s, P.rect(x + 2, y + 2.5, w, KH, 9), 'fill-chk', null, g).classList.remove('pop');
+    A.shape(s, P.rect(x, y, w, KH, 9), 'fill-card', null, g).classList.remove('pop');
+    A.ink(s, P.box(x, y, w, KH, 9, 40 + i, 0.6), { cls: '', w: 1.8, parent: g });
+    k.t = A.text(s, k.cx, k.cy + (letter ? 3 : 7), label, { size: letter ? 19 : 15, anchor: 'middle', cls: letter ? 'tap-key-l' : 't-2', parent: g });
+    if (letter) {
+      k.pt = A.text(s, k.cx, k.cy + 19, '', { size: 13, anchor: 'middle', cls: 'tap-prob t-2', parent: g });
+    }
+    keys.push(k);
+    return k;
+  }
+
+  function measure(t, size) {
+    var w = 0; try { w = t.getComputedTextLength(); } catch (e) {}
+    return w || t.textContent.length * size * 0.55;
+  }
+  function clear(g) { while (g.firstChild) g.removeChild(g.firstChild); }
+
+  /* phase: 'pre' (text before the tap), 'tap' (dot, rings, scores), 'done' (+ typed letter, circle, note). */
+  function render(sec, st, phase) {
+    var s = sec.querySelector('#tap-svg'), dyn = sec.querySelector('#tap-dyn');
+    clear(dyn);
+    keys.forEach(function (k) { if (k.pt) { k.pt.textContent = ''; k.t.setAttribute('y', k.cy + 7); } });
+    var showTap = phase !== 'pre', done = phase === 'done';
+
+    // Text field.
+    var field = sec.querySelector('#tap-field'), cur = sec.querySelector('#tap-cur');
+    var typedCh = done && st.typedText != null ? st.typedText : '';
+    field.textContent = st.before + typedCh;
+    var w = field.textContent ? measure(field, 22) : 0;
+    cur.setAttribute('x', 38 + w + 2);
+    sec.querySelector('#tap-note').textContent = done ? st.note : '';
+
+    var sent = sec.querySelector('#tap-sent'); clear(sent);
+    if (!showTap) return [];
+
+    var sc = score(st.x, st.y), direct = hit(st.x, st.y);
+    var typedKey = st.typed ? keys.filter(function (k) { return k.ch === st.typed; })[0] : direct;
+
+    // Central zone of the key the tap landed on.
+    if (direct && direct.letter) {
+      A.ink(s, P.rect(direct.cx - 0.22 * PX, direct.cy - 0.25 * RY, 0.44 * PX, 0.5 * RY, 3), { c: 'ink2 thin dash', cls: '', parent: dyn });
+    }
+    // Probabilities on the keys.
+    sc.list.forEach(function (r) {
+      if (r.p < 0.02) return;
+      r.k.t.setAttribute('y', r.k.cy - 1);
+      r.k.pt.textContent = r.p > 0.995 ? '1.00' : r.p.toFixed(2);
+      if (done && st.strike === r.k.ch) {
+        A.ink(s, P.line(r.k.cx - 18, r.k.cy + 13, r.k.cx + 18, r.k.cy + 10, 3, 0.4), { c: 'red', cls: '', w: 2.6, parent: dyn });
+      }
+    });
+    // Rings: one and two spreads.
+    var rings = [1, 2].map(function (n) {
+      var e = A.el('ellipse', { cx: st.x, cy: st.y, rx: SX * n, ry: SY * n, 'class': 'ink tap-ring ' + (n === 1 ? 'ink2' : 'ink2 dash'), 'data-rx': SX * n, 'data-ry': SY * n }, dyn);
+      e.style.strokeWidth = n === 1 ? 2 : 1.6;
+      return e;
+    });
+    A.el('circle', { cx: st.x, cy: st.y, r: 7.5, 'class': 'fill-card' }, dyn);
+    A.el('circle', { cx: st.x, cy: st.y, r: 4.5, 'class': 'fill-ink' }, dyn);
+
+    if (done && typedKey) {
+      var rx = typedKey.w / 2 + 7, ry = KH / 2 + 6;
+      A.ink(s, P.loop(typedKey.cx, typedKey.cy, rx, ry, 7), { c: 'red', cls: '', w: 2.6, parent: dyn });
+    }
+
+    // What autocorrect receives.
+    var items = sc.list.slice(0, 4).map(function (r) { return [r.k.ch, r.lp]; });
+    if (sc.space != null && sc.space > -9.5) items.push(['␣', sc.space]);
+    if (!items.length) { A.text(s, 20, 398, 'no letter near enough to score', { size: 15, cls: 't-2', parent: sent }); return rings; }
+    items.forEach(function (it, i) {
+      var x = 20 + i * 104;
+      A.text(s, x, 398, it[0], { size: 19, cls: 't-bold', parent: sent });
+      A.text(s, x + 18, 398, fmt(it[1]), { size: 16, cls: 't-mono t-2', parent: sent });
+    });
+    return rings;
+  }
+
+  function grow(ctx, rings) {
+    ctx.raf(function (t) {
+      var u = A.smooth(Math.min(1, t / 0.4));
+      rings.forEach(function (e) {
+        e.setAttribute('rx', +e.getAttribute('data-rx') * (0.25 + 0.75 * u));
+        e.setAttribute('ry', +e.getAttribute('data-ry') * (0.25 + 0.75 * u));
+        e.style.opacity = String(u);
+      });
+      return t < 0.4;
+    });
+  }
+
+  function preset(i) { var p = TAPS[i]; return { x: p.x, y: p.y, before: p.before, typed: p.typed, typedText: p.typed, strike: p.strike, note: p.note }; }
+
+  function userState(pt) {
+    var k = hit(pt.x, pt.y);
+    var names = { ' ': 'a space', '\n': 'return', '.': '.', shift: 'shift', del: 'delete', num: '123' };
+    var isLetter = k && k.letter;
+    return {
+      x: pt.x, y: pt.y, before: '', typed: k ? k.ch : null, typedText: isLetter ? k.ch : (k && k.ch === '.' ? '.' : ''),
+      note: 'your tap, in an empty field: ' + (isLetter ? k.ch : names[k.ch] || k.label) + ' (roughly)'
+    };
+  }
+
+  A.scene('s-tap', {
+    loop: 11.5,
+    build: function (sec) {
+      var s = sec.querySelector('#tap-svg');
+      // Text field.
+      A.shape(s, P.rect(25, 15, 500, 44, 12), 'fill-chk').classList.remove('pop');
+      A.shape(s, P.rect(20, 10, 500, 44, 12), 'fill-card').classList.remove('pop');
+      A.ink(s, P.box(20, 10, 500, 44, 12, 21), { cls: '' });
+      A.text(s, 38, 40, '', { size: 22, parent: s }).id = 'tap-field';
+      A.el('rect', { id: 'tap-cur', x: 40, y: 20, width: 3, height: 26, rx: 1, 'class': 'fill-red blink' }, s);
+
+      // Platter and keys.
+      A.shape(s, P.rect(10, 66, 520, 236, 14), 'fill-paper').classList.remove('pop');
+      A.ink(s, P.box(10, 66, 520, 236, 14, 22, 0.7), { c: 'ink2', cls: '', w: 1.6 });
+      var g = A.el('g', {}, s), i = 0;
+      'qwertyuiop'.split('').forEach(function (c, j) { addKey(s, g, c, c, 23 + j * PX, 76, 44, true, i++); });
+      'asdfghjkl'.split('').forEach(function (c, j) { addKey(s, g, c, c, 48 + j * PX, 132, 44, true, i++); });
+      addKey(s, g, 'shift', '⇧', 23, 188, 62, false, i++);
+      'zxcvbnm'.split('').forEach(function (c, j) { addKey(s, g, c, c, 98 + j * PX, 188, 44, true, i++); });
+      addKey(s, g, 'del', '⌫', 455, 188, 62, false, i++);
+      addKey(s, g, 'num', '123', 23, 244, 87, false, i++);
+      space = addKey(s, g, ' ', 'space', 118, 244, 270, false, i++);
+      addKey(s, g, '.', '.', 396, 244, 44, false, i++);
+      addKey(s, g, '\n', 'return', 448, 244, 69, false, i++);
+      // Edge bands: space 0.10 row, "." 0.10, return 0.25.
+      [[118, 270, 0.10], [396, 44, 0.10], [448, 69, 0.25]].forEach(function (b) {
+        A.el('path', { d: P.rect(b[0] + 6, 246, b[1] - 12, b[2] * RY, 2), 'class': 'fill-chk' }, g);
+      });
+
+      A.el('g', { id: 'tap-dyn' }, s);
+      A.text(s, 20, 336, '', { size: 16, cls: 't-2', parent: s }).id = 'tap-note';
+      A.text(s, 20, 370, 'sent to autocorrect, in nats', { size: 15, cls: 't-2', parent: s });
+      A.el('g', { id: 'tap-sent' }, s);
+
+      // The reader's own taps.
+      var hitArea = A.el('rect', { x: 10, y: 66, width: 520, height: 236, 'class': 'tap-hit', style: 'fill:none;pointer-events:all' }, s);
+      hitArea.addEventListener('pointerdown', function (e) {
+        var m = s.getScreenCTM(); if (!m) return;
+        var p = s.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+        var q = p.matrixTransform(m.inverse());
+        sec._tapUser = userState({ x: q.x, y: q.y });
+        if (sec._ctx) A.stopScene(sec); else render(sec, sec._tapUser, 'done');
+        var said = sec.querySelector('#tap-said'); if (said) said.textContent = sec._tapUser.note;
+      });
+      // Replay clears the reader's tap and resumes the loop.
+      sec.querySelector('.stage').addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('.replay')) sec._tapUser = null;
+      }, true);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (!sec._ctx) A.stopScene(sec); });
+    },
+    rest: function (sec) {
+      render(sec, sec._tapUser || preset(REST), 'done');
+    },
+    live: function (sec, ctx) {
+      if (sec._tapUser) { A.stopScene(sec); return; }
+      var T = [0, 3.8, 7.6];
+      render(sec, preset(0), 'pre');
+      T.forEach(function (t0, i) {
+        if (i) ctx.after(t0 * 1000, function () { render(sec, preset(i), 'pre'); });
+        ctx.after((t0 + 0.6) * 1000, function () { grow(ctx, render(sec, preset(i), 'tap')); });
+        ctx.after((t0 + 1.5) * 1000, function () { render(sec, preset(i), 'done'); });
+      });
+      ctx.after(10.6 * 1000, function () { render(sec, preset(REST), 'done'); });
+    }
+  });
+})();
+</script>

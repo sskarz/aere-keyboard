@@ -1,0 +1,69 @@
+{
+  "aosp_calibration": {
+    "intercept": -13.229776118698796,
+    "n": 9623,
+    "slope": 0.0225985406047333
+  },
+  "args": {
+    "lang": "de",
+    "max_vocab": 45000,
+    "oasst_max_words": 40,
+    "oasst_roles": "prompter",
+    "sources": "tatoeba,cv,massive,oasst",
+    "target_bytes": 5500000
+  },
+  "bytes": 5499890,
+  "corpus_sha256": "33fd9a4f01f5580aacee0f8ee34b638129ebfb1804e3cf2b5180cdaef6c57e18",
+  "eval_overlap": {
+    "eval_sentences": 956,
+    "exact": 0,
+    "shared_5grams": 0
+  },
+  "fixed_bytes": 3447738,
+  "lang": "de",
+  "locale": "de_DE",
+  "ngrams": {
+    "bigrams": 332402,
+    "fourgram_contexts": 18714,
+    "fourgrams": 39306,
+    "trigram_contexts": 48910,
+    "trigrams": 109507
+  },
+  "ngrams_before_pruning": {
+    "2": 898015,
+    "3": 1966571,
+    "4": 2208066
+  },
+  "normalisation_sum_range": [
+    0.9704719763595178,
+    1.0366799885283484
+  ],
+  "oov_or_break_tokens": 344041,
+  "prune_threshold": 5.886705375947354e-07,
+  "sha256": "aeaff5816be28aba8295ff9a4dacbf6ea07cdaa31a69a6ef524947af807232fc",
+  "sources": {
+    "commonvoice": {
+      "lines_excluded_eval_overlap": 17,
+      "lines_kept": 39430,
+      "lines_read": 39447
+    },
+    "massive": {
+      "lines_excluded_eval_overlap": 110,
+      "lines_kept": 11157,
+      "lines_read": 11514
+    },
+    "oasst2": {
+      "lines_excluded_eval_overlap": 6,
+      "lines_kept": 4083,
+      "lines_read": 4140
+    },
+    "tatoeba": {
+      "lines_excluded_eval_overlap": 1644,
+      "lines_kept": 785850,
+      "lines_read": 787546
+    }
+  },
+  "tokens": 6193192,
+  "trie_nodes": 139020,
+  "vocabulary": 45000
+}

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aere keyboard benchmarks</title>
+<style>
+  @font-face { font-family: "NY"; src: url("../public/fonts/NewYorkItalic.ttf"); font-weight: 100 900; font-style: italic; }
+  @font-face { font-family: "SFR"; src: url("../public/fonts/SFNSRounded.ttf"); font-weight: 100 900; }
+  @font-face { font-family: "Hand"; src: url("../public/fonts/BradleyHandBold.ttf"); }
+  :root { --paper:#F7F5EF; --card:#FFFDF8; --ink:#151515; --ink2:#5B5953; --faint:#BDB9AF; --dots:#D9D5CB; --red:#C92A2A; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; height: 1040px; }
+  body {
+    background-color: var(--paper);
+    background-image: radial-gradient(circle, var(--dots) 1.6px, transparent 1.7px);
+    background-size: 22px 22px; background-position: 11px 11px;
+    font-family: "SFR", system-ui; color: var(--ink);
+    padding: 60px 80px 0;
+  }
+  .wob { filter: url(#wobble); }
+  header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 34px; }
+  h1 { font-family: "NY"; font-style: italic; font-weight: 800; font-size: 64px; line-height: 1; letter-spacing: -1px; position: relative; display: inline-block; }
+  h1 svg { position: absolute; left: -4px; bottom: -18px; width: 104%; height: 22px; overflow: visible; }
+  .sub { font-size: 22px; color: var(--ink2); margin-top: 26px; }
+  .mark { height: 64px; }
+
+  /* table */
+  .tablewrap { position: relative; }
+  .shadow { position: absolute; inset: 0; transform: translate(9px, 9px); border-radius: 26px;
+    background-image: conic-gradient(var(--ink) 25%, transparent 0 50%, var(--ink) 0 75%, transparent 0);
+    background-size: 6px 6px; }
+  .card { position: relative; background: var(--card); border-radius: 26px; overflow: hidden; }
+  .edge { position: absolute; inset: 0; border: 3px solid var(--ink); border-radius: 26px; pointer-events: none; z-index: 2; }
+  .aerecol { position: absolute; top: 0; bottom: 0; left: var(--ax); width: var(--aw); background: #F1EEE4; border-left: 3px solid var(--ink); border-right: 3px solid var(--ink); }
+  table { position: relative; width: 100%; border-collapse: collapse; }
+  col.m { width: 480px; } col.k { width: 230px; } col.d { width: auto; }
+  th { font-family: "NY"; font-style: italic; font-weight: 800; font-size: 34px; text-align: center; padding: 26px 0 18px; border-bottom: 3px solid var(--ink); }
+  th.metric { text-align: left; padding-left: 36px; font-family: "SFR"; font-style: normal; font-weight: 600; font-size: 18px; color: var(--ink2); letter-spacing: 1.5px; text-transform: uppercase; vertical-align: bottom; }
+  th.delta { font-family: "SFR"; font-style: normal; font-weight: 600; font-size: 18px; color: var(--ink2); letter-spacing: 1.5px; text-transform: uppercase; vertical-align: bottom; }
+  th .tag { display: block; font-family: "SFR"; font-style: normal; font-weight: 500; font-size: 15px; color: var(--ink2); margin-top: 4px; letter-spacing: 0.5px; }
+  tr.group td { font-family: "Hand"; font-size: 24px; color: var(--ink2); padding: 14px 36px 0; text-align: left; }
+  td { text-align: center; padding: 10px 0 12px; font-size: 38px; font-weight: 500; font-variant-numeric: tabular-nums; vertical-align: middle; }
+  tr.row + tr.row td, tr.row + tr.group td { border-top: 1.5px dashed var(--faint); }
+  td.metric { text-align: left; padding-left: 36px; font-size: 25px; font-weight: 600; }
+  td.metric small { display: block; font-size: 16px; font-weight: 500; color: var(--ink2); margin-top: 3px; }
+  .val { display: inline-flex; flex-direction: column; align-items: center; gap: 7px; }
+  .bar { height: 8px; border-radius: 4px; background: var(--faint); }
+  .aere .bar { background: var(--ink); }
+  .best .bar { background: var(--red); }
+  .aere .num { font-weight: 800; }
+  td.delta { font-size: 22px; font-weight: 700; color: var(--ink); }
+  .chip { display: inline-block; padding: 7px 16px; border: 2.5px solid var(--ink); border-radius: 999px; background: var(--card); white-space: nowrap; }
+  .chip.no { color: var(--ink2); border-color: var(--faint); font-weight: 600; }
+  footer { margin-top: 34px; font-size: 16.5px; line-height: 1.5; color: var(--ink2); max-width: 1380px; }
+  footer b { color: var(--ink); font-weight: 700; }
+  .legend { display: inline-flex; gap: 22px; margin-left: 4px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <filter id="wobble"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter>
+</svg>
+
+<header>
+  <div>
+    <h1>how aere types
+      <svg viewBox="0 0 400 22" preserveAspectRatio="none"><path d="M4 14 C 90 4, 200 20, 300 9 S 380 8, 396 12" stroke="#C92A2A" stroke-width="6" fill="none" stroke-linecap="round"/></svg>
+    </h1>
+    <div class="sub">my own benchmark · same taps for every keyboard · <span style="color:#C92A2A;font-weight:700">red bar</span> = best in row</div>
+  </div>
+  <img class="mark" src="../public/brand/wordmark.svg" alt="Aere">
+</header>
+
+<div class="tablewrap">
+  <div class="shadow wob"></div>
+  <div class="edge wob"></div>
+  <div class="card" style="--ax:480px; --aw:230px;">
+    <div class="aerecol"></div>
+    <table>
+      <colgroup><col class="m"><col class="k"><col class="k"><col class="k"><col class="d"></colgroup>
+      <thead>
+        <tr>
+          <th class="metric">metric</th>
+          <th>aere<span class="tag">dictation keyboard</span></th>
+          <th>hex<span class="tag">open source</span></th>
+          <th>apple<span class="tag">built-in</span></th>
+          <th class="delta">aere vs hex</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</div>
+
+<footer>
+  <b>My own benchmark, not a public one:</b> 130 everyday sentences written for this project, typed with simulated thumb taps (3 seeds, 2,616 words), the exact same taps for every keyboard.
+  Predictions: 40 sentences. iOS simulator (iPhone Duo, Release builds), 2026-11-24. Hex built from its open-source code. <b>Dictation isn't compared:</b> Aere and Hex run the same Parakeet model.
+</footer>
+
+<script>
+  // [label, hint, aere, hex, apple, lowerIsBetter, unit, delta text]
+  const groups = [
+    ["autocorrect", [
+      ["Wrong corrections", "per 100 correct words · lower is better", 2.9, 6.4, 2.7, true, "", "2.2× fewer"],
+      ["Typing error rate", "words wrong after autocorrect · lower is better", 8.8, 13.0, 6.5, true, "%", "4.2 pts lower"],
+      ["Typos fixed", "higher is better", 92.4, 89.5, 95.6, false, "%", "+2.9 pts"],
+      ["Sentences exactly right", "higher is better", 67.9, 51.0, 74.1, false, "%", "+16.9 pts"],
+    ]],
+    ["predictions", [
+      ["Keystrokes saved", "by tapping predictions · higher is better", 56.5, 37.5, 60.8, false, "%", "+19 pts"],
+      ["Next word in the bar", "top-3 suggestions · higher is better", 35.7, 15.5, 45.8, false, "%", "2.3× more"],
+    ]],
+  ];
+  const tb = document.getElementById("rows");
+  for (const [g, rows] of groups) {
+    tb.insertAdjacentHTML("beforeend", `<tr class="group"><td colspan="5">${g}</td></tr>`);
+    for (const [label, hint, a, h, p, low, unit, delta] of rows) {
+      const vals = [a, h, p], max = Math.max(...vals);
+      const best = low ? Math.min(...vals) : Math.max(...vals);
+      const cell = (v, cls) => `<td class="${cls}${v === best ? " best" : ""}"><span class="val"><span class="num">${v.toFixed(1)}${unit}</span><span class="bar" style="width:${Math.round(120 * v / max)}px"></span></span></td>`;
+      const win = low ? a < h : a > h;
+      tb.insertAdjacentHTML("beforeend", `<tr class="row">
+        <td class="metric">${label}<small>${hint}</small></td>
+        ${cell(a, "aere")}${cell(h, "hex")}${cell(p, "apple")}
+        <td class="delta"><span class="chip${win ? "" : " no"}">${delta}</span></td></tr>`);
+    }
+  }
+</script>
+</body>
+</html>

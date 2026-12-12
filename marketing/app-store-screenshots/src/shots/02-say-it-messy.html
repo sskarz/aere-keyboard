@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>02 Say it messy</title>
+<link rel="stylesheet" href="../lib/aere.css">
+<script src="../lib/aere.js"></script>
+</head>
+<body>
+<main class="stage">
+  <header class="copy">
+    <h1>Say it messy.<br class="only-portrait"> Send it <span class="mk">clean.</span></h1>
+    <p>The ums and the changes of mind come out. Only what you meant goes in.</p>
+  </header>
+</main>
+<script>
+Aere.shot({
+  portrait: function (env) {
+    var d = Aere.place(env); d.src = '../captures/iphone/clean-done.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'note', at: ['s', 0.5, 0.31], center: true, w: 960, h: 300, rot: -0.8, seed: 5,
+          html: '<div class="label" style="font-size:38px;margin-bottom:14px">you say</div>' +
+                '<div class="hand" style="font-size:60px;white-space:nowrap"><span class="zig">um,</span> let\'s meet at <span class="zig">5, actually</span> 6</div>' }
+      ],
+      free: [
+        { html: '<div class="hand" style="font-size:56px;text-align:right">your exact words,<br>one tap away</div>', at: ['s', 0.47, 0.475], w: 480, rot: -2 }
+      ],
+      marks: [
+        { type: 'arrow', pts: [['s', 0.2, 0.39], ['s', 0.14, 0.48], ['s', 0.17, 0.585]], red: true, w: 8, seed: 6, head: 34 },
+        { type: 'loop', c: ['s', 0.495, 0.666], rx: 190, ry: 56, w: 8, seed: 4 },
+        { type: 'arrow', pts: [['s', 0.8, 0.555], ['s', 0.8, 0.6], ['s', 0.7, 0.645]], red: true, w: 7, seed: 3, head: 30 }
+      ]
+    };
+  },
+  landscape: function (env) {
+    var d = Aere.place(env); d.src = '../captures/duo/clean-done.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'note', at: ['s', 0.64, 0.33], center: true, w: 1160, h: 280, rot: -0.8, seed: 5,
+          html: '<div class="label" style="font-size:40px;margin-bottom:12px">you say</div>' +
+                '<div class="hand" style="font-size:66px;white-space:nowrap"><span class="zig">um,</span> let\'s meet at <span class="zig">5, actually</span> 6</div>' }
+      ],
+      free: [
+        { html: '<div class="hand" style="font-size:58px">your exact words,<br>one tap away</div>', at: ['s', 0.07, 0.42], rot: -3 }
+      ],
+      marks: [
+        { type: 'arrow', pts: [['s', 0.45, 0.42], ['s', 0.44, 0.5], ['s', 0.47, 0.54]], red: true, w: 8, seed: 6, head: 34 },
+        { type: 'loop', c: ['s', 0.494, 0.643], rx: 160, ry: 44, w: 8, seed: 4 },
+        { type: 'arrow', pts: [['s', 0.2, 0.55], ['s', 0.28, 0.62], ['s', 0.4, 0.64]], red: true, w: 7, seed: 3, head: 30 }
+      ]
+    };
+  },
+  closed: function (env) {
+    var d = Aere.place(env); d.src = '../captures/duo-closed/clean-done.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'note', at: ['s', 0.45, 0.3], center: true, w: 1060, h: 250, rot: -0.8, seed: 5,
+          html: '<div class="label" style="font-size:36px;margin-bottom:10px">you say</div>' +
+                '<div class="hand" style="font-size:58px;white-space:nowrap"><span class="zig">um,</span> let\'s meet at <span class="zig">5, actually</span> 6</div>' }
+      ],
+      marks: [
+        { type: 'arrow', pts: [['s', 0.2, 0.39], ['s', 0.15, 0.43], ['s', 0.17, 0.475]], red: true, w: 8, seed: 6, head: 32 },
+        { type: 'loop', c: ['s', 0.5, 0.587], rx: 180, ry: 44, w: 8, seed: 4 },
+        { type: 'arrow', pts: [['s', 0.86, 0.4], ['s', 0.9, 0.5], ['s', 0.73, 0.585]], red: true, w: 7, seed: 3, head: 30 }
+      ]
+    };
+  }
+});
+</script>
+</body>
+</html>

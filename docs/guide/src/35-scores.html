@@ -1,0 +1,163 @@
+<section class="scene" id="s-scores" data-part="typing" data-title="How it compares" aria-labelledby="s-scores-h">
+  <div class="words">
+    <p class="kicker">Typing · 6 of 6</p>
+    <h2 class="h" id="s-scores-h">How it compares</h2>
+    <p>A test harness types the same seeded thumb taps into each keyboard in the simulator and reads back the text. The taps land a little off centre, like a real thumb. Aere, Apple's keyboard and Hex 9.0.0 (another third-party keyboard) all get exactly the same taps.</p>
+    <ul class="facts">
+      <li>Typing: 130 held-out sentences × 3 tap seeds = 390 sentence plans. Prediction: 40 sentences typed at key centres, with the bar read by OCR before each letter.</li>
+      <li>The goal is to be within 10% of Apple on every metric. That holds for typing errors, keystroke savings and speed. Next-word top-3 is the gap.</li>
+      <li>Top-3 was measured before the after-space fix. With the fix, the estimate is about 40.5%, not yet confirmed by a live run.</li>
+    </ul>
+    <p class="files"><code>docs/benchmarks/eval-protocol.md</code><code>docs/research/next-word-top3.md</code><code>scripts/perf-judge.sh</code></p>
+  </div>
+  <figure class="stage sheet" aria-label="Bar chart comparing Aere, Apple's keyboard and Hex on five metrics, one at a time. Word error rate: Aere 6.6%, Apple 6.4%, Hex 12.8%.">
+    <div class="chips" id="s-scores-chips" role="group" aria-label="Metric">
+      <button type="button" class="chip" data-k="wer" aria-pressed="true">Word errors</button>
+      <button type="button" class="chip" data-k="fc" aria-pressed="false">False corrections</button>
+      <button type="button" class="chip" data-k="ks" aria-pressed="false">Keystroke savings</button>
+      <button type="button" class="chip" data-k="top3" aria-pressed="false">Next-word top-3</button>
+      <button type="button" class="chip" data-k="tap" aria-pressed="false">Tap → text</button>
+    </div>
+    <svg viewBox="0 0 540 340" aria-hidden="true" id="s-scores-svg">
+      <defs>
+        <pattern id="s-scores-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <path d="M0 0V7" class="ink ink2" style="stroke-width:1.6"></path>
+        </pattern>
+      </defs>
+    </svg>
+    <details class="s-scores-table">
+      <summary>All the numbers</summary>
+      <table>
+        <thead><tr><th scope="col">Metric</th><th scope="col">Aere</th><th scope="col">Apple</th><th scope="col">Hex 9.0.0</th><th scope="col">Better</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Word error rate</th><td>6.6%</td><td>6.4%</td><td>12.8%</td><td>lower</td></tr>
+          <tr><th scope="row">False corrections / 100 clean words</th><td>1.66</td><td>2.58</td><td>6.44</td><td>lower</td></tr>
+          <tr><th scope="row">Keystroke savings</th><td>56.4%</td><td>60.8%</td><td>37.8%</td><td>higher</td></tr>
+          <tr><th scope="row">Next-word top-3*</th><td>35.7%</td><td>45.4%</td><td>15.5%</td><td>higher</td></tr>
+          <tr><th scope="row">Tap → text, median</th><td>206 ms</td><td>194 ms</td><td>195 ms</td><td>lower</td></tr>
+        </tbody>
+      </table>
+      <p>* Aere's top-3 was measured before the after-space fix (estimate about 40.5%, unconfirmed). Typing and timing for Hex are from the report's second pass, on the same simulators, seeds and plans.</p>
+    </details>
+    <p class="vh" aria-live="polite" id="s-scores-live"></p>
+    <figcaption class="cap">Simulator run, 2026-11-25, closed iPhone Duo. Good for comparing keyboards on identical input, not as phone numbers.</figcaption>
+  </figure>
+</section>
+<style>
+#s-scores .chips { gap: 6px; }
+#s-scores .chip { font-size: 13.5px; padding: 7px 11px; }
+#s-scores .s-scores-num { font-variant-numeric: tabular-nums; }
+#s-scores .grow { animation: s-scores-grow .7s var(--pen) var(--d, 0s) both; transform-box: fill-box; transform-origin: left center; }
+#s-scores .grow-t { animation: s-scores-fade .35s var(--move) var(--d, 0s) both; }
+@keyframes s-scores-grow { from { transform: scaleX(0); } to { transform: none; } }
+@keyframes s-scores-fade { from { opacity: 0; } to { opacity: 1; } }
+.reduce #s-scores .grow, .reduce #s-scores .grow-t { animation: none; }
+@media (prefers-reduced-motion: reduce) { #s-scores .grow, #s-scores .grow-t { animation: none; } }
+#s-scores .s-scores-table { font-size: 13px; color: var(--ink-2); }
+#s-scores .s-scores-table summary { cursor: pointer; font-weight: 600; width: max-content; }
+#s-scores .s-scores-table table { border-collapse: collapse; width: 100%; margin-top: 6px; font-variant-numeric: tabular-nums; }
+#s-scores .s-scores-table th, #s-scores .s-scores-table td { padding: 3px 6px; border-bottom: 1px solid var(--faint); text-align: right; font-weight: 400; }
+#s-scores .s-scores-table th[scope="row"], #s-scores .s-scores-table thead th:first-child { text-align: left; }
+#s-scores .s-scores-table thead th { font-weight: 700; color: var(--ink); }
+#s-scores .s-scores-table p { margin-top: 6px; font-size: 12.5px; }
+@media (max-width: 480px) { #s-scores .s-scores-table th, #s-scores .s-scores-table td { padding: 3px 3px; } }
+</style>
+<script>
+(function () {
+  var A = Aere, P = A.pen;
+  // From docs/benchmarks/2026-11-25-simulator.md (branch worktree-agent-a819831f797619b21).
+  var M = {
+    wer:  { t: 'Word error rate', d: 'words still wrong after autocorrect', lower: true, u: '%', f: 1, max: 14, ticks: [0, 5, 10], v: [6.6, 6.4, 12.8] },
+    fc:   { t: 'False corrections', d: 'right words changed, per 100 clean words', lower: true, u: '', f: 2, max: 7, ticks: [0, 2, 4, 6], v: [1.66, 2.58, 6.44] },
+    ks:   { t: 'Keystroke savings', d: 'letters skipped by tapping a suggestion', lower: false, u: '%', f: 1, max: 70, ticks: [0, 20, 40, 60], v: [56.4, 60.8, 37.8] },
+    top3: { t: 'Next-word top-3', d: 'next word in the bar right after a space', lower: false, u: '%', f: 1, max: 50, ticks: [0, 20, 40], v: [35.7, 45.4, 15.5], est: 40.5 },
+    tap:  { t: 'Tap → text', d: 'median, test tap to letter (test overhead included)', lower: true, u: ' ms', f: 0, max: 250, ticks: [0, 100, 200], v: [206.1, 193.6, 194.5] }
+  };
+  var ORDER = ['wer', 'fc', 'ks', 'top3', 'tap'];
+  var NAMES = ['Aere', 'Apple', 'Hex 9.0.0'];
+  var X = 136, W = 330, ROW = [112, 166, 220], BH = 34;
+  function fmt(v, m) { return v.toFixed(m.f) + m.u; }
+  function bx(v, m) { return X + v / m.max * W; }
+
+  function draw(sec, key, animate) {
+    var s = sec.querySelector('#s-scores-svg'), g = sec._g, m = M[key];
+    if (g) g.remove();
+    g = sec._g = A.el('g', {}, s);
+    sec.querySelectorAll('#s-scores-chips .chip').forEach(function (c) { c.setAttribute('aria-pressed', String(c.getAttribute('data-k') === key)); });
+    function T(x, y, str, o) { o = o || {}; o.parent = g; var t = A.text(s, x, y, str, o); if (animate && o.fade != null) { t.classList.add('grow-t'); t.style.setProperty('--d', o.fade + 's'); } return t; }
+
+    T(20, 30, m.t, { size: 25, cls: 't-serif' });
+    T(520, 30, m.lower ? 'lower is better' : 'higher is better', { size: 15, anchor: 'end', cls: 't-2' });
+    T(20, 54, m.d, { size: 15, cls: 't-2' });
+
+    // Axis and ticks.
+    A.ink(s, P.line(X, 86, X, 246, 71, 0.4), { cls: '', parent: g });
+    A.ink(s, P.line(X, 246, X + W + 10, 246, 72, 0.4), { c: 'faint', cls: '', parent: g });
+    m.ticks.forEach(function (v) {
+      var x = bx(v, m);
+      if (v) A.el('path', { d: 'M' + x.toFixed(1) + ' 246v6', 'class': 'ink faint' }, g);
+      T(x, 268, String(v) + (m.u === '%' ? '%' : ''), { size: 14, anchor: 'middle', cls: 't-2 s-scores-num' });
+    });
+
+    // The 10% line around Apple's value.
+    var goal = m.v[1] * (m.lower ? 1.1 : 0.9), gx = bx(goal, m);
+    A.el('path', { d: 'M' + gx.toFixed(1) + ' 88V246', 'class': 'ink ink2 thin', style: 'stroke-dasharray:4 5' }, g);
+    T(gx, 82, 'Apple ' + (m.lower ? '+' : '−') + '10%', { size: 14, anchor: 'middle', cls: 't-2' });
+
+    m.v.forEach(function (v, i) {
+      var y = ROW[i] - BH / 2, w = Math.max(2, bx(v, m) - X);
+      T(20, ROW[i] + 6, NAMES[i], { size: 18, cls: i === 0 ? 't-bold' : '' });
+      var b = A.el('g', animate ? { 'class': 'grow', style: '--d:' + (0.1 + i * 0.14).toFixed(2) + 's' } : {}, g);
+      if (i === 0 && m.est) {
+        A.el('path', { d: P.box(X, y, bx(m.est, m) - X, BH, 4, 80, 0.4), 'class': 'ink', style: 'stroke-dasharray:5 5' }, b);
+      }
+      A.el('path', { d: P.rect(X, y, w, BH, 4), 'class': i === 0 ? 'fill-ink' : i === 1 ? 'fill-card' : null, fill: i === 2 ? 'url(#s-scores-hatch)' : null }, b);
+      A.el('path', { d: P.box(X, y, w, BH, 4, 81 + i, 0.6), 'class': 'ink' + (i === 2 ? ' faint' : '') }, b);
+      var vx = bx(i === 0 && m.est ? m.est : v, m) + 10;
+      T(vx, ROW[i] + 7, fmt(v, m), { size: 18, cls: 's-scores-num' + (i === 0 ? ' t-bold' : ''), fade: 0.6 + i * 0.14 });
+    });
+
+    // Legend and the per-metric note.
+    var ly = 296;
+    A.el('path', { d: P.rect(20, ly - 11, 24, 13, 3), 'class': 'fill-ink' }, g);
+    T(50, ly, 'Aere', { size: 14 });
+    A.el('path', { d: P.rect(100, ly - 11, 24, 13, 3), 'class': 'fill-card' }, g);
+    A.el('path', { d: P.box(100, ly - 11, 24, 13, 3, 90, 0.3), 'class': 'ink thin' }, g);
+    T(130, ly, 'Apple', { size: 14 });
+    A.el('path', { d: P.rect(186, ly - 11, 24, 13, 3), fill: 'url(#s-scores-hatch)' }, g);
+    A.el('path', { d: P.box(186, ly - 11, 24, 13, 3, 91, 0.3), 'class': 'ink faint thin' }, g);
+    T(216, ly, 'Hex 9.0.0', { size: 14 });
+    A.el('path', { d: 'M300 ' + (ly - 5) + 'h22', 'class': 'ink ink2 thin', style: 'stroke-dasharray:4 5' }, g);
+    T(328, ly, 'within 10% of Apple', { size: 14, cls: 't-2' });
+    var note = m.est ? 'Measured before the after-space fix. Dashed: ~40.5% estimate.'
+      : key === 'tap' ? 'Sequential taps. Aere trails Apple by 12 to 13 ms.'
+      : 'Same seeded taps for all three keyboards.';
+    T(20, 326, note, { size: 14, cls: 't-2' });
+
+    var summary = m.t + ', ' + (m.lower ? 'lower' : 'higher') + ' is better: ' + NAMES.map(function (n, i) { return n + ' ' + fmt(m.v[i], m); }).join(', ') + '.' + (m.est ? ' Aere estimated about 40.5% with the after-space fix.' : '');
+    sec.querySelector('.stage').setAttribute('aria-label', 'Bar chart comparing Aere, Apple\'s keyboard and Hex. ' + summary);
+    if (sec._said) sec.querySelector('#s-scores-live').textContent = summary;
+  }
+
+  A.scene('s-scores', {
+    loop: 11.5,
+    build: function (sec) {
+      sec.querySelectorAll('#s-scores-chips .chip').forEach(function (c) {
+        c.addEventListener('click', function () {
+          sec._pick = c.getAttribute('data-k'); sec._said = true;
+          if (sec._ctx) A.stopScene(sec);
+          draw(sec, sec._pick, !A.reduce);
+        });
+      });
+      sec.querySelector('.stage').addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('.replay')) { sec._pick = null; sec._said = false; }
+      }, true);
+    },
+    rest: function (sec) { draw(sec, sec._pick || 'wer', false); },
+    live: function (sec, ctx) {
+      if (sec._pick) return;
+      ORDER.forEach(function (k, i) { ctx.after(i * 2300, function () { draw(sec, k, true); }); });
+    }
+  });
+})();
+</script>

@@ -1,0 +1,22 @@
+<div class="part" id="part-voice">
+  <p class="kicker">Part one</p>
+  <h2>Voice</h2>
+  <p>Follow one sentence from your mouth to the text field. It goes through eight steps, all inside the keyboard. The strip under each drawing shows where the sentence has got to.</p>
+  <svg viewBox="0 0 640 60" aria-hidden="true" class="part-line"></svg>
+</div>
+<script>
+/* Part dividers: loops that run straight into the red cursor, like the website's dividers. */
+(function () {
+  var A = Aere;
+  document.querySelectorAll('#part-voice .part-line').forEach(function (s) {
+    var p = [], T = 6 * Math.PI;
+    for (var t = 0; t <= T; t += 0.08) {
+      var k = t / T, r = 25 * Math.pow(1 - k, 1.15);
+      p.push([40 + 300 * k - r * 1.9 * Math.sin(t) + 3 * A.noise(t, 4), 30 - r * 0.92 * Math.cos(t) + 2 * A.noise(t * 0.7, 8)]);
+    }
+    p.push([600, 30.5]);
+    A.ink(s, A.pen.curve(p, 2, 0.2), { cls: '', w: 3.2 });
+    A.el('rect', { x: 611, y: 12, width: 6, height: 37, rx: 1, 'class': 'fill-red' }, s);
+  });
+})();
+</script>

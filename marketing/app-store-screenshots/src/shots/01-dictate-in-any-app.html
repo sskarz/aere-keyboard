@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>01 Dictate in any app</title>
+<link rel="stylesheet" href="../lib/aere.css">
+<script src="../lib/aere.js"></script>
+</head>
+<body>
+<main class="stage">
+  <header class="copy">
+    <h1>Dictate in <span class="mk">any app.</span></h1>
+    <p>Talk, and your words appear right in the keyboard. Written on your iPhone, not a server.</p>
+  </header>
+</main>
+<script>
+Aere.shot({
+  portrait: function (env) {
+    var d = Aere.place(env); d.src = '../captures/iphone/hero-live.png';
+    return {
+      device: d,
+      cards: [
+        // the ink bar, close up: the scribble and the words it heard
+        { type: 'zoom', src: d.src, crop: [430, 1822, 560, 152], at: ['s', 0.5, 0.33], center: true, w: 900, rot: -2, r: 46, bg: '#E4E4E9' }
+      ],
+      free: [
+        { html: '<div class="hand" style="font-size:60px">live, as you talk</div>', at: ['s', 0.06, 0.465], rot: -3 }
+      ],
+      marks: [
+        { type: 'arrow', pts: [['s', 0.84, 0.39], ['s', 0.96, 0.5], ['s', 0.95, 0.62], ['s', 0.8, 0.66]], red: true, w: 8, seed: 6, head: 36 },
+        { type: 'loop', c: ['s', 0.535, 0.663], rx: 236, ry: 66, w: 8, seed: 4 },
+        { type: 'arrow', pts: [['s', 0.2, 0.505], ['s', 0.17, 0.56], ['s', 0.2, 0.585]], red: true, w: 7, seed: 3, head: 30 }
+      ]
+    };
+  },
+  landscape: function (env) {
+    var d = Aere.place(env); d.src = '../captures/duo/hero-live.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'zoom', src: d.src, crop: [1600, 1225, 1050, 140], at: ['s', 0.52, 0.3], center: true, w: 1150, rot: -1.5, r: 40, bg: '#E4E4E9' }
+      ],
+      free: [
+        { html: '<div class="hand" style="font-size:62px">live, as you talk</div>', at: ['s', 0.36, 0.46], rot: -2 }
+      ],
+      marks: [
+        { type: 'arrow', pts: [['s', 0.78, 0.37], ['s', 0.86, 0.47], ['s', 0.84, 0.59]], red: true, w: 9, seed: 6 },
+        { type: 'loop', c: ['s', 0.735, 0.648], rx: 310, ry: 54, w: 8, seed: 4 },
+        { type: 'arrow', pts: [['s', 0.46, 0.52], ['s', 0.47, 0.55], ['s', 0.5, 0.57]], red: true, w: 7, seed: 3, head: 30 }
+      ]
+    };
+  }
+});
+</script>
+</body>
+</html>

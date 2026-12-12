@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aere App Store screenshots: contact sheet</title>
+<link rel="stylesheet" href="lib/aere.css">
+<style>
+  body { width: 3000px; padding: 70px 80px 90px; }
+  h1 { font: italic 750 96px/1 var(--serif); margin: 0 0 12px; letter-spacing: -0.01em; }
+  h2 { font: 600 40px var(--round); color: var(--ink-2); margin: 64px 0 24px; }
+  .row { display: grid; gap: 24px; }
+  .p { grid-template-columns: repeat(10, 260px); }
+  .l { display: flex; gap: 24px; margin-bottom: 30px; align-items: flex-start; }
+  .l img { height: 470px; width: auto; }
+  figure { margin: 0; }
+  img { display: block; width: 100%; border: 3px solid var(--ink); border-radius: 18px; box-shadow: 7px 7px 0 rgba(21,21,21,.25); }
+  figcaption { font: 600 26px var(--round); color: var(--ink-2); margin-top: 12px; }
+</style>
+</head>
+<body>
+<h1>Aere on the App Store</h1>
+<div class="label" style="font-size:34px">Screenshot set, in order. iPhone 6.3" uses the same layouts as 6.9".</div>
+<h2>iPhone 6.9" · 1320 × 2868</h2>
+<div class="row p" id="p"></div>
+<h2>iPhone Duo · one upload: closed outer display 1398 × 2034 and unfolded 2853 × 2007</h2>
+<div class="l" id="l1"></div>
+<div class="l" id="l2"></div>
+<script>
+  var shots = ['01-dictate-in-any-app', '02-say-it-messy', '03-edit-with-your-voice', '04-punctuation-out-loud',
+    '05-fix-it-in-one-tap', '06-never-lose-a-dictation', '07-dictate-from-anywhere', '08-five-languages',
+    '09-keys-drawn-by-hand', '10-nothing-leaves-your-iphone'];
+  var waits = [];
+  function add(id, dir, list) {
+    list.forEach(function (s, i) {
+      var f = document.createElement('figure'), img = new Image();
+      img.src = '../' + dir + '/' + s.file;
+      waits.push(new Promise(function (r) { img.onload = img.onerror = r; }));
+      f.appendChild(img);
+      var c = document.createElement('figcaption');
+      c.textContent = s.label;
+      f.appendChild(c);
+      document.getElementById(id).appendChild(f);
+    });
+  }
+  add('p', 'iphone-6.9', shots.map(function (s, i) { return { file: s + '.png', label: (i + 1) + ' · ' + s.slice(3).replace(/-/g, ' ') }; }));
+  // render.cjs passes the Duo upload order: [{ file, closed }]
+  window.render = function (duo) {
+    var items = duo.map(function (d, i) {
+      return { file: d.file, label: (i + 1) + ' · ' + (d.closed ? 'closed' : 'unfolded') + ' · ' + d.file.slice(3, -4).replace(/-/g, ' ') };
+    });
+    add('l1', 'iphone-duo', items.slice(0, 5));
+    add('l2', 'iphone-duo', items.slice(5));
+    Promise.all(waits).then(function () { window.__ready = true; });
+  };
+</script>
+</body>
+</html>

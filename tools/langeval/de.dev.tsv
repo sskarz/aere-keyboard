@@ -1,0 +1,353 @@
+# de_DE held-out dev set (tools/make_language_eval_sets.py). Never trained on.
+# Tatoeba sentences (https://tatoeba.org, CC BY 2.0 FR, sentence id given) and MASSIVE 1.1 utterances (Amazon, CC BY 4.0, utterance id given).
+# source	id	text
+tatoeba	8084935	Ich sehe, dass du wach bist.
+tatoeba	8100258	Es war eine schwierige Prüfung.
+tatoeba	10132544	Ich mag sehr gerne Erdbeeren.
+tatoeba	1229473	Es war viel Lärm um nichts.
+tatoeba	7001248	Warum haben Sie so lange studiert?
+tatoeba	1087376	Grün ist meine liebste Farbe.
+tatoeba	1598467	Der Plan wird bereits gefilmt.
+tatoeba	775935	Sie gaben Anderen die Schuld an Ihrem eigenen Versagen.
+tatoeba	8786901	Er überließ seinen Platz einer alten Frau.
+tatoeba	12585875	Ihr half niemand.
+tatoeba	1360395	Ihm fällt es schwer, sich Namen zu merken.
+tatoeba	9571722	Geld ist der härteste Prüfstein für menschliche Charaktere.
+tatoeba	1416677	Mein Gepäck ist im Kofferraum.
+tatoeba	2157831	Das liegt in Ihrer Verantwortung.
+tatoeba	8078833	Ich glaube, er ist es nicht. Er sieht ihm nur ähnlich.
+tatoeba	797386	In einer verrückten Welt sind nur die Verrückten normal.
+tatoeba	497249	Es gibt keine Fabrik in diesem Dorf.
+tatoeba	3208478	Der Hund verscheuchte die Kinder.
+tatoeba	10643721	Er möchte lieber in einem nicht-westlichen Land leben.
+tatoeba	3109109	Ich halte dich nicht für herzlos.
+tatoeba	8714444	Im Leben wählt ein Mann unter zwei Übeln meist das hübschere.
+tatoeba	10029829	Wirst du das auch machen?
+tatoeba	7686673	Sie ist eine Modellsteherin.
+tatoeba	1383890	Wie oft erscheint diese Zeitschrift und wie viel Geld kann ich durch ein Abonnement sparen?
+tatoeba	1997793	Ich brauche euch hier.
+tatoeba	2818108	Herzliche Grüße von uns allen!
+tatoeba	2771050	Dieser Fleck lässt sich nicht entfernen.
+tatoeba	3541111	Ich trage eine Brille.
+tatoeba	13012627	Am Nachthimmel leuchteten hell die Sterne.
+tatoeba	3057972	Ich brauche ein sauberes Hemd.
+tatoeba	2744814	Ich habe es von ihm gelernt.
+tatoeba	8902237	Ich wohne in einer verhältnismäßig sicheren Gegend.
+tatoeba	397936	Lasst uns zusammen englische Lieder singen.
+tatoeba	7785924	Dieses Gebäude steht unter Denkmalschutz.
+tatoeba	2778640	Die Absicht, niemals zu täuschen, bringt uns in Gefahr, oft getäuscht zu werden.
+tatoeba	2315357	Das Xylophon scheint dazu gemacht zu sein, dem Ohre den Friedhofstanz von Gerippen in mitternächtlicher Freistunde einzubilden.
+tatoeba	13657085	Allah gewährt seinen Segen, wem auch immer von seinen Dienern er will.
+tatoeba	11883079	Sie werden den Touristen die Stadt zeigen.
+tatoeba	1256928	Man hofft, solange man lebt.
+tatoeba	10042771	Wir füttern unseren Hund zweimal am Tag.
+tatoeba	12495642	Laßt uns bis Sonnenaufgang warten!
+tatoeba	11877788	Sie verloren ihre gesamten Haare.
+tatoeba	2348714	Durch Heftigkeit ersetzt der Irrende, was ihm an Wahrheit und an Kräften fehlt.
+tatoeba	12843611	Die Zahl der Teilnehmer lag über 30.
+tatoeba	10606893	Ich brauchte eine Pause.
+tatoeba	1405110	Sie versenkten zehn feindliche Schiffe.
+tatoeba	13457952	Ich höre Lady Gaga.
+tatoeba	13445519	Ist das menschliche Gewissen nicht schockiert angesichts so vieler entsetzlicher Verbrechen und Kriege?
+tatoeba	3813526	Er arbeitete hart, um eine Menge Geld zu verdienen.
+tatoeba	4629167	Jeden Tag muss sie einige Stunden in der Stadtbibliothek arbeiten.
+tatoeba	6394312	Ein großer Trost am 49. Geburtstag ist die Erkenntnis, dass man jetzt bereits zu alt ist, um noch jung zu sterben.
+tatoeba	4448412	Die Hexe wirkte einen Zauber, und ein Lichtstrahl schoss von ihrem Zauberstab hervor.
+tatoeba	12099999	Manche Dinge brauchen einfach Zeit.
+tatoeba	2146710	Ach, wenn es doch nur aufhörte zu regnen!
+tatoeba	2698446	Wir haben eine Menge Spaß.
+tatoeba	12566592	Ihr wärt enttäuscht, wenn ich das täte, oder?
+tatoeba	4394485	Wie ist es so, in Deutschland zu leben?
+tatoeba	8752684	Sie spricht ein bisschen Englisch.
+tatoeba	8763339	Er mag sowohl Esperanto als auch Interlingua.
+tatoeba	989715	Wie war Ihr Nachmittag?
+tatoeba	7955677	Ich will mich auf dieser Schule ausbilden lassen.
+tatoeba	12296388	Habt ihr Angst davor, allein zu sein?
+tatoeba	10433862	Ich könnte das Geld gebrauchen.
+tatoeba	1889092	Nehmen füllt die Hände. Geben füllt das Herz.
+tatoeba	13788309	Sag ihm, dass er das Gleiche machen soll.
+tatoeba	7903028	Zieh den Vorhang zu!
+tatoeba	1317766	Wir haben dich alle vermisst.
+tatoeba	13532136	Der Richter ließ den Fall schnell fallen.
+tatoeba	1234410	Dieser Streit wird zu nichts führen.
+tatoeba	12641834	Sie würde Ihnen nie ihr Auto verkaufen.
+tatoeba	13754514	Die Regierung ist scheiße.
+tatoeba	6980645	Wer lernt, ist ein Entdecker.
+tatoeba	8639047	Er ist ein guter Schauspieler.
+tatoeba	1366648	Die Programmiersprache wählen wir oft mehr oder weniger zufällig oder gewohnheitsgemäß aus, doch ein solches Vorgehen ist nicht zu empfehlen.
+tatoeba	783282	Der Schreiner vermisst den Boden.
+tatoeba	2588593	Mein Freund will bei mir einziehen.
+tatoeba	13854849	Kannst du den Satz übersetzen, der auf Koreanisch ist?
+tatoeba	13591346	Ich höre ihn weinen.
+tatoeba	1698548	Es tut mir leid, aber ich habe kein Zutrauen zu ihrem Erfolg.
+tatoeba	3998667	Das ist nicht so wichtig.
+tatoeba	13543462	Sie müssten schon hier sein.
+tatoeba	1187199	Der Mond scheint hell.
+tatoeba	13385852	Mit Leuten wie Ihnen mache ich keine Geschäfte.
+tatoeba	13860318	Ich habe vergessen, wie Sie heißen.
+tatoeba	8075024	Ich habe Ihnen etwas geschickt.
+tatoeba	1116579	Ich wollte es Ihnen sagen.
+tatoeba	5614107	Diese Tasche hat sich durch übermäßigen Gebrauch abgenutzt.
+tatoeba	1003428	Er mag alles, was süß ist.
+tatoeba	3119929	Markku hatte bald den Dreh heraus, wie man den Trecker fährt.
+tatoeba	11827386	Milchprodukte sind sehr gesund.
+tatoeba	8774068	Zeig mir deine kleine Katze!
+tatoeba	2874264	Eine neue Studie zeigt, dass alles, was wir bislang zu wissen glaubten, falsch ist.
+tatoeba	10844747	Dieser Schriftsteller hat eine neue Sprache geschaffen.
+tatoeba	1706840	Ich gab dem Hund einen Knochen, damit er zu bellen aufhört.
+tatoeba	3887740	Vergleiche die Übersetzung mit dem Original.
+tatoeba	438431	Das Kraftwerk versorgt den entfernten Bezirk mit Elektrizität.
+tatoeba	1037454	Es ist besser, Plastik-Essstäbchen zu gebrauchen und sie abzuwaschen, als Wegwerf-Essstäbchen zu benutzen.
+tatoeba	8931571	Ich heiße Lilette mit Doppel-T.
+tatoeba	1037456	Die Reise hat gerade angefangen.
+tatoeba	10778142	Ich stelle den Löffel immer rechts neben den Teller.
+tatoeba	12551306	Wissen Sie, was die Ursache dafür ist?
+tatoeba	2690147	Den Fehler werde ich nicht wiederholen.
+tatoeba	3496488	Er will zwei Jahre in China arbeiten.
+tatoeba	1304580	Die Diskussion erzeigte sich ohne Ergebnis und ohne Perspektive.
+tatoeba	1919546	Esperanto ist 125 Jahre alt.
+tatoeba	2139760	Warum schweigst du, wenn ich dich frage?
+tatoeba	13309153	Wir hoffen, daß ihr euch hier wohlfühlen werdet.
+tatoeba	6204477	Ich kenne ihn schon seit meiner Kindheit.
+tatoeba	1773068	Die U-Bahn ist rechts!
+tatoeba	11402089	Wissen ist nicht vererblich.
+tatoeba	6634613	Ich habe einen Freund, dessen Spitzname "Bleistift" ist.
+tatoeba	3787793	Ich tue das, was ich tun muß.
+tatoeba	5866548	Er las einen Shakespeare-Ausschnitt.
+tatoeba	12520140	Habt ihr Geld bekommen?
+tatoeba	7871108	Was kann passieren?
+tatoeba	12309403	Bringen Sie den Schlüssel.
+tatoeba	11808756	Seid ihr euch sicher, dass ihr in die Innenstadt ziehen wollt?
+tatoeba	13854830	Warum zeichnest du in deinem Heft?
+tatoeba	9809441	Der Verkehr heute ist verrückt.
+tatoeba	1041011	Sie sprachen kein Spanisch.
+tatoeba	820536	Das ganze Seminar war ruhig.
+tatoeba	13460075	Wir schauen mit den Augen, nicht mit den Händen.
+tatoeba	7967565	Wie willst du sie zur Arbeit bewegen?
+tatoeba	993898	In der Ferne kannst du den Fuji-Berg durch den Morgennebel erkennen.
+tatoeba	6108060	Kommst du mal bitte zu mir ins Büro?
+tatoeba	1881626	Wohin fährst du?
+tatoeba	12500931	Hast du sonst alles bekommen?
+tatoeba	5549353	Ich hoffe, die mögen mich.
+tatoeba	3499597	Sind Sie wirklich Arzt?
+tatoeba	460350	Haben Sie ein japanisches Antragsformular?
+tatoeba	871959	Japan trat 1933 aus dem Völkerbund aus.
+tatoeba	6819721	Wickle den Fisch nicht in Zeitungspapier.
+tatoeba	4546712	Aus diesem Blickwinkel habe ich das noch gar nicht gesehen!
+tatoeba	13813815	Am Ende wurde der Drache getötet.
+tatoeba	7830092	Das Flugzeug kam planmäßig an.
+tatoeba	2846912	Komm, mein Freund, lass uns aufs Feld hinausgehen und auf den Dörfern bleiben.
+tatoeba	13708758	Ich esse Äpfel immer mit der Schale.
+tatoeba	5622158	Durch die Erderwärmung wird es zu einer Überschwemmung der Küsten kommen.
+tatoeba	4988574	Es gibt viele Leute, die keine Ahnung davon haben.
+tatoeba	12496052	Das war von Anfang an zu befürchten.
+tatoeba	399042	Sie haben keine Angst vor Attacken.
+tatoeba	13043597	Er hätte vor Hunger sterben müssen.
+tatoeba	12493812	Hier sieht's einladend aus. Hinein!
+tatoeba	12802316	Ich habe den Aufzug genommen.
+tatoeba	13285692	Lucia ist ein hübsches kleines Mädchen.
+tatoeba	950514	Die Hose ist schmutzig.
+tatoeba	10011633	Müllers wollen in den Urlaub fahren. Anna hat mich gefragt, ob wir Goethe, den Hund, so lange nehmen.
+tatoeba	1343542	Ich starrte den Mann an.
+tatoeba	13200639	Ein Fuchs kam vorbei.
+tatoeba	11682041	Ich habe nicht die Zeit, um das zu machen, was ich will.
+tatoeba	631858	Keine Arbeit ist so schwer wie die, die du nicht gerne tust.
+tatoeba	12159881	Ich bemühe mich.
+tatoeba	5412426	Der Bauernbursche ist von der Feldarbeit verschmutzt.
+tatoeba	8128370	Seid ihr schon mit Packen fertig?
+tatoeba	2890675	Stecken Sie das in Ihre Tasche!
+tatoeba	2159552	Er will mit mir mit dem Zug nach Mailand fahren, um eine Freundin zu besuchen.
+tatoeba	782898	Lass uns nach Hause gehen.
+tatoeba	12500937	Haben Sie es mal damit versucht, sich zu entschuldigen?
+tatoeba	1863354	Die einzige Voraussetzung für den Triumph des Bösen ist, dass gute Menschen nichts tun.
+tatoeba	12417720	Ich vermisse Sie ständig.
+tatoeba	341552	Die Kerzen erleuchteten den Raum.
+tatoeba	6047302	Schottland ist meine Wahlheimat.
+tatoeba	7446629	Da hat man den richtigen Mann an den richtigen Platz gesetzt.
+tatoeba	5428948	Die Frau schüttete über mich ihre schlechten Gefühle aus.
+tatoeba	13330578	Niemand kann in der Vergangenheit leben. Das Leben ist jetzt.
+tatoeba	7588282	Ich habe mich an die Hitze gewöhnt.
+tatoeba	9927435	Möchtest du Wasser trinken?
+tatoeba	13658375	An wen haben sie sie adressiert?
+tatoeba	1681272	Reich zu sein reicht nicht.
+tatoeba	7678002	Er humpelte beim Gehen.
+tatoeba	1657110	Der Detektiv nickte wortlos und beugte sich über die Leiche.
+tatoeba	1705487	Ich sah ihn mit meinen eigenen Augen.
+tatoeba	10059268	Ich war ein Schmetterling in meinem Traum.
+tatoeba	13930391	Sie saßen in der Küche.
+tatoeba	673668	Sollte ich diesen Brief beantworten?
+tatoeba	13061851	Meine Eltern haben nur meinetwegen geheiratet.
+tatoeba	13095271	Mein Kühlschrank ist voll.
+tatoeba	2837269	Kannst du die für mich wegschicken?
+tatoeba	6028391	Die Marionette dort ist ein ungehorsamer Sohn, der seinem Vater das Herz bricht!
+tatoeba	7564830	Das Verfalldatum dieser Eier ist schon lange vorbei.
+tatoeba	10901038	Zwingen Sie mich nicht, Sie umzubringen!
+tatoeba	14015894	Er geht jetzt nicht hinein. Er geht später hinein.
+tatoeba	1391370	Was für ein Satz!
+tatoeba	7870887	Massentierhaltung gibt es hier nicht. Kühe werden so wie Haustiere behandelt.
+tatoeba	9725266	Wollt ihr mitkommen?
+tatoeba	3276073	Es ist eiskalt hier drin! Könnte jemand die Klimaanlage ausstellen?
+tatoeba	10472833	Bist du imstande, seine Frage zu beantworten?
+tatoeba	12936644	Dies ist die einzige Ausnahme.
+tatoeba	13873400	Haben Sie ein gutes Buch gelesen?
+tatoeba	14007413	Man kümmert sich nicht mehr um etwas.
+tatoeba	1648911	Ich werde dir eine Lektion erteilen, die du so schnell nicht vergessen wirst.
+tatoeba	2865789	Ich möchte nach draußen gehen, um frische Luft zu schnappen.
+tatoeba	6780522	Die Bibliothek des Vatikans zählt zu den ältesten der Welt.
+tatoeba	1267161	Der Garten ist um das ganze Haus herum.
+tatoeba	8991201	Er trinkt Milch.
+tatoeba	1712318	Aus einem Namenlosen wurde ein Prominenter.
+tatoeba	12441194	Ich kletterte aus der Schlucht.
+tatoeba	2803142	Kann ich deine Visitenkarte haben?
+tatoeba	3231389	Ich habe noch einen Bruder.
+tatoeba	4720464	Demut, diese schöne Tugend, ehrt das Alter und die Jugend.
+tatoeba	13916332	Bergab geht gewöhnlich schneller als bergauf.
+tatoeba	9173057	Lassen wir es hierbei bewenden.
+tatoeba	914177	Ich bin so hungrig, dass ich eine Kuh essen könnte.
+tatoeba	1800073	Er spart das, was er verdient.
+tatoeba	1796095	Jeder Student der Biologe, der Anatomie, der Anthropologie, der Ethnologie oder der Psychologie ist mit diesen Fakten vertraut.
+tatoeba	3149936	Hast du das ganz alleine gemacht?
+tatoeba	11808589	Sie will ihren Rechtsanwalt anrufen.
+tatoeba	2838184	Wäre ich er, ginge ich nicht.
+tatoeba	1848439	Der Garten von Herrn White ist groß.
+tatoeba	8292844	Seid niemandem etwas schuldig, außer dass ihr euch untereinander liebt; denn wer den andern liebt, der hat das Gesetz erfüllt.
+tatoeba	13778773	Ich hätte länger bleiben sollen.
+tatoeba	8600983	Wo wird eigentlich Hochdeutsch gesprochen?
+tatoeba	8301884	Er ist ein kaltherziger Hurensohn.
+tatoeba	5245303	Könntest du die Tür bitte schließen?
+tatoeba	932783	Das denkt niemand.
+tatoeba	10034117	Warum hast du ihn nicht einfach gefragt?
+tatoeba	2404456	Das Spiel endete mit einer Massenschlägerei.
+tatoeba	2089283	Es ist Zeit, Japanisch zu lernen.
+tatoeba	901216	In Kalifornien ist Rauchen in Restaurants verboten.
+tatoeba	7546992	Eine große Mehrheit der Bevölkerung ist für den Erhalt der Monarchie.
+tatoeba	12164293	Deine Söhne sind sehr reich.
+tatoeba	1487783	Wohlbehagen ermatten den Geist, Schwierigkeiten erziehen und kräftigen ihn.
+tatoeba	7723958	Ich zahle das Bier und du zahlst die Pommes.
+tatoeba	11822758	Er weigerte sich, mir zuzuhören
+tatoeba	4624566	Warst du alleine?
+tatoeba	12525140	Ich habe euch gesagt, was ihr tun müßt.
+tatoeba	7247609	Ich war traurig, als er ging.
+tatoeba	3399666	Sie bewunderte sich im Spiegel.
+tatoeba	11763575	Sie bestand darauf, dass ich sie begleite.
+tatoeba	1390308	Das Haus ist dreistöckig.
+tatoeba	12957344	Die Arbeitslosenquote steigt immer weiter.
+tatoeba	731252	Er kennt diese Stadt wie seine Hosentasche.
+tatoeba	12341896	Katalonien, im Nordosten Spaniens gelegen, ist eine der wohlhabendsten Regionen des Landes.
+tatoeba	3363004	Übersetzen ist anstrengend.
+tatoeba	1938352	Wenn ich nicht plagiieren würde, wüsste ich überhaupt nicht, was ich zu Papier bringen sollte.
+tatoeba	1244496	Am ersten Tag ein Gast, am dritten Tag eine Last.
+tatoeba	12113713	Er kennt meinen echten Namen und weiß genau, wer ich bin.
+tatoeba	8838505	Ich finde dich langweilig.
+tatoeba	1690217	Alte Menschen haben Schwierigkeiten, die moderne Technik zu verstehen.
+tatoeba	1386471	Diese Firma wird von meinem älteren Bruder geführt.
+tatoeba	1137869	Kann jemand meine Frage beantworten?
+tatoeba	13406993	Eine Krähe ist ein kleiner Rabe.
+tatoeba	13730198	Sie sagte zu ihm: "Wenn du die Hausaufgaben machst, helfe ich dir."
+tatoeba	1863478	Nimm seinen Namen von der Liste!
+tatoeba	1393531	Da müssen wir durch!
+tatoeba	927254	John Wilkes Booth führte ein Notizbuch mit sich.
+tatoeba	7871302	Viele Saaten geben das Geld für Dinge aus, die den Menschen sofort helfen.
+tatoeba	718381	Ich habe mich um ein Praktikum für den Sommer beworben.
+tatoeba	2136997	Ich will eine Karte.
+tatoeba	6641713	Was bittest du mich zu tun?
+massive	10020	gib mir rezepte
+massive	2095	liefert peking garden
+massive	8127	aktualisiere meinen kalender das meeting zu berücksichtigen
+massive	5453	brauche ich nach zehn uhr eine jacke oder nicht
+massive	13085	kannst du das wort demonitarisierung definieren
+massive	16294	lesen mein ungelesen emails
+massive	13075	sag mir warum bill bur ein besserer comedian ist als iliza schleshinger
+massive	444	schalte zufallswiedergabe aus
+massive	7999	märz sieben elternabend
+massive	9951	leite mich zum kochen an
+massive	3804	schalte den wemo plug socket ein
+massive	4318	wecke mich auf um zehn
+massive	2576	dimme bitte die lichter im schlafzimmer
+massive	1209	kannst du mir ein gesundes essen zum abendessen vorschlagen
+massive	1211	wandel die berlin zeit in london zeit um
+massive	5632	spiele alle lieder der sängerin siri svegler zufällig ab
+massive	13544	ist wackelpudding kalorienfrei
+massive	3865	was ist der aktuelle stand bei den beiden fußballspielen die gerade stattfinden
+massive	5251	ist ein regenschirm notwendig für meinen ausflug
+massive	1839	geh zu youtube und spiel mir die besten hochzeitssongs kollektion
+massive	2863	ändere die licht farbe auf blau
+massive	2582	sag mir den namen des interpreten
+massive	14273	wie groß ist england
+massive	3676	kann ich ein bisschen britney spears hören
+massive	718	kann ich die neusten nachrichten von n. t. v. bekommen
+massive	511	richtiger formel bitte
+massive	4129	welche alarme habe ich richtig jetzt
+massive	2303	hip hop
+massive	107	spiel hurts like heaven
+massive	5182	wird es am donnerstag noch windig sein
+massive	12394	kauf mir heute zug fahrkarte in die stadt gera
+massive	9615	spiel einen countrysender
+massive	5609	berichte weckereinstellungen
+massive	16573	email nachricht senden
+massive	1902	was sagen die analysten zur neuen immigrationspolitik
+massive	12667	wie ist der bahn fahrplan für
+massive	14901	bitte beschreibe mir einen elefant
+massive	12980	nenn mir die kurze definition von evakuierung
+massive	937	lösch diesen wecker
+massive	2420	was gibt es neues in der tagesschau
+massive	15868	gibt es einen kontakt genannt allen in meiner liste
+massive	12877	buche ein taxi für eine abholung an meinem derzeitigen standort in einer stunde
+massive	7801	füge eine notiz zu teilnehmen hinzu
+massive	10195	rezept für krabbenfleisch
+massive	7675	erinnere mich an das anstehende treffen um vier uhr heute
+massive	10374	spiel bitte schach mit mir
+massive	11212	lösche die alte playlist und erstelle eine neue
+massive	3954	spiel thriller nach diesem song
+massive	3880	wie ist das wetter jetzt
+massive	16454	schick eine email an meinem chef mit dem inhalt ich werde mich verspäten
+massive	6198	woher kennst du mich
+massive	16478	emails von cindy checken
+massive	6841	habe ich irgendwelche besprechungen morgen um einundzwanzig uhr
+massive	10844	lösche die milch von meiner einkaufs liste
+massive	4941	gib mir nachrichten updates zu dem sturm
+massive	3997	alexa was sind die nachrichten in meiner region
+massive	4483	sollte ich mich heute in lagen anziehen
+massive	9934	was kann ich mit brokkoli und hähnchen kochen
+massive	9454	besorg mir radio musik von kamp f. m.
+massive	756	können sie ausschalten wemo steckdose
+massive	10904	erzähle mir von der liste
+massive	9428	spiele das fussball spiel im radio
+massive	6317	irgendetwas interessantes heute in den nachrichten
+massive	5126	der bundesanzeiger bonn meldet der missbrauch verschreibungspflichtiger medikamente nimmt zu
+massive	14269	ein euro in dollars
+massive	4900	wer sang das
+massive	387	gib mir bescheid sobald es etwas neues zum brexit gibt
+massive	5236	spiel meine fitnessplaylist
+massive	2978	lichter reduzieren
+massive	13499	bitte suche dieses wort
+massive	16305	sende eine email für mich
+massive	12828	zeige alle züge und abfahrtzeiten nach berlin
+massive	14596	wann sinkt der apple preis in der regel
+massive	532	gib mir ein paar internationale nachrichten
+massive	6158	anmachen vom staubsauger
+massive	173	stelle alarm morgen um sechs uhr
+massive	10962	ich will diese liste nicht mehr
+massive	5034	welche woche ist heute
+massive	5651	schalten die wemo steckdose ein
+massive	6209	es wäre toll in diesem neu eröffneten restaurant in der innenstadt zu essen
+massive	1943	starte haus säuberung
+massive	13071	was ist die wurzel aus zweiundvierzig
+massive	5735	bitte spiel das madonna lied nochmal
+massive	8895	kalender termin mit diesen leuten
+massive	13549	kannst du mir den günstigsten platz sagen um beef zu kaufen
+massive	6187	erzähl mir von meinem tag
+massive	6595	was ich zu dieser zeit machte
+massive	5755	ton an
+massive	9874	lesen beginnen dass johann wolfgang buch
+massive	12438	was sind die abfahrtszeiten für den zug von berlin nach gera
+massive	11617	welche ausstellungen oder veranstaltungen sind im metropoltheater geplant
+massive	1948	lustiger witz
+massive	14617	wan hat romina power al bano geheiratet
+massive	2710	schalte den strom aus
+massive	13510	was ist vierundzwanzig mal vierundzwanzig
+massive	13588	beschreib eine kartoffel
+massive	11061	füge bitte tom meiner kontaktliste hinzu
+massive	9840	kannst du das hörbuch the circle fortsetzen
+massive	11621	welche veranstaltungen finden in der nähe von mir statt
+massive	7052	habe ich diesen samstag zwischen zwei und sechzehn uhr etwas zu tun

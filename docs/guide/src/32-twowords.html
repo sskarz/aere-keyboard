@@ -1,0 +1,159 @@
+<section class="scene" id="s-twowords" data-part="typing" data-title="Two words at once" aria-labelledby="s-twowords-h">
+  <div class="words">
+    <p class="kicker">Typing · 3 of 6</p>
+    <h2 class="h" id="s-twowords-h">Two words at once</h2>
+    <p>Some slips only show once the next word arrives. So at every space the keyboard decides the previous word and the current one together, and may rewrite both (<code>retroactiveCorrection</code>).</p>
+    <ul class="facts">
+      <li><b>Space merge</b> runs first. A space tap that landed close to c, v, b, n or m is tried as that letter, so the two pieces are decoded as one word. "just fi e more", with the v tap 0.2 of a row into the space bar, becomes "just five more". The one word has to beat the pair by 2 nats (about 7 times more likely).</li>
+      <li><b>Real words in the wrong place.</b> "five" is spelled right, so a spell check can't catch it. The rescorer weighs the taps against the context: with the f tap on the f/g seam, "can you five me a call" becomes "give". A tap dead centre on f keeps "five".</li>
+      <li>One backspace puts back exactly what you typed. Some apps show your text late, so the keyboard keeps its own copy of what it sent (<code>HostTextShadow</code>) and edits only text it recognises.</li>
+    </ul>
+    <p class="files"><code>AereKeyboard/TextPredictionEngine.swift</code><code>AereKeyboard/RealWordRescorer.swift</code><code>AereKeyboard/KeyboardViewModel.swift</code><code>AereKeyboardTests/SpaceMergeTests.swift</code><code>AereKeyboardTests/RealWordCorrectionTests.swift</code></p>
+  </div>
+  <figure class="stage sheet" aria-label="Top: fi, a space and e pinch together into five. Bottom: a balance weighs five against give. The taps lean towards five by 2.33 nats, the context towards give by 6, so give wins by 3.67 nats, over the 2-nat bar.">
+    <svg viewBox="0 0 540 460" aria-hidden="true" id="tw-svg"></svg>
+    <figcaption class="cap">The balance uses the unit test's numbers. Context and taps are both counted in nats, so they can be weighed against each other.</figcaption>
+  </figure>
+</section>
+<style>
+#s-twowords .tw-w { font-weight: 700; }
+#s-twowords .tw-sp { font-weight: 700; }
+</style>
+<script>
+(function () {
+  var A = Aere, P = A.pen, M = '−';
+  var PIV = [270, 344], HALF = 120, REST_ANG = 8;
+
+  function width(t) {
+    var w = 0; try { w = t.getComputedTextLength(); } catch (e) {}
+    return w || t.textContent.length * (+t.getAttribute('font-size')) * 0.55;
+  }
+
+  /* Measure the words and place everything that depends on their widths. */
+  function layout(sec) {
+    var q = function (id) { return sec.querySelector('#' + id); };
+    var gap = 8, x0 = 24, L = {};
+    ['just', 'fi', 'v', 'e', 'more', 'sp'].forEach(function (k) { L[k] = width(q('tw-' + k)); });
+    var fiX = x0 + L.just + gap;
+    L.merged = { fi: fiX, v: fiX + L.fi, e: fiX + L.fi + L.v, more: fiX + L.fi + L.v + L.e + gap };
+    var spX = fiX + L.fi + gap;
+    L.spread = { fi: fiX, sp: spX, e: spX + L.sp + gap, more: spX + L.sp + gap + L.e + gap };
+    q('tw-just').setAttribute('x', x0);
+    q('tw-fi').setAttribute('x', fiX);
+    q('tw-sp').setAttribute('x', spX);
+    var a = L.merged.fi, b = L.merged.e + L.e;
+    q('tw-ring').setAttribute('d', P.loop((a + b) / 2, 91, (b - a) / 2 + 12, 22, 4));
+    q('tw-dot').setAttribute('cx', spX + L.sp / 2);
+
+    // Sentence: can you five me a call, with give written over five.
+    var x = 24, words = sec.querySelectorAll('.tw-sent');
+    for (var i = 0; i < words.length; i++) {
+      words[i].setAttribute('x', x);
+      var w = width(words[i]);
+      if (words[i].id === 'tw-five') {
+        q('tw-give').setAttribute('x', x + w / 2);
+        q('tw-strike').setAttribute('d', P.line(x - 4, 249, x + w + 4, 247, 12, 0.4));
+      }
+      x += w + 9;
+    }
+    sec._tw = L;
+  }
+
+  function pinch(sec, u, dot) {
+    var L = sec._tw, q = function (id) { return sec.querySelector('#' + id); };
+    function lerp(a, b) { return a + (b - a) * u; }
+    q('tw-v').setAttribute('x', L.merged.v);
+    q('tw-v').style.opacity = String(u);
+    q('tw-sp').style.opacity = String(1 - u);
+    q('tw-fi').setAttribute('x', L.merged.fi);
+    q('tw-e').setAttribute('x', lerp(L.spread.e, L.merged.e));
+    q('tw-more').setAttribute('x', lerp(L.spread.more, L.merged.more));
+    q('tw-dotg').style.opacity = dot ? '1' : '0';
+  }
+
+  function tilt(sec, deg) {
+    var r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+    sec.querySelector('#tw-beam').setAttribute('transform', 'rotate(' + deg.toFixed(2) + ' ' + PIV[0] + ' ' + PIV[1] + ')');
+    sec.querySelector('#tw-panL').setAttribute('transform', 'translate(' + (HALF - HALF * c).toFixed(2) + ' ' + (-HALF * s).toFixed(2) + ')');
+    sec.querySelector('#tw-panR').setAttribute('transform', 'translate(' + (HALF * c - HALF).toFixed(2) + ' ' + (HALF * s).toFixed(2) + ')');
+  }
+
+  function pan(s, cx, id, word, block) {
+    var g = A.el('g', { id: id }, s), y = PIV[1];
+    A.ink(s, P.line(cx, y, cx - 46, y + 26, 20 + cx, 0.3), { c: 'ink2 thin', cls: '', parent: g });
+    A.ink(s, P.line(cx, y, cx + 46, y + 26, 21 + cx, 0.3), { c: 'ink2 thin', cls: '', parent: g });
+    // The weight, sized by its nats.
+    var bw = block.w, bh = block.h, bx = cx - bw / 2, by = y + 24 - bh;
+    var bg = A.el('g', { 'class': 'pop', style: '--d:' + block.d + 's' }, g);
+    A.el('path', { d: P.rect(bx, by, bw, bh, 3), 'class': 'fill-chk' }, bg);
+    A.ink(s, P.box(bx, by, bw, bh, 3, 22 + cx, 0.4), { cls: '', w: 1.8, parent: bg });
+    A.el('path', { d: 'M' + (cx - 52) + ' ' + (y + 25) + 'Q' + cx + ' ' + (y + 52) + ' ' + (cx + 52) + ' ' + (y + 25) + 'Z', 'class': 'fill-card' }, g);
+    A.ink(s, 'M' + (cx - 54) + ' ' + (y + 25) + 'Q' + cx + ' ' + (y + 52) + ' ' + (cx + 54) + ' ' + (y + 25) + 'L' + (cx - 54) + ' ' + (y + 25), { cls: '', parent: g });
+    A.text(s, cx, y + 62, word, { size: 22, anchor: 'middle', cls: 'tw-w', parent: g });
+    return g;
+  }
+
+  A.scene('s-twowords', {
+    loop: 11.5,
+    build: function (sec) {
+      var s = sec.querySelector('#tw-svg');
+
+      // 1. Space merge.
+      A.text(s, 24, 26, '1 · a space that was a v', { size: 16, cls: 't-2 t-bold', d: 0.1 });
+      A.text(s, 24, 52, 'typed: just fi ␣ e more', { size: 15, cls: 't-2', d: 0.2 });
+      [['just', 'just'], ['fi', 'fi'], ['v', 'v'], ['e', 'e'], ['more', 'more']].forEach(function (w) {
+        A.text(s, 24, 100, w[1], { size: 26, cls: 'tw-w', parent: s }).id = 'tw-' + w[0];
+      });
+      A.text(s, 24, 100, '␣', { size: 26, cls: 'tw-sp t-2', parent: s }).id = 'tw-sp';
+      var dg = A.el('g', { id: 'tw-dotg' }, s);
+      A.el('circle', { id: 'tw-dot', cx: 0, cy: 112, r: 5, 'class': 'fill-ink' }, dg);
+      A.ink(s, '', { c: 'red', d: 2.6, t: 0.5, w: 2.6 }).id = 'tw-ring';
+      A.text(s, 24, 140, 'read as one word, “five” beats “fi e” by 2+ nats', { size: 15, cls: 't-2', d: 2.9 });
+      A.text(s, 24, 160, 'one backspace puts back “fi e”', { size: 15, cls: 't-2', d: 3.2 });
+      A.ink(s, P.line(20, 178, 520, 178, 13, 0.4), { c: 'faint thin', cls: '' });
+
+      // 2. Real-word rescorer.
+      A.text(s, 24, 200, '2 · a real word in the wrong place', { size: 16, cls: 't-2 t-bold', d: 4.0 });
+      ['can', 'you', 'five', 'me', 'a', 'call'].forEach(function (w, i) {
+        var t = A.text(s, 24, 256, w, { size: 24, cls: 'tw-sent' + (w === 'five' ? ' tw-w' : ''), d: 4.2 + i * 0.12 });
+        if (w === 'five') t.id = 'tw-five';
+      });
+      var give = A.text(s, 0, 228, 'give', { size: 21, anchor: 'middle', cls: 'tw-w', d: 7.9 }); give.id = 'tw-give';
+      A.ink(s, '', { c: 'red', d: 7.6, t: 0.3, w: 3 }).id = 'tw-strike';
+
+      // The balance.
+      A.text(s, 150, 290, 'taps lean five', { size: 15, anchor: 'middle', cls: 't-2', d: 5.5 });
+      A.text(s, 150, 310, '+2.33 nats', { size: 16, anchor: 'middle', cls: 't-mono t-bold', d: 5.6 });
+      A.text(s, 390, 290, 'context wants give', { size: 15, anchor: 'middle', cls: 't-2', d: 6.5 });
+      A.text(s, 390, 310, '+6.00 nats', { size: 16, anchor: 'middle', cls: 't-mono t-bold', d: 6.6 });
+      A.el('path', { d: 'M' + PIV[0] + ' ' + PIV[1] + 'L' + (PIV[0] - 24) + ' 394L' + (PIV[0] + 24) + ' 394Z', 'class': 'fill-chk' }, s);
+      A.ink(s, 'M' + PIV[0] + ' ' + PIV[1] + 'L' + (PIV[0] - 24) + ' 394L' + (PIV[0] + 24) + ' 394Z', { cls: '' });
+      A.ink(s, P.line(222, 395, 318, 395, 14, 0.4), { cls: '' });
+      pan(s, PIV[0] - HALF, 'tw-panL', 'five', { w: 26, h: 10, d: 5.6 });
+      pan(s, PIV[0] + HALF, 'tw-panR', 'give', { w: 40, h: 26, d: 6.6 });
+      var beam = A.el('g', { id: 'tw-beam' }, s);
+      A.ink(s, P.line(PIV[0] - HALF - 6, PIV[1], PIV[0] + HALF + 6, PIV[1], 15, 0.4), { cls: '', w: 3.4, parent: beam });
+      A.el('circle', { cx: PIV[0], cy: PIV[1], r: 5, 'class': 'fill-ink' }, s);
+
+      var g1 = A.text(s, 24, 446, 'gain = 6 ' + M + ' 0.7 × 0.4 ÷ 0.12 = 3.67 ≥ 2 → give', { size: 15, cls: 't-mono t-bold wr' });
+      g1.style.setProperty('--d', '8.3s'); g1.style.setProperty('--t', '0.9s');
+
+      layout(sec);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () {
+        layout(sec); if (!sec._ctx) A.stopScene(sec);
+      });
+    },
+    rest: function (sec) { pinch(sec, 1, false); tilt(sec, REST_ANG); },
+    live: function (sec, ctx) {
+      pinch(sec, 0, false); tilt(sec, 0);
+      ctx.raf(function (t) {
+        var u = A.seg(t, 1.6, 0.8);
+        pinch(sec, u, t > 0.8 && t < 1.9);
+        var ang = -5 * A.seg(t, 5.6, 0.5) + 13 * A.seg(t, 6.6, 0.7);
+        tilt(sec, ang);
+        return t < 7.5;
+      });
+    }
+  });
+})();
+</script>

@@ -1,0 +1,11 @@
+{
+  "name": "aere-app-store-screenshots",
+  "private": true,
+  "description": "Renders the App Store screenshots from shots/*.html with the Mac's Google Chrome.",
+  "scripts": {
+    "render": "node render.cjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.1"
+  }
+}

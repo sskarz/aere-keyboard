@@ -1,0 +1,114 @@
+<section class="scene" id="s-listeners" data-part="voice" data-step="3" data-title="Two listeners" aria-labelledby="s-listeners-h">
+  <div class="words">
+    <p class="kicker">Voice · step 3 of 8</p>
+    <h2 class="h" id="s-listeners-h">Two listeners</h2>
+    <p>The sound goes to Apple's <code>SpeechAnalyzer</code>, which runs two listeners on the same audio at once.</p>
+    <ul class="facts">
+      <li><code>DictationTranscriber</code> is the quick one. It updates about every 0.25 s, 0.3 to 0.5 s behind your voice, and writes the live caption you see in the bar.</li>
+      <li><code>SpeechTranscriber</code> arrives in bursts about once a second, 0.7 to 0.8 s behind. Its text is Apple's answer when you finish.</li>
+    </ul>
+    <p>Nothing goes into the app you're typing in yet. The caption stays in the keyboard's little note until you tap ✓.</p>
+    <p class="files"><code>AereKeyboard/SpeechRecognitionBackends.swift</code></p>
+  </div>
+  <figure class="stage sheet" aria-label="The dictation bar: a cancel button, a note with scribbled ink, a red cursor and the live caption, and a check button. Below, three lanes: what you say, the quick DictationTranscriber a little behind, and SpeechTranscriber further behind in bursts.">
+    <svg viewBox="0 0 540 320" aria-hidden="true" id="lis-svg"></svg>
+    <div class="utter" data-at="caption"></div>
+    <figcaption class="cap">The quick listener writes the caption while you talk. The slower one catches up in bursts.</figcaption>
+  </figure>
+</section>
+<style>
+#s-listeners .lis-dot { fill: var(--dots); }
+#s-listeners .ink.lis-on { stroke: var(--on-ink); }
+#s-listeners #lis-ink { stroke-width: 3.2; }
+#s-listeners .lis-w { transition: opacity .18s var(--move); }
+</style>
+<script>
+(function () {
+  var A = Aere, P = A.pen;
+  var WORDS = [['see', 0], ['you', 0.28], ['at', 0.55], ['5', 0.78], ['actually', 1.0], ['nevermind', 1.62], ['lets', 2.35], ['do', 2.68], ['6', 2.95]];
+  var NOW = 2.6;                                     // the frozen moment the final frame shows, in speech seconds
+  var FAST = { lag: 0.4, every: 0.25 }, SLOW = { lag: 0.75, every: 1 };
+  var INK0 = 102, INK1 = 404;
+  function x(tau) { return 24 + tau * 120; }
+  function lastTick(tau, every) { return Math.floor(tau / every + 1e-6) * every; }
+  function heard(tau, w, lane) { var k = lastTick(tau, lane.every); return k > 0 && k >= w[1] + lane.lag - 1e-6; }
+  function inkTo(tau) { return INK0 + (INK1 - INK0) * Math.min(1, tau / NOW); }
+
+  A.scene('s-listeners', {
+    loop: 9,
+    build: function (sec) {
+      var s = sec.querySelector('#lis-svg');
+
+      // The dictation bar: rough ✕, the dotted note with scribble ink and a red cursor, solid ✓
+      A.ink(s, P.loop(44, 54, 24, 24, 3, 1.06), { d: 0.05, t: 0.4, w: 2.6 });
+      A.ink(s, P.line(36, 46, 52, 62, 4, 0.3), { d: 0.35, t: 0.12, w: 2.6 });
+      A.ink(s, P.line(52, 46, 36, 62, 5, 0.3), { d: 0.45, t: 0.12, w: 2.6 });
+      A.card(s, 84, 20, 370, 70, 10, 6, 0.1, { off: 4 });
+      var dots = A.el('g', { 'class': 'pop', style: '--d:.3s' }, s);
+      for (var dy = 30; dy < 88; dy += 12) for (var dx = 94; dx < 452; dx += 12) A.el('circle', { cx: dx, cy: dy, r: 1.2, 'class': 'lis-dot' }, dots);
+      A.el('path', { id: 'lis-ink', 'class': 'ink', d: P.word(INK0, INK1, 54, 18, 7) }, s);
+      A.el('rect', { id: 'lis-cur', x: INK1 + 8, y: 32, width: 4.5, height: 26, rx: 1.5, 'class': 'fill-red' }, s);
+      A.el('text', { id: 'lis-cap', x: 102, y: 80, 'font-size': 17, 'class': 't-hand' }, s);
+      A.el('circle', { cx: 496, cy: 54, r: 26, 'class': 'fill-ink pop', style: '--d:.3s' }, s);
+      A.ink(s, 'M484 55L493 64L509 45', { c: 'lis-on', d: 0.5, t: 0.25, w: 3.4 });
+
+      // Three lanes on one time line
+      var lanes = [
+        { y: 150, label: 'you say', right: '', cls: 't-hand', size: 19 },
+        { y: 216, label: 'DictationTranscriber', right: 'every ~0.25 s, 0.3–0.5 s behind', cls: '', size: 16, lane: FAST },
+        { y: 282, label: 'SpeechTranscriber', right: 'bursts ~1 s, 0.7–0.8 s behind', cls: '', size: 16, lane: SLOW }
+      ];
+      lanes.forEach(function (L, li) {
+        A.text(s, 16, L.y - 26, L.label, { size: li ? 15 : 15, cls: li ? 't-mono t-bold' : 't-2', d: 0.6 + li * 0.15 });
+        if (L.right) A.text(s, 524, L.y - 26, L.right, { size: 14, anchor: 'end', cls: 't-2', d: 0.65 + li * 0.15 });
+        A.ink(s, P.line(16, L.y + 8, 524, L.y + 8, 20 + li, 0.4), { c: 'faint thin', d: 0.6 + li * 0.15, t: 0.5 });
+        WORDS.forEach(function (w, wi) {
+          var t = A.el('text', { x: x(w[1]).toFixed(1), y: L.y, 'font-size': L.size, 'class': 'lis-w ' + L.cls + (li ? '' : ' t-bold'), 'data-lane': li, 'data-w': wi }, s);
+          t.textContent = w[0];
+        });
+        if (L.lane) {
+          for (var k = 1; k * L.lane.every <= 3.2; k++) {
+            var tx = x(k * L.lane.every);
+            A.el('path', { d: 'M' + tx.toFixed(1) + ' ' + (L.y + 12) + 'V' + (L.y + (L.lane === SLOW ? 22 : 18)), 'class': 'ink ink2 lis-tick', style: 'stroke-width:' + (L.lane === SLOW ? 3 : 1.8), 'data-tau': k * L.lane.every }, s);
+          }
+        }
+      });
+
+      // Now
+      var nowG = A.el('g', { id: 'lis-now' }, s);
+      A.el('path', { d: 'M0 130V172M0 196V238M0 262V304', 'class': 'ink dash thin' }, nowG);
+      A.text(s, 0, 124, 'now', { size: 14, anchor: 'middle', cls: 't-2 t-bold', parent: nowG });
+    },
+    rest: function (sec) { this.show(sec, NOW, true); },
+    show: function (sec, tau, still) {
+      var cap = [];
+      Array.prototype.forEach.call(sec.querySelectorAll('.lis-w'), function (t) {
+        var li = +t.getAttribute('data-lane'), w = WORDS[+t.getAttribute('data-w')];
+        var on = li === 0 ? tau >= w[1] : heard(tau, w, li === 1 ? FAST : SLOW);
+        t.style.opacity = on ? '1' : '0';
+        if (li === 1 && on) cap.push(w[0]);
+      });
+      Array.prototype.forEach.call(sec.querySelectorAll('.lis-tick'), function (p) {
+        p.style.opacity = +p.getAttribute('data-tau') <= tau + 1e-6 ? '1' : '0';
+      });
+      sec.querySelector('#lis-now').setAttribute('transform', 'translate(' + x(tau).toFixed(1) + ' 0)');
+      var c = cap.join(' ');
+      if (c.length > 40) c = '…' + c.slice(c.length - 39);
+      sec.querySelector('#lis-cap').textContent = c;
+      var xe = inkTo(tau);
+      sec.querySelector('#lis-ink').setAttribute('d', xe > INK0 + 6 ? P.word(INK0, xe, 54, 18, 7) : '');
+      sec.querySelector('#lis-cur').setAttribute('x', (Math.max(INK0, xe) + 8).toFixed(1));
+    },
+    live: function (sec, ctx) {
+      var self = this, S0 = 1.0, RATE = 0.6;
+      var cur = sec.querySelector('#lis-cur');
+      ctx.raf(function (t) {
+        var tau = Math.max(0, Math.min(NOW, (t - S0) * RATE));
+        self.show(sec, tau);
+        cur.style.opacity = tau >= NOW ? (Math.floor(t / 0.53) % 2 ? '0' : '1') : '1';
+      });
+      return function () { cur.style.opacity = ''; };
+    }
+  });
+})();
+</script>

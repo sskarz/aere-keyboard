@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>07 Dictate from anywhere</title>
+<link rel="stylesheet" href="../lib/aere.css">
+<script src="../lib/aere.js"></script>
+</head>
+<body>
+<main class="stage">
+  <header class="copy">
+    <h1>Dictate from <span class="mk">anywhere.</span></h1>
+    <p>Action button, Control Center, Lock Screen or Siri. Your words wait in the keyboard, ready to paste.</p>
+  </header>
+</main>
+<script>
+Aere.shot({
+  portrait: function (env) {
+    var d = Aere.place(env); d.src = '../captures/iphone/paste-from-aere.png';
+    return {
+      device: d,
+      cards: [
+        { type: 'zoom', src: '../captures/iphone/anywhere-setup.png', crop: [0, 370, 1320, 1020], at: ['s', 0.5, 0.3], center: true, w: 900, rot: 1.5, r: 46, bg: '#F7F5EF' }
+      ],
+      marks: [
+        { type: 'loop', c: ['s', 0.455, 0.664], rx: 290, ry: 58, w: 8, seed: 4 },
+        { type: 'arrow', pts: [['s', 0.88, 0.5], ['s', 0.93, 0.58], ['s', 0.8, 0.645]], red: true, w: 8, seed: 6, head: 32 }
+      ]
+    };
+  },
+  landscape: function (env) {
+    return {
+      cards: [
+        { type: 'zoom', src: '../captures/iphone/anywhere-setup.png', crop: [0, 370, 1320, 1020], x: 190, y: 640, w: 1240, rot: -1.2, r: 46, bg: '#F7F5EF' },
+        { type: 'zoom', src: '../captures/iphone/anywhere-home.png', crop: [0, 880, 1320, 420], x: 1620, y: 720, w: 1050, rot: 1.5, r: 46, bg: '#F7F5EF' },
+        { type: 'zoom', src: '../captures/iphone/paste-from-aere.png', crop: [0, 1822, 1320, 152], x: 1590, y: 1480, w: 1100, rot: -1.5, r: 46, bg: '#E4E4E9' }
+      ],
+      free: [
+        { html: '<div class="hand" style="font-size:60px">say it from anywhere…</div>', x: 1640, y: 590, rot: -2 },
+        { html: '<div class="hand" style="font-size:60px">…paste it in any app</div>', x: 1660, y: 1770, rot: -2 }
+      ],
+      marks: [
+        { type: 'arrow', pts: [[2150, 1180], [2210, 1300], [2160, 1450]], red: true, w: 8, seed: 6, head: 32 }
+      ]
+    };
+  }
+});
+</script>
+</body>
+</html>

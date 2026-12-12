@@ -1,0 +1,119 @@
+<section class="scene" id="s-symbols" data-part="voice" data-step="5" data-title="Say the symbol" aria-labelledby="s-symbols-h">
+  <div class="words">
+    <p class="kicker">Voice · step 5 of 8</p>
+    <h2 class="h" id="s-symbols-h">Say the symbol</h2>
+    <p>Parakeet writes every spoken command as words. Before cleanup, one pass turns them into symbols. It runs on every engine's final text, so the cleanup and Undo both see the symbols.</p>
+    <ul class="facts">
+      <li>Longer phrases are tried first, so "new paragraph" wins over "new".</li>
+      <li>A punctuation word inside a noun phrase stays a word: "a period", "a trial period", "the period of time".</li>
+      <li>An emoji needs the word "emoji". "laughing emoji" is 😂, though the Unicode name list says 😆. "I was laughing" stays words.</li>
+      <li>After a line break or sentence end it puts in, the next word gets a capital. The rest of the text stays exactly as recognized.</li>
+    </ul>
+    <p class="files"><code>AereKeyboard/SpokenSymbols.swift</code><code>AereKeyboardTests/SpokenSymbolsTests.swift</code></p>
+  </div>
+  <figure class="stage sheet" aria-label="The spoken words laughing emoji, new line and exclamation point turn into an emoji, a line break and an exclamation mark. The words a trial period bounce off a guard and stay words.">
+    <svg viewBox="0 0 540 400" aria-hidden="true" id="symbols-svg"></svg>
+    <div class="utter" data-at="symbols"></div>
+    <figcaption class="cap">Three spoken commands become symbols. "trial period" is a kind of period, so it stays words.</figcaption>
+  </figure>
+</section>
+<style>
+#s-symbols .symbols-fly { opacity: 0; pointer-events: none; }
+#s-symbols.is-live .symbols-fly {
+  animation: symbols-fly .55s var(--move) var(--d, 0s) both;
+  transform-box: fill-box; transform-origin: left center;
+}
+@keyframes symbols-fly {
+  0% { opacity: 0; transform: none; }
+  1% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateX(var(--dx, 380px)) scale(.25); }
+}
+#s-symbols.is-live .symbols-bounce { animation: symbols-bounce 1.05s var(--move) 5.75s both; }
+@keyframes symbols-bounce {
+  0% { transform: none; }
+  42% { transform: translateX(var(--bx, 150px)); }
+  52% { transform: translateX(calc(var(--bx, 150px) - 26px)); }
+  100% { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #s-symbols.is-live .symbols-fly, #s-symbols.is-live .symbols-bounce { animation: none !important; }
+}
+</style>
+<script>
+(function () {
+  var A = Aere, P = A.pen;
+  var ROWS = [
+    { say: 'laughing emoji', sym: '😂', size: 30, note: 'not 😆' },
+    { say: 'new line', sym: '\\n', size: 27, cls: 't-mono t-bold', note: 'line break' },
+    { say: 'exclamation point', sym: '!', size: 34, cls: 't-bold', note: null }
+  ];
+  var ROW_Y = 54, ROW_H = 72, TX = 34;
+
+  function layout(sec) {
+    // Place "period" right after "a trial", and size its bounce so it stops at the guard.
+    var a = sec.querySelector('#symbols-trial'), p = sec.querySelector('#symbols-period'), g = sec.querySelector('#symbols-period-g');
+    if (!a || !p || !a.getComputedTextLength) return;
+    // Fit each red loop to its words.
+    sec.querySelectorAll('#symbols-svg text[data-row]').forEach(function (t) {
+      var i = +t.getAttribute('data-row'), tw = 0;
+      try { tw = t.getComputedTextLength(); } catch (e) { return; }
+      if (!tw) return;
+      var mid = ROW_Y + i * ROW_H + 26, rx = Math.min(140, tw / 2 + 20);
+      sec.querySelector('#symbols-loop' + i).setAttribute('d', P.loop(TX + tw / 2, mid + 1, rx, 26, 30 + i));
+    });
+    var w = 0, pw = 0;
+    try { w = a.getComputedTextLength(); pw = p.getComputedTextLength(); } catch (e) { return; }
+    if (!w) return;
+    var x = TX + w + 9;
+    p.setAttribute('x', x.toFixed(1));
+    g.style.setProperty('--bx', Math.max(40, 354 - (x + pw)).toFixed(0) + 'px');
+  }
+
+  A.scene('s-symbols', {
+    loop: 9,
+    build: function (sec) {
+      var s = sec.querySelector('#symbols-svg');
+      A.text(s, TX, 30, 'Parakeet wrote', { size: 16, cls: 't-2', d: 0.1 });
+      A.text(s, 451, 30, 'what goes in', { size: 16, cls: 't-2', anchor: 'middle', d: 0.1 });
+
+      ROWS.forEach(function (r, i) {
+        var y = ROW_Y + i * ROW_H, mid = y + 26, b = 0.4 + i * 1.25;
+        var t = A.text(s, TX, mid + 9, r.say, { size: 27, cls: 't-hand wr' });
+        t.style.setProperty('--d', (b).toFixed(2) + 's');
+        // A copy of the words that flies into the symbol's card and shrinks away.
+        var f = A.text(s, TX, mid + 9, r.say, { size: 27, cls: 't-hand symbols-fly' });
+        f.style.setProperty('--d', (b + 1.25).toFixed(2) + 's');
+        f.style.setProperty('--dx', (i === 1 ? 392 : 376) + 'px');
+        var lp = A.ink(s, P.loop(150, mid + 1, 136, 27, 30 + i), { c: 'red', d: b + 0.8, t: 0.45, w: 2.6 });
+        t.setAttribute('data-row', i); lp.id = 'symbols-loop' + i;
+        A.ink(s, P.line(310, mid, 372, mid, 40 + i, 0.5), { d: b + 1.2, t: 0.3 });
+        A.ink(s, P.head(376, mid, 0, 10), { d: b + 1.45, t: 0.12 });
+        if (r.note) A.text(s, 342, mid + 26, r.note, { size: 14, cls: 't-2', anchor: 'middle', d: b + 1.5 });
+        A.card(s, 396, y + 2, 112, 48, 12, 50 + i, b + 1.5);
+        A.text(s, 452, mid + (r.size * 0.36), r.sym, { size: r.size, anchor: 'middle', cls: r.cls || '', d: b + 1.7 });
+      });
+
+      // A real word that only sounds like a command.
+      A.ink(s, P.line(20, 268, 520, 268, 60, 0.4), { c: 'faint dash thin', cls: 'pop', d: 4.7 });
+      var y4 = 318;
+      var a = A.text(s, TX, y4 + 9, 'a trial', { size: 27, cls: 't-hand wr' });
+      a.id = 'symbols-trial'; a.style.setProperty('--d', '4.9s');
+      var g = A.el('g', { id: 'symbols-period-g', 'class': 'symbols-bounce' }, s);
+      var p = A.text(s, 132, y4 + 9, 'period', { size: 27, cls: 't-hand wr', parent: g });
+      p.id = 'symbols-period'; p.style.setProperty('--d', '5.15s');
+      // The guard: "trial" before it makes it a noun.
+      A.ink(s, P.line(366, y4 - 26, 364, y4 + 22, 61, 0.4), { d: 5.5, t: 0.25, w: 3.2 });
+      A.text(s, 365, y4 + 44, 'guard', { size: 14, cls: 't-2', anchor: 'middle', d: 5.6 });
+      A.ink(s, P.curve([[346, y4 + 30], [300, y4 + 44], [246, y4 + 40]], 62), { c: 'ink2', d: 6.35, t: 0.35 });
+      A.ink(s, P.head(244, y4 + 40, Math.PI + 0.08, 9), { c: 'ink2', d: 6.65, t: 0.1 });
+      A.text(s, 392, y4 - 6, 'stays words', { size: 18, cls: 't-bold', d: 6.7 });
+      A.text(s, 392, y4 + 16, '"trial" names a', { size: 14, cls: 't-2', d: 6.8 });
+      A.text(s, 392, y4 + 34, 'kind of period', { size: 14, cls: 't-2', d: 6.85 });
+
+      layout(sec);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { layout(sec); });
+    },
+    rest: function (sec) { layout(sec); }
+  });
+})();
+</script>

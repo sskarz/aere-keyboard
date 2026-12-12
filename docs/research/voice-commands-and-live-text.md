@@ -1,0 +1,155 @@
+# Voice: live words in the field, voice commands, edit by voice, spoken formatting, open mic (2026-11-26)
+
+Tier A items A1, A2, A3 and A11 and open mic from `docs/research/capabilities/00-master-list.md`. Code:
+`AereKeyboard/VoiceDictation.swift` (A1, A2, A3, open mic), `AereKeyboard/SpokenFormatting.swift` (A11),
+`Shared/VoiceSettings.swift` (settings), `Aere/VoiceSettingsSection.swift` (Settings › Dictation). Tests:
+`AereKeyboardTests/VoiceDictationTests.swift` (43), `AereKeyboardUITests/VoiceDictationUITests.swift` (4).
+
+## Where it sits in the pipeline
+
+`KeyboardViewModel.finishDictation` → `SpokenSymbols` → **`voiceRouteFinalText`**:
+1. Commands (A2) run, or are dropped from the text.
+2. An instruction (A3) is applied to the selection or the last dictation instead of being typed.
+3. Numbers, lists and emails (A11) are formatted.
+
+Then the cleanup runs (Apple Intelligence or the rules). The cleanup's answer is formatted again; the formatting is
+idempotent. While recording, the live caption also goes to the field (A1) and to the command spotter.
+
+## A1 Live words in the field
+
+- Each caption change becomes `setMarkedText(caption, selectedRange: end)`. It is spaced and cased for where it lands,
+  and numbers and emails are formatted. At the end, `setMarkedText(final)` + `unmarkText()` puts in the final Parakeet +
+  cleanup text in one step. Undo Cleanup still works.
+- **Measured in the iOS 27.3 simulator** (a UIKit text view, the `--notes-test` page):
+  - `documentContextBeforeInput` **leaves marked text out**: it stays the text from before the dictation. So the host
+    check accepts "start context" or "start context + marked words". It gives up (bar caption only, for that field,
+    for the rest of the keyboard session) when the context is anything else twice in a row, e.g. the cursor moved.
+  - **Taking marked words out loses the next `deleteBackward`.** Tried: `setMarkedText("")` + `unmarkText()`, then
+    `insertText("")`, then commit + delete. Each time "delete that" right after left one character (or ate too many).
+  - So a command ("Delete that", "Send", …) and a possible instruction ("Change …" right after a dictation) are
+    **never shown** as marked words. Only real words are, and those end by being committed, never removed. Exception:
+    "Hello. Delete that." in one dictation leaves nothing; the marked "Hello." is cleared at the end. Nothing else is
+    deleted right after, so it is safe.
+  - **An instruction is judged without the commands after it** (`VoiceEditInstruction.mayBeInstruction`), the way the
+    final text is. Fixed 2026-11-30: in open mic, "change Saturday to Sunday" [pause] "stop" became two sentences at
+    "Stop", stopped looking like an instruction and was marked; at the end the marked words were taken out and the
+    edit's first delete was lost, giving "Saunday". It happened on every iPhone, not only the Duo; ✓ was fine because
+    the caption stayed one sentence. A caption that already parses as an instruction (the engine's period inside it,
+    "Change Saturday. To Sunday") isn't marked either. Tests: `OpenMicTests.testOpenMicChangeXToYThenStopEditsExactly`
+    (the fake host loses the delete like UIKit does) and `VoiceDictationUITests.testOpenMicEditByVoiceThenStop`.
+- When the keyboard goes away mid-dictation, the words stay in the field as typed text, with no "Paste Dictation".
+  When the field changes (`documentIdentifier`), the dictation ends.
+- Not in password, code or card fields (no dictation there). Not over a host selection, which an edit may want.
+- Setting: Settings › Dictation › While You Speak › **Show Words in the Text Box** (on).
+
+## A2 Voice commands
+
+| Say | Does |
+|---|---|
+| "delete that" / "delete this" / "scratch that" | removes the last dictation (or the host's selection) |
+| "delete" / "delete last word" | removes the last word |
+| "clear" | removes the last sentence |
+| "clear all" / "delete everything" | empties the field. It goes on while the host shows more text, up to 2 s |
+| "undo" | reverses the last thing Aere did |
+| "stop" | ends dictation, open mic included |
+| "send" | a return, only where the return key is Send. Elsewhere the bar says "Tap Send to send." |
+| "new line" / "new paragraph" | (`SpokenSymbols`, as before) |
+
+- **A command counts only on its own:**
+  - either as a whole sentence of the final text (the engine's period standing for the pause, the same rule as
+    `SpokenSymbols`),
+  - or when the live spotter (`LiveCommandSpotter`) hears it with ≥ 1 s of unchanged caption before and after.
+  - The spotter ends the dictation by itself, so "…see you soon [pause] send [pause]" sends with no ✓.
+  - "I'll send it tomorrow", "delete the photo" and "clear skies" are words.
+- **Inside one dictation:** "Hello there. Delete that. Hi Sam." inserts only "Hi Sam.", and "Hi. Send. How are you?"
+  sends twice.
+- **Exact undo:** `VoiceEditLedger` records what Aere took out and put in at the end of the field. Undo only runs while
+  the field still ends the way Aere left it, so it never eats what the user typed since. It lives in memory and is
+  reset for each field. The bar says "Deleted “…” · Undo", "Cleared last sentence · Undo", "Cleared all · Undo",
+  "Sent", "Nothing to undo".
+- Setting: Settings › Dictation › Voice Commands › **Voice Commands** (on).
+
+## A3 Edit by voice
+
+- **Triggers** (explicit ones first, so a dictated sentence is rarely rewritten):
+  1. The new **Edit** action on a two-thumb selection: the next thing said is the instruction (bar: "Say how to change
+     it").
+  2. A dictation that is *only* an instruction, said right after a dictation (the last dictation still ends the field)
+     or with text selected in the host. Accepted patterns:
+     - "change / replace / swap X to / with Y"
+     - "add a … emoji"
+     - "make it / this / that …", "rewrite / rephrase / shorten it", "turn it into …", "translate it …", "fix the
+       spelling / grammar", "say it more …"
+- **No model needed:** "change X to Y" (the last whole-word match, keeping its capital) and "add a pizza emoji". If X
+  isn't in the text, it's a dictated sentence after all ("Change the oil to synthetic.").
+- **Anything else** goes to Foundation Models on device. The instruction plus the text run under greedy settings and
+  permissive guardrails, with a 10 s cap. The bar shows "Editing…"; the answer is checked (not empty, not a refusal,
+  a sane length) before it replaces the text.
+- **Undo** is in the bar ("Edited · Undo") and spoken ("undo").
+- **Never learned as a fix:** an edit by voice stops "Learn from my fixes" following that dictation (fixed 2026-11-30;
+  before, two "change Saturday to Sunday" edits taught `saturday → Sunday`, applied to every later dictation).
+- **Without Apple Intelligence:**
+  - In the Edit mode, the bar says "Editing needs Apple Intelligence. “Change X to Y” still works."
+  - An instruction said without the Edit mode is typed as said.
+- Setting: Settings › Dictation › Voice Commands › **Edit by Voice** (on). It also shows the Edit action.
+
+## A11 Spoken formatting (ported from Hex, MIT)
+
+- **Numbers as digits:** Hex's `SpokenNumbers` verbatim, apart from the language check. Aere adds one thing: a clock
+  time after "at / by / until / around / before / after / since / from" needs no am / pm ("meet at five thirty" →
+  5:30). Hex left that as said.
+- **Lists:** Hex's `SpokenLists` (English) without its line breaks and "dash" bullets, which `SpokenSymbols` handles.
+  Aere adds a list said without commas, "one milk two eggs" → "1. Milk / 2. Eggs":
+  - every item is 1–3 words;
+  - the first marker starts a clause (or follows "list" / "items");
+  - "one of them", "one more", "one day" stay prose.
+- **Emails:** Hex's "at the rate" / "at sign", plus a plain "at" when:
+  - the domain is a mail provider (gmail, outlook, icloud, …), or
+  - the sentence mentions an email ("my email is sam at acme dot com").
+
+  "I work at google dot com" and "meet me at the office" stay.
+- **Tests:** Hex's guard sentences are tests (44 written as digits, 64 left as said, 50 prose sentences that are no
+  list). Two of Hex's guards changed on purpose: "at three thirty" and "at seven fifteen" are now times.
+- **Where it runs:**
+  - before the cleanup, and on its answer;
+  - on the live words, except lists;
+  - without Apple Intelligence too.
+- Setting: Settings › Dictation › While You Speak › **Write Numbers, Lists and Emails** (on).
+
+## Open mic
+
+- **Turn it on** by double-tapping the mic: a second tap within 0.45 s of the start, on the bar mic or the bottom-row
+  mic key.
+- **While it's on:**
+  - there's no silence stop;
+  - the bar says "Open mic · say “stop” to end" until words arrive;
+  - after a command at a pause, it inserts or acts, then listens again.
+- **The capture stays open** between those dictations (`WebViewDictationEngine.keepsCaptureOpen`). The page keeps
+  capturing, and up to 12 s of audio said in between goes to the next dictation, so the mic indicator doesn't flicker
+  and nothing is lost. A held capture with no new dictation closes after 8 s.
+- **It ends** with "stop", ✓, ✕, leaving the field or hiding the keyboard.
+- Setting: Settings › Dictation › While You Speak › **Double-Tap 🎤 for Open Mic** (on).
+
+## Simulator testing
+
+Debug builds only:
+- `debug.syntheticTranscript` (set by the app's `--synthetic-transcript <script>`) makes dictation "hear" a script:
+  - a word every 0.32 s;
+  - "|" is a 1.6 s pause;
+  - "/" ends one dictation's part.
+
+  The real live path runs: caption, marked text, spotter, open-mic restarts.
+- `--notes-test` shows a Notes-like full-screen text view.
+- `diagnostics.voiceTrace` logs what the host shows at each step.
+- `diagnostics.liveTextSkipHostCheck` turns off the host check.
+
+Demos are in `build/demos/voice/` (gitignored).
+
+## Needs a device
+
+- **The host matrix for marked text** (05 §2.7): Messages, Mail, Notes, Safari, WhatsApp, Slack, Gmail, Notion,
+  Google Docs. Does the context leave marked text out there too, and is the lost-delete quirk the same?
+- **Commands from real speech:** the false-trigger rate, and whether DictationTranscriber's caption is quiet enough at
+  a pause for the 1 s rule.
+- **Foundation Models rewrites in the keyboard**, and their latency.
+- **Open mic on a device:** the held capture's mic indicator, battery, and the gap audio reaching Parakeet.

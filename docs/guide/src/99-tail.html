@@ -1,0 +1,55 @@
+</main>
+
+<script>
+/* Progress line: done scenes are straight ink, the current scene ends in the red cursor, scenes ahead are
+   faint loops (the app's onboarding bar). Then start every scene. */
+(function () {
+  'use strict';
+  var A = window.Aere;
+  document.getElementById('brand-mark').setAttribute('d', A.untangle(0));
+
+  var segs = document.getElementById('segs'), now = document.getElementById('now');
+  var secs = Array.prototype.slice.call(document.querySelectorAll('.scene'));
+  var links = [], lastPart = null;
+  secs.forEach(function (sec, i) {
+    var part = sec.getAttribute('data-part') || '';
+    if (lastPart !== null && part !== lastPart) { var g = document.createElement('span'); g.className = 'gap'; segs.appendChild(g); }
+    lastPart = part;
+    var title = sec.getAttribute('data-title') || sec.id;
+    var a = document.createElement('a');
+    a.className = 'seg ahead'; a.href = '#' + sec.id; a.title = title; a.setAttribute('aria-label', title);
+    var s = A.el('svg', { viewBox: '0 0 40 28', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, a);
+    A.el('path', { d: A.pen.line(1, 14, 39, 14, i + 3, 0.5), 'class': 'ink s-line', 'vector-effect': 'non-scaling-stroke', style: 'stroke-width:3' }, s);
+    var lp = [], T = 2 * Math.PI * 2;
+    for (var t = 0; t <= T; t += 0.2) lp.push([2 + 36 * t / T - 5 * Math.sin(t), 14 - 7 * Math.cos(t) + 7 * 0]);
+    A.el('path', { d: A.pen.curve(lp, i + 9, 0.3), 'class': 'ink faint s-loop', 'vector-effect': 'non-scaling-stroke', style: 'stroke-width:2' }, s);
+    A.el('rect', { x: 36, y: 3, width: 4, height: 22, rx: 1, 'class': 'fill-red s-cur blink always' }, s);
+    segs.appendChild(a);
+    links.push(a);
+  });
+
+  var current = -1;
+  function setCurrent(i) {
+    if (i === current) return;
+    current = i;
+    links.forEach(function (a, k) {
+      a.classList.toggle('done', k < i); a.classList.toggle('here', k === i); a.classList.toggle('ahead', k > i);
+      if (k === i) a.setAttribute('aria-current', 'step'); else a.removeAttribute('aria-current');
+    });
+    var sec = secs[i];
+    now.textContent = sec ? (sec.getAttribute('data-title') || '') : '';
+  }
+  function update() {
+    var mid = window.innerHeight * 0.45, best = 0;
+    for (var i = 0; i < secs.length; i++) { if (secs[i].getBoundingClientRect().top <= mid) best = i; }
+    setCurrent(best);
+  }
+  var queued = false;
+  window.addEventListener('scroll', function () { if (!queued) { queued = true; requestAnimationFrame(function () { queued = false; update(); }); } }, { passive: true });
+  window.addEventListener('resize', update);
+  update();
+
+  A.start();
+  if (location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+})();
+</script>

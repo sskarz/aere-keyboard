@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# The gate before a change is done: the unit tests once, the UI suite on a regular iPhone and on the iPhone Duo
+# closed AND unfolded (the inner display, split keyboard), and the device build.
+#
+#   scripts/verify.sh <duo udid> <iphone udid>        (or DUO_SIM_ID=… IPHONE_SIM_ID=… scripts/verify.sh)
+#
+# Use your own simulators (several agents share this Mac), each prepared once with scripts/prepare-sim.sh, e.g.
+#   xcrun simctl create "Me-Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo com.apple.CoreSimulator.SimRuntime.iOS-27-3
+#   xcrun simctl create "Me-17Pro" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-3
+#   scripts/prepare-sim.sh <udid> build/verify     (for each)
+# ONLY=unfolded|closed|iphone|unit runs one step (the build always runs). Logs and results: build/verify/logs.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+DUO="${1:-${DUO_SIM_ID:-}}"
+IPHONE="${2:-${IPHONE_SIM_ID:-}}"
+if [[ -z "$DUO" || -z "$IPHONE" ]]; then
+  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+fi
+DD="${DERIVED_DATA:-build/verify}"
+LOGS="$DD/logs"
+mkdir -p "$LOGS"
+ONLY="${ONLY:-}"
+FAILED=()
+
+want() { [[ -z "$ONLY" || "$ONLY" == "$1" ]]; }
+
+# run <label> <udid> [ENV=value ...] -- <xcodebuild test-without-building args>
+run_tests() {
+  local label="$1" udid="$2"; shift 2
+  local envs=()
+  while [[ "$1" != "--" ]]; do envs+=("$1"); shift; done
+  shift
+  echo "==> $label"
+  rm -rf "$LOGS/$label.xcresult"
+  if env ${envs[@]+"${envs[@]}"} xcodebuild test-without-building -project Aere.xcodeproj -scheme Aere \
+      -destination "id=$udid" -derivedDataPath "$DD" -test-timeouts-enabled YES \
+      -default-test-execution-time-allowance 120 -collect-test-diagnostics never -resultBundlePath "$LOGS/$label.xcresult" "$@" \
+      > "$LOGS/$label.log" 2>&1; then
+    echo "    ok: $(grep -E 'Executed [0-9]+ tests?' "$LOGS/$label.log" | tail -1 | sed 's/^[[:space:]]*//')"
+  else
+    FAILED+=("$label")
+    echo "    FAILED: $(grep -E 'Executed [0-9]+ tests?' "$LOGS/$label.log" | tail -1 | sed 's/^[[:space:]]*//') (log: $LOGS/$label.log)"
+    grep -E ': error: ' "$LOGS/$label.log" | sed 's#^.*/AereKeyboard[A-Za-z]*Tests/##' | sort -u | head -15 | sed 's/^/      /'
+  fi
+}
+
+# The fake dictation session (Debug builds) that the dictation bar test needs, set in the App Group from here.
+group_prefs() {
+  echo "$(xcrun simctl get_app_container "$1" com.sanskarthapa.aere group.com.sanskarthapa.aere)/Library/Preferences/group.com.sanskarthapa.aere"
+}
+fake_dictation() { # <udid> on|off
+  local prefs; prefs="$(group_prefs "$1")"
+  if [[ "$2" == on ]]; then
+    xcrun simctl spawn "$1" defaults write "$prefs" debug.syntheticDictationStyle -string scribble
+    xcrun simctl spawn "$1" defaults write "$prefs" debug.syntheticCaption -string "the scribble note across the whole keyboard"
+    xcrun simctl spawn "$1" defaults write "$prefs" debug.syntheticInsertCaption -bool true # ✓ inserts the caption (MyWordsUITests)
+  else
+    xcrun simctl spawn "$1" defaults delete "$prefs" debug.syntheticDictationStyle 2>/dev/null || true
+    xcrun simctl spawn "$1" defaults delete "$prefs" debug.syntheticCaption 2>/dev/null || true
+    xcrun simctl spawn "$1" defaults delete "$prefs" debug.syntheticInsertCaption 2>/dev/null || true
+  fi
+}
+trap 'fake_dictation "$DUO" off 2>/dev/null; fake_dictation "$IPHONE" off 2>/dev/null' EXIT
+
+for udid in "$DUO" "$IPHONE"; do
+  xcrun simctl boot "$udid" 2>/dev/null || true
+  xcrun simctl bootstatus "$udid" -b > /dev/null
+  xcrun simctl spawn "$udid" defaults write com.apple.preferences.sounds keyboard-audio -bool false
+done
+
+echo "==> Build for testing (signed: the App Group needs it)"
+if ! xcodebuild build-for-testing -project Aere.xcodeproj -scheme Aere -destination "id=$DUO" -derivedDataPath "$DD" \
+    > "$LOGS/build.log" 2>&1; then
+  echo "    FAILED (log: $LOGS/build.log)"; grep -E 'error:' "$LOGS/build.log" | sort -u | head; exit 1
+fi
+
+DICTATION_TEST="-only-testing:AereKeyboardUITests/DuoUnfoldedKeyboardTests/testDictationBarSpansTheFullWidth"
+WORDS_TEST="-only-testing:AereKeyboardUITests/MyWordsUITests/testAFixMadeTwiceIsAppliedToTheNextDictation"
+for posture in open closed; do
+  label=$([[ $posture == open ]] && echo unfolded || echo closed)
+  want "$label" || continue
+  run_tests "ui-duo-$label" "$DUO" TEST_RUNNER_DUO_POSTURE=$posture -- -only-testing:AereKeyboardUITests
+  fake_dictation "$DUO" on
+  run_tests "ui-duo-$label-dictation-bar" "$DUO" TEST_RUNNER_DUO_POSTURE=$posture -- "$DICTATION_TEST" "$WORDS_TEST"
+  fake_dictation "$DUO" off
+done
+if want iphone; then
+  run_tests ui-iphone "$IPHONE" -- -only-testing:AereKeyboardUITests
+fi
+if want unit; then
+  run_tests unit "$IPHONE" -- -only-testing:AereKeyboardTests
+fi
+
+echo "==> Device (iphoneos) build"
+if xcodebuild build -project Aere.xcodeproj -scheme Aere -configuration Debug -sdk iphoneos \
+    -destination 'generic/platform=iOS' -derivedDataPath "$DD" CODE_SIGNING_ALLOWED=NO > "$LOGS/device-build.log" 2>&1; then
+  echo "    ok"
+else
+  FAILED+=(device-build); echo "    FAILED (log: $LOGS/device-build.log)"
+fi
+
+echo ""
+if (( ${#FAILED[@]} )); then
+  echo "FAILED: ${FAILED[*]}"
+  exit 1
+fi
+echo "ALL CHECKS PASSED (unit tests, UI tests on the iPhone and the iPhone Duo closed + unfolded, device build)."

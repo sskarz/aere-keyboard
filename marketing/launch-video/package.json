@@ -1,0 +1,17 @@
+{
+  "name": "aere-launch-video",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render:vertical": "remotion render src/index.ts Vertical out/Vertical.mp4 --codec=h264 --pixel-format=yuv420p --crf=18",
+    "render:landscape": "remotion render src/index.ts Landscape out/Landscape.mp4 --codec=h264 --pixel-format=yuv420p --crf=18",
+    "render": "npm run render:vertical && npm run render:landscape"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.543",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "remotion": "^4.0.543"
+  }
+}

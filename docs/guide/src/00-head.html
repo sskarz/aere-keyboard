@@ -1,0 +1,535 @@
+<title>Inside Aere</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Newsreader:ital,opsz,wght@1,6..72,600;1,6..72,700&family=Nunito:wght@400;600;700&display=swap">
+<style>
+/* Layout: one column of "scenes" down a page of dot-grid paper; at >=920px each scene is words beside a
+   paper "stage" card, alternating sides. A sticky progress line (the onboarding bar) runs across the top.
+   Tokens mirror Aere/Scribble/ScribbleKit.swift: marker ink on warm paper, one red pen, checker shadows. */
+:root {
+  --paper: #F7F5EF;
+  --card: #FFFDF8;
+  --ink: #151515;
+  --ink-2: #5B5953;
+  --faint: #BDB9AF;
+  --accent: #C92A2A;
+  --dots: #D9D5CB;
+  --on-ink: #F7F5EF;
+
+  --serif: ui-serif, "New York", "Newsreader", "Iowan Old Style", Palatino, Georgia, serif;
+  --round: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --hand: "Noteworthy", "Caveat", "Bradley Hand", "Segoe Print", cursive;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --pen: cubic-bezier(.3, 0, .2, 1);
+  --move: cubic-bezier(.6, 0, .2, 1);
+  --checker: repeating-conic-gradient(var(--ink) 0 25%, transparent 0 50%) 0 0 / 3px 3px;
+  --rough: 18px 12px 20px 14px / 14px 20px 12px 18px;
+  --rough-sm: 12px 8px 13px 9px / 9px 13px 8px 12px;
+  --nav-h: 52px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #141413; --card: #1D1D1B; --ink: #F2F0E8; --ink-2: #A8A59C; --faint: #4D4B46;
+    --accent: #FF6B6B; --dots: #2E2D2A; --on-ink: #141413; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #141413; --card: #1D1D1B; --ink: #F2F0E8; --ink-2: #A8A59C; --faint: #4D4B46;
+  --accent: #FF6B6B; --dots: #2E2D2A; --on-ink: #141413; color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: calc(var(--nav-h) + env(safe-area-inset-top, 0px) + 12px); }
+body {
+  margin: 0;
+  font: 17px/1.55 var(--round);
+  color: var(--ink);
+  background-color: var(--paper);
+  background-image: radial-gradient(circle at 9px 9px, var(--dots) 1.1px, transparent 1.7px);
+  background-size: 18px 18px;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--paper); }
+::selection { background: var(--accent); color: var(--card); }
+a { color: var(--ink); text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+a:hover { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Page ---------- */
+.page {
+  max-width: 1180px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 8px 80px;
+}
+
+/* ---------- Type ---------- */
+.h, h1, h2, h3 { font-family: var(--serif); font-style: italic; font-weight: 700; letter-spacing: -0.015em; line-height: 1.06; text-wrap: balance; margin: 0; }
+h2.h { font-size: clamp(30px, 4.2vw, 40px); }
+h3 { font-size: 22px; font-weight: 600; }
+.h::after {
+  content: ""; display: block; width: min(3.4em, 60%); height: .22em; margin-top: .14em;
+  background: var(--accent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 12' preserveAspectRatio='none'%3E%3Cpath d='M3 8 C30 4 60 9 88 5 S112 6 117 4' fill='none' stroke='black' stroke-width='4.2' stroke-linecap='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 12' preserveAspectRatio='none'%3E%3Cpath d='M3 8 C30 4 60 9 88 5 S112 6 117 4' fill='none' stroke='black' stroke-width='4.2' stroke-linecap='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+.is-live .h::after { animation: wr .55s var(--pen) .25s both; }
+p { margin: 0; }
+code, .mono { font-family: var(--mono); font-size: .84em; }
+.words code {
+  padding: 1px 6px; border: 1.5px solid var(--faint); border-radius: var(--rough-sm);
+  background: var(--card); white-space: nowrap;
+}
+.hand { font-family: var(--hand); font-weight: 700; }
+.red { color: var(--accent); }
+
+/* ---------- Scenes ---------- */
+.scene {
+  display: grid; gap: 28px; align-items: center;
+  padding-block: clamp(48px, 8vw, 96px);
+}
+@media (min-width: 920px) {
+  .scene { grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr); gap: 56px; }
+  .scene.flip > .words { order: 2; }
+}
+.words { display: grid; gap: 14px; min-width: 0; max-width: 62ch; }
+.words > p { color: var(--ink); }
+.words > p + p { color: var(--ink); }
+.kicker { font: 600 14px/1.3 var(--round); color: var(--ink-2); letter-spacing: .02em; }
+.facts { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.facts li { position: relative; padding-left: 22px; color: var(--ink); }
+.facts li::before {
+  content: ""; position: absolute; left: 2px; top: .72em; width: 12px; height: 3px; border-radius: 3px;
+  background: var(--ink); transform: rotate(-4deg);
+}
+.files { display: flex; flex-wrap: wrap; gap: 6px; font-size: 15px; color: var(--ink-2); }
+.files code { font-size: 12.5px; }
+.note { font: 700 20px/1.2 var(--hand); color: var(--ink-2); }
+
+/* ---------- Paper surfaces ---------- */
+.sheet { position: relative; isolation: isolate; border: 2px solid var(--ink); border-radius: var(--rough); }
+.sheet::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--card); }
+.sheet::before {
+  content: ""; position: absolute; inset: -2px; z-index: -1; transform: translate(6px, 6px);
+  border-radius: inherit; background: var(--checker);
+}
+.stage { margin: 0; padding: 18px 18px 14px; min-width: 0; display: grid; gap: 10px; }
+.stage > svg { display: block; width: 100%; height: auto; overflow: visible; }
+.cap { font-size: 14px; color: var(--ink-2); line-height: 1.4; padding-right: 84px; }
+.replay {
+  position: absolute; right: 12px; bottom: 10px;
+  font: 600 13px/1 var(--round); color: var(--ink); background: var(--card);
+  border: 1.5px solid var(--faint); border-radius: 12px 8px 13px 9px / 9px 13px 8px 12px;
+  padding: 7px 11px 7px 9px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center;
+}
+.replay:hover { border-color: var(--ink); }
+.replay svg { width: 14px; height: 14px; }
+.reduce .replay { display: none; }
+.reduce .cap { padding-right: 0; }
+
+/* Chips: rough capsules, like the dictation bar's. Active = card face + ink outline. */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  font: 600 14px/1 var(--round); color: var(--ink-2); background: transparent;
+  border: 1.75px solid var(--faint); border-radius: 999px 900px 999px 920px / 920px 999px 900px 999px;
+  padding: 8px 13px; cursor: pointer; text-decoration: none; display: inline-flex; gap: 6px; align-items: center;
+}
+.chip:hover { color: var(--ink); border-color: var(--ink-2); }
+.chip[aria-pressed="true"], .chip.on { color: var(--ink); background: var(--card); border-color: var(--ink); }
+
+/* The utterance strip under Voice stages. */
+.utter {
+  display: grid; gap: 2px; padding: 10px 12px; border: 1.5px dashed var(--faint);
+  border-radius: var(--rough-sm); background: var(--paper);
+}
+.utter b { font: 600 12px/1.2 var(--round); color: var(--ink-2); letter-spacing: .03em; }
+.utter span { font: 700 19px/1.3 var(--hand); color: var(--ink); overflow-wrap: anywhere; }
+.utter .nl { display: inline-block; font: 600 13px/1 var(--round); color: var(--ink-2); border: 1.25px solid var(--faint); border-radius: 5px; padding: 1px 4px; margin: 0 3px; vertical-align: 2px; }
+.utter .tbd { color: var(--faint); }
+
+/* ---------- SVG vocabulary ---------- */
+.ink { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.ink.red { stroke: var(--accent); }
+.ink.faint { stroke: var(--faint); }
+.ink.ink2 { stroke: var(--ink-2); }
+.ink.thin { stroke-width: 1.4; }
+.ink.dash { stroke-dasharray: 4 6; }
+.fill-card { fill: var(--card); }
+.fill-paper { fill: var(--paper); }
+.fill-ink { fill: var(--ink); }
+.fill-red { fill: var(--accent); }
+.fill-faint { fill: var(--faint); }
+.fill-chk { fill: url(#chk); }
+svg text { fill: var(--ink); font-family: var(--round); }
+svg .t-serif { font-family: var(--serif); font-style: italic; font-weight: 700; }
+svg .t-hand { font-family: var(--hand); font-weight: 700; }
+svg .t-mono { font-family: var(--mono); }
+svg .t-bold { font-weight: 700; }
+svg .t-2 { fill: var(--ink-2); }
+svg .t-faint { fill: var(--faint); }
+svg .t-red { fill: var(--accent); }
+svg .t-on { fill: var(--on-ink); }
+
+/* ---------- Motion utilities: base = final frame; animate only while .is-live ---------- */
+.is-live .draw { stroke-dasharray: 1 2; animation: draw var(--t, .8s) var(--pen) var(--d, 0s) both; }
+.is-live .pop { animation: pop var(--t, .45s) var(--move) var(--d, 0s) both; transform-box: fill-box; transform-origin: center; }
+.is-live .wr { animation: wr var(--t, .7s) var(--pen) var(--d, 0s) both; }
+.out { opacity: 0; }
+.is-live .out { animation: out var(--t, .4s) var(--move) var(--d, 0s) both; }
+.is-live .blink, .blink.always { animation: blink 1.06s steps(1) infinite; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes wr { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes blink { 0% { opacity: 1; } 50% { opacity: 0; } }
+
+/* ---------- Progress line (the onboarding bar) ---------- */
+.progress {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20;
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  border-bottom: 1.5px solid var(--faint);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+@supports not (background: color-mix(in srgb, red 50%, blue)) { .progress { background: var(--paper); } }
+.progress .row { max-width: 1180px; margin: 0 auto; height: var(--nav-h); display: flex; align-items: center; gap: 14px; }
+.brand { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: var(--ink); font: italic 700 19px/1 var(--serif); white-space: nowrap; }
+.brand svg { width: 26px; height: 26px; }
+.segs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 3px; height: 28px; }
+.segs .gap { width: 10px; flex: none; }
+.seg { flex: 1; min-width: 0; height: 100%; position: relative; display: block; }
+.seg svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.seg .s-line, .seg .s-loop, .seg .s-cur { display: none; }
+.seg.done .s-line, .seg.here .s-line { display: inline; }
+.seg.ahead .s-loop { display: inline; }
+.seg.here .s-cur { display: inline; }
+.seg:hover .s-loop { stroke: var(--ink-2); }
+.seg:focus-visible { outline-offset: 1px; }
+.now { font: 600 14px/1.2 var(--round); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30%; }
+@media (max-width: 640px) {
+  .brand span { display: none; }
+  .now { display: none; }
+}
+
+/* ---------- Part dividers ---------- */
+.part { padding-block: clamp(56px, 9vw, 110px) 8px; display: grid; gap: 12px; max-width: 760px; }
+.part .kicker { font-size: 15px; }
+.part h2 { font-size: clamp(40px, 7vw, 76px); line-height: 1.02; }
+.part p { font-size: 19px; color: var(--ink-2); max-width: 54ch; }
+.part svg { width: min(620px, 100%); height: auto; display: block; margin-top: 10px; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .is-live .draw, .is-live .pop, .is-live .wr, .is-live .out, .is-live .h::after { animation: none !important; }
+}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <pattern id="chk" width="3" height="3" patternUnits="userSpaceOnUse">
+      <rect width="1.5" height="1.5" class="fill-ink"></rect><rect x="1.5" y="1.5" width="1.5" height="1.5" class="fill-ink"></rect>
+    </pattern>
+  </defs>
+</svg>
+
+<script>
+/* Runtime for the guide. Ported from website/site.js: seeded noise, the "pen" that makes hand-drawn SVG
+   paths, the untangle (ScribbleUntangle.points), plus the scene lifecycle every scene registers with. */
+(function () {
+  'use strict';
+  var NS = 'http://www.w3.org/2000/svg';
+  var reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  function hash(n, s) {
+    var x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul((s + 0x632be5ab) | 0, 0xc2b2ae35);
+    x ^= x >>> 15; x = Math.imul(x, 0x2c1b3c6d); x ^= x >>> 12; x = Math.imul(x, 0x297a2d39); x ^= x >>> 15;
+    return (x >>> 0) / 4294967295 * 2 - 1;
+  }
+  function noise(x, s) { var i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(i, s) * (1 - u) + hash(i + 1, s) * u; }
+  function clamp(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+  function smooth(x) { return x * x * (3 - 2 * x); }
+  function seg(t, a, d) { return smooth(clamp((t - a) / d)); }
+  function r1(n) { return Math.round(n * 10) / 10; }
+  function poly(p) { var d = 'M' + r1(p[0][0]) + ' ' + r1(p[0][1]); for (var i = 1; i < p.length; i++) d += 'L' + r1(p[i][0]) + ' ' + r1(p[i][1]); return d; }
+  function curve(p) {
+    if (p.length < 3) return poly(p);
+    var d = 'M' + r1(p[0][0]) + ' ' + r1(p[0][1]);
+    for (var i = 0; i < p.length - 1; i++) {
+      var p0 = p[i - 1] || p[i], a = p[i], b = p[i + 1], p3 = p[i + 2] || b;
+      d += 'C' + r1(a[0] + (b[0] - p0[0]) / 6) + ' ' + r1(a[1] + (b[1] - p0[1]) / 6) + ' ' + r1(b[0] - (p3[0] - a[0]) / 6) + ' ' + r1(b[1] - (p3[1] - a[1]) / 6) + ' ' + r1(b[0]) + ' ' + r1(b[1]);
+    }
+    return d;
+  }
+  function along(pts, step) {
+    var out = [], s = 0;
+    for (var i = 0; i < pts.length - 1; i++) {
+      var a = pts[i], b = pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < 1e-6) continue;
+      var n = Math.max(1, Math.ceil(L / step));
+      for (var k = 0; k < n; k++) { var u = k / n; out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, s + L * u]); }
+      s += L;
+    }
+    var z = pts[pts.length - 1]; out.push([z[0], z[1], s]);
+    return out;
+  }
+  function wob(dense, seed, amp, wl) {
+    wl = wl || 46;
+    return dense.map(function (p, i) {
+      var a = dense[Math.max(0, i - 1)], b = dense[Math.min(dense.length - 1, i + 1)];
+      var nx = a[1] - b[1], ny = b[0] - a[0], l = Math.hypot(nx, ny) || 1;
+      var o = amp * (noise(p[2] / wl, seed) * 0.78 + noise(p[2] / wl * 2.7 + 17.3, seed + 101) * 0.22);
+      return [p[0] + nx / l * o, p[1] + ny / l * o];
+    });
+  }
+  function rough(pts, seed, amp, step) { return curve(wob(along(pts, step || 9), seed, amp == null ? 0.9 : amp)); }
+
+  var pen = {
+    /* Straight-ish marker line from (x1,y1) to (x2,y2); bow bends it. */
+    line: function (x1, y1, x2, y2, seed, amp, bow) {
+      var pts = [], n = 6;
+      for (var i = 0; i <= n; i++) {
+        var u = i / n, b = (bow || 0) * Math.sin(u * Math.PI), nx = -(y2 - y1), ny = x2 - x1, l = Math.hypot(nx, ny) || 1;
+        pts.push([x1 + (x2 - x1) * u + nx / l * b, y1 + (y2 - y1) * u + ny / l * b]);
+      }
+      return rough(pts, seed || 1, amp == null ? 0.7 : amp);
+    },
+    /* Rounded rectangle in one stroke that overshoots its start, like the app's InkPen.roughRect. */
+    box: function (x, y, w, h, r, seed, amp) {
+      r = Math.min(r, w / 2, h / 2);
+      var p = [[x + r + 3, y + 0.6], [x + w - r, y]];
+      function arc(cx, cy, a0) { for (var k = 1; k <= 4; k++) { var a = a0 + k / 4 * Math.PI / 2; p.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } }
+      arc(x + w - r, y + r, -Math.PI / 2); p.push([x + w, y + h - r]);
+      arc(x + w - r, y + h - r, 0); p.push([x + r, y + h]);
+      arc(x + r, y + h - r, Math.PI / 2); p.push([x, y + r]);
+      arc(x + r, y + r, Math.PI); p.push([x + r + Math.min(16, w * 0.3), y - 1.4]);
+      return rough(p, seed || 1, amp == null ? 0.9 : amp);
+    },
+    /* Exact rounded rect, for fills and checker shadows. */
+    rect: function (x, y, w, h, r) {
+      r = Math.min(r || 0, w / 2, h / 2);
+      return 'M' + (x + r) + ' ' + y + 'H' + (x + w - r) + 'A' + r + ' ' + r + ' 0 0 1 ' + (x + w) + ' ' + (y + r) + 'V' + (y + h - r) + 'A' + r + ' ' + r + ' 0 0 1 ' + (x + w - r) + ' ' + (y + h) + 'H' + (x + r) + 'A' + r + ' ' + r + ' 0 0 1 ' + x + ' ' + (y + h - r) + 'V' + (y + r) + 'A' + r + ' ' + r + ' 0 0 1 ' + (x + r) + ' ' + y + 'Z';
+    },
+    /* A loop circling something: a little more than one turn. */
+    loop: function (cx, cy, rx, ry, seed, turns, start) {
+      turns = turns || 1.14; start = start == null ? -2.3 : start;
+      var p = [], end = start + turns * Math.PI * 2, tilt = -0.06;
+      for (var t = start; t <= end; t += 0.07) {
+        var k = 1 + 0.05 * noise(t * 0.9, seed || 1) - 0.05 * (t - start) / (Math.PI * 2);
+        var ex = rx * k * Math.cos(t), ey = ry * k * Math.sin(t);
+        p.push([cx + ex * Math.cos(tilt) - ey * Math.sin(tilt), cy + ex * Math.sin(tilt) + ey * Math.cos(tilt)]);
+      }
+      return curve(p);
+    },
+    /* Cursive squiggle standing in for a handwritten word (baseline y, height h). */
+    word: function (x1, x2, y, h, seed) {
+      var n = Math.max(2, Math.round((x2 - x1) / (h * 0.95))), T = n * Math.PI * 2, p = [];
+      for (var t = 0; t <= T + 1e-6; t += 0.22) {
+        var amp = 0.85 + 0.25 * noise(t * 0.4, seed || 1);
+        p.push([x1 + (x2 - x1) * t / T - h * 0.24 * Math.sin(t), y - h * 0.5 * (1 - Math.cos(t)) * amp]);
+      }
+      return curve(p);
+    },
+    /* Scribble-out zig-zag across a box. */
+    zig: function (x, y, w, h, n, seed) {
+      var p = [];
+      for (var i = 0; i <= n; i++) { var j = hash(i, seed || 1); p.push([x + w * i / n + j * w / n * 0.25, (i % 2 ? y + h : y) + j * h * 0.12]); }
+      return poly(p);
+    },
+    /* Smooth hand-drawn curve through points [[x,y],…]. */
+    curve: function (pts, seed, amp) { return rough(pts, seed || 1, amp == null ? 0.5 : amp, 7); },
+    /* Arrow head at (x,y) pointing along angle ang. */
+    head: function (x, y, ang, len) {
+      len = len || 10;
+      var a1 = ang + Math.PI * 0.82, a2 = ang - Math.PI * 0.82;
+      return 'M' + r1(x + len * Math.cos(a1)) + ' ' + r1(y + len * Math.sin(a1)) + 'L' + r1(x) + ' ' + r1(y) + 'L' + r1(x + len * Math.cos(a2)) + ' ' + r1(y + len * Math.sin(a2));
+    },
+    cloud: function (cx, cy, rx, ry, seed) {
+      var p = [], bumps = 6;
+      for (var t = -Math.PI; t <= Math.PI + 0.4; t += 0.05) {
+        var bottom = Math.sin(t) > 0.35;
+        var k = 1 + (bottom ? 0.03 : 0.2 * Math.abs(Math.sin(t * bumps / 2))) + 0.03 * noise(t * 2, seed || 1);
+        p.push([cx + rx * k * Math.cos(t), cy + ry * k * Math.sin(t) * (bottom ? 0.8 : 1)]);
+      }
+      return curve(p);
+    }
+  };
+
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  /* A drawable stroke. o: { c: 'red'|'faint'|'thin'|'ink2'|'dash' (space-separated ok), w, d (delay s), t (duration s), cls ('draw' default; '' for static), parent } */
+  function ink(svg, d, o) {
+    o = o || {};
+    var p = el('path', { d: d, 'class': 'ink ' + (o.c || '') + ' ' + (o.cls == null ? 'draw' : o.cls), pathLength: 1 }, o.parent || svg);
+    if (o.d != null) p.style.setProperty('--d', (+o.d).toFixed(2) + 's');
+    if (o.t != null) p.style.setProperty('--t', (+o.t).toFixed(2) + 's');
+    if (o.w) p.style.strokeWidth = o.w;
+    return p;
+  }
+  /* A filled shape (class e.g. 'fill-card', 'fill-chk', 'fill-ink'), popping in at delay d. */
+  function shape(svg, d, cls, delay, parent) {
+    var p = el('path', { d: d, 'class': cls + ' pop' }, parent || svg);
+    if (delay != null) p.style.setProperty('--d', (+delay).toFixed(2) + 's');
+    return p;
+  }
+  /* Text. o: { size, anchor, cls ('t-hand' 't-serif' 't-mono' 't-2' 't-red' …), d (delay; adds .pop), parent } */
+  function text(svg, x, y, s, o) {
+    o = o || {};
+    var t = el('text', { x: x, y: y, 'class': (o.cls || '') + (o.d != null ? ' pop' : ''), 'font-size': o.size || 14, 'text-anchor': o.anchor || 'start' }, o.parent || svg);
+    t.textContent = s;
+    if (o.d != null) t.style.setProperty('--d', (+o.d).toFixed(2) + 's');
+    return t;
+  }
+  /* Paper card: checker shadow + face, then the outline draws on. */
+  function card(svg, x, y, w, h, r, seed, d, o) {
+    o = o || {};
+    var off = o.off == null ? 5 : o.off;
+    shape(svg, pen.rect(x + off, y + off, w, h, r), 'fill-chk', d == null ? null : d + 0.3, o.parent);
+    shape(svg, pen.rect(x, y, w, h, r), o.face || 'fill-card', d, o.parent);
+    return ink(svg, pen.box(x, y, w, h, r, seed), { d: d, t: o.t || 0.7, w: o.w, parent: o.parent });
+  }
+
+  /* The untangle: u 0 = the logo's loops, 1 = pulled straight. Ends at (724, 512); cursor rect 744,342,56,340. */
+  function untangle(u, mess, seed, spin, boil) {
+    var x0 = 236, adv = 21, d0 = 214, tEnd = 5 * Math.PI, mid = 512, pts = [];
+    mess = mess || 0; seed = seed || 3; spin = spin || 0;
+    for (var t = 0; t <= tEnd + 1e-4; t += 0.05) {
+      var s = t / tEnd, pulled = smooth(clamp(u * 1.8 - (1 - s) * 0.8)), m = mess * (1 - pulled);
+      var d = d0 * Math.pow(1 - s, 0.55) * (1 - pulled);
+      d *= 1 + m * 0.22 * noise(t * 0.55, seed);
+      var a = t + spin;
+      var x = x0 + adv * t - d * Math.sin(a) * 0.42 + m * 18 * noise(t * 0.8, seed + 7);
+      var y = mid - d * Math.cos(a) + m * 12 * noise(t * 0.9, seed + 13);
+      if (boil != null) { x += 4 * (1 - pulled) * noise(t * 1.9, boil * 31 + 5); y += 4 * (1 - pulled) * noise(t * 2.3, boil * 37 + 9); }
+      pts.push([x, y]);
+    }
+    pts.push([724, mid]);
+    return poly(pts);
+  }
+
+  /* ---------------- Scene lifecycle ---------------- */
+  var scenes = {};
+  function makeCtx() {
+    var timers = [], intervals = [], rafs = [], ctx = { alive: true, t0: performance.now() };
+    ctx.after = function (ms, fn) { var id = setTimeout(function () { if (ctx.alive) fn(); }, ms); timers.push(id); return id; };
+    ctx.every = function (ms, fn) { var id = setInterval(function () { if (ctx.alive) fn(); }, ms); intervals.push(id); return id; };
+    ctx.sleep = function (ms) { return new Promise(function (res) { ctx.after(ms, res); }); };
+    /* fn(seconds since start, dt); return false to stop. */
+    ctx.raf = function (fn) {
+      var last = performance.now(), start = last;
+      function tick(now) {
+        if (!ctx.alive) return;
+        var r = fn((now - start) / 1000, (now - last) / 1000); last = now;
+        if (r !== false) rafs.push(requestAnimationFrame(tick));
+      }
+      rafs.push(requestAnimationFrame(tick));
+    };
+    ctx.stop = function () {
+      ctx.alive = false;
+      timers.forEach(clearTimeout); intervals.forEach(clearInterval); rafs.forEach(cancelAnimationFrame);
+    };
+    return ctx;
+  }
+  function scene(id, opts) { scenes[id] = opts || {}; }
+
+  function startScene(sec) {
+    var o = scenes[sec.id] || {};
+    stopScene(sec);
+    void sec.offsetWidth;              // restart CSS animations
+    sec.classList.add('is-live');
+    var ctx = makeCtx();
+    sec._ctx = ctx;
+    var cleanup = null;
+    try { if (o.live) cleanup = o.live(sec, ctx); } catch (e) { console.error(sec.id, e); }
+    sec._cleanup = typeof cleanup === 'function' ? cleanup : null;
+    var loop = o.loop || +sec.getAttribute('data-loop') || 0;
+    if (loop) ctx.after(loop * 1000, function () { startScene(sec); });
+  }
+  function stopScene(sec) {
+    if (sec._ctx) { sec._ctx.stop(); sec._ctx = null; }
+    if (sec._cleanup) { try { sec._cleanup(); } catch (e) { console.error(sec.id, e); } sec._cleanup = null; }
+    sec.classList.remove('is-live');
+    var o = scenes[sec.id] || {};
+    if (o.rest) { try { o.rest(sec); } catch (e) { console.error(sec.id, e); } }
+  }
+
+  /* The utterance, as it stands after each Voice step. ⏎ marks the spoken "new line". */
+  var UTTER = {
+    none:     { label: 'The sentence so far', text: null },
+    audio:    { label: 'The sentence so far', text: '~ 43 ms packets of sound ~' },
+    caption:  { label: 'Live caption (fast listener)', text: 'um so that was hilarious 😂 ⏎ see you at 5 actually nevermind lets do 6!' },
+    words:    { label: 'Final words (Parakeet)', text: 'um so that was hilarious laughing emoji new line see you at 5 actually nevermind lets do 6 exclamation point' },
+    symbols:  { label: 'After spoken symbols', text: 'um so that was hilarious 😂⏎See you at 5 actually nevermind lets do 6!' },
+    cleanup:  { label: 'After Casual cleanup', text: 'that was hilarious 😂⏎see you at 6!' },
+    insert:   { label: 'In the text field', text: 'That was hilarious 😂⏎see you at 6!' }
+  };
+  function fillUtter(box) {
+    var u = UTTER[box.getAttribute('data-at')] || UTTER.none;
+    box.innerHTML = '';
+    var b = document.createElement('b'); b.textContent = u.label; box.appendChild(b);
+    var s = document.createElement('span');
+    if (!u.text) { s.className = 'tbd'; s.textContent = '(nothing heard yet)'; }
+    else u.text.split('⏎').forEach(function (part, i) {
+      if (i) { var k = document.createElement('i'); k.className = 'nl'; k.textContent = '⏎ new line'; k.setAttribute('aria-label', 'new line'); s.appendChild(k); }
+      s.appendChild(document.createTextNode(part));
+    });
+    box.appendChild(s);
+  }
+
+  function start() {
+    var root = document.documentElement;
+    if (reduce) root.classList.add('reduce');
+    document.querySelectorAll('.utter[data-at]').forEach(fillUtter);
+    var secs = Array.prototype.slice.call(document.querySelectorAll('.scene'));
+    secs.forEach(function (sec, i) {
+      var o = scenes[sec.id] || {};
+      if (i % 2 === 1) sec.classList.add('flip');
+      try { if (o.build) o.build(sec); } catch (e) { console.error(sec.id, e); }
+      try { if (o.rest) o.rest(sec); } catch (e) { console.error(sec.id, e); }
+      var stage = sec.querySelector('.stage');
+      if (stage && !reduce && !stage.querySelector('.replay')) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'replay';
+        b.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path class="ink" style="stroke-width:1.8" d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3"/></svg>Replay';
+        b.addEventListener('click', function () { startScene(sec); });
+        stage.appendChild(b);
+      }
+    });
+    if (reduce || !('IntersectionObserver' in window)) return;
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        var sec = e.target;
+        if (e.isIntersecting && e.intersectionRatio >= 0.3) { if (!sec._ctx) startScene(sec); }
+        else if (!e.isIntersecting) { if (sec._ctx) stopScene(sec); }
+      });
+    }, { threshold: [0, 0.3] });
+    secs.forEach(function (s) { io.observe(s); });
+  }
+
+  window.Aere = {
+    reduce: reduce, NS: NS, hash: hash, noise: noise, clamp: clamp, smooth: smooth, seg: seg,
+    pen: pen, el: el, ink: ink, shape: shape, text: text, card: card, untangle: untangle,
+    scene: scene, start: start, startScene: startScene, stopScene: stopScene
+  };
+})();
+</script>
+
+<nav class="progress" aria-label="Guide progress">
+  <div class="row">
+    <a class="brand" href="#s-hero" aria-label="Inside Aere, back to top">
+      <svg viewBox="156 162 676 676" aria-hidden="true"><path class="ink" style="stroke-width:64" id="brand-mark"></path><rect x="752" y="342" width="72" height="340" class="fill-red"></rect></svg>
+      <span>Inside Aere</span>
+    </a>
+    <div class="segs" id="segs"></div>
+    <div class="now" id="now" aria-live="polite"></div>
+  </div>
+</nav>
+
+<main class="page" id="top">

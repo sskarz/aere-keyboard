@@ -1,0 +1,19 @@
+Aere is a custom keyboard. Typing, autocorrect, predictions, swipe and emoji work with "Allow Full Access" off and with no network. No account or sign-in exists.
+
+TO SET UP
+1. Open Aere and follow setup, or go to Settings › General › Keyboard › Keyboards › Add New Keyboard › Aere Keyboard.
+2. Turn on Allow Full Access (needed only for dictation, the clipboard chip, Apple Intelligence features and the app's settings).
+3. In the Aere app, allow Microphone and Speech Recognition. Setup also offers a one-time download of the Parakeet speech model (464 MB, from Hugging Face). You can skip it and choose Apple's speech recognition in Dictation settings; dictation works either way.
+
+TO TEST DICTATION
+Open Notes or Messages, switch to Aere with the globe key, tap the mic in the suggestion bar and speak. Tap ✓ to finish. Try "change [a word] to [another]" or "delete that".
+
+HOW THE KEYBOARD USES THE MICROPHONE
+The keyboard records through a WebKit web view inside its own view, using the standard getUserMedia API on a page built into the app (it loads nothing from the internet). Microphone permission is granted once in the Aere app. The system's microphone indicator and Aere's waveform show while recording; recording stops when you tap ✓ or ✕, or the keyboard closes. Speech is transcribed on the device (Apple SpeechAnalyzer, or the downloaded Parakeet model running on the Neural Engine). No audio or text leaves the device.
+
+DICTATE ANYWHERE (BACKGROUND AUDIO)
+The app's "Dictate with Aere" App Shortcut and Control Center / Lock Screen control record in the app while a Live Activity shows. UIBackgroundModes "audio" is used only while that recording runs; nothing keeps the app alive otherwise. The text is copied to the clipboard and offered by the keyboard as a Paste chip.
+
+The keyboard opens only the Aere app (to finish setup). It contains no purchases, ads or analytics. Cleanup, Fix and Writing Tools use Apple's on-device Foundation Models only.
+
+The app is iPhone only. iPhone Duo is supported (unfolded: full-size or split keyboard).

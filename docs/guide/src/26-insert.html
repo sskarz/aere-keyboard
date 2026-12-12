@@ -1,0 +1,148 @@
+<section class="scene" id="s-insert" data-part="voice" data-step="7" data-title="One insert" aria-labelledby="s-insert-h">
+  <div class="words">
+    <p class="kicker">Voice · step 7 of 8</p>
+    <h2 class="h" id="s-insert-h">One insert</h2>
+    <p>Nothing is typed into the other app while you talk or while the cleanup runs. The live caption stays in the keyboard's own note.</p>
+    <p>At the end the keyboard makes one call, <code>textDocumentProxy.insertText</code>, with the finished text. Before it, the text is fitted to what is already in the field.</p>
+    <ul class="facts">
+      <li>At the start of a field, or after a sentence end, the first letter becomes a capital, even in Casual.</li>
+      <li>Right after a word it adds a space, and a common first word like "that" stays lower case mid-sentence.</li>
+      <li>Undo Cleanup swaps the cleaned text for what you said, if the field still ends with it.</li>
+    </ul>
+    <p class="files"><code>AereKeyboard/KeyboardViewModel.swift</code><code>AereKeyboard/DictationTextFormatter.swift</code></p>
+  </div>
+  <figure class="stage sheet" aria-label="The keyboard's dictation bar says Cleaning up. Then the finished text drops into the host app's text field in one insert. At the start of a field the first word gets a capital; after the word haha it gets a space and stays lower case.">
+    <svg viewBox="0 0 540 440" aria-hidden="true" id="insert-svg"></svg>
+    <div class="utter" data-at="insert"></div>
+    <figcaption class="cap">One call at the end puts the whole text in, cased for where the cursor is.</figcaption>
+  </figure>
+</section>
+<style>
+#s-insert .insert-on { stroke: var(--on-ink); }
+#s-insert #insert-pkt { opacity: 0; }
+#s-insert .insert-hide { opacity: 0; }
+#s-insert.is-live .insert-in { animation: wr .6s var(--pen) 0s both; }
+</style>
+<script>
+(function () {
+  var A = Aere, P = A.pen;
+  var F1 = { x: 20, y: 222, w: 500, h: 96 }, F2 = { x: 20, y: 366, w: 500, h: 56 };
+  var TX = 40;
+
+  function layout(sec) {
+    var l2 = sec.querySelector('#insert-l2'), cur = sec.querySelector('#insert-caret');
+    var haha = sec.querySelector('#insert-haha'), rest2 = sec.querySelector('#insert-rest2'), gap = sec.querySelector('#insert-gap');
+    var label = sec.querySelector('#insert-cleaning'), ncur = sec.querySelector('#insert-ncur');
+    try {
+      var w = l2.getComputedTextLength();
+      if (w) cur.setAttribute('x', (TX + w + 3).toFixed(1));
+      var hw = haha.getComputedTextLength();
+      if (hw) {
+        var x = TX + hw;
+        rest2.setAttribute('x', (x + 7).toFixed(1));
+        gap.setAttribute('d', 'M' + (x + 1).toFixed(1) + ' ' + (F2.y + 38) + 'v5h6v-5');
+      }
+      var lw = label.getComputedTextLength();
+      if (lw) ncur.setAttribute('x', (110 + lw + 4).toFixed(1));
+    } catch (e) { /* not rendered yet */ }
+  }
+  function caretAt(sec, end) {
+    var cur = sec.querySelector('#insert-caret');
+    if (!end) { cur.setAttribute('x', TX - 1); cur.setAttribute('y', F1.y + 22); return; }
+    cur.setAttribute('y', F1.y + 56);
+    layout(sec);
+  }
+
+  A.scene('s-insert', {
+    loop: 9,
+    build: function (sec) {
+      var s = sec.querySelector('#insert-svg');
+
+      // The keyboard's dictation bar: ✕, the note, ✓ (just tapped).
+      A.text(s, 24, 20, 'Aere keyboard', { size: 15, cls: 't-2', d: 0.05 });
+      A.card(s, 20, 30, 500, 66, 18, 71, 0.1);
+      A.ink(s, P.loop(58, 63, 17, 17, 72, 1.05), { d: 0.3, t: 0.4 });
+      A.ink(s, P.line(51, 56, 65, 70, 73, 0.3), { d: 0.5, t: 0.15 });
+      A.ink(s, P.line(65, 56, 51, 70, 74, 0.3), { d: 0.6, t: 0.15 });
+      A.ink(s, P.box(92, 42, 356, 42, 12, 75), { c: 'faint', d: 0.3, t: 0.5 });
+      var lab = A.text(s, 110, 69, 'Cleaning up…', { size: 17, cls: 't-2 wr' });
+      lab.id = 'insert-cleaning'; lab.style.setProperty('--d', '0.6s');
+      A.el('rect', { id: 'insert-ncur', x: 214, y: 52, width: 3, height: 22, rx: 1, 'class': 'fill-red blink' }, s);
+      A.el('circle', { cx: 482, cy: 63, r: 18, 'class': 'fill-ink pop', style: '--d:.4s' }, s);
+      A.ink(s, P.curve([[474, 63], [480, 70], [491, 55]], 76, 0.3), { c: 'insert-on', d: 0.6, t: 0.25, w: 2.8 });
+      A.ink(s, P.loop(482, 63, 26, 26, 77), { c: 'red', d: 0.15, t: 0.45, w: 2.4 });
+
+      // The one call.
+      A.ink(s, P.line(290, 104, 290, 206, 78, 0.6), { d: 2.0, t: 0.35 });
+      A.ink(s, P.head(290, 210, Math.PI / 2, 10), { d: 2.3, t: 0.1 });
+      A.text(s, 310, 136, 'textDocumentProxy', { size: 15, cls: 't-mono', d: 2.1 });
+      A.text(s, 310, 156, '.insertText(text)', { size: 15, cls: 't-mono', d: 2.15 });
+      A.text(s, 310, 184, 'once, at the end', { size: 16, cls: 't-bold', d: 2.2 });
+
+      // Host app field, empty at the start of a field.
+      A.text(s, 24, F1.y - 8, 'Messages, an empty field', { size: 15, cls: 't-2', d: 0.2 });
+      A.card(s, F1.x, F1.y, F1.w, F1.h, 16, 79, 0.2);
+      var ph = A.text(s, TX, F1.y + 38, 'iMessage', { size: 20, cls: 't-faint insert-hide' }); ph.id = 'insert-ph';
+      var body = A.el('g', { id: 'insert-body' }, s);
+      A.text(s, TX, F1.y + 38, 'That was hilarious 😂', { size: 21, parent: body });
+      var l2 = A.text(s, TX, F1.y + 72, 'see you at 6!', { size: 21, parent: body }); l2.id = 'insert-l2';
+      A.el('rect', { id: 'insert-caret', x: 200, y: F1.y + 56, width: 3, height: 22, rx: 1, 'class': 'fill-red blink always' }, s);
+      // The capital at the start of the field.
+      var cap = A.el('g', { id: 'insert-cap' }, s);
+      A.ink(s, P.loop(TX + 7, F1.y + 30, 14, 17, 80), { c: 'red', d: 3.5, t: 0.4, parent: cap });
+      A.text(s, 352, F1.y + 32, 'a capital at the', { size: 14, cls: 't-2', d: 3.8, parent: cap });
+      A.text(s, 352, F1.y + 50, 'start of a field', { size: 14, cls: 't-2', d: 3.85, parent: cap });
+
+      // After a word: a space, and "that" stays lower case.
+      A.text(s, 24, F2.y - 8, 'the same text after "haha"', { size: 15, cls: 't-2', d: 4.3 });
+      A.card(s, F2.x, F2.y, F2.w, F2.h, 14, 81, 4.3);
+      var hh = A.text(s, TX, F2.y + 35, 'haha', { size: 19, cls: 't-2', d: 4.5 }); hh.id = 'insert-haha';
+      var r2 = A.text(s, TX + 50, F2.y + 35, 'that was hilarious 😂 …', { size: 19, cls: 'wr' }); r2.id = 'insert-rest2';
+      r2.style.setProperty('--d', '5.0s');
+      var gp = A.ink(s, 'M0 0', { c: 'red', d: 5.6, t: 0.25, w: 2.2 }); gp.id = 'insert-gap';
+      A.text(s, 352, F2.y + 24, 'a space added,', { size: 14, cls: 't-2', d: 5.8 });
+      A.text(s, 352, F2.y + 42, 'lower case kept', { size: 14, cls: 't-2', d: 5.85 });
+
+      // The packet that carries the text down during the animation.
+      var pkt = A.el('g', { id: 'insert-pkt' }, s);
+      A.el('path', { d: P.rect(4, 4, 290, 34, 10), 'class': 'fill-chk' }, pkt);
+      A.el('path', { d: P.rect(0, 0, 290, 34, 10), 'class': 'fill-card' }, pkt);
+      A.el('path', { d: P.box(0, 0, 290, 34, 10, 82), 'class': 'ink' }, pkt);
+      A.text(s, 12, 23, 'That was hilarious 😂 ⏎ see you at 6!', { size: 15, parent: pkt });
+
+      layout(sec);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { layout(sec); });
+    },
+    rest: function (sec) {
+      sec.querySelector('#insert-pkt').style.opacity = '';
+      sec.querySelector('#insert-pkt').removeAttribute('transform');
+      sec.querySelector('#insert-ph').classList.add('insert-hide');
+      var body = sec.querySelector('#insert-body');
+      body.classList.remove('insert-hide', 'insert-in');
+      caretAt(sec, true);
+    },
+    live: function (sec, ctx) {
+      var pkt = sec.querySelector('#insert-pkt'), body = sec.querySelector('#insert-body'), ph = sec.querySelector('#insert-ph');
+      body.classList.remove('insert-in');
+      body.classList.add('insert-hide');
+      ph.classList.remove('insert-hide');
+      caretAt(sec, false);
+      ctx.after(1900, function () {
+        ctx.raf(function (t) {
+          var u = A.smooth(Math.min(1, t / 0.9));
+          var x = 110 + (TX - 12 - 110) * u, y = 44 + (F1.y + 20 - 44) * u;
+          pkt.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')');
+          pkt.style.opacity = t < 0.08 ? String(t / 0.08) : (t > 0.9 ? String(Math.max(0, 1 - (t - 0.9) / 0.15)) : '1');
+          if (t > 0.9 && body.classList.contains('insert-hide')) {
+            ph.classList.add('insert-hide');
+            body.classList.remove('insert-hide');
+            void body.getBoundingClientRect();
+            body.classList.add('insert-in');
+          }
+          if (t > 1.5) { caretAt(sec, true); return false; }
+        });
+      });
+    }
+  });
+})();
+</script>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Export options for uploading Aere to App Store Connect / TestFlight.
+  Used by scripts/testflight.sh. The script makes a temporary copy with
+  destination=export for its dry-run mode, so this file always means "upload".
+
+  manageAppVersionAndBuildNumber=false: testflight.sh stamps a unique
+  CURRENT_PROJECT_VERSION on the archive, so the build number in the archive,
+  in the uploaded binary and in App Store Connect are the same value. With
+  true, Xcode would silently rewrite the build number during export.
+-->
+<plist version="1.0">
+<dict>
+	<key>method</key>
+	<string>app-store-connect</string>
+	<key>destination</key>
+	<string>upload</string>
+	<key>teamID</key>
+	<string>UK7W47N4TX</string>
+	<key>signingStyle</key>
+	<string>automatic</string>
+	<key>manageAppVersionAndBuildNumber</key>
+	<false/>
+	<key>uploadSymbols</key>
+	<true/>
+	<key>stripSwiftSymbols</key>
+	<true/>
+	<key>testFlightInternalTestingOnly</key>
+	<false/>
+</dict>
+</plist>

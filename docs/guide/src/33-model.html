@@ -1,0 +1,192 @@
+<section class="scene" id="s-model" data-part="typing" data-title="Guessing the next word" aria-labelledby="s-model-h">
+  <div class="words">
+    <p class="kicker">Typing · 4 of 6</p>
+    <h2 class="h" id="s-model-h">Guessing the next word</h2>
+    <p>After each space, the bar above the keys offers three next words. Two models score the candidates, and the bar ranks them by a mix: 0.7 of the neural model's probability plus 0.3 of the n-gram's.</p>
+    <ul class="facts">
+      <li>The <b>n-gram</b> counts how often each word followed the last three words in its training text. It is a Kneser-Ney 4-gram (a standard way to smooth those counts). When a context was never seen, it backs off to a shorter one, three words, then two, one, none, adding a backoff weight at each step. The file is 14.95 MB with 60k words, built only from permissively licensed text (Tatoeba, Taskmaster, SODA).</li>
+      <li>It is <b>memory-mapped</b>: iOS reads pages of the file straight from disk as they are touched, so opening it takes 0.07 ms.</li>
+      <li>The <b>LSTM</b> is a small neural network that reads the sentence word by word and carries a running memory of it. Two layers, int8 Core ML, 9.06 MB, 16,384 words. One pass per word, about 7.5 ms, off the main thread.</li>
+      <li>Since 2026-11-25 the space itself starts that pass (<code>prefetchNeuralBoundary</code>) and the bar redraws when it lands. Before, the bar after a space was the n-gram's alone. On the dev400 test set, top-3 went from 29.4% to 34.3%.</li>
+    </ul>
+    <p class="files"><code>AereKeyboard/LanguageModel.swift</code><code>AereKeyboard/NeuralPredictor.swift</code><code>AereKeyboard/TextPredictionEngine.swift</code><code>docs/research/next-word-top3.md</code></p>
+  </div>
+  <figure class="stage sheet" aria-label="After typing 'we are almost' and a space, the n-gram looks the context up, backing off to a shorter one; the space also starts the LSTM. Their probabilities are mixed 0.3 and 0.7, and the top three words of the mix go into the suggestion bar: there, done, here.">
+    <svg viewBox="0 0 540 456" aria-hidden="true" id="s-model-svg"></svg>
+    <figcaption class="cap">A real case from the logs: the n-gram alone said <i>every, always, the</i>; the model said <i>there, done, here</i>. The bar heights and the lookup path are illustrative.</figcaption>
+  </figure>
+</section>
+<style>
+#s-model .s-model-num { font-variant-numeric: tabular-nums; }
+#s-model #s-model-ladder text { font-variant-numeric: tabular-nums; }
+</style>
+<script>
+(function () {
+  var A = Aere, P = A.pen;
+  // Illustrative probabilities. The words are from a recorded case (docs/research/next-word-top3.md).
+  var WORDS = ['there', 'done', 'here', 'every', 'always', 'the'];
+  var NG = [0.06, 0.05, 0.03, 0.14, 0.12, 0.10];
+  var NN = [0.30, 0.20, 0.14, 0.04, 0.03, 0.02];
+  var MIX = NN.map(function (v, i) { return 0.7 * v + 0.3 * NG[i]; });
+  var BASE = 374, SCALE = 290, BW = 40;
+  function cx(i) { return 72 + i * 79; }
+  var RUNG_Y = [150, 176, 202, 228];
+
+  A.scene('s-model', {
+    loop: 10,
+    build: function (sec) {
+      var s = sec.querySelector('#s-model-svg');
+      sec._m = {};
+      var m = sec._m;
+
+      // Text field and the space key.
+      A.card(s, 16, 10, 354, 54, 12, 31, 0.0);
+      m.typed = A.text(s, 34, 46, 'we are almost', { size: 23, parent: s });
+      m.typed.classList.add('wr'); m.typed.style.setProperty('--d', '.2s'); m.typed.style.setProperty('--t', '.6s');
+      m.cur = A.el('rect', { x: 186, y: 22, width: 3, height: 30, rx: 1, 'class': 'fill-red' }, s);
+      A.shape(s, P.rect(395, 15, 129, 54, 10), 'fill-chk', 0.1);
+      m.keyFace = A.el('path', { d: P.rect(390, 10, 129, 54, 10), 'class': 'fill-card pop', style: '--d:.1s' }, s);
+      A.ink(s, P.box(390, 10, 129, 54, 10, 32), { d: 0.1, t: 0.5 });
+      m.keyLabel = A.text(s, 454, 44, 'space', { size: 19, anchor: 'middle', cls: 't-2', d: 0.2 });
+
+      // n-gram card with the backoff ladder.
+      A.card(s, 16, 90, 250, 160, 14, 33, 0.3);
+      A.text(s, 32, 120, '4-gram lookup', { size: 19, cls: 't-serif', d: 0.4 });
+      var lad = A.el('g', { id: 's-model-ladder' }, s);
+      [['4', 'we are almost _'], ['3', 'are almost _'], ['2', 'almost _'], ['1', '_']].forEach(function (r, i) {
+        A.text(s, 40, RUNG_Y[i], r[0], { size: 15, cls: 't-2 t-bold', parent: lad, d: 0.45 + i * 0.06 });
+        A.text(s, 246, RUNG_Y[i], r[1], { size: 15, cls: 't-mono', anchor: 'end', parent: lad, d: 0.45 + i * 0.06 });
+      });
+      m.hop = A.ink(s, P.curve([[56, 154], [50, 164], [56, 173]], 34, 0.2), { c: 'ink2 thin', cls: 'pop', d: 1.6 });
+      m.hopHead = A.ink(s, P.head(56, 173, 0.9, 6), { c: 'ink2 thin', cls: 'pop', d: 1.6 });
+      m.hopLbl = A.text(s, 64, 166, '+ backoff', { size: 14, cls: 't-2', d: 1.6 });
+      m.dot = A.el('circle', { cx: 27, cy: 171, r: 4.5, 'class': 'fill-ink' }, s);
+      m.found = A.ink(s, P.loop(197, 171, 56, 14, 35), { c: 'red', d: 1.9, t: 0.4, w: 2.4 });
+
+      // LSTM card: two layers and the loop that carries memory forward.
+      A.card(s, 290, 90, 234, 160, 14, 36, 0.4);
+      A.text(s, 306, 120, 'LSTM', { size: 19, cls: 't-serif', d: 0.5 });
+      m.l2 = A.el('path', { d: P.rect(306, 136, 150, 30, 8), 'class': 'fill-card pop', style: '--d:.6s' }, s);
+      A.ink(s, P.box(306, 136, 150, 30, 8, 37), { d: 0.6, t: 0.4 });
+      m.l1 = A.el('path', { d: P.rect(306, 178, 150, 30, 8), 'class': 'fill-card pop', style: '--d:.65s' }, s);
+      A.ink(s, P.box(306, 178, 150, 30, 8, 38), { d: 0.65, t: 0.4 });
+      m.l2t = A.text(s, 381, 156, 'layer 2', { size: 15, anchor: 'middle', d: 0.7 });
+      m.l1t = A.text(s, 381, 198, 'layer 1', { size: 15, anchor: 'middle', d: 0.7 });
+      A.ink(s, P.curve([[458, 192], [490, 186], [492, 158], [462, 150]], 39, 0.3), { c: 'thin', d: 0.8, t: 0.4 });
+      A.ink(s, P.head(461, 151, Math.PI + 0.25, 7), { c: 'thin', d: 1.1, t: 0.1 });
+      A.text(s, 516, 222, 'memory', { size: 14, anchor: 'end', cls: 't-2', d: 0.9 });
+      A.text(s, 306, 236, '9 MB · about 7.5 ms', { size: 14, cls: 't-2 s-model-num', d: 0.9 });
+
+      // The pulse from the space key into the LSTM.
+      m.wire = A.ink(s, P.curve([[454, 66], [440, 80], [416, 96], [400, 132]], 40, 0.2), { c: 'ink2 dash thin', cls: 'pop', d: 0.9 });
+      m.spark = A.el('circle', { cx: 454, cy: 66, r: 5, 'class': 'fill-ink' }, s);
+
+      // Mixing arrows.
+      A.ink(s, P.curve([[141, 252], [150, 270], [176, 286]], 41, 0.3), { d: 2.6, t: 0.3 });
+      A.ink(s, P.head(178, 287, 0.55, 8), { d: 2.85, t: 0.1 });
+      A.text(s, 112, 280, '× 0.3', { size: 19, cls: 't-serif', anchor: 'middle', d: 2.6 });
+      A.ink(s, P.curve([[407, 252], [398, 270], [372, 286]], 42, 0.3), { d: 2.6, t: 0.3 });
+      A.ink(s, P.head(370, 287, Math.PI - 0.55, 8), { d: 2.85, t: 0.1 });
+      A.text(s, 438, 280, '× 0.7', { size: 19, cls: 't-serif', anchor: 'middle', d: 2.6 });
+      A.text(s, 274, 284, 'mix', { size: 16, cls: 't-2', anchor: 'middle', d: 2.7 });
+
+      // The chart.
+      A.ink(s, P.line(28, BASE + 1, 512, BASE + 1, 43, 0.5), { d: 0.9, t: 0.5 });
+      A.text(s, 514, 304, 'illustrative', { size: 14, cls: 't-2', anchor: 'end', d: 1.0 });
+      var lg = A.el('g', { 'class': 'pop', style: '--d:1s' }, s);
+      A.el('path', { d: P.rect(262, 295, 14, 10, 2), 'class': 'fill-ink' }, lg);
+      A.text(s, 281, 304, 'mix', { size: 14, cls: 't-2', parent: lg });
+      A.el('path', { d: 'M311 300h16', 'class': 'ink ink2 dash', style: 'stroke-dasharray:3 3' }, lg);
+      A.text(s, 332, 304, 'n-gram alone', { size: 14, cls: 't-2', parent: lg });
+      m.bars = WORDS.map(function (w, i) {
+        var b = {};
+        b.fill = A.el('path', { 'class': 'fill-ink' }, s);
+        b.edge = A.el('path', { 'class': 'ink thin' }, s);
+        b.tick = A.el('path', { 'class': 'ink ink2', style: 'stroke-dasharray:3 3' }, s);
+        b.val = A.text(s, cx(i), 0, '', { size: 14, anchor: 'middle', cls: 's-model-num t-2' });
+        A.text(s, cx(i), 396, w, { size: 17, anchor: 'middle', d: 1.0 + i * 0.04 });
+        return b;
+      });
+
+      // Suggestion bar.
+      A.card(s, 16, 408, 508, 42, 12, 44, 0.2, { off: 4 });
+      A.ink(s, P.line(185, 416, 185, 442, 45, 0.3), { c: 'faint', cls: '' });
+      A.ink(s, P.line(355, 416, 355, 442, 46, 0.3), { c: 'faint', cls: '' });
+      m.slots = [100, 270, 440].map(function (x) { return A.text(s, x, 436, '', { size: 19, anchor: 'middle', cls: 't-bold' }); });
+    },
+    rest: function (sec) {
+      var m = sec._m;
+      var w = 150;
+      try { w = m.typed.getComputedTextLength() || 150; } catch (e) {}
+      m.cur.setAttribute('x', (34 + w + 7).toFixed(1));
+      m.cur.style.opacity = '';
+      press(m, false);
+      lstm(m, 0);
+      m.spark.style.opacity = 0;
+      m.dot.setAttribute('cy', 171);
+      m.bars.forEach(function (b, i) { bar(b, i, MIX[i], true); });
+      slots(m, ['there', 'done', 'here'], false);
+    },
+    live: function (sec, ctx) {
+      var m = sec._m, wire = m.wire, L = 0;
+      try { L = wire.getTotalLength(); } catch (e) {}
+      var w = 150;
+      try { w = m.typed.getComputedTextLength() || 150; } catch (e) {}
+      slots(m, ['', '', ''], true);
+      m.bars.forEach(function (b, i) { bar(b, i, 0, false); });
+      // The n-gram answers at once (the old after-space bar); the bar redraws when the model's pass lands.
+      ctx.after(1000, function () { slots(m, ['every', 'always', 'the'], true); });
+      ctx.after(4400, function () { slots(m, ['there', 'done', 'here'], false); });
+      ctx.raf(function (t) {
+        // The cursor follows the writing, then steps over the space.
+        m.cur.setAttribute('x', (34 + Math.min(1, Math.max(0, (t - 0.2) / 0.6)) * w + (t > 0.95 ? 7 : 2)).toFixed(1));
+        m.cur.style.opacity = t > 0.95 ? (Math.floor(t / 0.53) % 2 ? 0.15 : 1) : 1;
+        press(m, t > 0.9 && t < 1.15);
+        // The n-gram walks down one rung.
+        var g = A.seg(t, 1.0, 0.5);
+        var hop = A.seg(t, 1.5, 0.3);
+        m.dot.setAttribute('cy', (RUNG_Y[0] - 5 + hop * (RUNG_Y[1] - RUNG_Y[0])).toFixed(1));
+        // The space starts the model pass: the spark runs to the LSTM, the layers light up.
+        var k = A.seg(t, 1.0, 0.8);
+        if (L && t > 1.0 && t < 1.85) { var p = wire.getPointAtLength(L * k); m.spark.setAttribute('cx', p.x); m.spark.setAttribute('cy', p.y); m.spark.style.opacity = 1; }
+        else m.spark.style.opacity = 0;
+        lstm(m, t > 1.85 && t < 2.25 ? 1 : t >= 2.25 && t < 2.7 ? 2 : 0);
+        // Bars: n-gram heights first, then they morph to the mix.
+        var u = A.seg(t, 2.9, 1.1);
+        m.bars.forEach(function (b, i) { bar(b, i, (NG[i] + (MIX[i] - NG[i]) * u) * g, u > 0.5); });
+        if (t >= 4.2) { m.bars.forEach(function (b, i) { bar(b, i, MIX[i], true); }); lstm(m, 0); m.spark.style.opacity = 0; m.dot.setAttribute('cy', 171); m.cur.style.opacity = ''; m.cur.setAttribute('x', (34 + w + 7).toFixed(1)); return false; }
+      });
+    }
+  });
+
+  function press(m, on) {
+    m.keyFace.setAttribute('class', (on ? 'fill-ink' : 'fill-card') + ' pop');
+    m.keyLabel.setAttribute('class', (on ? 't-on' : 't-2') + ' pop');
+  }
+  function lstm(m, which) {
+    m.l1.setAttribute('class', (which === 1 ? 'fill-ink' : 'fill-card') + ' pop');
+    m.l1t.setAttribute('class', (which === 1 ? 't-on' : '') + ' pop');
+    m.l2.setAttribute('class', (which === 2 ? 'fill-ink' : 'fill-card') + ' pop');
+    m.l2t.setAttribute('class', (which === 2 ? 't-on' : '') + ' pop');
+  }
+  function bar(b, i, v, mixed) {
+    var h = Math.max(0.5, v * SCALE), x = cx(i) - BW / 2, y = BASE - h;
+    b.fill.setAttribute('d', P.rect(x, y, BW, h, 3));
+    b.fill.setAttribute('class', mixed ? 'fill-ink' : 'fill-faint');
+    b.edge.setAttribute('d', h > 4 ? P.box(x, y, BW, h, 3, 50 + i, 0.5) : '');
+    b.edge.style.opacity = mixed ? 1 : 0;
+    var ty = BASE - NG[i] * SCALE;
+    b.tick.setAttribute('d', 'M' + (x - 6) + ' ' + ty.toFixed(1) + 'h' + (BW + 12));
+    b.tick.style.opacity = mixed ? 1 : 0;
+    b.val.setAttribute('y', (Math.min(y, mixed ? ty : y) - 7).toFixed(1));
+    b.val.textContent = v > 0.005 ? v.toFixed(2).replace(/^0/, '') : '';
+  }
+  function slots(m, words, faint) {
+    m.slots.forEach(function (t, i) {
+      t.textContent = words[i];
+      t.setAttribute('class', faint ? 't-2' : 't-bold');
+      if (!faint && words[i]) { t.classList.add('pop'); t.style.setProperty('--d', (i * 0.08).toFixed(2) + 's'); }
+    });
+  }
+})();
+</script>

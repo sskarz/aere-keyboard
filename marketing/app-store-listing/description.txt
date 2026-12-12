@@ -1,0 +1,48 @@
+Aere is a keyboard that lets you dictate in any app. Tap the mic, talk, and your words appear right where you're typing: in Messages, Mail, Notes, or anywhere else. Speech is turned into text on your iPhone, so what you say never leaves it.
+
+SAY IT MESSY, SEND IT CLEAN
+• Aere removes the ums and uhs, and follows your changes of mind: "let's meet at 5, actually 6" becomes "Let's meet at 6."
+• Say the punctuation: "question mark", "new line", even "laughing emoji".
+• Times and lists come out formatted: "five thirty" becomes 5:30.
+• Pick a style, from polished to casual. Undo Cleanup always brings back exactly what you said.
+
+EDIT WITH YOUR VOICE
+• Say "delete that" or "send".
+• Say "change Saturday to Sunday" or "make it shorter", and Aere edits what you wrote.
+• Open mic: double-tap the mic, talk with pauses, and say "stop" when you're done.
+
+NEVER LOSE A DICTATION
+• If your phone locks or you switch apps mid-sentence, what you said is kept and offered back to paste.
+• Cancel a long dictation by mistake? Undo brings it back.
+• Dictate from anywhere: the Action button, Control Center, the Lock Screen or Siri. Your words wait in the keyboard, ready to paste.
+
+IT LEARNS YOUR WORDS
+• Teach Aere a name and how it sounds, and it's spelled your way from then on.
+• Fix a dictated word the same way twice, and Aere remembers.
+• Names already in your message help it spell them right.
+
+A FULL KEYBOARD, TOO
+• Autocorrect and next-word predictions that run on your iPhone.
+• Slide to type, hold the space bar to move the cursor (up and down too), and slide left from delete to erase whole words.
+• Fix: after a sentence with a slip, one tap corrects it, and Undo is one tap away.
+• Writing Tools, Scan Text from a photo, clipboard history, an editing panel and one-handed mode, all in the ••• menu.
+• Emoji by name (:smile) or by meaning ("celebrate" offers a party popper).
+
+FIVE LANGUAGES
+English, Spanish, French, German and Portuguese, each with its own layout, accents, autocorrect and predictions. Turn on two and type in both on one keyboard. Dictation can mix two languages too.
+
+MADE FOR IPHONE DUO
+Unfolded, Aere gives you a full-size keyboard or a split one, and you can pull a key down to type the number or symbol above it.
+
+DRAWN BY HAND
+Aere's own buttons and menus are drawn in ink. Pick Paper, Ink, Red, Blue or Green keys, or keep the classic look.
+
+PRIVATE BY DESIGN
+• No account, no ads, no analytics, no tracking.
+• Dictation, cleanup and corrections run on your iPhone. Aere has no servers for your words.
+• Typing works without Full Access. Dictation needs Full Access and the microphone, and Aere uses the microphone only while you dictate.
+• Incognito stops Aere from learning while it's on, and password, code and card fields are always private.
+
+Aere downloads its speech model (about 464 MB) once during setup; you can choose Apple's built-in speech recognition instead. Cleanup, Fix and Writing Tools need an iPhone with Apple Intelligence.
+
+Privacy policy: https://aere.sanskar.dev/privacy

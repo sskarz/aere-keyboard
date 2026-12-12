@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Aere privacy policy</title>
+  <meta name="description" content="Aere's privacy policy. Aere works entirely on your iPhone: no servers, no accounts, no analytics.">
+  <meta name="theme-color" content="#F7F5EF" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function (d) {
+      var h = d.documentElement; h.classList.add('js');
+      try { if (sessionStorage.getItem('aere-wipe')) h.classList.add('wipe-in'); } catch (e) {}
+      setTimeout(function () { if (!window.__aere) h.classList.remove('js', 'wipe-in'); }, 2500);
+    })(document);
+  </script>
+  <script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <pattern id="chk" width="3" height="3" patternUnits="userSpaceOnUse">
+      <rect class="chk" width="1.5" height="1.5"/><rect class="chk" x="1.5" y="1.5" width="1.5" height="1.5"/>
+    </pattern>
+  </defs>
+</svg>
+
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="index.html" aria-label="Aere home"><img src="assets/mark.svg" alt="" width="30" height="30"><span>Aere</span></a>
+    <nav aria-label="Primary">
+      <ul>
+        <li><a href="index.html#how">How it works</a></li>
+        <li><a href="privacy.html" aria-current="page">Privacy</a></li>
+        <li><a href="support.html">Support</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="doc">
+  <div class="wrap">
+    <div class="paper sheet scene has-art">
+      <svg class="doc-art" viewBox="0 0 360 250" data-art="privacy-mini" aria-hidden="true"></svg>
+        <article>
+          <h1>Privacy Policy</h1>
+          <p class="meta">Effective date: November 30, 2026<br>
+          Applies to the Aere app and the Aere Keyboard extension for iPhone (together, "Aere"), published by Sanskar Thapa ("we", "us").</p>
+
+          <div class="card summary">
+            <span class="label band">The short version</span>
+            <div class="row"><span class="tile" aria-hidden="true">&#x2300;</span><div><h3>Nothing leaves your iPhone</h3><p>Aere has no servers and the keyboard has no network code. We never receive what you type or say.</p></div></div>
+            <div class="row"><span class="tile" aria-hidden="true">&#x2205;</span><div><h3>No accounts, analytics or tracking</h3><p>No sign-up, no ads, no analytics or crash-reporting SDKs, no tracking across apps. We don't collect data, so we can't sell or share it.</p></div></div>
+            <div class="row"><span class="tile" aria-hidden="true">&#x25CF;</span><div><h3>Dictation and cleanup run on device</h3><p>Speech recognition (Apple's, or the Parakeet model Aere downloads once) and Apple Intelligence run on your iPhone.</p></div></div>
+            <div class="row"><span class="tile" aria-hidden="true">&#x25A3;</span><div><h3>You stay in control</h3><p>What Aere keeps (settings, learned words, My Words, recent dictations, clipboard clips) stays in the app's storage on your iPhone. Reset it in the app, or delete the app to erase it.</p></div></div>
+          </div>
+
+          <h2 id="collect">1. What we collect</h2>
+          <p>Nothing. Aere does not send any information to us or to any third party. There are no user accounts, no analytics, no advertising identifiers, no crash reporters and no third-party SDKs. Because we never receive your data, we have nothing to sell, share, rent or use for advertising.</p>
+          <p>In App Store terms, Aere's privacy label is <strong>Data Not Collected</strong>.</p>
+
+          <h2 id="full-access">2. "Allow Full Access" and why Aere asks for it</h2>
+          <p>iOS keeps third-party keyboards in a tight sandbox. When you turn on <strong>Allow Full Access</strong>, iOS shows a general warning that a keyboard <em>could</em> transmit what you type. Aere doesn't: the keyboard contains no networking code. It needs Full Access only for these things:</p>
+          <ul>
+            <li><strong>The microphone, for dictation.</strong> A keyboard can't use the microphone without Full Access. Aere turns the microphone on only after you tap or hold the mic in the suggestion bar, and turns it off when you finish or cancel.</li>
+            <li><strong>The shared App Group container.</strong> This is private storage on your iPhone shared only between the Aere app and its keyboard. It's how settings you choose in the app reach the keyboard, how the keyboard remembers words it learned, how it reads the My Info details you entered, and how the app can tell that the keyboard is set up.</li>
+            <li><strong>The clipboard chip.</strong> Keyboards can only see the clipboard with Full Access. See <a href="#clipboard">section 6</a> for exactly how Aere uses it.</li>
+            <li><strong>Apple Intelligence.</strong> Dictation cleanup, Fix and Writing Tools use Apple's on-device model from the keyboard (see <a href="#cleanup">section 4</a>).</li>
+          </ul>
+          <p>Without Full Access, Aere still works as a keyboard (typing, autocorrect, swipe and emoji), but dictation, the clipboard chip, My Info and your app settings aren't available to it.</p>
+
+          <h2 id="dictation">3. Dictation</h2>
+          <ul>
+            <li>Speech is turned into text <strong>on your iPhone</strong>. Aere uses Apple's on-device speech model (SpeechAnalyzer on iOS 26 and later; Apple's speech recognizer in its on-device-only mode on earlier versions) and, on iPhones that can run it, NVIDIA's Parakeet speech model, which runs inside the keyboard. Aere never sends audio to us, to Apple or to anyone else for recognition.</li>
+            <li><strong>The Parakeet model download.</strong> Unless you choose Apple in the app's Dictation settings, the app downloads Parakeet's model files once (about 464 MB, or about 483 MB for the multilingual model once you add a language other than English) from Hugging Face (huggingface.co), the third-party site that hosts them. Like any download, Hugging Face's servers see your IP address and the files requested; nothing you say or type is part of it.</li>
+            <li>Audio is processed in memory while you dictate and is never saved to a file.</li>
+            <li>To capture the microphone inside a keyboard, Aere uses an invisible system web view that runs a small page built into the app. It doesn't load anything from the internet.</li>
+            <li>On iOS 26, iOS may download Apple's speech model for your language from Apple the first time it's needed, like other system language assets. That download is handled by iOS; no audio or text is part of it.</li>
+            <li>iOS asks your permission for the <strong>Microphone</strong> and <strong>Speech Recognition</strong>. You can change either at any time in Settings. With the Automatic microphone setting, Aere uses AirPods, a headset or your car's microphone when one is connected.</li>
+            <li><strong>Dictate Anywhere.</strong> You can also dictate from the "Dictate with Aere" shortcut, Control Center, the Lock Screen or the app. The app records while a Live Activity shows, transcribes on your iPhone the same way, and copies the text to your clipboard so you can paste it; the keyboard offers it as a Paste chip.</li>
+            <li><strong>Words from the text box.</strong> When you start a dictation, the keyboard reads names and terms around the cursor once, so speech can spell them. They're used in memory for that dictation and not stored. This never happens in password, code or card fields or in Incognito, and you can turn it off in Dictation settings.</li>
+            <li>If a dictation is interrupted before you insert it (for example, the phone locks or you switch apps), Aere keeps that text on your iPhone for up to 15 minutes so it can offer it back to paste. It's deleted when you paste or discard it, or when the 15 minutes pass.</li>
+          </ul>
+
+          <h2 id="cleanup">4. Apple Intelligence: cleanup, Fix and Writing Tools</h2>
+          <p>If you turn on dictation cleanup and your iPhone supports Apple Intelligence, Aere asks Apple's <strong>on-device</strong> language model to tidy the dictated text (remove filler words, fix punctuation, apply the style you chose, and follow your optional custom instruction) before inserting it. This runs on your iPhone. Aere does not use Private Cloud Compute or any server model. <em>Undo Cleanup</em> restores exactly what you said.</p>
+          <p><strong>Fix</strong> and <strong>Writing Tools</strong> send the sentence or text you select to the same on-device model, only when you tap them, and every change can be undone. <strong>Scan Text</strong> reads only the one photo you pick, on your iPhone; Aere can't see the rest of your photo library and doesn't keep the photo.</p>
+
+          <h2 id="stored">5. What's stored on your iPhone</h2>
+          <p>Aere keeps a small amount of information in its App Group container and its own app storage, <strong>only on your iPhone</strong>. It isn't uploaded anywhere by Aere. (If you back up your iPhone to iCloud or a computer, this storage can be part of that backup, under Apple's backup terms, like any app's data.)</p>
+          <ul>
+            <li><strong>Settings</strong> you choose in the app, such as layout, sounds, haptics, autocorrect and dictation options.</li>
+            <li><strong>Learned words.</strong> When you tell Aere to keep a word it was about to correct (by tapping the word in quotes, or the revert chip after an autocorrection), it remembers that word so it stops correcting it. Up to 500 single words are kept, without any surrounding text, and the word is also added to iOS's on-device spell-checking dictionary for Aere. Reset them anytime in <em>Typing &rsaquo; Reset Keyboard Dictionary</em>.</li>
+            <li><strong>My Info.</strong> Details you choose to enter about yourself in the app, such as your email address, phone number and address, so the keyboard can offer them as chips in matching fields. You can edit or remove them in the app at any time.</li>
+            <li><strong>Emoji recents and skin tones</strong>, so the emoji keyboard shows what you use.</li>
+            <li><strong>Setup status</strong>: when the keyboard last appeared and whether it had Full Access, so the app can show whether setup is complete.</li>
+            <li><strong>My Words and learned fixes.</strong> Words and replacements you add for dictation, and word fixes Aere learns when you change a dictated word the same way twice. Only the changed words are kept, never the dictation. See or delete them in <em>Dictation &rsaquo; What Aere Learned</em>.</li>
+            <li><strong>Dictation history.</strong> Your last 20 dictations for 7 days, so you can paste one again. You can turn it off in <em>Dictation &rsaquo; Dictation History</em>, which deletes it.</li>
+            <li><strong>An interrupted dictation</strong>, for up to 15 minutes, as described above.</li>
+            <li><strong>Clipboard history</strong>, as described in <a href="#clipboard">section 6</a>.</li>
+          </ul>
+          <p>Aere does not keep a history of what you type. Learned words are kept per typing language. <strong>Incognito</strong> (in the keyboard's &bull;&bull;&bull; menu) stops Aere from learning words or keeping history while it's on.</p>
+
+          <h2 id="clipboard">6. Clipboard</h2>
+          <p>To offer a paste chip, the keyboard asks iOS only <em>what kind</em> of content is on the clipboard (for example, whether it looks like a number or a link). iOS answers that question without giving Aere the contents. Aere <strong>reads</strong> the clipboard only when you tap the chip to paste, and it inserts the text into the field you're typing in.</p>
+          <p>The keyboard's <strong>Clipboard</strong> (in the &bull;&bull;&bull; menu) keeps text you copy or cut with Aere's own Copy and Cut, and clips you pin, on your iPhone only. Unpinned clips are deleted after an hour. It never keeps passwords, anything an app marks as secret, or anything from password and code fields. Turning it off in Smart Suggestions deletes it all. Clipboard contents are never sent anywhere.</p>
+
+          <h2 id="privacy-mode">7. Privacy mode in password, code and card fields</h2>
+          <p>When a field tells iOS it's for a password, a new password, a one-time code or a payment card number (or it hides what you type), Aere switches to privacy mode for that field:</p>
+          <ul>
+            <li>no learning: nothing you type there is added to learned words;</li>
+            <li>no predictions, autocorrection or swipe typing;</li>
+            <li>no dictation (the mic is hidden);</li>
+            <li>nothing from the field goes into dictation or clipboard history.</li>
+          </ul>
+          <p>Keyboards from other developers can't show iOS AutoFill. In sign-in and code fields Aere offers a <em>Passwords</em> (or <em>AutoFill Code</em>) chip that switches to the next keyboard, usually Apple's, so iOS can fill in your saved passwords. Aere never sees your saved passwords.</p>
+
+          <h2 id="contacts">8. Contact names and text replacements</h2>
+          <p>iOS gives every keyboard a list of words to help with suggestions, called the supplementary lexicon. It includes the names of people in your Contacts and your Text Replacements. Aere uses it only in memory to suggest and correct those words. It doesn't request access to your Contacts and doesn't copy or store the list.</p>
+
+          <h2 id="diagnostics">9. Diagnostics</h2>
+          <p>The App Store and TestFlight versions of Aere contain no diagnostic or logging tools. Aere doesn't use crash-reporting or analytics SDKs. If you've agreed in iOS to share analytics with app developers, Apple may share crash reports with us under Apple's terms; they don't contain what you type or say.</p>
+
+          <h2 id="contact-us">10. If you contact us</h2>
+          <p>If you email us, we receive your email address and whatever you write. We use it only to reply, and we don't add you to any list.</p>
+
+          <h2 id="children">11. Children's privacy</h2>
+          <p>Aere doesn't collect personal information from anyone, including children under 13 (or the equivalent age in your country). Because nothing is collected, there's nothing for us to review or delete. If you believe a child has sent us personal information by email, contact us and we'll delete it.</p>
+
+          <h2 id="rights">12. Your choices and rights</h2>
+          <p>All of Aere's data is on your device and under your control: change permissions in Settings, reset learned words and edit My Info in the app, turn off Full Access in <em>Settings &rsaquo; General &rsaquo; Keyboard &rsaquo; Keyboards &rsaquo; Aere Keyboard</em>, or delete the app to erase everything it stored. Since we hold no personal data about you, requests to access or delete data held by us (for example under GDPR or CCPA) have nothing to return, but you're welcome to ask.</p>
+
+          <h2 id="changes">13. Changes to this policy</h2>
+          <p>If Aere's handling of data changes, we'll update this page and its effective date before the change ships, and describe significant changes in the app's release notes. We won't start collecting data without saying so here first.</p>
+
+          <h2 id="contact">14. Contact</h2>
+          <p>Sanskar Thapa<br>
+          Email: <a href="mailto:sanskar1016pro@outlook.com">sanskar1016pro@outlook.com</a></p>
+        </article>
+    </div>
+  </div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <a class="brand" href="index.html" aria-label="Aere home"><img src="assets/mark.svg" alt="" width="26" height="26"><span>Aere</span></a>
+    <nav aria-label="Footer">
+      <ul>
+        <li><a href="privacy.html" aria-current="page">Privacy</a></li>
+        <li><a href="terms.html">Terms</a></li>
+        <li><a href="support.html">Support</a></li>
+      </ul>
+    </nav>
+    <small>&copy; 2026 Sanskar Thapa. iPhone and App Store are trademarks of Apple Inc.</small>
+  </div>
+</footer>
+</body>
+</html>
