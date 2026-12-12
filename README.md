@@ -10,6 +10,10 @@
   <sub>iOS 18+ · Swift · SwiftUI · on-device speech · GPLv3</sub>
 </p>
 
+<p align="center">
+  <img src="marketing/app-store-screenshots/iphone-6.3/01-dictate-in-any-app.png" alt="Dictating in Messages with Aere: live ink scribble in the keyboard bar, words landing in the field" width="320">
+</p>
+
 Aere is a third-party iOS keyboard with **inline dictation in every app**. Tap the mic in the suggestion bar, talk, and your words appear right where you are typing, in Messages, Mail, Notes or anywhere else. Speech is turned into text on your iPhone, cleaned up on your iPhone, and corrected on your iPhone. There is no account, no analytics and no server for your words.
 
 It is also a full keyboard (autocorrect, predictions, swipe, emoji, five languages) tuned for iPhone Duo, and everything unique to Aere is drawn in its **Scribble** style: ink outlines, hard checker shadows, dot-grid paper and one red accent used like a text cursor.
