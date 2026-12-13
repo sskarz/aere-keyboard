@@ -137,6 +137,15 @@ final class PredictionReplayTests: XCTestCase {
         XCTAssertGreaterThan(s.keystrokeSavings, 0)
     }
 
+    /// Sentences from a text file, one per line (`PREDICTION_FILE=<path>`, set `PREDICTION_SET` for the record names). Used for
+    /// outside corpora, e.g. the genuine mobile emails of the Vertanen noisy-typing dataset (tools/typing-bench). Opt-in.
+    func testPredictionFromFile() throws {
+        guard let path = ProcessInfo.processInfo.environment["PREDICTION_FILE"] else { throw XCTSkip("set PREDICTION_FILE") }
+        let lines = try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").map(String.init).filter { !$0.isEmpty }
+        let s = try run(lines, set: ProcessInfo.processInfo.environment["PREDICTION_SET"] ?? "file", write: false)
+        XCTAssertGreaterThan(s.keystrokeSavings, 0)
+    }
+
     func testPredictionDev400() throws {
         let s = try run(EvalCorpus.dev400, set: "dev400")
         XCTAssertGreaterThan(s.keystrokeSavings, 0)
