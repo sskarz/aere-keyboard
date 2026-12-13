@@ -75,10 +75,38 @@ struct KeyboardParakeetSettings {
     /// The engine the person wants, their pick or the default. The plan decides what actually runs.
     var engine: KeyboardSpeechEngine { choice ?? .parakeet }
 
+    /// Whether Parakeet can run on this iPhone and its keyboard, whatever anyone picked: memory, iOS, and the keyboard's
+    /// own memory limit once the keyboard has measured it (an iPhone 12 Pro Max's was 77 MB against the 131 MB needed).
+    /// The same gates as `KeyboardParakeetPlan`, minus the ones that aren't about the iPhone (language, download).
+    static func canRunParakeet(physicalMemory: UInt64 = KeyboardParakeetSettings.devicePhysicalMemory,
+                               os: OperatingSystemVersion = KeyboardParakeetSettings.deviceOSVersion,
+                               keyboardLimit: Int? = KeyboardParakeetSettings().keyboardLimit ?? KeyboardLimitHints.limit(forMachine: KeyboardLimitHints.machine)) -> Bool {
+        guard fits(physicalMemory: physicalMemory), supportsOS(os) else { return false }
+        if let keyboardLimit, keyboardLimit < KeyboardParakeetBudget.requiredLimit { return false }
+        return true
+    }
+
+    /// What the Final Text picker shows: Apple where Parakeet can't run (a stored Parakeet pick doesn't count there:
+    /// Apple writes the text), else the pick, else the default.
+    static func pickerEngine(choice: KeyboardSpeechEngine?,
+                             physicalMemory: UInt64 = KeyboardParakeetSettings.devicePhysicalMemory,
+                             os: OperatingSystemVersion = KeyboardParakeetSettings.deviceOSVersion,
+                             keyboardLimit: Int? = KeyboardParakeetSettings().keyboardLimit ?? KeyboardLimitHints.limit(forMachine: KeyboardLimitHints.machine)) -> KeyboardSpeechEngine {
+        guard canRunParakeet(physicalMemory: physicalMemory, os: os, keyboardLimit: keyboardLimit) else { return .apple }
+        return choice ?? .parakeet
+    }
+
+    /// The engines the Final Text picker offers: Parakeet only where it can run.
+    static func pickerOptions(physicalMemory: UInt64 = KeyboardParakeetSettings.devicePhysicalMemory,
+                              os: OperatingSystemVersion = KeyboardParakeetSettings.deviceOSVersion,
+                              keyboardLimit: Int? = KeyboardParakeetSettings().keyboardLimit ?? KeyboardLimitHints.limit(forMachine: KeyboardLimitHints.machine)) -> [KeyboardSpeechEngine] {
+        canRunParakeet(physicalMemory: physicalMemory, os: os, keyboardLimit: keyboardLimit) ? KeyboardSpeechEngine.allCases : [.apple]
+    }
+
     /// What the Final Text picker shows for someone who never chose: Parakeet where this iPhone can run it, else Apple.
     static func defaultEngine(physicalMemory: UInt64 = KeyboardParakeetSettings.devicePhysicalMemory,
                               os: OperatingSystemVersion = KeyboardParakeetSettings.deviceOSVersion) -> KeyboardSpeechEngine {
-        fits(physicalMemory: physicalMemory) && supportsOS(os) ? .parakeet : .apple
+        pickerEngine(choice: nil, physicalMemory: physicalMemory, os: os, keyboardLimit: nil)
     }
 
     var keyboardState: (state: KeyboardState, at: Date, detail: String)? {
@@ -423,6 +451,29 @@ enum KeyboardParakeetBudget {
     }
 }
 
+/// What the app knows about the keyboard's memory limit before the keyboard has measured it (it can only measure
+/// it from inside the keyboard, with Full Access, so the app's first-run screens can't wait for it). Keyed by the
+/// iPhone's model identifier (`hw.machine`); only limits measured on a real iPhone belong here. An iPhone not listed
+/// is assumed able until its keyboard reports (then the measured value rules).
+enum KeyboardLimitHints {
+    static let measured: [String: Int] = [
+        "iPhone13,4": 77 * KeyboardParakeetBudget.megabyte, // iPhone 12 Pro Max (A14, 6 GB): iOS 27.2.1
+    ]
+
+    static func limit(forMachine machine: String) -> Int? { measured[machine] }
+
+    /// This iPhone's model identifier ("iPhone13,4"; the simulator's is the Mac's).
+    static var machine: String {
+        // A simulator names the iPhone it stands in for here (its own `hw.machine` is the Mac's).
+        if let model = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return model }
+        var size = 0
+        sysctlbyname("hw.machine", nil, &size, nil, 0)
+        var bytes = [CChar](repeating: 0, count: size)
+        sysctlbyname("hw.machine", &bytes, &size, nil, 0)
+        return String(cString: bytes)
+    }
+}
+
 // MARK: - Plan
 
 /// The one derivation of whether the keyboard uses Parakeet, shared by the keyboard (load or not), the app (download
@@ -448,11 +499,13 @@ enum KeyboardParakeetPlan: Equatable {
     /// `choice` nil (never chosen) resolves as Parakeet: it's the default, and each gate below falls back to Apple.
     static func resolve(choice: KeyboardSpeechEngine?, fitsDevice: Bool, supportedOS: Bool = true, english: Bool,
                         keyboardLimit: Int?, downloaded: Bool) -> KeyboardParakeetPlan {
-        guard choice != .apple else { return .off }
+        // What this iPhone and its keyboard can't run comes first, even for someone who chose Apple: the status says
+        // why Parakeet isn't available, not "pick it in Dictation" for a Parakeet that can't be picked.
         guard fitsDevice else { return .deviceTooSmall }
         guard supportedOS else { return .osTooOld }
-        guard english else { return .notEnglish }
         if let keyboardLimit, keyboardLimit < KeyboardParakeetBudget.requiredLimit { return .keyboardTooSmall(limit: keyboardLimit) }
+        guard choice != .apple else { return .off }
+        guard english else { return .notEnglish }
         guard downloaded else { return .awaitingDownload }
         return keyboardLimit == nil ? .unmeasured : .ready
     }
@@ -468,6 +521,7 @@ enum KeyboardParakeetPlan: Equatable {
                         downloaded: Bool? = nil,
                         languages: KeyboardLanguageSettings = AppGroupConfig.keyboardLanguages,
                         complete: Set<ParakeetModelVersion>? = nil,
+                        machine: String = KeyboardLimitHints.machine,
                         ignoringKeyboardLimit: Bool = false) -> KeyboardParakeetPlan {
         let complete = complete ?? ParakeetModelStore.completeVersions
         let english: Bool
@@ -480,13 +534,17 @@ enum KeyboardParakeetPlan: Equatable {
         }
         return resolve(choice: settings.choice, fitsDevice: KeyboardParakeetSettings.fits(physicalMemory: physicalMemory),
                        supportedOS: KeyboardParakeetSettings.supportsOS(os), english: english,
-                       keyboardLimit: ignoringKeyboardLimit ? nil : settings.keyboardLimit,
+                       keyboardLimit: ignoringKeyboardLimit ? nil : settings.keyboardLimit ?? KeyboardLimitHints.limit(forMachine: machine),
                        downloaded: downloaded ?? !complete.isEmpty)
     }
 
-    /// This iPhone can't run Parakeet at all (memory, iOS): it uses Apple and the app never offers the download.
+    /// This iPhone or its keyboard can't run Parakeet (memory, iOS, the keyboard's memory limit): it uses Apple, and the
+    /// app never mentions Parakeet there: no download, no setting, no status.
     var isUnavailableOnThisIPhone: Bool {
-        self == .deviceTooSmall || self == .osTooOld
+        switch self {
+        case .deviceTooSmall, .osTooOld, .keyboardTooSmall: return true
+        default: return false
+        }
     }
 
     /// Whether the keyboard should load the model.

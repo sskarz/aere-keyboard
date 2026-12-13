@@ -8,8 +8,11 @@ struct HomeView: View {
             StatusCard()
 
             // Which engine writes the final text: Parakeet downloading or ready, or Apple and why.
-            StyledSection(title: "Speech Model") {
-                ParakeetStatusRow()
+            // Nothing where this iPhone can't run Parakeet: Apple's speech just is the model there.
+            if !KeyboardParakeetPlan.current().isUnavailableOnThisIPhone {
+                StyledSection(title: "Speech Model") {
+                    ParakeetStatusRow()
+                }
             }
 
             if model.settings.touchTelemetryEnabled && model.isDeveloperMenuVisible {

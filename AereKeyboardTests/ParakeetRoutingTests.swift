@@ -60,6 +60,120 @@ final class ParakeetRoutingTests: XCTestCase {
         XCTAssertFalse(KeyboardParakeetSettings.supportsOS(ios26))
     }
 
+    /// The bug: a stored Parakeet pick made the picker say Parakeet on an iPhone where Apple writes the text.
+    func testPickerNeverShowsParakeetWhereTheIPhoneCannotRunIt() {
+        let ios27 = OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 0)
+        let ios26 = OperatingSystemVersion(majorVersion: 26, minorVersion: 4, patchVersion: 0)
+        let sixGB: UInt64 = 5_900_000_000, fourGB: UInt64 = 3_900_000_000
+        for choice in [nil, .parakeet, .apple] as [KeyboardSpeechEngine?] {
+            XCTAssertEqual(KeyboardParakeetSettings.pickerEngine(choice: choice, physicalMemory: sixGB, os: ios26, keyboardLimit: nil), .apple, "iOS 26, choice \(String(describing: choice))")
+            XCTAssertEqual(KeyboardParakeetSettings.pickerEngine(choice: choice, physicalMemory: fourGB, os: ios27, keyboardLimit: nil), .apple, "4 GB, choice \(String(describing: choice))")
+        }
+        XCTAssertEqual(KeyboardParakeetSettings.pickerOptions(physicalMemory: sixGB, os: ios26, keyboardLimit: nil), [.apple])
+        XCTAssertEqual(KeyboardParakeetSettings.pickerOptions(physicalMemory: fourGB, os: ios27, keyboardLimit: nil), [.apple])
+    }
+
+    func testPickerStillFollowsTheChoiceWhereTheIPhoneQualifies() {
+        let ios27 = OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 0)
+        let sixGB: UInt64 = 5_900_000_000
+        XCTAssertEqual(KeyboardParakeetSettings.pickerEngine(choice: nil, physicalMemory: sixGB, os: ios27, keyboardLimit: nil), .parakeet)
+        XCTAssertEqual(KeyboardParakeetSettings.pickerEngine(choice: .parakeet, physicalMemory: sixGB, os: ios27, keyboardLimit: nil), .parakeet)
+        XCTAssertEqual(KeyboardParakeetSettings.pickerEngine(choice: .apple, physicalMemory: sixGB, os: ios27, keyboardLimit: nil), .apple, "a chosen Apple is kept")
+        XCTAssertEqual(KeyboardParakeetSettings.pickerOptions(physicalMemory: sixGB, os: ios27, keyboardLimit: nil), [.apple, .parakeet])
+    }
+
+    /// The 12 Pro Max report: 6 GB, iOS 27.2.1, but iOS gives the keyboard 77 MB against the 131 MB Parakeet needs.
+    /// The status row said "Using Apple" while the picker still said Parakeet.
+    func testPickerShowsAppleWhereTheKeyboardsMemoryLimitIsTooSmall() {
+        let ios27 = OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 1)
+        let sixGB: UInt64 = 5_900_000_000
+        let limit = 77 * mb
+        for choice in [nil, .parakeet, .apple] as [KeyboardSpeechEngine?] {
+            XCTAssertEqual(KeyboardParakeetSettings.pickerEngine(choice: choice, physicalMemory: sixGB, os: ios27, keyboardLimit: limit), .apple)
+        }
+        XCTAssertEqual(KeyboardParakeetSettings.pickerOptions(physicalMemory: sixGB, os: ios27, keyboardLimit: limit), [.apple])
+        // The gates themselves are untouched: this phone is still allowed, and a big enough limit (or none measured yet) shows Parakeet.
+        XCTAssertTrue(KeyboardParakeetSettings.fits(physicalMemory: sixGB))
+        XCTAssertEqual(KeyboardParakeetSettings.pickerEngine(choice: .parakeet, physicalMemory: sixGB, os: ios27, keyboardLimit: nil), .parakeet)
+        XCTAssertEqual(KeyboardParakeetSettings.pickerEngine(choice: .parakeet, physicalMemory: sixGB, os: ios27,
+                                                             keyboardLimit: KeyboardParakeetBudget.requiredLimit), .parakeet)
+        XCTAssertEqual(KeyboardParakeetSettings.pickerEngine(choice: .parakeet, physicalMemory: sixGB, os: ios27,
+                                                             keyboardLimit: KeyboardParakeetBudget.requiredLimit - 1), .apple)
+    }
+
+    /// Parakeet isn't selectable on these phones, so the status explains why even for someone who chose Apple, instead of
+    /// "You chose Apple: pick Parakeet in Dictation".
+    func testStatusExplainsWhyParakeetIsUnavailableEvenWhenAppleIsChosen() {
+        let small = KeyboardParakeetPlan.resolve(choice: .apple, fitsDevice: true, supportedOS: true, english: true,
+                                                 keyboardLimit: 77 * mb, downloaded: false)
+        XCTAssertEqual(small, .keyboardTooSmall(limit: 77 * mb))
+        XCTAssertEqual(KeyboardParakeetPlan.resolve(choice: .apple, fitsDevice: false, supportedOS: true, english: true,
+                                                    keyboardLimit: nil, downloaded: false), .deviceTooSmall)
+        XCTAssertEqual(KeyboardParakeetPlan.resolve(choice: .apple, fitsDevice: true, supportedOS: false, english: true,
+                                                    keyboardLimit: nil, downloaded: false), .osTooOld)
+        let status = ParakeetStatus.resolve(plan: small, download: .idle, consent: nil, keyboard: nil, detail: "")
+        XCTAssertEqual(status.title, "Apple")
+        XCTAssertTrue(status.detail.contains("77 MB") && status.detail.contains("131 MB"), status.detail)
+        // Where Parakeet can run, a chosen Apple is still "Your choice".
+        XCTAssertEqual(KeyboardParakeetPlan.resolve(choice: .apple, fitsDevice: true, supportedOS: true, english: true,
+                                                    keyboardLimit: 177 * mb, downloaded: true), .off)
+    }
+
+    /// First run, before the keyboard has measured anything: a model measured on a real iPhone is already known, so
+    /// the app (onboarding included) treats Parakeet as unavailable there; any other iPhone is assumed able.
+    func testKnownIPhoneModelIsUnavailableBeforeTheKeyboardMeasuresItsLimit() {
+        let ios27 = OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 1)
+        let settings = KeyboardParakeetSettings(defaults: suite)
+        XCTAssertNil(settings.keyboardLimit, "the keyboard hasn't run")
+        func plan(_ machine: String, limit: Int? = nil) -> KeyboardParakeetPlan {
+            if let limit { settings.recordKeyboardLimit(limit) }
+            return KeyboardParakeetPlan.current(settings: settings, locale: Locale(identifier: "en_US"), physicalMemory: 5_900_000_000,
+                                                os: ios27, downloaded: false, languages: KeyboardLanguageSettings(), complete: [], machine: machine)
+        }
+        let pro = plan("iPhone13,4")
+        XCTAssertEqual(pro, .keyboardTooSmall(limit: 77 * mb))
+        XCTAssertTrue(pro.isUnavailableOnThisIPhone)
+        XCTAssertFalse(pro.wantsDownload, "onboarding offers no download there")
+        XCTAssertEqual(plan("iPhone18,1"), .awaitingDownload, "an iPhone nobody measured is assumed able")
+        // The keyboard's own measurement beats the table, both ways.
+        XCTAssertEqual(plan("iPhone13,4", limit: 177 * mb), .awaitingDownload)
+        XCTAssertEqual(plan("iPhone18,1", limit: 77 * mb), .keyboardTooSmall(limit: 77 * mb))
+    }
+
+    func testEveryPlanThatCannotRunParakeetIsHiddenFromTheUser() {
+        for plan: KeyboardParakeetPlan in [.deviceTooSmall, .osTooOld, .keyboardTooSmall(limit: 77 * mb)] {
+            XCTAssertTrue(plan.isUnavailableOnThisIPhone, "\(plan)")
+            XCTAssertFalse(plan.keyboardLoads); XCTAssertFalse(plan.wantsDownload)
+        }
+        for plan: KeyboardParakeetPlan in [.off, .notEnglish, .awaitingDownload, .unmeasured, .ready] {
+            XCTAssertFalse(plan.isUnavailableOnThisIPhone, "\(plan)")
+        }
+    }
+
+    /// The picker and the plan (what actually runs) must agree on every device, for every stored choice.
+    func testPickerAgreesWithThePlanForEveryDeviceAndChoice() {
+        let oses = [26, 27].map { OperatingSystemVersion(majorVersion: $0, minorVersion: 0, patchVersion: 0) }
+        for memory in [3_900_000_000, 5_900_000_000, 8 << 30] as [UInt64] {
+            for os in oses {
+                for choice in [nil, .parakeet, .apple] as [KeyboardSpeechEngine?] {
+                  for limit in [nil, 77 * mb, 177 * mb] as [Int?] {
+                    let plan = KeyboardParakeetPlan.resolve(choice: choice, fitsDevice: KeyboardParakeetSettings.fits(physicalMemory: memory),
+                                                            supportedOS: KeyboardParakeetSettings.supportsOS(os), english: true,
+                                                            keyboardLimit: limit, downloaded: false)
+                    let shown = KeyboardParakeetSettings.pickerEngine(choice: choice, physicalMemory: memory, os: os, keyboardLimit: limit)
+                    if shown == .parakeet {
+                        var blocked = plan.isUnavailableOnThisIPhone || plan == .off
+                        if case .keyboardTooSmall = plan { blocked = true }
+                        XCTAssertFalse(blocked, "\(memory) iOS \(os.majorVersion) \(String(describing: choice)) limit \(String(describing: limit))")
+                    }
+                    if plan.isUnavailableOnThisIPhone { XCTAssertEqual(shown, .apple) }
+                    if case .keyboardTooSmall = plan { XCTAssertEqual(shown, .apple) }
+                  }
+                }
+            }
+        }
+    }
+
     func testKeyboardSettingsKeepsTheChoiceExplicit() {
         let saved = KeyboardParakeetSettings().choice
         defer { KeyboardParakeetSettings().choice = saved }

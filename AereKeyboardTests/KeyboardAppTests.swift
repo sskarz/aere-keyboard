@@ -178,6 +178,11 @@ final class KeyboardAppTests: XCTestCase {
 
     // MARK: - Brand
 
+    func testAboutLinksToTheOpenSourceRepo() {
+        XCTAssertEqual(AppBrand.sourceCodeURL.absoluteString, "https://github.com/sskarz/aere-keyboard")
+        XCTAssertEqual(AppBrand.sourceCodeURL.scheme, "https")
+    }
+
     func testBrandNamesLiveInOnePlace() {
         XCTAssertFalse(AppBrand.appName.isEmpty)
         XCTAssertTrue(AppBrand.keyboardName.hasPrefix(AppBrand.appName))
