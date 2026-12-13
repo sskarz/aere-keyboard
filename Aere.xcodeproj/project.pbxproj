@@ -401,6 +401,7 @@
 		AB304D57ECC1819276C91597 /* KeyboardHapticsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB3098507FE3C6825BE6AEF4 /* KeyboardHapticsUITests.swift */; };
 		AB206602DF82FB964BCD1A78 /* KeyboardGeometryUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB20642DD96B50A2D1533223 /* KeyboardGeometryUITests.swift */; };
 		AB20840FB487A893B70B0BBE /* AppleKeyboardGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB206B7E7A34AB60DCA455A2 /* AppleKeyboardGeometryTests.swift */; };
+		AB10D8E692C0F33BB25A22E0 /* AppleKeyboardTapReplayUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1067951D1869B3FE6FF2D8 /* AppleKeyboardTapReplayUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -691,6 +692,7 @@
 		AB3098507FE3C6825BE6AEF4 /* KeyboardHapticsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardHapticsUITests.swift; sourceTree = "<group>"; };
 		AB20642DD96B50A2D1533223 /* KeyboardGeometryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardGeometryUITests.swift; sourceTree = "<group>"; };
 		AB206B7E7A34AB60DCA455A2 /* AppleKeyboardGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleKeyboardGeometryTests.swift; sourceTree = "<group>"; };
+		AB1067951D1869B3FE6FF2D8 /* AppleKeyboardTapReplayUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleKeyboardTapReplayUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1005,6 +1007,7 @@
 				AB10BDE97FE010EAD16ACDCA /* KeyboardHeightConsistencyTests.swift */,
 				AB3098507FE3C6825BE6AEF4 /* KeyboardHapticsUITests.swift */,
 				AB20642DD96B50A2D1533223 /* KeyboardGeometryUITests.swift */,
+				AB1067951D1869B3FE6FF2D8 /* AppleKeyboardTapReplayUITests.swift */,
 			);
 			path = AereKeyboardUITests;
 			sourceTree = "<group>";
@@ -1634,6 +1637,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AB10D8E692C0F33BB25A22E0 /* AppleKeyboardTapReplayUITests.swift in Sources */,
 				AB108485509576E079E606D3 /* KeyboardHeightConsistencyTests.swift in Sources */,
 				AB304D57ECC1819276C91597 /* KeyboardHapticsUITests.swift in Sources */,
 				AB206602DF82FB964BCD1A78 /* KeyboardGeometryUITests.swift in Sources */,
