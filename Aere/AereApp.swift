@@ -11,10 +11,28 @@ struct AereApp: App {
         AppGroupConfig.removeLegacySettings()
         AppGroupConfig.removeDeveloperToolsDataIfCompiledOut()
         NavigationBarStyling.apply()
+        #if DEBUG
+        Self.applyParakeetSimulation()
+        #endif
         // Dictate with Aere: the intents' commands reach the app's controller (OutsideDictationController.swift). Here,
         // not in a view: an intent can launch Aere in the background, with no scene.
         OutsideDictationController.registerCommands()
     }
+
+    #if DEBUG
+    /// `--simulate-keyboard-limit` / `--simulate-device-memory` (see `LaunchOptions`): the App Group's stand-ins.
+    private static func applyParakeetSimulation() {
+        let defaults = AppGroupConfig.defaults
+        if let value = LaunchOptions.current.simulateKeyboardLimit {
+            if let mb = Int(value) { defaults.set(mb * KeyboardParakeetBudget.megabyte, forKey: KeyboardParakeetSettings.keyboardLimitKey) }
+            else { defaults.removeObject(forKey: KeyboardParakeetSettings.keyboardLimitKey) }
+        }
+        if let value = LaunchOptions.current.simulateDeviceMemory {
+            if let gb = Double(value) { defaults.set(NSNumber(value: UInt64(gb * 1_073_741_824)), forKey: KeyboardParakeetSettings.physicalMemoryOverrideKey) }
+            else { defaults.removeObject(forKey: KeyboardParakeetSettings.physicalMemoryOverrideKey) }
+        }
+    }
+    #endif
 
     var body: some Scene {
         WindowGroup {

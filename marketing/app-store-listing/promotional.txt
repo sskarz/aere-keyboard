@@ -1,1 +1,1 @@
-Dictate in any app, right from your keyboard. Aere writes what you say on your iPhone, cleans up the ums and changes of mind, and never sends your words to a server.
+Dictate in any app, right from your keyboard. Aere writes what you say on your iPhone, cleans up the ums, and never sends your words to a server. Open source.

@@ -154,24 +154,21 @@ struct DictationSettingsView: View {
 
             VoiceSettingsSection()
 
+            if KeyboardParakeetPlan.current().isUnavailableOnThisIPhone {
+                // Where Parakeet can't run it isn't mentioned: Apple's speech is the model, shown plainly.
+                StyledSection(title: "Speech Model",
+                              footer: "Aere uses Apple's newest on-device speech model when it's on your iPhone, and the classic on-device recognizer until then.") {
+                    speechModelRow
+                }
+            } else {
             StyledSection(title: "Speech Model",
                           footer: "Parakeet, NVIDIA's speech model, writes the final text inside the keyboard on iPhones that can run it. Apple's speech always shows the live words, and writes the text whenever Parakeet can't. Aere uses Apple's newest on-device speech model when it's on your iPhone, and the classic on-device recognizer until then.") {
-                StyledChoiceRow(title: "Final Text", options: KeyboardSpeechEngine.allCases,
+                StyledChoiceRow(title: "Final Text", options: KeyboardParakeetSettings.pickerOptions(),
                                 optionTitle: { $0.title }, selection: engineChoice,
                                 identifier: "dictation.speechEngine")
                 ParakeetStatusRow()
-                HStack(alignment: .top, spacing: 12) {
-                    IconTile(systemName: "waveform.badge.mic")
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(monitor.speechModel?.displayName ?? "On-device speech")
-                            .font(.body).foregroundStyle(.ink)
-                        Text(speechModelStatusText)
-                            .font(.subheadline).foregroundStyle(.inkSecondary)
-                    }
-                }
-                .rowPadding()
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("dictation.speechModel")
+                speechModelRow
+            }
             }
 
             StyledSection(title: "Cleanup") {
@@ -235,6 +232,8 @@ struct DictationSettingsView: View {
         return Binding(
             get: { settings.speechEngine },
             set: { engine in
+                // Parakeet isn't offered where the iPhone can't run it; never store it there.
+                guard KeyboardParakeetSettings.pickerOptions().contains(engine) else { return }
                 settings.speechEngineChoice = engine
                 switch engine {
                 case .parakeet: ParakeetModelDownload.shared.requestDownload()
@@ -242,6 +241,22 @@ struct DictationSettingsView: View {
                 }
             }
         )
+    }
+
+    private var speechModelRow: some View {
+        let monitor = model.monitor
+        return HStack(alignment: .top, spacing: 12) {
+            IconTile(systemName: "waveform.badge.mic")
+            VStack(alignment: .leading, spacing: 3) {
+                Text(monitor.speechModel?.displayName ?? "On-device speech")
+                    .font(.body).foregroundStyle(.ink)
+                Text(speechModelStatusText)
+                    .font(.subheadline).foregroundStyle(.inkSecondary)
+            }
+        }
+        .rowPadding()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("dictation.speechModel")
     }
 
     private var speechModelStatusText: String {

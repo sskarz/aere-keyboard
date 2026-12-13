@@ -152,6 +152,12 @@ final class ParakeetModelDownload {
             fileQueue.async { ParakeetModelStore.remove(old) }
             AppGroupConfig.appendLog("MainApp", "Parakeet \(old.rawValue) removed: the keyboard runs \(layout.version.rawValue)")
         }
+        // Parakeet can't run here (the keyboard reported a limit too small, say, after a download began): nothing
+        // downloads, and what was fetched goes, so the space comes back.
+        if plan.isUnavailableOnThisIPhone {
+            if isDownloaded || bytesOnDisk > 0 || phase != .idle { stopAndDelete() }
+            return
+        }
         if isDownloaded {
             if phase != .idle { phase = .idle }
             return

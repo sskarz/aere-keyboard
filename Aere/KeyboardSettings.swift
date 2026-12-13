@@ -102,8 +102,8 @@ final class KeyboardSettings {
     /// What the person picked for the final text, nil until they pick (they then get the default). Only the Final
     /// Text picker sets it, so "never chosen" and "chose Apple" stay distinct (`KeyboardParakeetSettings.choice`).
     var speechEngineChoice: KeyboardSpeechEngine? { didSet { KeyboardParakeetSettings().choice = speechEngineChoice } }
-    /// What the Final Text picker shows: the pick, else Parakeet where this iPhone can run it, else Apple.
-    var speechEngine: KeyboardSpeechEngine { speechEngineChoice ?? KeyboardParakeetSettings.defaultEngine() }
+    /// What the Final Text picker shows: Apple where this iPhone can't run Parakeet, else the pick, else Parakeet.
+    var speechEngine: KeyboardSpeechEngine { KeyboardParakeetSettings.pickerEngine(choice: speechEngineChoice) }
 
     // Dictation cleanup
     var dictationCleanupEnabled: Bool { didSet { AppGroupConfig.dictationCleanupEnabled = dictationCleanupEnabled } }
