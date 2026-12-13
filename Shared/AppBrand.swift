@@ -11,4 +11,6 @@ public enum AppBrand {
     public static let tagline = "A keyboard built for iPhone Duo"
     /// The privacy policy (App Store guideline 5.1.1(i)): About › Privacy Policy and onboarding's Full Access step.
     public static let privacyPolicyURL = URL(string: "https://aere.sanskar.dev/privacy")!
+    /// The app's source code, public under the GPL-3.0: About › Open Source.
+    public static let sourceCodeURL = URL(string: "https://github.com/sskarz/aere-keyboard")!
 }

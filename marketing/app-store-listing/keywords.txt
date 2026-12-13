@@ -1,1 +1,1 @@
-dictation,voice typing,speech to text,voice to text,dictate,transcribe,offline,private,autocorrect
+voice typing,speech to text,voice to text,transcribe,offline,autocorrect,open source,dictate

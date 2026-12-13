@@ -51,6 +51,13 @@ struct AboutView: View {
                 .styledRowButton()
                 .accessibilityIdentifier("about.privacyPolicy")
 
+                Link(destination: AppBrand.sourceCodeURL) {
+                    NavRowLabel(title: "Aere is open source", systemImage: "chevron.left.forwardslash.chevron.right",
+                                 subtitle: "GPL-3.0 · View the code on GitHub")
+                }
+                .styledRowButton()
+                .accessibilityIdentifier("about.sourceCode")
+
                 NavigationLink {
                     AcknowledgementsView()
                 } label: {

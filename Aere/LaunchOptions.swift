@@ -27,6 +27,8 @@ import Foundation
 ///   and so does running as the unit tests' host, so a test run never fetches 464 MB unasked.
 /// - `--simulate-cellular` / `--simulate-low-space`: show the speech model step and status as if on cellular, or with
 ///   800 MB free (screenshots; the network itself isn't changed).
+/// - `--simulate-keyboard-limit <MB|clear>` / `--simulate-device-memory <GB|clear>`: stand in for the keyboard's measured
+///   memory limit, or this iPhone's memory, so the simulator shows the screens of an iPhone that can't run Parakeet.
 ///
 /// - `--synthetic-transcript <script>`: the keyboard's dictation "hears" this script instead of the microphone
 ///   (`debug.syntheticTranscript`, see `SyntheticSpeechBackend`); a launch without it clears it.
@@ -48,6 +50,8 @@ struct LaunchOptions: Equatable {
     var noModelDownload = false
     var simulateCellular = false
     var simulateLowSpace = false
+    var simulateKeyboardLimit: String?
+    var simulateDeviceMemory: String?
     // onboarding: the "Try it" lessons
     var openLesson: String?
     var showPendingLessons = false
@@ -86,6 +90,8 @@ struct LaunchOptions: Equatable {
         }
         simulateCellular = arguments.contains("--simulate-cellular")
         simulateLowSpace = arguments.contains("--simulate-low-space")
+        simulateKeyboardLimit = Self.value(after: "--simulate-keyboard-limit", in: arguments)
+        simulateDeviceMemory = Self.value(after: "--simulate-device-memory", in: arguments)
         openLesson = Self.value(after: "--open-lesson", in: arguments)
         showPendingLessons = arguments.contains("--show-pending-lessons")
         lessonScriptedDictation = arguments.contains("--lesson-scripted-dictation")
@@ -95,7 +101,7 @@ struct LaunchOptions: Equatable {
         noModelDownload = arguments.contains("--no-model-download") || focusTestField || prefillText != nil
             || skipOnboarding || showOnboarding || resetOnboarding || developer || resetDeveloper || openPage != nil
             || simulateCellular || simulateLowSpace || openLesson != nil || lessonScriptedDictation || resetLessons
-            || showPendingLessons || lessonNoDictation
+            || showPendingLessons || lessonNoDictation || simulateKeyboardLimit != nil || simulateDeviceMemory != nil
     }
 
     /// Whether the app may start the Parakeet download without being asked (see `ParakeetDownloadPolicy`).

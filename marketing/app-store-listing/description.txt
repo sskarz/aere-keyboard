@@ -45,4 +45,7 @@ PRIVATE BY DESIGN
 
 Aere downloads its speech model (about 464 MB) once during setup; you can choose Apple's built-in speech recognition instead. Cleanup, Fix and Writing Tools need an iPhone with Apple Intelligence.
 
+OPEN SOURCE
+Aere is open source under the GPL-3.0. Read the code, or build it yourself: https://github.com/sskarz/aere-keyboard
+
 Privacy policy: https://aere.sanskar.dev/privacy
