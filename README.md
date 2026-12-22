@@ -18,7 +18,7 @@ Aere is a third-party iOS keyboard with **inline dictation in every app**. Tap t
 
 It is also a full keyboard (autocorrect, predictions, swipe, emoji, five languages) tuned for iPhone Duo, and everything unique to Aere is drawn in its **Scribble** style: ink outlines, hard checker shadows, dot-grid paper and one red accent used like a text cursor.
 
-> The app is [on the App Store and TestFlight](https://testflight.apple.com/join/S5NNvTRe). The website is [aere.sanskar.dev](https://aere.sanskar.dev).
+> The app is [on the App Store and TestFlight](https://testflight.apple.com/join/S5NNvTRe). The website is [aere.sanskar.dev](https://aere.sanskar.dev). Community chat is on the [Aere Discord](https://discord.gg/uMwEbeAF6b).
 
 ---
 
@@ -122,7 +122,7 @@ Signed simulator builds are needed for tests that use both the app and the keybo
 
 ## Contributing
 
-Issues and pull requests are welcome. Please run the verification gate before opening a PR, and keep the keyboard free of network code and analytics: that promise is the point of the project. Security issues: see [`SECURITY.md`](SECURITY.md).
+Issues and pull requests are welcome. Please run the verification gate before opening a PR, and keep the keyboard free of network code and analytics: that promise is the point of the project. For questions, feedback or discussion, join the [official Aere Discord](https://discord.gg/uMwEbeAF6b) — the shared community for Aere Keyboard, Aere Browser and other Aere products. Security issues: see [`SECURITY.md`](SECURITY.md).
 
 ## Licence
 
