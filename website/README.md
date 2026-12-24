@@ -1,9 +1,9 @@
 # Aere website
 
 A static site in plain HTML, CSS and one small hand-written script: no build step, no frameworks, no web
-fonts, no trackers or analytics, and no requests to any other host. It's served from GitHub Pages at
-https://aere.sanskar.dev. Open `index.html` in a browser (or run `python3 -m http.server` in this folder)
-to view it.
+fonts, no trackers or analytics, and no requests to any other host. This is an older copy; the live site at
+https://aere.sanskar.dev is served by GitHub Pages from `sskarz/aere-site`. Open `index.html` in a browser
+(or run `python3 -m http.server` in this folder) to view it.
 
 The look is the app's **Scribble** style: black marker on warm paper with a dot grid, checkerboard shadows,
 one red "cursor" accent, and ink that draws itself on. The design plan (tokens, layout, motion system and

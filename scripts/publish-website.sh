@@ -35,6 +35,7 @@ if [ -n "$DELETED" ]; then
   echo "ERROR: nothing published. This would delete these live files from $DOMAIN:" >&2
   echo "$DELETED" | sed 's/^/  /' >&2
   echo "website/ is out of date. Edit $SITE_REPO directly instead." >&2
+  echo "Don't copy these files into website/ to get past this: its other pages may be old too and would replace the live ones." >&2
   exit 1
 fi
 git commit --quiet -m "$MESSAGE"
