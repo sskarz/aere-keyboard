@@ -1320,26 +1320,40 @@ extension TypingReplayTests {
     /// `testRealisticLiveHeldOutSeeds23to25`, whose gates are unchanged. The others are reported; gates come once there
     /// are a few runs to set them by.
     /// A split keyboard gets a second row, `layout-typing-space`: the same taps with the spaces typed on the nearest half.
+    /// `TEST_RUNNER_LAYOUT_SEEDS=23,24,25` sums more rounds (the judge and the tests use seed 23 alone), and
+    /// `TEST_RUNNER_LAYOUT_NAMES=duo-open` keeps the layouts whose name starts so.
     func testRealisticLiveEveryLayout() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let seeds = (environment["LAYOUT_SEEDS"] ?? "23").split(separator: ",").compactMap { UInt64($0) }
         let closed = KeyboardTestLayout.duoClosed.metrics
-        for layout in KeyboardTestLayout.all {
+        for layout in KeyboardTestLayout.all where layout.name.hasPrefix(environment["LAYOUT_NAMES"] ?? "") {
             let m = layout.metrics
             var thumb = ThumbModel()
             thumb.sigmaX *= Double(closed.keyPitch / m.keyPitch)
             thumb.sigmaY *= Double(closed.rowPitch / m.rowPitch)
             thumb.offsetY *= Double(closed.rowPitch / m.rowPitch)
-            let r = try replayLive(TypingReplayCorpus.test, seed: 23, thumb: thumb, set: "test", layout: layout)
-            let fc100 = 100.0 * Double(r.multi.falseCorrections) / Double(max(1, r.multi.cleanWords))
-            print(String(format: "JUDGE layout-typing layout=%@ words=%d wer=%.2f raw=%.2f fc100=%.2f ",
-                         layout.name, r.words, r.wer * 100, r.rawWER * 100, fc100) + r.live.description)
+            func typed(_ aim: SpaceAim) throws -> Result {
+                var total = Result()
+                for seed in seeds {
+                    let r = try replayLive(TypingReplayCorpus.test, seed: seed, thumb: thumb, set: "test", layout: layout, spaceAim: aim)
+                    total.words += r.words; total.errors += r.errors; total.rawErrors += r.rawErrors
+                    total.multi.add(r.multi); total.live.add(r.live)
+                    total.spaceTaps += r.spaceTaps; total.rightSpaceTaps += r.rightSpaceTaps
+                    total.spaceTapsOutside += r.spaceTapsOutside
+                }
+                return total
+            }
+            func numbers(_ r: Result) -> String {
+                String(format: "words=%d wer=%.2f raw=%.2f fc100=%.2f ", r.words, r.wer * 100, r.rawWER * 100,
+                       100.0 * Double(r.multi.falseCorrections) / Double(max(1, r.multi.cleanWords)))
+            }
+            let r = try typed(.leftHalf)
+            print("JUDGE layout-typing layout=\(layout.name) " + numbers(r) + r.live.description)
             XCTAssertLessThanOrEqual(r.wer, r.rawWER, "\(layout): autocorrect must not make typing worse")
 
             guard layout.isSplit, m.isWide else { continue }
-            let near = try replayLive(TypingReplayCorpus.test, seed: 23, thumb: thumb, set: "test", layout: layout,
-                                      spaceAim: .nearestHalf)
-            let nearFC = 100.0 * Double(near.multi.falseCorrections) / Double(max(1, near.multi.cleanWords))
-            print(String(format: "JUDGE layout-typing-space layout=%@ aim=%@ words=%d wer=%.2f raw=%.2f fc100=%.2f ",
-                         layout.name, SpaceAim.nearestHalf.rawValue, near.words, near.wer * 100, near.rawWER * 100, nearFC)
+            let near = try typed(.nearestHalf)
+            print("JUDGE layout-typing-space layout=\(layout.name) aim=\(SpaceAim.nearestHalf.rawValue) " + numbers(near)
                 + "spaces=\(near.spaceTaps) right=\(near.rightSpaceTaps) outside=\(near.spaceTapsOutside) "
                 + "left-aim-outside=\(r.spaceTapsOutside) " + near.live.description)
             XCTAssertGreaterThan(near.rightSpaceTaps, 0, "\(layout): some words end on the right half")

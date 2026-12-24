@@ -1,7 +1,8 @@
 import XCTest
 
 /// Types on the live keyboard the way two thumbs do (small drags, quick taps) in every unfolded iPhone Duo layout,
-/// before and after everything that rebuilds or re-presents the keyboard, and reports what each tap produced.
+/// before and after everything that rebuilds or re-presents the keyboard, and reports what each tap produced. The cases
+/// `portrait` and `landscape` are the one keyboard of an iPhone or of the closed Duo.
 ///
 /// Opt-in: it takes minutes and changes the ••• menu's Split / Full choice.
 ///
@@ -43,9 +44,13 @@ final class DuoTypingSessionTests: XCTestCase {
             caseName = name
             launch()
             keyboard.requireAere()
+            if let hinge = XCUIDevice.shared.hinge, abs(hinge.angle - ownAngle) > 0.1 {
+                hinge.angle = ownAngle
+                Thread.sleep(forTimeInterval: 2.5)
+            }
             XCTAssertTrue(turnDisplay(keyboard.app, landscape: name.hasPrefix("landscape")), "\(name): the display turns")
             keyboard.reshowIfClosedByTheApp("\(name) start")
-            choose(name.hasSuffix("split") ? "split" : "full")
+            if isUnfoldedCase { choose(name.hasSuffix("split") ? "split" : "full") }
             guard calibrate() else { XCTFail("\(name): no finger reached the keys"); continue }
             for step in steps {
                 perform(step)
@@ -200,31 +205,97 @@ final class DuoTypingSessionTests: XCTestCase {
 
     // MARK: - Steps
 
+    private var isUnfoldedCase: Bool { caseName.hasSuffix("split") || caseName.hasSuffix("full") }
+    /// The hinge where the case's keyboard is, and the other way.
+    private var ownAngle: CGFloat { isUnfoldedCase ? .pi : 0 }
+    private var otherAngle: CGFloat { isUnfoldedCase ? 0 : .pi }
+
+    /// Quick taps on `key` that are down while the hinge moves, a little later each time, there and back. The report says
+    /// what each typed; the touch trace says which of them the keyboard moved under.
+    private func tapDuringFolds(_ key: String) {
+        guard let hinge = XCUIDevice.shared.hinge else { return report("\(key): no hinge") }
+        for delay in [0.0, 0.15, 0.3, 0.45, 0.6, 0.75] {
+            guard let hit = keyboard.frames()?.key(key) else { return report("no \(key) key") }
+            let before = keyboard.value
+            let tap = fingers.start([.tap(CGPoint(x: hit.midX, y: hit.midY), start: delay, hold: 0.35)])
+            hinge.angle = otherAngle
+            _ = XCTWaiter.wait(for: [tap], timeout: 10)
+            Thread.sleep(forTimeInterval: 1.5)
+            hinge.angle = ownAngle
+            Thread.sleep(forTimeInterval: 2)
+            keyboard.reshowIfClosedByTheApp("\(caseName) \(key) during a fold")
+            report("\(key) down \(delay) s into a fold typed \(Self.inserted(in: before, giving: keyboard.value).debugDescription)")
+        }
+    }
+
+    /// Holds the space bar, drags, and types a letter where the cursor went; then the same to the right.
+    private func dragOnSpace() {
+        guard let frames = keyboard.frames(), let space = frames.key("space"), let k = frames.key("k") else { return }
+        let start = CGPoint(x: space.midX, y: space.midY)
+        func drag(_ dx: CGFloat) {
+            var finger = SyntheticFingers.Finger.tap(start, start: 0, hold: 0.7)
+            for step in 1...12 {
+                finger.samples.append((CGPoint(x: start.x + dx * CGFloat(step) / 12, y: start.y), 0.7 + 0.05 * Double(step)))
+            }
+            finger.liftTime = 1.5
+            fingers.play([finger])
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        fingers.play([.tap(CGPoint(x: k.midX, y: k.midY), start: 0, hold: 0.07), .tap(CGPoint(x: k.midX, y: k.midY), start: 0.3, hold: 0.07)])
+        Thread.sleep(forTimeInterval: 0.4)
+        let before = keyboard.value
+        func typeAtCursor() -> Int? {
+            let old = keyboard.value
+            guard let h = frames.key("h") else { return nil }
+            fingers.play([.tap(CGPoint(x: h.midX, y: h.midY), start: 0, hold: 0.07)])
+            Thread.sleep(forTimeInterval: 0.4)
+            let new = keyboard.value
+            XCTAssertEqual(new.count, old.count + 1, "\(caseName): the space bar's trackpad types nothing itself")
+            return zip(new.reversed(), old.reversed()).prefix { $0 == $1 }.count
+        }
+        drag(0)
+        let still = typeAtCursor()
+        drag(-60)
+        let left = typeAtCursor()
+        drag(60)
+        let right = typeAtCursor()
+        report("space bar trackpad: characters after the cursor: held still \(still ?? -1), 60 pt left \(left ?? -1), "
+            + "back 60 pt \(right ?? -1); text \(before.count) -> \(keyboard.value.count)")
+        XCTAssertEqual(still, 0, "\(caseName): holding still moves nothing")
+        XCTAssertGreaterThan(left ?? 0, 0, "\(caseName): the cursor goes left")
+        XCTAssertLessThan(right ?? 99, left ?? 0, "\(caseName): and right again")
+        drag(200) // to the end, for the steps after this one
+    }
+
     private func perform(_ step: String) {
         let hinge = XCUIDevice.shared.hinge, app = keyboard.app
         switch step {
+        case "spaceDuringFold": tapDuringFolds("space")
+        case "periodDuringFold": tapDuringFolds(".")
+        case "mDuringFold": tapDuringFolds("m")
+        case "trackpad": dragOnSpace()
         case "fresh": break
         case "fold":
-            hinge?.angle = 0
+            hinge?.angle = otherAngle
             Thread.sleep(forTimeInterval: 2.5)
-            hinge?.angle = .pi
+            hinge?.angle = ownAngle
             Thread.sleep(forTimeInterval: 2.5)
         case "foldFingerDown":
             // A thumb rests on m while the Duo folds and unfolds.
             if let m = keyboard.frames()?.key("m") {
                 let down = fingers.start([.tap(CGPoint(x: m.midX, y: m.midY), start: 0, hold: 4)])
                 Thread.sleep(forTimeInterval: 0.6)
-                hinge?.angle = 0
+                hinge?.angle = otherAngle
                 Thread.sleep(forTimeInterval: 1.5)
-                hinge?.angle = .pi
+                hinge?.angle = ownAngle
                 _ = XCTWaiter.wait(for: [down], timeout: 12)
                 Thread.sleep(forTimeInterval: 2)
             }
         case "foldHidden":
             keyboard.dismiss()
-            hinge?.angle = 0
+            hinge?.angle = otherAngle
             Thread.sleep(forTimeInterval: 2.5)
-            hinge?.angle = .pi
+            hinge?.angle = ownAngle
             Thread.sleep(forTimeInterval: 2.5)
         case "rotate":
             let landscape = caseName.hasPrefix("landscape")
@@ -253,6 +324,7 @@ final class DuoTypingSessionTests: XCTestCase {
                 report("emoji: no emoji key")
             }
         case "menu":
+            guard isUnfoldedCase else { break }
             let split = caseName.hasSuffix("split")
             choose(split ? "full" : "split")
             choose(split ? "split" : "full")
@@ -265,10 +337,10 @@ final class DuoTypingSessionTests: XCTestCase {
                 Thread.sleep(forTimeInterval: 0.8)
                 // Not the Home button: XCUITest refuses it while a gesture plays.
                 let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
-                if step == "foldMidSwipe" { hinge?.angle = 0 } else { settings.activate() }
+                if step == "foldMidSwipe" { hinge?.angle = otherAngle } else { settings.activate() }
                 _ = XCTWaiter.wait(for: [swipe], timeout: 10)
                 Thread.sleep(forTimeInterval: 1)
-                if step == "foldMidSwipe" { hinge?.angle = .pi } else { app.activate() }
+                if step == "foldMidSwipe" { hinge?.angle = ownAngle } else { app.activate() }
                 Thread.sleep(forTimeInterval: 2)
                 if keyboard.key("q").exists { keyboard.screenshot("\(caseName)-\(step)-back") }
             }
