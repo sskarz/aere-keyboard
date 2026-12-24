@@ -196,6 +196,18 @@ synthetic finger and today's decoder (`testSwipeReplayInOtherLanguages`). Result
 on 5,000 swipes drawn from the test split with our own seed and no word list (`make_replay.py slice`), over all of them and over
 those whose word is in our dictionary. That is a different test from the December report's, so the numbers can't be compared.
 
+**Today's decoder, the number to beat** (2026-12-23, geometry only; the network isn't trained yet):
+
+| | right at once | among the first three |
+|---|---|---|
+| 5,000 recorded swipes, all | 85.16% | 90.30% |
+| the 4,760 of them whose word is in our dictionary | 89.33% | |
+
+The four one-piece layouts (iPhone, Duo closed, Duo unfolded upright and sideways) give the same count of right words. With the
+synthetic finger and touch times (812 swipes each, right at once, typical / sloppy finger): one-piece layouts 98.52% / 91.13%,
+split upright 98.28% / 90.15%, split sideways 96.80% / 91.38%. On an iPhone, typical finger, their own sentences: French 96.81%,
+German 96.37%, Spanish 98.86%, Portuguese 98.41%.
+
 ## 4. What's left
 
 - **Touch timestamps (pause evidence): measured, not shipped.** The decoder accepts `times:` and already has the pause logic. On dev it adds +0.9 (typical, 95.66 → 96.54) and +2.2 (sloppy, 84.04 → 86.26) top-1.

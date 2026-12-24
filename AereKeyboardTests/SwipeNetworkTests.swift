@@ -223,18 +223,15 @@ final class SwipeNetworkTests: XCTestCase {
         let network = SwipeNetwork(url: try fixture("swipe-tiny", "kbswipe"))
         let decoder = SwipeDecoder(model: try XCTUnwrap(LanguageModel.shared), network: network)
         for language in [KeyboardLanguage.english, .portuguese, .spanish, .french, .german] {
-            for (width, split) in [(CGFloat(402), false), (452, false), (655, false), (801, false), (655, true), (801, true)] {
-                let grid = NativeKeyboardGridView(frame: CGRect(x: 0, y: 0, width: width, height: KeyboardLayoutMetrics.resolve(
-                    width: width, showNumberRow: false, splitEnabled: split).gridHeight))
-                grid.showNumberRow = false
-                grid.splitKeyboardEnabled = split
-                grid.letterLayout = .forLanguage(language)
-                grid.page = .letters
-                grid.layoutIfNeeded()
+            for layout in KeyboardTestLayout.all {
+                let grid = layout.makeGrid {
+                    $0.showNumberRow = false
+                    $0.letterLayout = .forLanguage(language)
+                }
                 let drawn = grid.letterKeyPositions
                 let swipe = SwipePlane.flatten(path: [drawn["t"]![0], drawn["r"]![0], drawn["e"]![0]], times: nil, positions: drawn)
                 let reading = decoder.read(path: swipe.path, keyCenters: swipe.centers, keyWidth: grid.letterKeyWidth)
-                XCTAssertEqual(reading != nil, [.english, .portuguese].contains(language), "\(language) \(width) split=\(split)")
+                XCTAssertEqual(reading != nil, [.english, .portuguese].contains(language), "\(language) \(layout)")
             }
         }
     }

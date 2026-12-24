@@ -57,22 +57,9 @@ final class SwipeReplayTests: XCTestCase {
         }
     }
 
-    /// A keyboard the swipes are drawn on. `duoClosed` is the one every number before 2026-12-24 was measured on.
-    struct Layout {
-        var name: String
-        var width: CGFloat
-        /// Nil: the height the live keyboard gives its grid at this width.
-        var height: CGFloat?
-        var split = false
-
-        static let iPhone = Layout(name: "iphone", width: 402)
-        static let duoClosed = Layout(name: "duo-closed", width: 452, height: 220)
-        static let duoPortraitFull = Layout(name: "duo-open-655-full", width: 655)
-        static let duoPortraitSplit = Layout(name: "duo-open-655-split", width: 655, split: true)
-        static let duoLandscapeFull = Layout(name: "duo-open-801-full", width: 801)
-        static let duoLandscapeSplit = Layout(name: "duo-open-801-split", width: 801, split: true)
-        static let all: [Layout] = [.iPhone, .duoClosed, .duoPortraitFull, .duoPortraitSplit, .duoLandscapeFull, .duoLandscapeSplit]
-    }
+    /// The keyboards the swipes are drawn on. `duoClosed` is the one every number before 2026-12-24 was measured on (at 220 pt
+    /// of height; the decoder counts in keys and rows, so the height makes no difference to it).
+    typealias Layout = KeyboardTestLayout
 
     struct Result: CustomStringConvertible {
         var swipes = 0
@@ -148,9 +135,9 @@ final class SwipeReplayTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(result.top1Rate, Self.sloppyTop1Budget, "sloppy-finger top-1 regressed: \(result)")
     }
 
-    /// The same sentences on every layout people swipe on: a regular iPhone, the closed Duo, and the unfolded Duo in
-    /// portrait (655 pt) and landscape (801 pt), full and split. With each touch's time, as the live grid sends them. Every layout is held to the closed Duo's budgets, so
-    /// none can fall behind unseen.
+    /// The same sentences on every layout people swipe on (`KeyboardTestLayout`): iPhones, the closed Duo, and the unfolded Duo,
+    /// full and split, in both orientations. With each touch's time, as the live grid sends them. Every layout is held to the
+    /// closed Duo's budgets, so none can fall behind unseen.
     func testSwipeReplayOnEveryLayout() throws {
         for layout in Layout.all {
             var typical = Result(), sloppy = Result()
@@ -171,7 +158,7 @@ final class SwipeReplayTests: XCTestCase {
     func testSwipeReplayInOtherLanguages() throws {
         for language in [KeyboardLanguage.french, .german, .spanish, .portuguese] {
             let decoder = try XCTUnwrap(TypingLanguageResources.load(language)?.swipeDecoder, "\(language)")
-            for layout in [Layout.iPhone, .duoPortraitFull] {
+            for layout in [Layout.phone, .duoOpenPortraitFull] {
                 var result = Result()
                 for seed: UInt64 in [23, 24, 25] {
                     result.add(try replay(LanguageTypingSets.sentences(language), seed: seed, decoder: decoder, passTimes: true,
@@ -249,7 +236,7 @@ final class SwipeReplayTests: XCTestCase {
         let corpus = try JSONDecoder().decode(File.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
         let decoder = try XCTUnwrap(SwipeDecoder.shared)
         func letters(_ w: String) -> String { String(w.lowercased().filter { $0 >= "a" && $0 <= "z" }) }
-        for layout in Layout.all where !layout.split {
+        for layout in Layout.all where !layout.isSplit {
             let grid = makeGrid(layout)
             let centers = grid.letterKeyCenters, width = grid.letterKeyWidth
             let q = centers["q"]!, pKey = centers["p"]!, z = centers["z"]!
@@ -330,15 +317,10 @@ final class SwipeReplayTests: XCTestCase {
     // MARK: Harness
 
     private func makeGrid(_ layout: Layout = .duoClosed, language: KeyboardLanguage = .english) -> NativeKeyboardGridView {
-        let height = layout.height ?? KeyboardLayoutMetrics.resolve(width: layout.width, showNumberRow: false,
-                                                                    splitEnabled: layout.split).gridHeight
-        let grid = NativeKeyboardGridView(frame: CGRect(x: 0, y: 0, width: layout.width, height: height))
-        grid.showNumberRow = false
-        grid.splitKeyboardEnabled = layout.split
-        if language != .english { grid.letterLayout = .forLanguage(language) }
-        grid.page = .letters
-        grid.layoutIfNeeded()
-        return grid
+        layout.makeGrid { grid in
+            grid.showNumberRow = false
+            if language != .english { grid.letterLayout = .forLanguage(language) }
+        }
     }
 
     func replay(_ sentences: [String], seed: UInt64, finger: Finger = .typical,
