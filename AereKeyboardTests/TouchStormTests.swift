@@ -20,7 +20,7 @@ private final class ScreenTouch: UITouch {
     override func location(in view: UIView?) -> CGPoint { view?.convert(point, from: nil) ?? point }
 }
 
-/// A key grid in a window, and what it typed.
+/// A key grid in a window, and what it typed (space " ", return "\n", delete "⌫").
 @MainActor
 private final class GridBench {
     let window: UIWindow
@@ -28,16 +28,24 @@ private final class GridBench {
     private(set) var typed: [String] = []
     private(set) var swipes = 0
 
-    init(_ layout: KeyboardTestLayout) throws {
+    /// Steps of the space bar's trackpad.
+    private(set) var columns: [Int] = [], lines: [Int] = []
+
+    init(_ layout: KeyboardTestLayout, flicks: Bool = false) throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 1000, height: 1000)
-        // Key flicks have their own tests: off, so a small downward slide on a letter is a tap here.
-        grid = layout.makeGrid { $0.keysConfig.keyFlicks = KeyFlickPreference(unfolded: false, phone: false) }
+        // Key flicks have their own tests: off unless asked for, so a small downward slide on a letter is a tap here.
+        grid = layout.makeGrid { $0.keysConfig.keyFlicks = KeyFlickPreference(unfolded: flicks, phone: flicks) }
         grid.frame.origin = CGPoint(x: 90, y: 400)
         window.addSubview(grid)
         grid.layoutIfNeeded()
         grid.onCharacterCommit = { [unowned self] text, _ in typed.append(text) }
+        grid.onSpaceTap = { [unowned self] in typed.append(" ") }
+        grid.onReturnTap = { [unowned self] in typed.append("\n") }
+        grid.onDeletePressBegan = { [unowned self] in typed.append("⌫") } // delete acts on touch-down
+        grid.onTrackpadMove = { [unowned self] in columns.append($0) }
+        grid.onTrackpadMoveVertical = { [unowned self] in lines.append($0) }
         grid.onSwipeCompleted = { [unowned self] _, _, _ in swipes += 1 }
     }
 
@@ -47,7 +55,7 @@ private final class GridBench {
         grid.layoutIfNeeded()
     }
 
-    /// The centres of `letter`'s keys (two on the split layouts for g and v) in the window, for a grid laid out as
+    /// The centres of `letter`'s keys (two on the split layouts for g, v and space; see `letterFrames`) in the window, for a grid laid out as
     /// `layout` and sitting where this one is. Not read from this grid: it may still have its old keys.
     func centres(of letter: Character, in layout: KeyboardTestLayout) -> [CGPoint] {
         layout.letterFrames(letter).map {
@@ -95,11 +103,19 @@ private final class GridBench {
 private extension KeyboardTestLayout {
     static var frameCache: [String: [Character: [CGRect]]] = [:]
 
+    /// The keys that type `letter`: also " ", ".", "\n" and "⌫". None for a key the layout doesn't have.
     func letterFrames(_ letter: Character) -> [CGRect] {
         if let known = Self.frameCache[name] { return known[letter] ?? [] }
         var frames: [Character: [CGRect]] = [:]
         for key in makeGrid().renderedKeyFrames {
-            if let letter = key.kind.letter { frames[letter, default: []].append(key.visualFrame) }
+            let types: Character? = switch key.kind {
+            case .space: " "
+            case .returnKey: "\n"
+            case .delete: "⌫"
+            case .character(let raw, _) where raw == ".": "."
+            default: key.kind.letter
+            }
+            if let types { frames[types, default: []].append(key.visualFrame) }
         }
         Self.frameCache[name] = frames
         return frames[letter] ?? []
@@ -128,17 +144,117 @@ final class TouchStormTests: XCTestCase {
         }
     }
 
-    func testFoldingUnderARestingFingerTypesTheLetter() throws {
+    /// Every kind of key, both halves' copies, also where the new layout has no such key (the right half's space bar on a
+    /// one-piece keyboard, "." on a split one).
+    func testFoldingUnderARestingFingerTypesTheKey() throws {
+        try forEachChange { from, to in
+            for key: Character in ["m", "g", " ", ".", "\n", "⌫"] {
+                for copy in from.letterFrames(key).indices {
+                    let bench = try GridBench(from), context = "\(from) -> \(to), key \(key.debugDescription) \(copy)"
+                    let start = CACurrentMediaTime()
+                    let finger = bench.down(at: bench.centres(of: key, in: from)[copy], time: start)
+                    bench.change(to: to)
+                    bench.move(finger, by: CGVector(dx: 1, dy: 1), time: start + 0.03)
+                    bench.up(finger, time: start + 0.12)
+                    XCTAssertEqual(bench.swipes, 0, context)
+                    XCTAssertEqual(bench.typed, [String(key)], context)
+                    XCTAssertTrue(bench.hasKeys(of: to), "\(context): the keys follow once the finger is up")
+                }
+            }
+        }
+        // The test above says nothing about "." unless some layouts have the key and others don't.
+        XCTAssertTrue(KeyboardTestLayout.duoUnfolded.contains { !$0.letterFrames(".").isEmpty })
+        XCTAssertTrue(KeyboardTestLayout.duoUnfolded.contains { $0.letterFrames(".").isEmpty })
+    }
+
+    /// A finger dragged well away still cancels its tap when the new layout doesn't have its key.
+    func testDraggingAwayCancelsATapWhoseKeyIsGone() throws {
+        let from = KeyboardTestLayout.duoOpenLandscapeFull, to = KeyboardTestLayout.duoOpenLandscapeSplit
+        let bench = try GridBench(from)
+        let start = CACurrentMediaTime()
+        let finger = bench.down(at: try XCTUnwrap(bench.centres(of: ".", in: from).first), time: start)
+        bench.change(to: to)
+        bench.move(finger, by: CGVector(dx: 0, dy: -70), time: start + 0.1)
+        bench.up(finger, time: start + 0.15)
+        XCTAssertEqual(bench.typed, [])
+    }
+
+    /// The page changed while a finger was on a letter (the rebuild waits for it), then the keyboard folded.
+    func testALetterWhosePageIsGoneIsStillTyped() throws {
         try forEachChange { from, to in
             let bench = try GridBench(from)
             let start = CACurrentMediaTime()
-            let finger = bench.down(at: bench.centres(of: "m", in: from)[0], time: start)
+            let finger = bench.down(at: bench.centres(of: "k", in: from)[0], time: start)
+            bench.grid.page = .numbers
             bench.change(to: to)
-            bench.move(finger, by: CGVector(dx: 1, dy: 1), time: start + 0.03)
             bench.up(finger, time: start + 0.12)
-            XCTAssertEqual(bench.swipes, 0, "\(from) -> \(to)")
-            XCTAssertEqual(bench.typed, ["m"], "\(from) -> \(to)")
-            XCTAssertTrue(bench.hasKeys(of: to), "\(from) -> \(to): the keys follow once the finger is up")
+            XCTAssertEqual(bench.typed, ["k"], "\(from) -> \(to)")
+        }
+    }
+
+    /// A tap near its key's edge is still nearest to that key when the key is another size after the fold, and teaches
+    /// nothing about where this user's taps land.
+    func testATapKeepsItsPlaceOnAKeyThatChangedSize() throws {
+        try forEachChange { from, to in
+            for side in [-0.45, 0.45] {
+                let bench = try GridBench(from), context = "\(from) -> \(to), \(side) of the key"
+                var likeliest: Character?
+                bench.grid.onLetterTapGeometry = { likeliest = $0.max { $0.value < $1.value }?.key }
+                let key = from.letterFrames("k")[0], centre = bench.centres(of: "k", in: from)[0]
+                let start = CACurrentMediaTime()
+                let finger = bench.down(at: CGPoint(x: centre.x + side * key.width, y: centre.y), time: start)
+                bench.change(to: to)
+                bench.up(finger, time: start + 0.1)
+                XCTAssertEqual(bench.typed, ["k"], context)
+                XCTAssertEqual(likeliest, "k", context)
+                bench.grid.labelPendingTaps(word: "k", stood: true)
+                bench.grid.labelPendingTaps(word: "", stood: false)
+                XCTAssertTrue(bench.grid.touchModel.stats.isEmpty, "\(context): nothing learned")
+            }
+        }
+    }
+
+    /// With key flicks on, a held letter doesn't become its symbol because the keyboard changed under it.
+    func testAHeldLetterDoesNotFlickWhenTheKeyboardChanges() throws {
+        for from in KeyboardTestLayout.duoUnfolded {
+            for to in KeyboardTestLayout.duoUnfolded where to.name != from.name {
+                for key: Character in ["q", "z", "p", "m"] {
+                    let bench = try GridBench(from, flicks: true)
+                    let start = CACurrentMediaTime()
+                    let finger = bench.down(at: bench.centres(of: key, in: from)[0], time: start)
+                    bench.change(to: to)
+                    bench.move(finger, by: CGVector(dx: 0, dy: 3), time: start + 0.05)
+                    bench.up(finger, time: start + 0.1)
+                    XCTAssertEqual(bench.typed, [String(key)], "\(from) -> \(to)")
+                }
+            }
+        }
+    }
+
+    /// The keyboard slides under a held space bar before the trackpad begins: the cursor then moves with the finger only,
+    /// as on a keyboard that stayed.
+    func testTrackpadStartsAtTheFingerOnAKeyboardThatMoved() throws {
+        var pairs: [(name: String, still: GridBench, moved: GridBench, fingers: [ScreenTouch])] = []
+        let start = CACurrentMediaTime()
+        for layout in KeyboardTestLayout.all {
+            let still = try GridBench(layout), moved = try GridBench(layout)
+            let fingers = [still, moved].map { $0.down(at: $0.centres(of: " ", in: layout)[0], time: start) }
+            moved.grid.frame.origin.x -= 85
+            moved.grid.frame.origin.y += 120
+            pairs.append((layout.name, still, moved, fingers))
+        }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.7)) // the trackpad begins after 0.46 s
+        for (name, still, moved, fingers) in pairs {
+            for (bench, finger) in zip([still, moved], fingers) {
+                bench.move(finger, time: start + 0.8)
+                XCTAssertEqual(bench.columns + bench.lines, [], "\(name): a finger at rest moves nothing")
+                for step in 1...6 { bench.move(finger, by: CGVector(dx: 8, dy: 0), time: start + 0.8 + 0.02 * Double(step)) }
+                bench.up(finger, time: start + 1)
+            }
+            XCTAssertGreaterThan(still.columns.reduce(0, +), 0, "\(name): the drag moves the cursor")
+            XCTAssertEqual(moved.columns, still.columns, name)
+            XCTAssertEqual(moved.lines, still.lines, name)
+            XCTAssertEqual(moved.typed, [], "\(name): no space")
         }
     }
 
@@ -245,15 +361,16 @@ final class TouchStormTests: XCTestCase {
         }
     }
 
-    /// Someone who always lands a third of a key to the right gets what someone who lands on the keys gets, also where
-    /// the next-letter odds decide between two keys.
+    /// Unfolded, someone who always lands a third of a key to the right gets what someone who lands on the keys gets, also
+    /// where the next-letter odds decide between two keys. The odds for g are weak on purpose: with strong ones g wins
+    /// whether the offset is counted once or twice. (The other keyboards count it twice there, as they always have.)
     func testALearnedOffsetCountsOnce() throws {
-        for layout in KeyboardTestLayout.all {
+        for layout in KeyboardTestLayout.duoUnfolded {
             let plain = try GridBench(layout).grid, learned = try GridBench(layout).grid
             learn(CGVector(dx: 0.3, dy: 0), on: learned)
             for grid in [plain, learned] {
                 grid.activeWordPrefix = "testin"
-                grid.letterPriorProvider = { _ in ["g": 0.95, "e": 0.05] }
+                grid.letterPriorProvider = { _ in ["g": 0.10, "e": 0.90] }
                 grid.wordEndProbabilityProvider = { _ in 0 }
             }
             let f = layout.letterFrames("f")[0], g = layout.letterFrames("g")[0]
@@ -296,6 +413,23 @@ final class TouchStormTests: XCTestCase {
             XCTAssertEqual(learned.count, 2, "\(landscape) and \(portrait)")
             XCTAssertEqual(learned.first ?? 0, -0.3, accuracy: 0.01, portrait.name)
             XCTAssertEqual(learned.last ?? 0, 0.3, accuracy: 0.01, landscape.name)
+        }
+    }
+
+    /// A word is learned one word later. If the keyboard turned in between, it still belongs to the way it was typed.
+    func testTheLastWordBeforeATurnIsLearnedWhereItWasTyped() throws {
+        for (from, to) in [(KeyboardTestLayout.duoOpenLandscapeFull, KeyboardTestLayout.duoOpenPortraitFull),
+                           (.duoOpenPortraitFull, .duoOpenLandscapeFull), (.duoOpenLandscapeSplit, .duoOpenLandscapeFull)] {
+            let expected = try GridBench(from)
+            learnTaps(on: "k", dx: 0.3, layout: from, grid: expected.grid)
+            let bench = try GridBench(from)
+            let key = from.letterFrames("k")[0]
+            for _ in 0..<20 { bench.grid.noteLetterTap("k", at: CGPoint(x: key.midX + 10, y: key.midY)) }
+            bench.grid.labelPendingTaps(word: String(repeating: "k", count: 20), stood: true)
+            bench.change(to: to)
+            bench.grid.labelPendingTaps(word: "", stood: false)
+            XCTAssertEqual(Set(bench.grid.touchModel.stats.keys), Set(expected.grid.touchModel.stats.keys), "\(from) -> \(to)")
+            XCTAssertFalse(expected.grid.touchModel.stats.isEmpty)
         }
     }
 
@@ -345,7 +479,7 @@ final class TouchStormTests: XCTestCase {
 
     // MARK: - The storm
 
-    /// Two thumbs, thousands of taps with small slides, overlaps and rests, while touches get lost or cancelled and the
+    /// Two thumbs, thousands of taps on letters, space, ".", return and delete, with small slides, overlaps and rests, while touches get lost or cancelled and the
     /// keyboard rebuilds, moves, folds and disappears. The same storm every run.
     func testTapStorm() throws {
         for (index, layout) in KeyboardTestLayout.all.enumerated() {
@@ -382,7 +516,7 @@ final class TouchStormTests: XCTestCase {
         var live: [Live] = []
         var clock = CACurrentMediaTime() + 1
         var log: [String] = [] // what happened, to explain a wrong tap
-        let letters = Array("qwertyuiopasdfghjklzxcvbnmmmm")
+        let letters = Array("qwertyuiopasdfghjklzxcvbnmmmm   ..\n⌫")
 
         func advance(to time: TimeInterval) {
             while true {
@@ -406,12 +540,17 @@ final class TouchStormTests: XCTestCase {
             clock += pick(0.06...0.22)
             if rests { clock += 0.3 }
             advance(to: clock)
-            if live.count >= 2 { clock = live.map(\.end).max()!; advance(to: clock) } // two thumbs
-            let letter = letters.randomElement(using: &random)!
+            // Two thumbs; and return types on lift only, so the next tap waits for it to keep the order known.
+            if live.count >= 2 || live.contains(where: { wanted[$0.index].letter == "\n" }) {
+                clock = live.map(\.end).max()!
+                advance(to: clock)
+            }
+            var letter = letters.randomElement(using: &random)!
+            if layout.letterFrames(letter).isEmpty { letter = "m" } // no "." on the split keyboard
             let centre = bench.centres(of: letter, in: layout).randomElement(using: &random)!
             let point = CGPoint(x: centre.x + pick(-4...4), y: centre.y + pick(-4...4))
             let hold = rests ? 0.9 : pick(0.04...0.15), slide = pick(0...20), angle = pick(0...(2 * .pi))
-            wanted.append((String(letter), false, "tap \(index) on \(letter) in \(layout)"))
+            wanted.append((String(letter), false, "tap \(index) on \(letter.debugDescription) in \(layout)"))
             autoreleasepool {
                 live.append(Live(touch: bench.down(at: point, time: clock), index: index,
                                  drift: CGVector(dx: slide * cos(angle), dy: slide * sin(angle)),
@@ -465,7 +604,7 @@ final class TouchStormTests: XCTestCase {
             }
             places = next
         }
-        if !places.contains(bench.typed.count) { result.firstWrongTap = "letters typed that no tap was aimed at" }
+        if !places.contains(bench.typed.count) { result.firstWrongTap = "keys typed that no tap was aimed at" }
         return result
     }
 
