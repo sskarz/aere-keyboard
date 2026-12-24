@@ -1124,6 +1124,7 @@ extension TypingReplayTests {
             let doc = Document()
             doc.lag = hostLag
             let vm = KeyboardViewModel()
+            vm.nextTurn = { $0() } // the replay never lets the main loop run
             vm.insertTextHandler = { doc.text.append($0) }
             vm.deleteBackwardHandler = { if !doc.text.isEmpty { doc.text.removeLast() } }
             vm.documentContextBeforeInputProvider = { doc.hostText }

@@ -48,6 +48,11 @@ struct FieldTraits: Equatable {
     var role: FieldRole {
         FieldRole.classify(contentType: textContentType, isSecureTextEntry: isSecureTextEntry, keyboardType: keyboardType)
     }
+
+    /// WebKit sets autocorrection to yes or no on every field, where other apps leave the default. In a page, a return
+    /// sent on its own overtakes the word sent just before it: the page sends "good " and "morning" lands in the next
+    /// message. Nothing tells the keyboard when the word has arrived, so there the two stay in one piece.
+    var mayBeWebField: Bool { autocorrectionType == .yes }
 }
 
 @MainActor
@@ -127,6 +132,7 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     func useAutoFillKeyboard() {
+        flushPendingReturn()
         feedback.playModifierTap()
         advanceToNextInputModeHandler?()
     }
@@ -425,19 +431,73 @@ final class KeyboardViewModel: ObservableObject {
 
     /// Every edit goes through these, so the shadow sees them in the order the host will apply them.
     func proxyInsert(_ text: String) {
+        flushPendingReturn()
         hostShadow.didInsert(text, at: CACurrentMediaTime())
         insertTextHandler?(text)
     }
 
     func proxyDeleteBackward() {
+        flushPendingReturn()
         hostShadow.didDeleteBackward(at: CACurrentMediaTime())
         deleteBackwardHandler?()
     }
 
     func proxyAdjustPosition(_ offset: Int) {
+        flushPendingReturn()
         hostShadow.invalidate()
         lastAdjustTime = CACurrentMediaTime()
         adjustTextPositionHandler?(offset)
+    }
+
+    /// The return that committed a correction, on its way to the host.
+    private struct PendingReturn {
+        /// The corrected word it goes in after.
+        let word: String
+        let document: UUID?
+        /// Whether the host showed any text when return was pressed (some never do).
+        let hostShowedText: Bool
+    }
+    private var pendingReturn: PendingReturn?
+    /// Counts pending returns, so a scheduled one never sends a later one early.
+    private var pendingReturnID: UInt64 = 0
+    /// Runs the block on the next main-loop turn (tests hold it back).
+    var nextTurn: (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
+
+    /// Inserts a corrected word, then the return that committed it one main-loop turn later. iOS gives the host all of
+    /// a keyboard's edits from one turn as a single change, and hosts that send or submit on return look for a change
+    /// that is exactly a line break: "morning\n" put a new line in the message instead of sending it.
+    /// The shadow has the return at once, so everything the keyboard decides from the text already counts it.
+    private func insertCorrectionThenReturn(_ word: String) {
+        proxyInsert(word)
+        pendingReturn = PendingReturn(word: word, document: voice.documentIdentifier?(),
+                                      hostShowedText: !(documentContextBeforeInputProvider?() ?? "").isEmpty)
+        hostShadow.didInsert("\n", at: CACurrentMediaTime())
+        pendingReturnID &+= 1
+        let id = pendingReturnID
+        nextTurn { [weak self] in
+            guard let self, self.pendingReturnID == id else { return }
+            self.flushPendingReturn()
+        }
+    }
+
+    /// Sends the pending return now, ahead of whatever comes next: every edit, and anything that leaves the text
+    /// (another keyboard, dictation, the keyboard going away), calls this first. Drops it when the field is no longer
+    /// the one return was pressed in.
+    func flushPendingReturn() {
+        guard let pending = pendingReturn else { return }
+        pendingReturn = nil
+        let host = documentContextBeforeInputProvider?()
+        let shown = host ?? ""
+        let document = voice.documentIdentifier?()
+        let otherField = pending.document != nil && document != nil && pending.document != document
+        let emptied = pending.hostShowedText && shown.isEmpty
+        let changed = hostShadow.locate(host: shown, after: nil, now: CACurrentMediaTime()) == .diverged
+            && !shown.hasSuffix(pending.word)
+        guard !otherField, !emptied, !changed else {
+            hostShadow.reset(before: host, after: documentContextAfterInputProvider?())
+            return
+        }
+        insertTextHandler?("\n")
     }
 
     /// When the keyboard last moved the cursor (the host's context trails it for a moment).
@@ -616,6 +676,7 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     func refreshState(hasFullAccess: Bool, needsInputModeSwitchKey: Bool, traits: FieldTraits) {
+        flushPendingReturn() // before the shadow restarts from this field's text
         self.hasFullAccess = hasFullAccess
         // Like Apple's keyboard, draw a globe exactly when the system is not already showing one (Face ID
         // iPhones put the system globe in the chin below the keyboard). Never hidden when iOS needs it
@@ -670,6 +731,7 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     func handleTextDidChange(traits: FieldTraits) {
+        flushPendingReturn()
         self.fieldTraits = traits
         applyFieldRole(traits)
         wordsObserveTextChange(traits: traits) // words: follows a dictation for the user's fixes
@@ -700,9 +762,7 @@ final class KeyboardViewModel: ObservableObject {
         // External text edit or cursor jump: resync shadow prefix & clear transient state
         AutocorrectLagStats.shared.update { $0.lateResets += 1 }
         if !isTrackpadActive { clearTextSelection() }
-        // The cursor moved or the text changed from outside: a pending pause fix, its revert record and the swiped
-        // word all belonged to the old position.
-        cancelIdleCommit()
+        // The cursor moved or the text changed from outside: the swiped word belonged to the old position.
         lastSwipedWord = nil
         lastInsertionAppendedAutoSpace = false
         shiftWasManuallyTapped = false
@@ -826,6 +886,7 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     func handleGlobeTap() {
+        flushPendingReturn()
         // Several typing languages: the globe goes through them first, like Apple's list of keyboards. Where iOS
         // draws its own globe (Face ID iPhones) ours is only the language key, so it starts the list over.
         if cyclesTypingLanguages {
@@ -867,9 +928,6 @@ final class KeyboardViewModel: ObservableObject {
             activeWordPrefix = ""
             activeWordTaps.removeAll()
         }
-        // A pause-applied fix ("morfing" -> "morning") is the user's word again if they carry on typing the same word.
-        if let idle = idleCommit, text.allSatisfy({ $0.isLetter || $0 == "'" || $0 == "’" }) { revertIdleCommit(idle) }
-        cancelIdleCommit()
 
         let singleChar: Character? = (text.count == 1) ? text.first : nil
         let mayAbsorbAutoSpace = lastInsertionAppendedAutoSpace && !fromLongPress &&
@@ -972,7 +1030,6 @@ final class KeyboardViewModel: ObservableObject {
 
         // Coalesced off-main-thread spell-check so rapid burst typing NEVER blocks the main thread!
         scheduleSuggestionRefresh()
-        scheduleIdleCommit()
     }
 
     /// True when `word` at the end of `context` is a whole word (nothing letter-like right before it), so a swipe of
@@ -984,83 +1041,8 @@ final class KeyboardViewModel: ObservableObject {
         return !(prev.isLetter || prev.isNumber || prev == "'" || prev == "’")
     }
 
-    // MARK: - Pause commit (a host Send button never reaches the keyboard)
-
-    /// A fix that was applied because the user stopped typing, not because they hit space or return.
-    struct IdleCommit: Equatable { let original: String; let replacement: String }
-    private(set) var idleCommit: IdleCommit?
-    private var idleCommitTask: Task<Void, Never>?
-    /// How long after the last letter a pending autocorrection is applied on its own.
-    static let idleCommitNanoseconds: UInt64 = 700_000_000
-
-    private func cancelIdleCommit() {
-        idleCommitTask?.cancel()
-        idleCommitTask = nil
-        idleCommit = nil
-    }
-
-    private func scheduleIdleCommit() {
-        idleCommitTask?.cancel()
-        guard isAutocorrectActive, !activeWordPrefix.isEmpty else { return }
-        idleCommitTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: Self.idleCommitNanoseconds)
-            guard !Task.isCancelled, let self else { return }
-            self.applyIdleCommit()
-        }
-    }
-
-    /// Apple's keyboard fixes "good morfing" -> "good morning" when Send is tapped, because it is part of the system.
-    /// A third-party keyboard never sees a host's Send button, so the word it is stopped on is fixed once typing
-    /// pauses, the one moment it can still reach the text. Typing on in the same word, or backspace, puts the
-    /// original back (`revertIdleCommit`); space, punctuation and return just carry on from the corrected word.
-    /// Returns whether it changed the text.
-    @discardableResult
-    func applyIdleCommit() -> Bool {
-        idleCommitTask = nil
-        guard isAutocorrectActive, idleCommit == nil, !activeWordPrefix.isEmpty, state == .idle,
-              !isTrackpadActive, textSelection == nil, fieldRole != .username else { return false }
-        let contextAfter = documentContextAfterInputProvider?()
-        let (contextBefore, hostMatch) = resolveContextBefore(documentContextBeforeInputProvider?(), after: contextAfter)
-        // Only when the host shows exactly what was typed: never edit blind.
-        guard hostMatch != .diverged, predictionEngine.currentWord(before: contextBefore) == activeWordPrefix,
-              contextBefore.hasSuffix(activeWordPrefix) else { return false }
-        guard let pending = predictionEngine.pendingAutocorrect(
-            forContextBeforeInput: contextBefore, contextAfterInput: contextAfter, enabled: true,
-            isCapsLock: shiftState == .capsLock),
-              pending.original == activeWordPrefix, pending.replacement != pending.original else { return false }
-        // The pause fix is the keyboard's own edit, not a keystroke: it must not end a shift double tap in progress.
-        let shiftTapPending = lastInternalMutationTime == shiftTapMutationMark
-        lastInternalMutationTime = CACurrentMediaTime()
-        if shiftTapPending { shiftTapMutationMark = lastInternalMutationTime }
-        for _ in 0..<pending.original.count { proxyDeleteBackward() }
-        proxyInsert(pending.replacement)
-        idleCommit = IdleCommit(original: pending.original, replacement: pending.replacement)
-        activeWordPrefix = pending.replacement
-        activeWordTaps.removeAll()
-        syncTapGeometryToEngine()
-        predictionEngine.recordAutocorrect(original: pending.original, corrected: pending.replacement, triggerText: "")
-        AutocorrectLagStats.shared.update { $0.wordsFixed += 1 }
-        updateAutoCapitalization()
-        onGridStateChanged?()
-        refreshSuggestionsImmediate()
-        return true
-    }
-
-    /// Puts the word as typed back in place of a pause-applied fix.
-    private func revertIdleCommit(_ idle: IdleCommit) {
-        idleCommit = nil
-        let contextBefore = documentContextBeforeInputProvider?() ?? ""
-        guard contextBefore.hasSuffix(idle.replacement), activeWordPrefix == idle.replacement else { return }
-        for _ in 0..<idle.replacement.count { proxyDeleteBackward() }
-        proxyInsert(idle.original)
-        activeWordPrefix = idle.original
-        activeWordTaps.removeAll()
-        predictionEngine.clearLastAutocorrect()
-    }
-
     func handleSpaceTap() {
         dismissCleanupUndo()
-        idleCommit = nil // the corrected word is final once a space follows it
         let spaceGeometry = pendingSpaceGeometry
         pendingSpaceGeometry = nil
         lastSwipedWord = nil
@@ -1154,8 +1136,8 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     func handleReturnTap() {
+        flushPendingReturn()
         dismissCleanupUndo()
-        cancelIdleCommit()
         lastInternalMutationTime = CACurrentMediaTime()
         lastSpaceTapTime = 0
         lastInsertionAppendedAutoSpace = false
@@ -1169,7 +1151,8 @@ final class KeyboardViewModel: ObservableObject {
         }
         activeWordPrefix = ""
         if page != .letters { page = .letters }
-        updateAutoCapitalization()
+        // A return still on its way isn't in the host's text yet, but the new line starts now.
+        updateAutoCapitalization(contextBefore: pendingReturn == nil ? nil : "\n")
         updateReturnKeyAppearance()
         onGridStateChanged?()
         refreshSuggestionsImmediate()
@@ -1233,8 +1216,7 @@ final class KeyboardViewModel: ObservableObject {
             for _ in 0..<fix.deleteCount {
                 proxyDeleteBackward()
             }
-            proxyInsert(fix.replacement + trigger)
-            predictionEngine.recordAutocorrect(original: fix.original, corrected: fix.replacement, triggerText: trigger)
+            insertCorrection(of: fix.original, fix.replacement, trigger: trigger)
             predictionEngine.didApplyRetroactiveCorrection(fix, currentTyped: typed, taps: taps, trigger: trigger)
             onEarlierWordRevised?()
             AutocorrectLagStats.shared.update {
@@ -1248,8 +1230,7 @@ final class KeyboardViewModel: ObservableObject {
             for _ in 0..<pending.original.count {
                 proxyDeleteBackward()
             }
-            proxyInsert(pending.replacement + trigger)
-            predictionEngine.recordAutocorrect(original: pending.original, corrected: pending.replacement, triggerText: trigger)
+            insertCorrection(of: pending.original, pending.replacement, trigger: trigger)
             predictionEngine.noteCommittedWord(typed: typed, inserted: pending.replacement, taps: taps, locked: false, trigger: trigger)
             AutocorrectLagStats.shared.update { $0.wordsFixed += 1 }
             return (true, typed)
@@ -1259,9 +1240,25 @@ final class KeyboardViewModel: ObservableObject {
         return (false, typed)
     }
 
+    /// Puts in a corrected word and the key that committed it, and records the correction for undo: in one piece, except
+    /// return where it can go on its own. That one can't be undone: a field that acts on return can keep its text and
+    /// add no line break ("good morning"), and the keyboard isn't told, so its idea of the text may be one character
+    /// off. Any undo there, by backspace or from the bar, could delete too much ("goodmorfing"), also one of an earlier
+    /// word, so none is kept.
+    private func insertCorrection(of original: String, _ replacement: String, trigger: String) {
+        if trigger == "\n", !fieldTraits.mayBeWebField {
+            insertCorrectionThenReturn(replacement)
+            predictionEngine.clearAllAutocorrectHistory()
+        } else {
+            proxyInsert(replacement + trigger)
+            predictionEngine.recordAutocorrect(original: original, corrected: replacement, triggerText: trigger)
+        }
+    }
+
     // MARK: - Suggestion Bar Tap
 
     func applySuggestion(_ suggestion: TextSuggestion) {
+        flushPendingReturn()
         dismissCleanupUndo()
         feedback.playKeyTap()
         lastSwipedWord = nil
@@ -1361,6 +1358,7 @@ final class KeyboardViewModel: ObservableObject {
 
     /// Decodes a finished swipe off the main thread and commits the best word.
     func handleSwipe(path: [CGPoint], times: [TimeInterval]? = nil, keyCenters: [Character: CGPoint], keyWidth: CGFloat) {
+        flushPendingReturn()
         let contextBefore = documentContextBeforeInputProvider?() ?? ""
         // English alone: the English decoder, as before. Other languages: theirs (bilingual: both, the sentence's
         // language weighted up), over the layout's plain letters (an accented key counts for its base letter).
@@ -1408,6 +1406,7 @@ final class KeyboardViewModel: ObservableObject {
     /// Inserts the best swiped word (leading space when needed, no trailing space so the next swipe adds
     /// one), applies shift/caps, and shows the next two alternatives in the suggestion bar.
     func commitSwipe(words: [String]) {
+        flushPendingReturn()
         guard !words.isEmpty else { return }
         dismissCleanupUndo()
         lastInternalMutationTime = CACurrentMediaTime()
@@ -1465,13 +1464,13 @@ final class KeyboardViewModel: ObservableObject {
     // MARK: - Backspace & Accelerated Hold-to-Delete
 
     func beginDeletePress() {
+        flushPendingReturn()
         dismissCleanupUndo()
         feedback.playModifierTap()
         lastInternalMutationTime = CACurrentMediaTime()
         lastSpaceTapTime = 0
         deleteDidRepeat = false
         deleteRevertedAutocorrect = false
-        cancelIdleCommit() // Backspace on a pause-applied fix reverts it like any autocorrection (record below)
 
         if tryRevertLastAutocorrect() {
             deleteRevertedAutocorrect = true
@@ -1632,7 +1631,6 @@ final class KeyboardViewModel: ObservableObject {
     func beginTrackpadMode() {
         guard !isTrackpadActive else { return }
         dismissCleanupUndo()
-        cancelIdleCommit()
         isTrackpadActive = true
         lastInsertionAppendedAutoSpace = false
         predictionEngine.clearLastAutocorrect()
@@ -2337,6 +2335,7 @@ final class KeyboardViewModel: ObservableObject {
     func startDictation() {
         // Never dictate into a password / code / card field (the mic is hidden there too).
         guard !isPrivacyMode else { return }
+        flushPendingReturn()
         // The microphone first: WebKit opens it while the rest of the start runs on the main thread (the field's words,
         // the recognizer, the recording bar), so the first words are kept sooner (docs/performance.md, "Dictation start").
         #if DEBUG

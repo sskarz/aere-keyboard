@@ -42,6 +42,7 @@ The file imported above has the original architecture notes (the hidden WKWebVie
 - **Not built yet:** the multi-word plan's 3-word window (Stage 3). Known gaps:
   - Stray "." taps land deeper in the key than the 0.10-pitch edge band, so they aren't fixed ("se.d").
   - Next-word top-3 is still short of Apple's.
+- **Never edit text on a timer** (`autocorrect-before-send.md`): corrections need a key or a bar tap. An app's Send button can't be caught in time. Return goes in one main-loop turn after its corrected word, so the app sends it; web fields keep the two in one piece.
 - **Size budget:** the user allowed 18.5 MB for the neural model plus the LM together.
 - Write-ups: `docs/research/multi-word-autocorrect.md`, `neural-next-word.md`, `autocorrect-comparison.md`, plus those named above.
 
