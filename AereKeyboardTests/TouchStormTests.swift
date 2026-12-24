@@ -55,8 +55,8 @@ private final class GridBench {
         grid.layoutIfNeeded()
     }
 
-    /// The centres of `letter`'s keys (two on the split layouts for g, v and space; see `letterFrames`) in the window, for a grid laid out as
-    /// `layout` and sitting where this one is. Not read from this grid: it may still have its old keys.
+    /// The centres of `letter`'s keys (two on the split layouts for g, v and space; see `letterFrames`) in the window,
+    /// for a grid laid out as `layout` and sitting where this one is. Not read from this grid: it may still have its old keys.
     func centres(of letter: Character, in layout: KeyboardTestLayout) -> [CGPoint] {
         layout.letterFrames(letter).map {
             CGPoint(x: grid.frame.minX + $0.midX, y: grid.frame.minY + $0.midY)
@@ -491,8 +491,8 @@ final class TouchStormTests: XCTestCase {
 
     // MARK: - The storm
 
-    /// Two thumbs, thousands of taps on letters, space, ".", return and delete, with small slides, overlaps and rests, while touches get lost or cancelled and the
-    /// keyboard rebuilds, moves, folds and disappears. The same storm every run.
+    /// Two thumbs, thousands of taps on letters, space, ".", return and delete, with small slides, overlaps and
+    /// rests, while touches get lost or cancelled and the keyboard rebuilds, moves, folds and disappears. The same storm every run.
     func testTapStorm() throws {
         for (index, layout) in KeyboardTestLayout.all.enumerated() {
             let folds = index % 2 == 0

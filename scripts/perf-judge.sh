@@ -112,6 +112,8 @@ for line in text.splitlines():
         d = kv(line); typing[d["set"]] = d
     elif line.startswith("JUDGE layout-typing "):
         layouts.append(kv(line))
+    elif line.startswith("JUDGE layout-typing-space "):
+        d = kv(line); d["layout"] += " (space: nearest half)"; layouts.append(d)
     elif line.startswith("JUDGE prediction "):
         d = kv(line); pred[d["set"]] = d
 legacy = re.search(r"TYPING-REPLAY set=test words=(\d+) wer=([\d.]+)% raw=([\d.]+)% falseCorrections=(\d+)", text)
