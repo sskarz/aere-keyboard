@@ -212,8 +212,10 @@ final class DuoTypingSessionTests: XCTestCase {
     /// The keyboard at rest, with keys held, its other pages and the suggestions, for a person (or agent) to look at.
     /// Run it once per appearance (`simctl ui <udid> appearance dark`).
     private func takePictures() {
+        // Read once: the other pages have no Q to find the keyboard by.
+        guard let frames = keyboard.frames() else { return XCTFail("\(caseName): no keyboard to look at") }
         func shot(_ name: String) { keyboard.screenshot("\(caseName)-look-\(name)") }
-        func centre(_ key: String) -> CGPoint? { keyboard.frames()?.key(key).map { CGPoint(x: $0.midX, y: $0.midY) } }
+        func centre(_ key: String) -> CGPoint? { frames.key(key).map { CGPoint(x: $0.midX, y: $0.midY) } }
         func hold(_ key: String, _ seconds: TimeInterval, as name: String) {
             guard let point = centre(key) else { return report("look: no \(key) key") }
             let held = fingers.start([.tap(point, start: 0, hold: seconds + 0.9)])
@@ -225,9 +227,10 @@ final class DuoTypingSessionTests: XCTestCase {
         shot("rest")
         // The top row's previews reach over the bar; t and p are at a split half's edge and the keyboard's.
         for key in ["t", "p", "m", "space", "shift", "delete", "return", "pageToggle"] { hold(key, 0.2, as: "held-\(key)") }
-        if centre("q") == nil, let letters = centre("pageToggle") { keyboard.tap(letters, wait: 0.6) }
+        if !keyboard.key("q").exists, let letters = centre("pageToggle") { keyboard.tap(letters, wait: 0.8) }
         for key in ["e", "o"] { hold(key, 1, as: "accents-\(key)") }
-        for letter in ["h", "e", "l"] { if let point = centre(letter) { keyboard.tap(point) } }
+        // Enough before "hel" that a held delete doesn't empty the field.
+        for letter in "themanyvoicesgavemeamoment".map(String.init) + ["space", "h", "e", "l"] { if let point = centre(letter) { keyboard.tap(point) } }
         Thread.sleep(forTimeInterval: 0.6)
         shot("suggestions")
         let before = keyboard.value.count
@@ -239,22 +242,24 @@ final class DuoTypingSessionTests: XCTestCase {
             shot("numbers")
             keyboard.tap(numbers, wait: 0.8)
         }
-        if centre("q") == nil { XCTFail("\(caseName): 123 twice comes back to the letters") }
+        if !keyboard.key("q").exists { XCTFail("\(caseName): 123 twice comes back to the letters") }
     }
 
     /// Autocorrect must be on: a misspelled word before a space, a return and a period, and what delete makes of it.
     private func reportCorrections() {
+        guard let frames = keyboard.frames() else { return XCTFail("\(caseName): no keyboard to correct with") }
         func type(_ keys: [String]) {
             for key in keys {
-                guard let frame = keyboard.frames()?.key(key) else { return report("corrections: no \(key) key") }
+                guard let frame = frames.key(key) else { return report("corrections: no \(key) key") }
                 keyboard.tap(CGPoint(x: frame.midX, y: frame.midY), wait: 0.35)
             }
             Thread.sleep(forTimeInterval: 0.5)
         }
         type(["space"])
-        for (name, end) in [("a space", "space"), ("return", "return")] {
+        // Two words: delete after the first correction undoes it, and Aere doesn't correct that word again.
+        for (name, end, word) in [("a space", "space", "worlf"), ("return", "return", "freinds")] {
             let before = keyboard.value
-            type(["t", "h", "e", "space", "w", "o", "r", "l", "f"])
+            type(["t", "h", "e", "space"] + word.map(String.init))
             Thread.sleep(forTimeInterval: 3)
             let waited = keyboard.value
             type([end])

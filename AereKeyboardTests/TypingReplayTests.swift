@@ -1233,7 +1233,8 @@ extension TypingReplayTests {
                 if isLast, let mark = token.last, ".,!?".contains(mark) { continue }
                 if !isLast && rng.uniform() < thumb.missedSpace { continue }
                 let target = spaceTarget(after: lastTap)
-                let p = CGPoint(x: target.midX + CGFloat(rng.gaussian() * 0.25 * Double(pitchX)) * 2,
+                let sideways = rng.gaussian() * (thumb.sigmaX == 0 ? 0 : 0.25)
+                let p = CGPoint(x: target.midX + CGFloat(sideways * Double(pitchX)) * 2,
                                 y: target.midY + CGFloat(rng.gaussian() * thumb.sigmaY * Double(pitchY)))
                 capture(wi)
                 result.spaceTaps += 1
@@ -1285,6 +1286,26 @@ extension TypingReplayTests {
         grid.setNeedsLayout()
         grid.layoutIfNeeded()
         return grid
+    }
+
+    /// The same misspelled word, each key hit at the same place, is corrected to the same word on every keyboard: how wide
+    /// the keys are or where the split runs says nothing about which word was meant. Where on the key does: "worlf" is
+    /// "world" (d is next to f) until the taps land right of the middle, away from d; then it is "wolf".
+    func testATypoIsCorrectedTheSameInEveryLayout() throws {
+        var thumb = ThumbModel()
+        thumb.sigmaX = 0; thumb.sigmaY = 0; thumb.offsetY = 0; thumb.inward = 0; thumb.missedSpace = 0
+        for typed in ["the worlf", "my freinds", "it is wprking", "see you tomorroe", "that was graet", "on the wau", "thats helo"] {
+            for bias in [-0.2, -0.1, 0, 0.05, 0.1, 0.15, 0.2] {
+                thumb.userBiasX = bias
+                var results: [String: String] = [:]
+                for layout in KeyboardTestLayout.all {
+                    _ = try replayLive([typed], seed: 23, thumb: thumb, layout: layout,
+                                       records: { results[layout.name] = $0["out"] as? String })
+                }
+                print("TYPO \(typed) \(bias): \(Set(results.values).sorted())")
+                XCTAssertEqual(Set(results.values).count, 1, "\(typed), \(bias) keys right of the middle: \(results)")
+            }
+        }
     }
 
     /// Seeds 23–25 of a sentence set in realistic live mode, summed (the live harness's three rounds).
