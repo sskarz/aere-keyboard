@@ -72,8 +72,17 @@ Half of the runs typed "good morfing", half "teh".
 What keeps it safe:
 - Only a return that commits a correction waits. Others go in at once, as before.
 - The waiting return goes in first, once, before any later edit, suggestion, globe, dictation, or the keyboard going away.
-- It is dropped when the document changed, the field was emptied, or the text no longer ends with the word.
+- It is dropped when the document changed, when the field was emptied, or when the text is no recent state of the
+  keyboard's own edits and doesn't end with the word. A host that is only behind keeps its return.
 - Shadow text, shift and suggestions count the return at once.
+
+**Undo ends at a return of its own.** Backspace right after a correction normally brings the typed word back, by
+deleting the word and the key after it. A field that acts on return can keep its text and add no line break (Go, a live
+search, a plain form field), and the keyboard isn't told: its record says "good morning\n", the field has "good morning".
+Undoing there deleted one character too many and left "goodmorfing". So after a return of its own, backspace deletes one
+character and the bar shows no undo. Losing the undo across a new line is better than eating text. With the cursor back
+at the end of the word, the bar offers the original again; that undo replaces only the word. Space, punctuation and web
+fields keep the one-backspace undo.
 
 ### Why web pages keep the single piece
 
@@ -91,8 +100,8 @@ nothing, so `.yes` covers every web field that matters. A native app that sets `
 (checked with a `UITextView`: not sent).
 
 Checked on the simulator: a `textarea` and a `contenteditable` in a `WKWebView` report `.yes`; `UITextView`,
-`UITextField` and both SwiftUI fields report `.default`. With the finished code the web page kept 12 of 12 corrected lines whole in the
-field and sent nothing by itself.
+`UITextField` and both SwiftUI fields report `.default`. With the finished code the web page kept 12 of 12 corrected
+lines whole in the field and sent nothing by itself.
 
 ## Limits
 

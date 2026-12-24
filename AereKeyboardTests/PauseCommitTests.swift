@@ -21,7 +21,7 @@ final class PauseCommitTests: XCTestCase {
         vm.documentContextAfterInputProvider = { [weak doc] in doc?.after }
         vm.hasTextProvider = { [weak doc] in !(doc?.fullText.isEmpty ?? true) }
         vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false,
-                        traits: FieldTraits(returnKeyType: .default, keyboardType: .default, autocorrectionType: .yes,
+                        traits: FieldTraits(returnKeyType: .default, keyboardType: .default, autocorrectionType: .default,
                                             autocapitalizationType: .none, isSecureTextEntry: false,
                                             enablesReturnKeyAutomatically: false, hasText: false))
     }
@@ -72,6 +72,7 @@ final class PauseCommitTests: XCTestCase {
     func testReturnAfterAPauseCorrects() async throws {
         try await typeAndPause("good morfing")
         vm.handleReturnTap()
+        vm.flushPendingReturn() // the return follows its corrected word one turn later
         XCTAssertEqual(doc.before, "good morning\n")
     }
 
@@ -84,6 +85,7 @@ final class PauseCommitTests: XCTestCase {
     func testReturnWithoutAPauseCorrects() {
         type("good morfing")
         vm.handleReturnTap()
+        vm.flushPendingReturn() // the return follows its corrected word one turn later
         XCTAssertEqual(doc.before, "good morning\n")
     }
 

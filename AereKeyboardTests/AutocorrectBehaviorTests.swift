@@ -1218,6 +1218,9 @@ final class CorrectedReturnTests: XCTestCase {
     private var vm: KeyboardViewModel!
     /// What the keyboard inserted, one entry per `insertText`.
     private var inserts: [String] = []
+    /// A field that acts on return and keeps its text (Go, a live search, a plain form field): no line break goes in,
+    /// and the keyboard isn't told.
+    private var hostSwallowsReturn = false
     /// Work waiting for the next turn; `runTurn` runs it.
     private var waiting: [() -> Void] = []
 
@@ -1225,6 +1228,7 @@ final class CorrectedReturnTests: XCTestCase {
         try await super.setUp()
         AppGroupConfig.clearLearnedWords()
         AppGroupConfig.autocorrectEnabled = true
+        AppGroupConfig.autoCapitalizationEnabled = true
         start()
     }
 
@@ -1248,8 +1252,14 @@ final class CorrectedReturnTests: XCTestCase {
     }
 
     private func connect() {
+        vm.usePersonalLanguage(PersonalLanguage(defaults: nil)) // nothing these tests undo is learned for real
         vm.nextTurn = { [weak self] in self?.waiting.append($0) }
-        vm.insertTextHandler = { [weak self] in self?.inserts.append($0); self?.doc.insert($0) }
+        vm.insertTextHandler = { [weak self] text in
+            guard let self else { return }
+            self.inserts.append(text)
+            if text == "\n", self.hostSwallowsReturn { return }
+            self.doc.insert(text)
+        }
         vm.deleteBackwardHandler = { [weak self] in self?.doc.deleteBackward() }
         vm.adjustTextPositionHandler = { [weak self] in self?.doc.adjustCursor(by: $0) }
         vm.documentContextBeforeInputProvider = { [weak self] in self?.doc.before }
@@ -1265,6 +1275,16 @@ final class CorrectedReturnTests: XCTestCase {
         type(text)
         inserts = []
         vm.handleReturnTap()
+    }
+
+    private func pressBackspace() {
+        vm.beginDeletePress()
+        vm.endDeletePress()
+    }
+
+    private func offersUndo() -> Bool {
+        vm.refreshSuggestionsImmediate()
+        return vm.suggestions.contains { $0.kind == .revert }
     }
 
     private func runTurn() {
@@ -1292,8 +1312,7 @@ final class CorrectedReturnTests: XCTestCase {
             typeThenReturn("good morfing")
             XCTAssertEqual(inserts, ["morning\n"], "return type \(key.rawValue)")
             XCTAssertTrue(waiting.isEmpty)
-            vm.beginDeletePress()
-            vm.endDeletePress()
+            pressBackspace()
             XCTAssertEqual(doc.before, "good morfing", "backspace undoes it")
         }
     }
@@ -1350,16 +1369,48 @@ final class CorrectedReturnTests: XCTestCase {
         XCTAssertEqual(doc.before, "good morning\n\n")
     }
 
-    func testBackspaceStillUndoesTheCorrection() {
+    /// The one-backspace undo ends with a return of its own: only the line break goes. Then the bar offers the original.
+    func testBackspaceAfterTheReturnDeletesOnlyTheLineBreak() {
         for turnFirst in [true, false] {
             start()
             typeThenReturn("good morfing")
             if turnFirst { runTurn() }
-            vm.beginDeletePress()
-            vm.endDeletePress()
+            XCTAssertFalse(offersUndo(), "turnFirst \(turnFirst)")
+            pressBackspace()
             runTurn()
+            XCTAssertEqual(doc.before, "good morning", "turnFirst \(turnFirst)")
+            XCTAssertTrue(offersUndo(), "turnFirst \(turnFirst)")
+            vm.applySuggestion(TextSuggestion(text: "morfing", kind: .revert))
             XCTAssertEqual(doc.before, "good morfing", "turnFirst \(turnFirst)")
         }
+    }
+
+    /// The field took the return and kept its text without a line break: undoing "morning\n" there left "goodmorfing".
+    func testBackspaceDeletesOneCharacterWhereTheFieldKeepsItsTextOnReturn() {
+        hostSwallowsReturn = true
+        defer { hostSwallowsReturn = false }
+        for key in [UIReturnKeyType.default, .go, .search, .done, .send] {
+            for (typed, fixed) in [("good morfing", "good morning"), ("th e", "the"), ("I wnet ot", "I went to")] {
+                for turnFirst in [true, false] {
+                    let name = "\(typed), return type \(key.rawValue), turnFirst \(turnFirst)"
+                    start(returnKey: key)
+                    typeThenReturn(typed)
+                    if turnFirst { runTurn() }
+                    XCTAssertEqual(doc.before, fixed, name)
+                    XCTAssertFalse(offersUndo(), name)
+                    pressBackspace()
+                    runTurn()
+                    XCTAssertEqual(doc.before, String(fixed.dropLast()), name)
+                }
+            }
+        }
+    }
+
+    func testASwipedWordComesAfterTheReturn() {
+        typeThenReturn("good morfing")
+        vm.commitSwipe(words: ["hello"])
+        runTurn()
+        XCTAssertEqual(doc.before, "good morning\nhello", "on the new line, so without a space before it")
     }
 
     func testASuggestionTapComesAfterTheReturn() {

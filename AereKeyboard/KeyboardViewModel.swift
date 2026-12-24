@@ -1216,8 +1216,7 @@ final class KeyboardViewModel: ObservableObject {
             for _ in 0..<fix.deleteCount {
                 proxyDeleteBackward()
             }
-            insertCorrection(fix.replacement, trigger: trigger)
-            predictionEngine.recordAutocorrect(original: fix.original, corrected: fix.replacement, triggerText: trigger)
+            insertCorrection(of: fix.original, fix.replacement, trigger: trigger)
             predictionEngine.didApplyRetroactiveCorrection(fix, currentTyped: typed, taps: taps, trigger: trigger)
             onEarlierWordRevised?()
             AutocorrectLagStats.shared.update {
@@ -1231,8 +1230,7 @@ final class KeyboardViewModel: ObservableObject {
             for _ in 0..<pending.original.count {
                 proxyDeleteBackward()
             }
-            insertCorrection(pending.replacement, trigger: trigger)
-            predictionEngine.recordAutocorrect(original: pending.original, corrected: pending.replacement, triggerText: trigger)
+            insertCorrection(of: pending.original, pending.replacement, trigger: trigger)
             predictionEngine.noteCommittedWord(typed: typed, inserted: pending.replacement, taps: taps, locked: false, trigger: trigger)
             AutocorrectLagStats.shared.update { $0.wordsFixed += 1 }
             return (true, typed)
@@ -1242,13 +1240,20 @@ final class KeyboardViewModel: ObservableObject {
         return (false, typed)
     }
 
-    /// Puts in a corrected word and the key that committed it: in one piece, except return where it can go on its own.
-    private func insertCorrection(_ replacement: String, trigger: String) {
-        if trigger == "\n", !fieldTraits.mayBeWebField {
+    /// Puts in a corrected word and the key that committed it, and records the correction for undo: in one piece, except
+    /// return where it can go on its own. A return on its own ends the one-backspace undo: a field that acts on return
+    /// can keep its text and add no line break ("good morning"), and the keyboard isn't told, so undoing "morning\n"
+    /// would delete one character too many ("goodmorfing"). Backspace then deletes one character; back at the end of the
+    /// word, the bar offers the original again (`matchingRevertRecord`).
+    private func insertCorrection(of original: String, _ replacement: String, trigger: String) {
+        let returnAlone = trigger == "\n" && !fieldTraits.mayBeWebField
+        if returnAlone {
             insertCorrectionThenReturn(replacement)
         } else {
             proxyInsert(replacement + trigger)
         }
+        predictionEngine.recordAutocorrect(original: original, corrected: replacement, triggerText: trigger)
+        if returnAlone { predictionEngine.clearLastAutocorrect() }
     }
 
     // MARK: - Suggestion Bar Tap
@@ -1354,6 +1359,7 @@ final class KeyboardViewModel: ObservableObject {
 
     /// Decodes a finished swipe off the main thread and commits the best word.
     func handleSwipe(path: [CGPoint], times: [TimeInterval]? = nil, keyCenters: [Character: CGPoint], keyWidth: CGFloat) {
+        flushPendingReturn()
         let contextBefore = documentContextBeforeInputProvider?() ?? ""
         // English alone: the English decoder, as before. Other languages: theirs (bilingual: both, the sentence's
         // language weighted up), over the layout's plain letters (an accented key counts for its base letter).
@@ -1401,6 +1407,7 @@ final class KeyboardViewModel: ObservableObject {
     /// Inserts the best swiped word (leading space when needed, no trailing space so the next swipe adds
     /// one), applies shift/caps, and shows the next two alternatives in the suggestion bar.
     func commitSwipe(words: [String]) {
+        flushPendingReturn()
         guard !words.isEmpty else { return }
         dismissCleanupUndo()
         lastInternalMutationTime = CACurrentMediaTime()
@@ -1458,6 +1465,7 @@ final class KeyboardViewModel: ObservableObject {
     // MARK: - Backspace & Accelerated Hold-to-Delete
 
     func beginDeletePress() {
+        flushPendingReturn()
         dismissCleanupUndo()
         feedback.playModifierTap()
         lastInternalMutationTime = CACurrentMediaTime()
