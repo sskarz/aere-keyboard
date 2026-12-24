@@ -63,9 +63,11 @@ fake_dictation() { # <udid> on|off
     xcrun simctl spawn "$1" defaults delete "$prefs" debug.syntheticInsertCaption 2>/dev/null || true
   fi
 }
-# Split Keyboard for both orientations of the unfolded display; off = never set (the keyboard opens full).
+# Split Keyboard for both orientations of the unfolded display; off = never set, the old single setting included (the
+# keyboard opens full).
 split_keys() { # <udid> on|off
   local prefs key; prefs="$(group_prefs "$1")"
+  xcrun simctl spawn "$1" defaults delete "$prefs" keyboard.splitKeyboardEnabled 2>/dev/null || true
   for key in keyboard.splitKeyboardLandscape keyboard.splitKeyboardPortrait; do
     if [[ "$2" == on ]]; then
       xcrun simctl spawn "$1" defaults write "$prefs" "$key" -bool true
@@ -101,16 +103,22 @@ for name in DuoUnfoldedKeyboardTests KeyboardHeightConsistencyTests KeyLookUITes
     KeyboardEndToEndTests/testLiveKeyboardFixesSeveralTyposInARow; do
   SPLIT_TESTS+=("-only-testing:AereKeyboardUITests/$name")
 done
+split_keys "$DUO" off # whatever earlier runs left
 for posture in open closed; do
   label=$([[ $posture == open ]] && echo unfolded || echo closed)
   want "$label" || continue
-  run_tests "ui-duo-$label" "$DUO" TEST_RUNNER_DUO_POSTURE=$posture -- -only-testing:AereKeyboardUITests
+  layout=(TEST_RUNNER_DUO_POSTURE=$posture TEST_RUNNER_DUO_LAYOUT=full)
+  run_tests "ui-duo-$label" "$DUO" "${layout[@]}" -- -only-testing:AereKeyboardUITests
   fake_dictation "$DUO" on
-  run_tests "ui-duo-$label-dictation-bar" "$DUO" TEST_RUNNER_DUO_POSTURE=$posture -- "$DICTATION_TEST" "$WORDS_TEST"
+  run_tests "ui-duo-$label-dictation-bar" "$DUO" "${layout[@]}" -- "$DICTATION_TEST" "$WORDS_TEST"
   fake_dictation "$DUO" off
   if [[ $posture == open ]]; then
+    layout=(TEST_RUNNER_DUO_POSTURE=open TEST_RUNNER_DUO_LAYOUT=split)
     split_keys "$DUO" on
-    run_tests "ui-duo-unfolded-split" "$DUO" TEST_RUNNER_DUO_POSTURE=open -- "${SPLIT_TESTS[@]}"
+    run_tests "ui-duo-unfolded-split" "$DUO" "${layout[@]}" -- "${SPLIT_TESTS[@]}"
+    fake_dictation "$DUO" on
+    run_tests "ui-duo-unfolded-split-dictation-bar" "$DUO" "${layout[@]}" -- "$DICTATION_TEST"
+    fake_dictation "$DUO" off
     split_keys "$DUO" off
   fi
 done

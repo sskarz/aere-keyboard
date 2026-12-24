@@ -326,6 +326,9 @@ final class NativeKeyboardGridView: UIView {
         /// Press-and-slide (123 / #+= / shift): the modifier that began this touch. Its action fires on
         /// touch-down, then `keyIndex`/`keyKind` follow the finger and lifting types the key under it.
         var slideOrigin: NativeKeyKind?
+        /// Where the finger of a press-and-slide was in the window when the grid moved or changed size under it. It slides
+        /// on from there only once it really travels.
+        var slideRest: CGPoint?
         var didSlide: Bool = false
         var pageBeforePress: KeyboardPage = .letters
         var shiftBeforePress: ShiftState = .lowercase
@@ -356,6 +359,22 @@ final class NativeKeyboardGridView: UIView {
         let finger = touch.location(in: nil)
         return CGPoint(x: state.startPoint.x + finger.x - state.startInWindow.x,
                        y: state.startPoint.y + finger.y - state.startInWindow.y)
+    }
+
+    /// Whether a press-and-slide finger is on its way to another key. When the grid moves or changes size under it, other
+    /// keys are there without the finger having gone anywhere, so from then on it first has to travel.
+    private func fingerSlides(_ touch: UITouch, _ state: inout ActiveTouch) -> Bool {
+        let grid = gridInWindow, finger = touch.location(in: nil)
+        let old = state.gridAtStart
+        if abs(grid.minX - old.minX) > 0.5 || abs(grid.minY - old.minY) > 0.5
+            || abs(grid.width - old.width) > 0.5 || abs(grid.height - old.height) > 0.5 {
+            state.gridAtStart = grid
+            state.slideRest = finger
+        }
+        guard let rest = state.slideRest else { return true }
+        guard hypot(finger.x - rest.x, finger.y - rest.y) > 18 else { return false }
+        state.slideRest = nil
+        return true
     }
     private var telemetry: TouchTelemetry { TouchTelemetry.shared }
     /// Set by `applyPrefixSeamBiasIfApplicable` when it changes the hit key (read once by telemetry).
@@ -550,13 +569,14 @@ final class NativeKeyboardGridView: UIView {
                     state.gridMoved = true
                     state.flick = nil
                     if let best {
-                        // The tap keeps its place on the key, whose size changed too. One that had no key in the old
-                        // layout is taken to be on the middle of this one.
+                        // The tap keeps its place on the key, whose size changed too: on its face, so that a tap from the
+                        // gap beside a small key isn't far from a large one. One that had no key in the old layout is
+                        // taken to be on the middle of this one.
                         let frame = keyItems[best].visualFrame
                         var place = CGPoint.zero
                         if let oldFrame, oldFrame.width > 0, oldFrame.height > 0 {
-                            place = CGPoint(x: (state.startPoint.x - oldFrame.midX) / oldFrame.width,
-                                            y: (state.startPoint.y - oldFrame.midY) / oldFrame.height)
+                            place = CGPoint(x: min(0.5, max(-0.5, (state.startPoint.x - oldFrame.midX) / oldFrame.width)),
+                                            y: min(0.5, max(-0.5, (state.startPoint.y - oldFrame.midY) / oldFrame.height)))
                         }
                         state.startPoint = CGPoint(x: frame.midX + place.x * frame.width, y: frame.midY + place.y * frame.height)
                     }
@@ -582,13 +602,15 @@ final class NativeKeyboardGridView: UIView {
     }
 
     /// Whether a finger lifted at `point` still types its key: up to 48 pt past the key's face, so fast thumbs never lose
-    /// a letter while dragging well away still cancels a tap. With no such key in the layout any more, up to 48 pt from
-    /// where the finger went down.
+    /// a letter while dragging well away still cancels a tap. A finger that stayed where it went down always does: unfolded
+    /// the touch areas of a and of the bottom row reach further than that. With no such key in the layout any more, up to
+    /// 48 pt from where the finger went down.
     private func liftTypesKey(_ state: ActiveTouch, at point: CGPoint) -> Bool {
+        let travel = hypot(point.x - state.startPoint.x, point.y - state.startPoint.y)
         if state.keyIndex < keyItems.count {
-            return keyItems[state.keyIndex].visualFrame.insetBy(dx: -48, dy: -48).contains(point)
+            return travel <= 18 || keyItems[state.keyIndex].visualFrame.insetBy(dx: -48, dy: -48).contains(point)
         }
-        return state.gridMoved && hypot(point.x - state.startPoint.x, point.y - state.startPoint.y) <= 48
+        return state.gridMoved && travel <= 48
     }
 
     private func flushPendingRebuildIfNeeded() {
@@ -1412,9 +1434,9 @@ final class NativeKeyboardGridView: UIView {
         guard bounds.insetBy(dx: -4, dy: -4).contains(rawPoint) else { return nil }
         let point = learnedHitPoint(rawPoint)
         // `point` has the learned offset taken off, to find the key. The scores below measure from each letter's learned
-        // centre, so unfolded they weigh the tap where it landed and the offset counts once. The other keyboards weigh
-        // `point`, as they always have: scoring `rawPoint` there typed no better (replay: 7.61% wrong words, 7.58% with
-        // `point`).
+        // centre, so unfolded they weigh the tap where it landed and the offset counts once (replay: the same wrong words
+        // either way, 4.13% and 4.11%). The other keyboards weigh `point`, as they always have: scoring `rawPoint` there
+        // typed no better (7.61%, 7.58% with `point`).
         let scored = metrics.isWide ? rawPoint : point
 
         var directIdx: Int?
@@ -1508,7 +1530,7 @@ final class NativeKeyboardGridView: UIView {
         // aimed at space land low on c–m once the word is done ("photos" + low v -> space).
         if point.y > direct.visualFrame.midY + pitch.height * CGFloat(Self.spaceCompeteMinDy),
            let spaceIdx = spaceKeyIndex(below: direct, near: point) {
-            if spaceBeatsLetters(at: scored, spaceIndex: spaceIdx, row: direct) {
+            if spaceBeatsLetters(at: scored, hit: point, spaceIndex: spaceIdx, row: direct) {
                 if telemetry.isEnabled { lastBiasNote = "\(directRaw)->space prefix=\(activeWordPrefix)" }
                 return spaceIdx
             }
@@ -1608,7 +1630,8 @@ final class NativeKeyboardGridView: UIView {
     /// the prior is unreliable after a mis-hit: "to" + a tap under b is a space, "the" + a tap low on m is still
     /// "them". Leaning to the letter is cheap: a letter the user didn't mean is still repaired at the next space (a
     /// two-word reading of the glued token, priced with this tap's space likelihood), a space they didn't mean isn't.
-    private func spaceBeatsLetters(at point: CGPoint, spaceIndex: Int, row: KeyLayoutItem) -> Bool {
+    /// `hit`: where the tap counts as being when it is asked which key it is on (see `hitTestKeyIndex`).
+    private func spaceBeatsLetters(at point: CGPoint, hit: CGPoint, spaceIndex: Int, row: KeyLayoutItem) -> Bool {
         guard !activeWordPrefix.isEmpty, let provider = wordEndProbabilityProvider else { return false }
         let endProb = min(0.95, max(0, provider(activeWordPrefix)))
         guard endProb > 0 else { return false }
@@ -1622,7 +1645,7 @@ final class NativeKeyboardGridView: UIView {
         let power = Self.spaceLetterPriorPower
         let prior = letterPriorProvider?(activeWordPrefix) ?? [:]
         let topPrior = prior.values.max() ?? 0
-        let inGap = point.y > row.visualFrame.maxY && (row.kind.letter.flatMap { prior[$0] } ?? 0) < 0.03 &&
+        let inGap = hit.y > row.visualFrame.maxY && (row.kind.letter.flatMap { prior[$0] } ?? 0) < 0.03 &&
             (endProb >= Self.gapFullPriorMinEnd || prior.isEmpty)
         var letterMass = 0.0
         for item in keyItems {
@@ -1968,7 +1991,9 @@ final class NativeKeyboardGridView: UIView {
             if state.isSwiping {
                 fadeSwipeTrail()
             }
-            if case .delete = state.keyKind {
+            if state.isDeleteSwiping {
+                keysActions?.deleteSwipeEnded(commit: false)
+            } else if case .delete = state.keyKind {
                 onDeletePressEnded?()
             } else if state.touch == nil && !state.hasCommitted {
                 // If UIKit ever released a touch object without delivering touchesEnded/Cancelled,
@@ -2285,6 +2310,10 @@ final class NativeKeyboardGridView: UIView {
                     forward(self, event)
                 }
             } else if state.slideOrigin != nil {
+                guard fingerSlides(touch, &state) else {
+                    activeTouches[touchID] = state
+                    continue
+                }
                 if let idx = hitTestKeyIndex(at: point), idx < keyItems.count, idx != state.keyIndex {
                     retargetSlide(&state, touchID: touchID, to: idx)
                 }
@@ -2890,7 +2919,7 @@ private extension KeyLayoutItem {
 }
 
 extension NativeKeyboardGridView {
-    /// One-handed mode as drawn now: never on the wide (unfolded) keyboard, whose split layout already serves thumbs.
+    /// One-handed mode as drawn now: never on the wide (unfolded) keyboard, which can be split for the thumbs instead.
     var oneHandedSideInUse: OneHandedSide {
         bounds.width >= KeyboardLayoutMetrics.wideThreshold ? .off : keysConfig.oneHandedSide
     }

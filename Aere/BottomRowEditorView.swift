@@ -108,7 +108,7 @@ struct BottomRowEditorView: View {
         if posture == .unfolded && split {
             return "Unfolded, the split keyboard keeps your order with Apple's key sizes: keys before the space bar go on the left, keys after it on the right. Tap a key to move it; sizes are set on the Closed keyboard."
         }
-        return editing + " Unfolded, the split keyboard keeps this order with Apple's key sizes."
+        return editing + " Unfolded, the keyboard keeps this order with Apple's key sizes, full or split."
     }
 
     private func save(_ layout: BottomRowLayout) {

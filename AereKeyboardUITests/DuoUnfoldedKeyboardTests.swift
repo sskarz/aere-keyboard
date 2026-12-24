@@ -8,7 +8,7 @@ enum KeyboardTestConfiguration: String {
     case iPhone
     /// iPhone Duo, closed: the cover display, one keyboard inset 7pt from the screen edges.
     case duoClosed
-    /// iPhone Duo, unfolded: the inner display, split keyboard inset ~75pt from the screen edges.
+    /// iPhone Duo, unfolded: the inner display, a full or split keyboard inset ~75pt from the screen edges (landscape).
     case duoUnfolded
 
     static var current: KeyboardTestConfiguration {
@@ -273,6 +273,7 @@ struct LiveKeyboard {
         let keyboard = LiveKeyboard(app: app, test: test)
         XCTAssertTrue(keyboard.field.waitForExistence(timeout: 6), "Live Test Field must appear", file: file, line: line)
         keyboard.requireAere(file: file, line: line)
+        keyboard.requireExpectedLayout(file: file, line: line)
         return keyboard
     }
 
@@ -282,6 +283,13 @@ struct LiveKeyboard {
                       "The Aere keyboard is not the active keyboard on this simulator (run scripts/prepare-sim.sh <udid>)",
                       file: file, line: line)
         XCTAssertTrue(waitForKeys(), "The Aere keyboard's keys must come up", file: file, line: line)
+    }
+
+    /// `TEST_RUNNER_DUO_LAYOUT=full|split` (scripts/verify.sh): the layout the unfolded run is meant to have. A setting left
+    /// by an earlier run would otherwise test the other one without a word.
+    private func requireExpectedLayout(file: StaticString, line: UInt) {
+        guard let expected = ProcessInfo.processInfo.environment["DUO_LAYOUT"], configuration == .duoUnfolded else { return }
+        XCTAssertEqual(isSplit().map { $0 ? "split" : "full" }, expected, "the unfolded keyboard's layout at launch", file: file, line: line)
     }
 
     /// Waits until the letter keys are in the accessibility tree and stable (the keyboard finished presenting).
@@ -478,12 +486,17 @@ struct LiveKeyboard {
     }
 
     /// Split keys for this test, whatever the setting is; the setting it found comes back at the end. Call it unfolded.
-    func useSplitLayout(_ context: String) {
-        guard isSplit() == false else { return }
+    func useSplitLayout(_ context: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard let wasSplit = isSplit() else { return XCTFail("\(context): no keyboard to split", file: file, line: line) }
+        guard !wasSplit else { return }
         chooseLayout("split", context)
         XCTAssertEqual(isSplit(), true, "\(context): split after ••• Split")
         test.addTeardownBlock {
-            if KeyboardTestConfiguration.current == .duoUnfolded, waitForKeys() { chooseLayout("full", "teardown") }
+            guard KeyboardTestConfiguration.current == .duoUnfolded else {
+                return XCTFail("\(context): split stays stored: the Duo was closed before it could be put back")
+            }
+            if !key("q").exists { reshow() }
+            chooseLayout("full", "teardown")
         }
     }
 }

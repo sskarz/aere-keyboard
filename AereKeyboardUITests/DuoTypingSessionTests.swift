@@ -228,6 +228,33 @@ final class DuoTypingSessionTests: XCTestCase {
         }
     }
 
+    /// `key` stays down while the Duo folds and unfolds, or turns and turns back. What it typed, and that the letters still
+    /// work after it; the touch trace says whether iOS cancelled the touch and whether a word swipe began.
+    private func hold(_ key: String, whileTurning: Bool) {
+        guard let hit = keyboard.frames()?.key(key) else { return report("hold: no \(key) key") }
+        let before = keyboard.value
+        let down = fingers.start([.tap(CGPoint(x: hit.midX, y: hit.midY), start: 0, hold: 3.5)])
+        Thread.sleep(forTimeInterval: 0.3)
+        if whileTurning {
+            XCUIDevice.shared.orientation = caseName.hasPrefix("landscape") ? .portrait : .landscapeLeft
+        } else {
+            XCUIDevice.shared.hinge?.angle = otherAngle
+        }
+        _ = XCTWaiter.wait(for: [down], timeout: 12)
+        Thread.sleep(forTimeInterval: 1)
+        let after = keyboard.value
+        keyboard.screenshot("\(caseName)-hold-\(key)-\(whileTurning ? "turned" : "folded")")
+        if whileTurning {
+            turnDisplay(keyboard.app, landscape: caseName.hasPrefix("landscape"))
+        } else {
+            XCUIDevice.shared.hinge?.angle = ownAngle
+            Thread.sleep(forTimeInterval: 2.5)
+        }
+        keyboard.reshowIfClosedByTheApp("\(caseName) hold \(key)")
+        report("\(key) held through a \(whileTurning ? "turn" : "fold"): text \(before.count) -> \(after.count) characters, "
+            + "added \(Self.inserted(in: before, giving: after).suffix(12).debugDescription)")
+    }
+
     /// Holds the space bar, drags, and types a letter where the cursor went; then the same to the right.
     private func dragOnSpace() {
         guard let frames = keyboard.frames(), let space = frames.key("space"), let k = frames.key("k") else { return }
@@ -274,6 +301,8 @@ final class DuoTypingSessionTests: XCTestCase {
         case "periodDuringFold": tapDuringFolds(".")
         case "mDuringFold": tapDuringFolds("m")
         case "trackpad": dragOnSpace()
+        case "holdInFold": for key in ["m", "space", "delete"] { hold(key, whileTurning: false) }
+        case "holdInTurn": for key in ["m", "space", "delete"] { hold(key, whileTurning: true) }
         case "fresh": break
         case "fold":
             hinge?.angle = otherAngle

@@ -30,6 +30,7 @@ private final class GridBench {
 
     /// Steps of the space bar's trackpad.
     private(set) var columns: [Int] = [], lines: [Int] = []
+    private(set) var deletePressEnds = 0
 
     init(_ layout: KeyboardTestLayout, flicks: Bool = false) throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -44,6 +45,7 @@ private final class GridBench {
         grid.onSpaceTap = { [unowned self] in typed.append(" ") }
         grid.onReturnTap = { [unowned self] in typed.append("\n") }
         grid.onDeletePressBegan = { [unowned self] in typed.append("⌫") } // delete acts on touch-down
+        grid.onDeletePressEnded = { [unowned self] in deletePressEnds += 1 }
         grid.onTrackpadMove = { [unowned self] in columns.append($0) }
         grid.onTrackpadMoveVertical = { [unowned self] in lines.append($0) }
         grid.onSwipeCompleted = { [unowned self] _, _, _ in swipes += 1 }
@@ -99,6 +101,19 @@ private final class GridBench {
     }
 }
 
+private extension NativeKeyKind {
+    /// What a tap on the key adds to `GridBench.typed`.
+    var typed: Character? {
+        switch self {
+        case .space: " "
+        case .returnKey: "\n"
+        case .delete: "⌫"
+        case .character(let raw, _) where raw == ".": "."
+        default: letter
+        }
+    }
+}
+
 @MainActor
 private extension KeyboardTestLayout {
     static var frameCache: [String: [Character: [CGRect]]] = [:]
@@ -108,18 +123,22 @@ private extension KeyboardTestLayout {
         if let known = Self.frameCache[name] { return known[letter] ?? [] }
         var frames: [Character: [CGRect]] = [:]
         for key in makeGrid().renderedKeyFrames {
-            let types: Character? = switch key.kind {
-            case .space: " "
-            case .returnKey: "\n"
-            case .delete: "⌫"
-            case .character(let raw, _) where raw == ".": "."
-            default: key.kind.letter
-            }
-            if let types { frames[types, default: []].append(key.visualFrame) }
+            if let typed = key.kind.typed { frames[typed, default: []].append(key.visualFrame) }
         }
         Self.frameCache[name] = frames
         return frames[letter] ?? []
     }
+}
+
+@MainActor
+private final class DeleteSwipeSpy: KeysGridActions {
+    private(set) var words = 0, ended: [Bool] = []
+    func deleteSwipeShouldBegin() -> Bool { true }
+    func deleteSwipeMoved(words: Int) { self.words = words }
+    func deleteSwipeEnded(commit: Bool) { ended.append(commit) }
+    func performEditingAction(_ action: EditingAction) {}
+    func oneHandedSwapSide() {}
+    func oneHandedFullWidth() {}
 }
 
 /// Taps must stay taps and land on the key under the finger in every layout, whatever the keyboard does meanwhile.
@@ -155,9 +174,11 @@ final class TouchStormTests: XCTestCase {
                     let finger = bench.down(at: bench.centres(of: key, in: from)[copy], time: start)
                     bench.change(to: to)
                     bench.move(finger, by: CGVector(dx: 1, dy: 1), time: start + 0.03)
+                    XCTAssertEqual(bench.deletePressEnds, 0, "\(context): still held")
                     bench.up(finger, time: start + 0.12)
                     XCTAssertEqual(bench.swipes, 0, context)
                     XCTAssertEqual(bench.typed, [String(key)], context)
+                    XCTAssertEqual(bench.deletePressEnds, key == "⌫" ? 1 : 0, "\(context): delete stops repeating")
                     XCTAssertTrue(bench.hasKeys(of: to), "\(context): the keys follow once the finger is up")
                 }
             }
@@ -165,6 +186,80 @@ final class TouchStormTests: XCTestCase {
         // The test above says nothing about "." unless some layouts have the key and others don't.
         XCTAssertTrue(KeyboardTestLayout.duoUnfolded.contains { !$0.letterFrames(".").isEmpty })
         XCTAssertTrue(KeyboardTestLayout.duoUnfolded.contains { $0.letterFrames(".").isEmpty })
+    }
+
+    /// The same for taps at the very edges of a key's touch area, which can lie far from its face (a split space bar's half,
+    /// a and l at the ends of their row): what a tap types doesn't depend on the keyboard changing under it.
+    func testFoldingUnderATapAtTheEdgeOfAKeyChangesNothing() throws {
+        var taps = 0
+        try forEachChange { from, to in
+            let still = try GridBench(from), folded = try GridBench(from)
+            for key in from.makeGrid().renderedHitFrames where [" ", ".", "\n", "⌫", "a", "l"].contains(key.kind.typed) {
+                let hit = key.hitFrame.intersection(still.grid.bounds).insetBy(dx: 1, dy: 1)
+                for point in [CGPoint(x: hit.minX, y: hit.midY), CGPoint(x: hit.maxX, y: hit.midY),
+                              CGPoint(x: hit.midX, y: hit.minY), CGPoint(x: hit.midX, y: hit.maxY)] {
+                    let place = CGPoint(x: still.grid.frame.minX + point.x, y: still.grid.frame.minY + point.y)
+                    let start = CACurrentMediaTime(), typedBefore = still.typed.count
+                    still.up(still.down(at: place, time: start), time: start + 0.12)
+                    let finger = folded.down(at: place, time: start)
+                    folded.change(to: to)
+                    folded.move(finger, by: CGVector(dx: 1, dy: 0), time: start + 0.03)
+                    folded.up(finger, time: start + 0.12)
+                    folded.change(to: from)
+                    XCTAssertEqual(still.typed.count, typedBefore + 1, "\(from), \(key.kind) at \(point)")
+                    guard folded.typed == still.typed else {
+                        return XCTFail("\(from) -> \(to), \(key.kind) at \(point): \(folded.typed.suffix(1)), not \(still.typed.suffix(1))")
+                    }
+                    taps += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(taps, 200)
+    }
+
+    /// Shift or 123 is held while the keyboard changes: other keys lie under the finger now, which hasn't gone anywhere.
+    /// A slide after that still types the key it ends on.
+    func testAHeldShiftOr123DoesNotSlideWhenTheKeyboardChanges() throws {
+        try forEachChange { from, to in
+            for key in from.makeGrid().renderedKeyFrames where key.kind == .shift || key.kind == .pageToggle {
+                let bench = try GridBench(from), context = "\(from) -> \(to), \(key.kind)"
+                let place = CGPoint(x: bench.grid.frame.minX + key.visualFrame.midX, y: bench.grid.frame.minY + key.visualFrame.midY)
+                let start = CACurrentMediaTime()
+                let finger = bench.down(at: place, time: start)
+                bench.change(to: to)
+                for step in 1...3 { bench.move(finger, by: CGVector(dx: 1, dy: -1), time: start + 0.05 * Double(step)) }
+                bench.up(finger, time: start + 0.2)
+                XCTAssertEqual(bench.typed, [], context)
+                XCTAssertEqual(bench.deletePressEnds, 0, context)
+
+                let slid = try GridBench(from)
+                let slider = slid.down(at: place, time: start)
+                slid.change(to: to)
+                slid.move(slider, by: CGVector(dx: 1, dy: 0), time: start + 0.05)
+                let goal = slid.centres(of: "k", in: to)[0]
+                for _ in 1...5 {
+                    slid.move(slider, by: CGVector(dx: (goal.x - slider.point.x) / 2, dy: (goal.y - slider.point.y) / 2), time: start + 0.1)
+                }
+                slid.move(slider, by: CGVector(dx: goal.x - slider.point.x, dy: goal.y - slider.point.y), time: start + 0.2)
+                slid.up(slider, time: start + 0.25)
+                XCTAssertEqual(slid.typed, ["k"], "\(context), then a slide")
+            }
+        }
+    }
+
+    /// A delete swipe whose finger UIKit dropped without a word takes its preview down.
+    func testALostDeleteSwipeTakesItsPreviewDown() throws {
+        let layout = KeyboardTestLayout.duoOpenLandscapeFull
+        let bench = try GridBench(layout), spy = DeleteSwipeSpy()
+        bench.grid.keysActions = spy
+        let start = CACurrentMediaTime()
+        let finger = bench.down(at: bench.centres(of: "⌫", in: layout)[0], time: start)
+        for step in 1...4 { bench.move(finger, by: CGVector(dx: -30, dy: 0), time: start + 0.03 * Double(step)) }
+        XCTAssertGreaterThan(spy.words, 0)
+        finger.currentPhase = .cancelled
+        bench.up(bench.down(at: bench.centres(of: "k", in: layout)[0], time: start + 0.4), time: start + 0.5)
+        XCTAssertEqual(spy.ended, [false], "nothing deleted, and the preview is gone")
+        XCTAssertEqual(bench.typed.last, "k")
     }
 
     /// A finger dragged well away still cancels its tap when the new layout doesn't have its key.

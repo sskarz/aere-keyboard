@@ -106,7 +106,7 @@ is empty; add a photo with text first (`xcrun simctl addmedia <udid> <png>`). It
   a Restore chip brings them back. After Hex's `DeleteWordSwipe` (MIT).
 - **Editing panel (A12):** arrows, word and line jumps, Select, Copy, Cut, Paste, Select All, Clear All. Repeating
   keys use a main-run-loop `Timer`, so they keep repeating while the extension's frame clock stalls.
-- **One-handed:** the keys narrow towards one side (iPhone and the closed Duo; the unfolded Duo has Split instead).
+- **One-handed:** the keys narrow towards one side (iPhone and the closed Duo; the unfolded Duo can split the keyboard instead).
 - **Symbols on letters** (a → @ …) and **":emoji" shortcodes** in the bar (token rules after Hex's `EmojiShortcode`).
 - **Incognito:** a manual switch (`AppGroupConfig.isIncognitoActive`). Every feature that learns or stores reads it.
 - **Tests:** `KeysFeaturesTests.swift`, `KeysUITests.swift`.
