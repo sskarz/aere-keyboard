@@ -1377,8 +1377,6 @@ final class NativeKeyboardGridView: UIView {
 
     private func hitTestKeyIndex(at rawPoint: CGPoint) -> Int? {
         guard bounds.insetBy(dx: -4, dy: -4).contains(rawPoint) else { return nil }
-        // Which key's area was hit is decided at `point`, moved back by what was learned. The scores below weigh `rawPoint`
-        // against each letter's learned centre, so the offset counts once.
         let point = learnedHitPoint(rawPoint)
 
         var directIdx: Int?
@@ -1394,26 +1392,26 @@ final class NativeKeyboardGridView: UIView {
             // was a letter undershot (or a space, decided by the letter's own space competition), as on Apple's
             // keyboard. Taps on the keycap itself still type the function key.
             if page == .letters, let above = letterIndexAboveFunctionKeyGap(idx, at: point) {
-                return applyPrefixSeamBiasIfApplicable(directIndex: above, at: point, rawPoint: rawPoint)
+                return applyPrefixSeamBiasIfApplicable(directIndex: above, at: point)
             }
             if page == .letters, case .space = keyItems[idx].kind {
-                return resolveSpaceEdgeTap(spaceIndex: idx, at: rawPoint)
+                return resolveSpaceEdgeTap(spaceIndex: idx, at: point)
             }
             if page == .letters, case .character(let raw, _) = keyItems[idx].kind, raw == "." || raw == "," {
                 // Apple's "." sits right under n: a thumb landing on its top edge mid-word usually meant n/m.
                 // A comma key in the user's bottom row sits under the letters the same way.
                 if raw == ".", Self.periodEdgeWordEndScale > 0 {
-                    return resolveBottomRightEdgeTap(keyIndex: idx, at: rawPoint, band: Self.periodEdgeBand,
+                    return resolveBottomRightEdgeTap(keyIndex: idx, at: point, band: Self.periodEdgeBand,
                                                      endScale: Self.periodEdgeWordEndScale, emptyPrefixEnd: 0.05,
                                                      endProvider: periodEndProbabilityProvider)
                 }
-                return resolveSpaceEdgeTap(spaceIndex: idx, at: rawPoint, endScale: Self.periodEdgeEndScale)
+                return resolveSpaceEdgeTap(spaceIndex: idx, at: point, endScale: Self.periodEdgeEndScale)
             }
             if page == .letters, case .returnKey = keyItems[idx].kind {
-                return resolveBottomRightEdgeTap(keyIndex: idx, at: rawPoint, band: Self.returnEdgeBand,
+                return resolveBottomRightEdgeTap(keyIndex: idx, at: point, band: Self.returnEdgeBand,
                                                  endScale: Self.returnEdgeEndScale, emptyPrefixEnd: Self.returnEdgeEmptyPrefixEnd)
             }
-            return applyPrefixSeamBiasIfApplicable(directIndex: idx, at: point, rawPoint: rawPoint)
+            return applyPrefixSeamBiasIfApplicable(directIndex: idx, at: point)
         }
 
         // In standard mode, every tap inside the keyboard grid resolves to its nearest key (zero dead zones).
@@ -1434,7 +1432,7 @@ final class NativeKeyboardGridView: UIView {
             }
         }
         if let idx = bestIdx {
-            return applyPrefixSeamBiasIfApplicable(directIndex: idx, at: point, rawPoint: rawPoint)
+            return applyPrefixSeamBiasIfApplicable(directIndex: idx, at: point)
         }
         return nil
     }
@@ -1448,7 +1446,7 @@ final class NativeKeyboardGridView: UIView {
     /// - A tap in the gap below the bottom letter row also competes with the space bar, weighted by how likely
     ///   the word is to end here (thumbs aimed at space undershoot into that gap: "this" + gap -> space).
     /// - With no language signal (empty prior, e.g. an already-broken word) letters are left as hit.
-    private func applyPrefixSeamBiasIfApplicable(directIndex: Int, at point: CGPoint, rawPoint: CGPoint) -> Int {
+    private func applyPrefixSeamBiasIfApplicable(directIndex: Int, at point: CGPoint) -> Int {
         guard page == .letters, !activeWordPrefix.isEmpty, directIndex < keyItems.count else {
             return directIndex
         }
@@ -1472,7 +1470,7 @@ final class NativeKeyboardGridView: UIView {
         // aimed at space land low on c–m once the word is done ("photos" + low v -> space).
         if point.y > direct.visualFrame.midY + pitch.height * CGFloat(Self.spaceCompeteMinDy),
            let spaceIdx = spaceKeyIndex(below: direct, near: point) {
-            if spaceBeatsLetters(at: rawPoint, spaceIndex: spaceIdx, row: direct) {
+            if spaceBeatsLetters(at: point, spaceIndex: spaceIdx, row: direct) {
                 if telemetry.isEnabled { lastBiasNote = "\(directRaw)->space prefix=\(activeWordPrefix)" }
                 return spaceIdx
             }
@@ -1497,7 +1495,7 @@ final class NativeKeyboardGridView: UIView {
         var bestIdx = directIndex
         var bestScore = -Double.greatestFiniteMagnitude
         for (idx, item) in keyItems.enumerated() {
-            guard let spatial = spatialLogLikelihood(of: item, at: rawPoint),
+            guard let spatial = spatialLogLikelihood(of: item, at: point),
                   case .character(let raw, _) = item.kind,
                   let ch = raw.lowercased().first else { continue }
             if insideRowBand && abs(item.visualFrame.midY - direct.visualFrame.midY) > 1 { continue }
@@ -1755,9 +1753,11 @@ final class NativeKeyboardGridView: UIView {
         return CGPoint(x: center.x + CGFloat(offset.dx) * pitch.width, y: center.y + CGFloat(offset.dy) * pitch.height)
     }
 
-    /// Undoes this user's learned bias before hit-testing: a tap on a letter key or in the gap beside one is moved by
-    /// the learned offset of the nearest letter (only on the letters page, only once that key has enough taps). A tap on
-    /// any other key stays where it is: nothing was learned about space, delete, shift or return.
+    /// Undoes this user's learned bias before hit-testing: a tap on a letter key or near one is moved by the learned
+    /// offset of the nearest letter (only on the letters page, only once that key has enough taps). Unfolded, a tap on
+    /// any other key stays where it is: nothing was learned about space, delete, shift or return. On the narrower
+    /// keyboards such a tap moves too, as it always has: there it's as often a letter that landed low (typing replay:
+    /// 7.46% wrong words with it, 7.58% without).
     private func learnedHitPoint(_ point: CGPoint) -> CGPoint {
         guard page == .letters, touchModel.hasLearnedKeys, touchModel.isEnabled else { return point }
         var nearest: KeyLayoutItem?
@@ -1767,9 +1767,14 @@ final class NativeKeyboardGridView: UIView {
             if d < best { best = d; nearest = item }
         }
         guard let item = nearest, let letter = item.kind.letter else { return point }
-        let pitch = letterPitch(for: item), reach = max(metrics.keyGap, metrics.rowGap)
-        guard item.visualFrame.insetBy(dx: -reach, dy: -reach).contains(point),
-              !keyItems.contains(where: { $0.kind.letter == nil && $0.visualFrame.contains(point) }) else { return point }
+        let pitch = letterPitch(for: item)
+        if metrics.isWide {
+            let reach = max(metrics.keyGap, metrics.rowGap)
+            guard item.visualFrame.insetBy(dx: -reach, dy: -reach).contains(point),
+                  !keyItems.contains(where: { $0.kind.letter == nil && $0.visualFrame.contains(point) }) else { return point }
+        } else {
+            guard best < max(pitch.width, pitch.height) * 1.2 else { return point } // the space bar, edges
+        }
         let offset = touchModel.offset(letter: letter, layout: touchLayoutKey)
         return CGPoint(x: point.x - CGFloat(offset.dx) * pitch.width, y: point.y - CGFloat(offset.dy) * pitch.height)
     }

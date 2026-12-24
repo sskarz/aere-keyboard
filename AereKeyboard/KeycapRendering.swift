@@ -670,7 +670,7 @@ final class KeyPopupView: UIView {
 
         singleLabel.textColor = keyColors?.colors(dark: isDarkMode).labelColor ?? NativeKeyboardPalette.label(dark: isDarkMode)
         let asTile = showsLetterAsTile && keyColors == nil
-        singleLabel.font = .systemFont(ofSize: fontSize, weight: asTile ? .regular : .light)
+        singleLabel.font = .systemFont(ofSize: asTile ? (fontSize * 1.24).rounded() : fontSize, weight: asTile ? .regular : .light)
         singleLabel.text = text
 
         CATransaction.begin()
