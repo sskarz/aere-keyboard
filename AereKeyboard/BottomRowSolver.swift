@@ -14,7 +14,7 @@ struct BottomRowFrame: Equatable {
 ///
 /// Standard layout: a key starting `u` units in and `w` units wide has its face at
 /// `sideMargin + u·pitch` and is `w·pitch − gap` wide, so a full row (10 units) spans exactly the letter rows.
-/// Hit frames are the faces grown by half a gutter (neighbours meet mid-gap: no dead zones), the first key's
+/// Hit frames are the faces grown into the gutters (neighbours meet: no dead zones), the first key's
 /// reaches the view's left edge, the last key's its right edge, and every key's reaches `bottomHit`.
 enum BottomRowSolver {
     static func standard(_ layout: BottomRowLayout, metrics m: KeyboardLayoutMetrics, width: CGFloat,
@@ -22,14 +22,13 @@ enum BottomRowSolver {
         var frames: [BottomRowFrame] = []
         frames.reserveCapacity(layout.keys.count)
         var u: CGFloat = 0
-        let hg = m.keyGap / 2
-        let top = y - m.rowGap / 2
+        let top = y - m.rowGapToKeyBelow
         for (i, slot) in layout.keys.enumerated() {
             let units = CGFloat(slot.units)
             let visual = CGRect(x: m.sideMargin + u * m.keyPitch, y: y,
                                 width: max(1, units * m.keyPitch - m.keyGap), height: m.keyHeight)
-            let minX = i == 0 ? 0 : visual.minX - hg
-            let maxX = i == layout.keys.count - 1 ? width : visual.maxX + hg
+            let minX = i == 0 ? 0 : visual.minX - m.keyGapToKeyRight
+            let maxX = i == layout.keys.count - 1 ? width : visual.maxX + m.keyGapToKeyLeft
             frames.append(BottomRowFrame(
                 key: slot.kind, visualFrame: visual,
                 hitFrame: CGRect(x: minX, y: top, width: max(0, maxX - minX), height: max(0, bottomHit - top))
@@ -75,9 +74,9 @@ enum BottomRowSolver {
         return next
     }
 
-    /// Unfolded split keyboard: the user's order, Apple's split widths (123 and return as wide as Apple's
-    /// 123 / return, every other key as wide as its globe / mic). Keys before the space bar form the left
-    /// cluster, keys after it the right one; the space bar becomes two halves filling the clusters' inner ends.
+    /// Unfolded split keyboard: the user's order, Apple's split widths (return as wide as Apple's, 123 too
+    /// unless two more keys sit left of the space bar, every other key as wide as its globe / mic). Keys before the
+    /// space bar form the left cluster, keys after it the right one; the space bar becomes two halves filling the clusters' inner ends.
     static func split(_ layout: BottomRowLayout, metrics m: KeyboardLayoutMetrics, width: CGFloat,
                       y: CGFloat, bottomHit: CGFloat) -> [BottomRowFrame] {
         let kinds = layout.kinds
@@ -85,17 +84,17 @@ enum BottomRowSolver {
         let left = Array(kinds[..<spaceIndex])
         let right = spaceIndex < kinds.count ? Array(kinds[(spaceIndex + 1)...]) : []
         let gap = m.keyGap
-        let hg = gap / 2
-        let top = y - m.rowGap / 2
+        let top = y - m.rowGapToKeyBelow
         let leftEdge = m.sideMargin
         let rightEdge = width - m.sideMargin
         func keyWidth(_ kind: BottomRowKey) -> CGFloat {
-            kind == .pageToggle || kind == .returnKey ? m.splitPageKeyWidth : m.splitUtilityKeyWidth
+            if kind == .pageToggle, left.count > 2 { return m.splitUtilityKeyWidth }
+            return kind == .pageToggle || kind == .returnKey ? m.splitPageKeyWidth : m.splitUtilityKeyWidth
         }
         func frame(_ kind: BottomRowKey, x: CGFloat, w: CGFloat, rightHalf: Bool = false) -> BottomRowFrame {
             let visual = CGRect(x: x, y: y, width: w, height: m.keyHeight)
             return BottomRowFrame(key: kind, visualFrame: visual,
-                                  hitFrame: CGRect(x: visual.minX - hg, y: top, width: w + gap, height: max(0, bottomHit - top)),
+                                  hitFrame: CGRect(x: visual.minX - m.keyGapToKeyRight, y: top, width: w + gap, height: max(0, bottomHit - top)),
                                   isRightHalf: rightHalf)
         }
 
@@ -113,18 +112,24 @@ enum BottomRowSolver {
             rightFrames.insert(frame(kind, x: rx - w, w: w), at: 0)
             rx -= w + gap
         }
-        // Each half ends at its cluster's inner edge (under G), or one key further into the centre channel when
-        // the user put many keys on that side.
-        var leftSpaceMaxX = max(lx + m.keyWidth, m.splitLeftRow2MaxX)
+        // Each half ends where the top row does (under T and Y), or one key further into the centre channel when the
+        // user put many keys on that side. Its touch area reaches on under G and V.
+        var leftSpaceMaxX = max(lx + m.keyWidth, m.splitLeftRow1MaxX)
         let rightSpaceMaxX = right.isEmpty ? rightEdge : rx
-        var rightSpaceMinX = min(m.splitRightRow2MinX, rightSpaceMaxX - m.keyWidth)
+        var rightSpaceMinX = min(m.splitRightRow1MinX, rightSpaceMaxX - m.keyWidth)
         if leftSpaceMaxX + gap > rightSpaceMinX {
             let mid = (leftSpaceMaxX + rightSpaceMinX) / 2
             leftSpaceMaxX = mid - gap / 2
             rightSpaceMinX = mid + gap / 2
         }
-        frames.append(frame(.space, x: lx, w: leftSpaceMaxX - lx))
-        frames.append(frame(.space, x: rightSpaceMinX, w: rightSpaceMaxX - rightSpaceMinX, rightHalf: true))
+        var leftSpace = frame(.space, x: lx, w: leftSpaceMaxX - lx)
+        leftSpace.hitFrame.size.width = max(leftSpaceMaxX, m.splitLeftRow2MaxX) + m.keyGapToKeyLeft - leftSpace.hitFrame.minX
+        frames.append(leftSpace)
+        var rightSpace = frame(.space, x: rightSpaceMinX, w: rightSpaceMaxX - rightSpaceMinX, rightHalf: true)
+        let reach = rightSpace.hitFrame.minX - (min(rightSpaceMinX, m.splitRightRow2MinX) - m.keyGapToKeyRight)
+        rightSpace.hitFrame.origin.x -= reach
+        rightSpace.hitFrame.size.width += reach
+        frames.append(rightSpace)
         frames += rightFrames
 
         // Outer keys reach the view edges.

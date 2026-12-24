@@ -20,8 +20,10 @@ Earlier measurements (closed Duo, split unfolded Duo, portrait iPhones): `docs/n
   (`measure <png> 3 <yStartPx> 250`). At 3x a value is good to 1/3pt; alternating 55.0 / 55.33 widths are pixel
   snapping of a 55.2pt key.
 - The visible keyboard top is the platter's top edge, scanned up a column clear of the suggestions.
-- Apple's split on the unfolded Duo: Apple splits in landscape by default. Its full-size landscape keyboard came
-  from turning the split off in `com.apple.keyboard.preferences` (`KeyboardShouldSplitInDefaultContext = NO`,
+- Apple's split on the unfolded Duo: on a fresh iOS 27.3 simulator with no keyboard setting touched (2026-12-23) the
+  keyboard is full in both orientations; with the split on, landscape splits and portrait stays full. (These notes
+  said before that landscape splits by default. Not checked on a real iPhone Duo.) The full-size landscape keyboard
+  measured here came from turning the split off in `com.apple.keyboard.preferences` (`KeyboardShouldSplitInDefaultContext = NO`,
   `UIKeyboardPersistentSplitProgress = 0`); `KeyboardAllowPaddle` alone doesn't merge it. Portrait is always full.
 - iPhone 17 and iPhone 17 Pro have the same 402 x 874 screen in the iOS 27.3 simulator, and their keyboards
   measured identical. The iPhone 17 Pro Max (440 x 956) was measured too, as a different size.
@@ -50,6 +52,18 @@ Earlier measurements (closed Duo, split unfolded Duo, portrait iPhones): `docs/n
 | Glyphs | "l" 18.67 tall, "x" 11.67 x 13.67, "123" 27 x 13.33 | "l" 19.0, "x" 12 x 14, "123" 25.33 x 12.33 |
 
 With the emoji keyboard added, Apple's 123 shrinks to the globe's width; return keeps its width.
+
+### iPhone Duo unfolded, landscape, split (2026-12-23)
+
+Bottom row with the emoji keyboard on, touch areas from the accessibility frames (screen points; a face is about 5 in
+from each side): 123 83–134.7 | globe 134.7–186.7 | emoji 186.7–238.3 | space 238.3–365 || space 586–744.7 |
+mic 744.7–796.3 | return 796.3–874. So 123 is as wide as the globe when the emoji key is there, the left space ends
+near t (its area ends at 368) and the right one starts near y (589), not under the inner g. Aere has no mic key: its
+right space reaches return. Neither the split nor the full keyboard shows flick hints on the letters.
+
+Rows, from taps 3pt apart straight down from g to v: g up to y 554, v from y 558. The border is the lower key's top
+edge (557.7), not the middle of the gap (about 550), so the whole gap belongs to the key above it. The same between m
+and the row below: m up to 606, the lower key from 609 (its area starts at 609.3).
 
 ### Regular iPhones in landscape
 

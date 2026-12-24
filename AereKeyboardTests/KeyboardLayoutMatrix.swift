@@ -84,6 +84,49 @@ final class KeyboardLayoutMatrixTests: XCTestCase {
         XCTAssertEqual(Set(KeyboardTestLayout.all.map(\.name)).count, KeyboardTestLayout.all.count)
     }
 
+    /// Apple's split keyboard in landscape with the emoji keyboard added (iOS 27.3 simulator, 2026-12-23), in the view's
+    /// own points: 123, globe and emoji 41.7 wide, the space halves ending under t and starting under y.
+    func testSplitBottomRowMatchesApples() {
+        let grid = KeyboardTestLayout.duoOpenLandscapeSplit.makeGrid {
+            $0.showGlobeKey = true
+            $0.showEmojiKey = true
+            $0.needsInputModeSwitchKey = true
+        }
+        func frame(_ kind: NativeKeyKind) -> CGRect { grid.renderedKeyFrames.first { $0.kind == kind }?.visualFrame ?? .zero }
+        func letter(_ raw: String) -> CGRect { grid.renderedKeyFrames.first { $0.kind.letter == Character(raw) }?.visualFrame ?? .zero }
+        XCTAssertEqual(frame(.pageToggle).width, 41.67, accuracy: 0.5)
+        XCTAssertEqual(frame(.globe).minX, 61.5, accuracy: 0.7)
+        XCTAssertEqual(frame(.emoji).minX, 113.3, accuracy: 0.7)
+        XCTAssertEqual(frame(.space(isRightHalf: false)).minX, 165, accuracy: 0.7)
+        XCTAssertEqual(frame(.space(isRightHalf: false)).maxX, letter("t").maxX, accuracy: 0.5)
+        XCTAssertEqual(frame(.space(isRightHalf: true)).minX, letter("y").minX, accuracy: 0.5)
+        // Under the inner ends of g and v a tap is still a space.
+        for x in [letter("v").maxX - 2, letter("t").maxX + 12] {
+            XCTAssertEqual(grid.resolvedKeyKind(at: CGPoint(x: x, y: frame(.pageToggle).midY)), .space(isRightHalf: false))
+        }
+    }
+
+    /// Where one key's touches end and the next one's begin: unfolded just above the lower key and just left of the
+    /// right one, as on Apple's keyboard; closed and on iPhones in the middle of the gap.
+    func testKeysMeetWhereApplesDo() throws {
+        for layout in KeyboardTestLayout.all {
+            let grid = layout.makeGrid()
+            for (upper, lower) in [("t", "g"), ("g", "v")] {
+                let above = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind.letter == Character(upper) }?.visualFrame)
+                let below = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind.letter == Character(lower) }?.visualFrame)
+                let x = max(above.minX, below.minX) + 4
+                let border = grid.metrics.isWide ? below.minY - 1 : (above.maxY + below.minY) / 2
+                XCTAssertEqual(grid.resolvedKeyKind(at: CGPoint(x: x, y: border - 1))?.letter, Character(upper), "\(layout) \(upper) \(lower)")
+                XCTAssertEqual(grid.resolvedKeyKind(at: CGPoint(x: x, y: border + 1))?.letter, Character(lower), "\(layout) \(upper) \(lower)")
+            }
+            let d = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind.letter == "d" }?.visualFrame)
+            let f = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind.letter == "f" }?.visualFrame)
+            let border = grid.metrics.isWide ? f.minX - 1.65 : (d.maxX + f.minX) / 2
+            XCTAssertEqual(grid.resolvedKeyKind(at: CGPoint(x: border - 1, y: d.midY))?.letter, "d", "\(layout)")
+            XCTAssertEqual(grid.resolvedKeyKind(at: CGPoint(x: border + 1, y: d.midY))?.letter, "f", "\(layout)")
+        }
+    }
+
     /// One grid taken through every layout in turn ends each time with the keys a new grid would have.
     func testAGridMovedBetweenLayoutsMatchesANewOne() {
         let grid = KeyboardTestLayout.duoClosed.makeGrid()

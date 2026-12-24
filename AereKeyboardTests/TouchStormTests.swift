@@ -298,6 +298,50 @@ final class TouchStormTests: XCTestCase {
         }
     }
 
+    /// Offsets learned while both unfolded orientations shared one entry are dropped; the others are kept.
+    func testOldSharedUnfoldedOffsetsAreDropped() throws {
+        let suite = "touch-storm-tests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let stat = TouchModelStore.Stat(n: 50, dx: 0.2, dy: 0)
+        let old = ["wideMerged|k": stat, "wideSplit-split|k": stat, "foldClosed|k": stat, "wideMerged-portrait|k": stat]
+        defaults.set(try JSONEncoder().encode(old), forKey: "touch.model.v1")
+        XCTAssertEqual(Set(TouchModelStore(defaults: defaults).stats.keys), ["foldClosed|k", "wideMerged-portrait|k"])
+    }
+
+    // MARK: - Key pitch and late rebuilds
+
+    /// The swipe distance unit is one key in every language: on AZERTY q and w are in different rows.
+    func testKeyPitchIsOneKeyInEveryLanguage() {
+        for layout in KeyboardTestLayout.all {
+            for language in [KeyboardLanguage.english, .german, .french, .spanish, .portuguese] {
+                for side in [OneHandedSide.off, .left] where side == .off || layout.widthClass == .largePhone {
+                    let grid = layout.makeGrid {
+                        $0.letterLayout = .forLanguage(language)
+                        $0.keysConfig.oneHandedSide = side
+                    }
+                    let widths = grid.renderedKeyFrames.filter { $0.kind.letter != nil }.map(\.visualFrame.width).sorted()
+                    let pitch = widths[widths.count / 2] + grid.metrics.keyGap
+                    XCTAssertEqual(grid.letterKeyWidth, pitch, accuracy: pitch * 0.12, "\(layout) \(language) \(side)")
+                }
+            }
+        }
+    }
+
+    /// A page change that waited for a finger UIKit then lost still happens before the next tap is read.
+    func testAPageChangeThatWaitedForALostFingerStillHappens() throws {
+        for layout in KeyboardTestLayout.all {
+            let bench = try GridBench(layout)
+            let start = CACurrentMediaTime()
+            let lost = bench.down(at: bench.centres(of: "a", in: layout)[0], time: start)
+            bench.grid.page = .numbers
+            lost.currentPhase = .cancelled
+            let next = bench.down(at: bench.centres(of: "q", in: layout)[0], time: start + 0.5)
+            bench.up(next, time: start + 0.58)
+            XCTAssertEqual(bench.typed.last, "1", layout.name)
+        }
+    }
+
     // MARK: - The storm
 
     /// Two thumbs, thousands of taps with small slides, overlaps and rests, while touches get lost or cancelled and the
@@ -336,6 +380,7 @@ final class TouchStormTests: XCTestCase {
         var wanted: [(letter: String, mayBeLost: Bool, note: String)] = []
         var live: [Live] = []
         var clock = CACurrentMediaTime() + 1
+        var log: [String] = [] // what happened, to explain a wrong tap
         let letters = Array("qwertyuiopasdfghjklzxcvbnmmmm")
 
         func advance(to time: TimeInterval) {
@@ -371,7 +416,9 @@ final class TouchStormTests: XCTestCase {
                                  drift: CGVector(dx: slide * cos(angle), dy: slide * sin(angle)),
                                  middle: clock + hold * 0.6, end: clock + hold))
             }
-            switch Int.random(in: 0..<40, using: &random) {
+            let event = Int.random(in: 0..<40, using: &random)
+            log.append("\(index)\(letter) typed=\(bench.typed.count) down=\(live.count) slide=\(Int(slide)) event=\(event)")
+            switch event {
             case 0: // UIKit lets go of a touch and never says so
                 autoreleasepool { let last = live.removeLast(); wanted[last.index].mayBeLost = true }
             case 1: // ...or cancels it, saying so or not
@@ -409,7 +456,10 @@ final class TouchStormTests: XCTestCase {
             if tap.mayBeLost { next.formUnion(places) }
             if next.isEmpty {
                 let at = places.max() ?? 0
-                result.firstWrongTap = "\(tap.note) typed \(at < bench.typed.count ? bench.typed[at] : "nothing")"
+                let number = wanted.firstIndex { $0.note == tap.note } ?? 0
+                result.firstWrongTap = "\(tap.note) typed \(at < bench.typed.count ? bench.typed[at] : "nothing"); around it "
+                    + log[max(0, number - 3)..<min(log.count, number + 4)].joined(separator: ", ")
+                    + "; typed \(bench.typed[max(0, at - 4)..<min(bench.typed.count, at + 5)].joined())"
                 return result
             }
             places = next
