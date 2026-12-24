@@ -1151,7 +1151,7 @@ final class KeyboardViewModel: ObservableObject {
             for _ in 0..<fix.deleteCount {
                 proxyDeleteBackward()
             }
-            proxyInsert(fix.replacement + trigger)
+            insertCorrection(fix.replacement, trigger: trigger)
             predictionEngine.recordAutocorrect(original: fix.original, corrected: fix.replacement, triggerText: trigger)
             predictionEngine.didApplyRetroactiveCorrection(fix, currentTyped: typed, taps: taps, trigger: trigger)
             onEarlierWordRevised?()
@@ -1166,7 +1166,7 @@ final class KeyboardViewModel: ObservableObject {
             for _ in 0..<pending.original.count {
                 proxyDeleteBackward()
             }
-            proxyInsert(pending.replacement + trigger)
+            insertCorrection(pending.replacement, trigger: trigger)
             predictionEngine.recordAutocorrect(original: pending.original, corrected: pending.replacement, triggerText: trigger)
             predictionEngine.noteCommittedWord(typed: typed, inserted: pending.replacement, taps: taps, locked: false, trigger: trigger)
             AutocorrectLagStats.shared.update { $0.wordsFixed += 1 }
@@ -1175,6 +1175,14 @@ final class KeyboardViewModel: ObservableObject {
 
         predictionEngine.noteCommittedWord(typed: typed, inserted: typed, taps: taps, locked: false, trigger: trigger)
         return (false, typed)
+    }
+
+    /// Puts in a corrected word and the key that committed it. Return goes in on its own: hosts that send or submit on
+    /// return look for an insertion that is exactly a line break (`shouldChangeTextIn`), which "morning\n" is not.
+    private func insertCorrection(_ replacement: String, trigger: String) {
+        guard trigger == "\n" else { return proxyInsert(replacement + trigger) }
+        proxyInsert(replacement)
+        proxyInsert(trigger)
     }
 
     // MARK: - Suggestion Bar Tap

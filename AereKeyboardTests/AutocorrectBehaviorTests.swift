@@ -281,6 +281,45 @@ final class AutocorrectBehaviorTests: XCTestCase {
         XCTAssertEqual(doc.before, "tehsite.com")
     }
 
+    /// Hosts that send on return look for an insertion that is exactly "\n", so a correction must not be glued to it.
+    /// Space and punctuation stay one insertion with the word.
+    func testReturnIsInsertedOnItsOwnAfterACorrection() {
+        var inserts: [String] = []
+        vm.insertTextHandler = { [weak doc] text in
+            inserts.append(text)
+            doc?.insert(text)
+        }
+        func press(_ typed: String, then key: () -> Void) {
+            doc.reset()
+            vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: FieldTraits(autocapitalizationType: .none))
+            for ch in typed { ch == " " ? vm.handleSpaceTap() : vm.handleCharacterTap(String(ch)) }
+            inserts = []
+            key()
+        }
+
+        // This word's own correction.
+        press("good morfing") { vm.handleReturnTap() }
+        XCTAssertEqual(inserts, ["morning", "\n"])
+        XCTAssertEqual(doc.before, "good morning\n")
+        // Backspace right after still undoes the whole correction.
+        vm.beginDeletePress(); vm.endDeletePress()
+        XCTAssertEqual(doc.before, "good morfing")
+
+        // A joint fix with the previous word.
+        press("th e") { vm.handleReturnTap() }
+        XCTAssertEqual(inserts, ["the", "\n"])
+        XCTAssertEqual(doc.before, "the\n")
+
+        // Nothing to correct.
+        press("good morning") { vm.handleReturnTap() }
+        XCTAssertEqual(inserts, ["\n"])
+
+        press("good morfing") { vm.handleSpaceTap() }
+        XCTAssertEqual(inserts, ["morning "])
+        press("good morfing") { vm.handleCharacterTap(".") }
+        XCTAssertEqual(inserts, ["morning."])
+    }
+
     // MARK: - 6. Brand / Proper Capitalization, Case Preservation, Acronyms & Double-Cap Slips
 
     func testCapitalizationAcronymsAndDoubleInitialCap() {
