@@ -1,6 +1,6 @@
 import XCTest
 
-/// Types on the live keyboard the way two thumbs do (small drags, overlapping taps) in every unfolded iPhone Duo layout,
+/// Types on the live keyboard the way two thumbs do (small drags, quick taps) in every unfolded iPhone Duo layout,
 /// before and after everything that rebuilds or re-presents the keyboard, and reports what each tap produced.
 ///
 /// Opt-in: it takes minutes and changes the ••• menu's Split / Full choice.
@@ -55,6 +55,37 @@ final class DuoTypingSessionTests: XCTestCase {
         report("done")
     }
 
+    /// Which gesture shapes keep their timing on the way to the keyboard (read `held=` in the touch trace).
+    func testWhichGesturesKeepTheirTiming() throws {
+        guard let synth = SyntheticFingers() else { throw XCTSkip("no event synthesizer in this Xcode") }
+        fingers = synth
+        caseName = "timing"
+        launch()
+        guard calibrate(), let frames = keyboard.frames() else { return XCTFail("no finger reached the keys") }
+        func tap(_ key: String, _ start: TimeInterval, moves: Int) -> SyntheticFingers.Finger {
+            let k = frames.key(key) ?? .zero, c = CGPoint(x: k.midX, y: k.midY)
+            var finger = SyntheticFingers.Finger.tap(c, start: start, hold: 0.13)
+            for i in 0..<moves { finger.samples.append((CGPoint(x: c.x + 6 * CGFloat(i + 1) / CGFloat(moves), y: c.y), start + 0.12 * Double(i + 1) / Double(moves))) }
+            return finger
+        }
+        let word = "themanyvoices".map(String.init)
+        for (name, gesture) in [
+            ("one tap, one move", [tap("t", 0, moves: 1)]),
+            ("one tap, nine moves", [tap("t", 0, moves: 9)]),
+            ("two overlapping, still", [tap("t", 0, moves: 0), tap("h", 0.1, moves: 0)]),
+            ("two overlapping, one move", [tap("t", 0, moves: 1), tap("h", 0.1, moves: 1)]),
+            ("four in turn, still", (0..<4).map { tap(word[$0], Double($0) * 0.2, moves: 0) }),
+            ("thirteen overlapping, still", word.indices.map { tap(word[$0], Double($0) * 0.1, moves: 0) }),
+            ("thirteen overlapping, one move", word.indices.map { tap(word[$0], Double($0) * 0.1, moves: 1) }),
+        ] {
+            let before = keyboard.value, began = Date()
+            fingers.play(gesture)
+            let took = Date().timeIntervalSince(began)
+            Thread.sleep(forTimeInterval: 0.6)
+            report(String(format: "%@: took %.2f s, typed %@", name, took, String(keyboard.value.dropFirst(before.count))))
+        }
+    }
+
     /// The same taps, drags and swipes on Apple's keyboard in the same field, for comparison: what a small slide types,
     /// whether pulling a key down types a symbol, whether swipe typing works, and what a held letter looks like. Records
     /// only; nothing here can fail Aere. `com.apple.keyboard.preferences` decides whether Apple's keyboard is split.
@@ -71,7 +102,7 @@ final class DuoTypingSessionTests: XCTestCase {
                 guard let globe = keyboard.frames()?.key("globe") else { break }
                 keyboard.tap(CGPoint(x: globe.midX, y: globe.midY), wait: 1.5)
             }
-            guard app.keyboards.keys["q"].waitForExistence(timeout: 4) else { report("Apple's keyboard did not come up"); continue }
+            guard app.keyboards.keys["q"].waitForExistence(timeout: 4) else { report("Apple's keyboard did not come up; Aere's q \(keyboard.key("q").exists), globe \(String(describing: keyboard.frames()?.key("globe")))"); continue }
             // The split keyboard has g and v twice; the merged one lists them twice in the same place.
             var keys: [String: [CGRect]] = [:]
             for letter in KeyboardFrames.letters {
@@ -84,17 +115,8 @@ final class DuoTypingSessionTests: XCTestCase {
             report("Apple's keyboard \(app.keyboards.firstMatch.frame.integral) split \(split) q \(keys["q"]?.first ?? .null) "
                    + "m \(keys["m"]?.first ?? .null) g \(keys["g"] ?? [])")
             keyboard.screenshot(caseName)
-            fingers.useDisplay(of: app.windows.firstMatch)
             func centre(_ letter: String) -> CGPoint { keys[letter]?.first.map { CGPoint(x: $0.midX, y: $0.midY) } ?? .zero }
-            var calibrated = false
-            for orientation in [fingers.interfaceOrientation, 1, 3, 4, 2] where !calibrated {
-                fingers.interfaceOrientation = orientation
-                let before = keyboard.value
-                fingers.play([.tap(centre("h"), start: 0, hold: 0.06)])
-                Thread.sleep(forTimeInterval: 0.4)
-                calibrated = keyboard.value == before + "h"
-            }
-            guard calibrated else { report("no finger reached Apple's keys"); continue }
+            guard calibrate(on: centre("h"), centre("q"), centre("m")) else { continue }
             holdForPicture(centre("m"), "\(caseName)-m-held")
 
             func play(_ label: String, _ wanted: String, _ paths: [SyntheticFingers.Finger]) {
@@ -114,8 +136,8 @@ final class DuoTypingSessionTests: XCTestCase {
                 .tap(centre("m"), start: Double($0) * 0.25, hold: 0.09, drift: drift(3...20))
             })
             let sentence = "themanyvoicesgavemeamomentofgiving".map(String.init)
-            play("rollover", sentence.joined(), sentence.enumerated().map {
-                .tap(centre($1), start: Double($0) * 0.1, hold: 0.13, drift: drift(2...10))
+            play("fast", sentence.joined(), sentence.enumerated().map {
+                .tap(centre($1), start: Double($0) * 0.1, hold: 0.09, drift: drift(2...10))
             })
             for pull in [20.0, 30, 45] {
                 play("pulled down \(Int(pull)) pt", "m k", [
@@ -123,9 +145,13 @@ final class DuoTypingSessionTests: XCTestCase {
                     .tap(centre("k"), start: 0.6, hold: 0.15, drift: CGVector(dx: 0, dy: pull)),
                 ])
             }
-            for word in ["hello", "people", "keyboard"] {
+            for word in ["hello", "people", "keyboard", "were", "pool"] { // the last two stay on one half of a split keyboard
                 play("swiped", word, [.path(word.map { centre(String($0)) }, start: 0, duration: 0.16 * Double(word.count))])
             }
+            sweep(from: centre("g"), "g", to: centre("v"), "v")
+            // Not below m: that is Apple's microphone key.
+            sweep(from: centre("b"), "b", to: CGPoint(x: centre("b").x, y: 2 * centre("b").y - centre("h").y), "the row below")
+            sweep(from: centre("d"), "d", to: centre("f"), "f")
             keyboard.screenshot("\(caseName)-after")
             returnFromAppleKeyboard()
         }
@@ -144,6 +170,23 @@ final class DuoTypingSessionTests: XCTestCase {
             report("Apple's keyboard came up instead of Aere: switching with the globe")
             returnFromAppleKeyboard()
         }
+    }
+
+    /// Taps on the line between two keys, a sixteenth of the way further each time, and what each typed: where one key's
+    /// area ends and the next begins. Run on both keyboards, so the borders can be compared in screen points.
+    private func sweep(from start: CGPoint, _ first: String, to end: CGPoint, _ second: String) {
+        var typed: [String] = []
+        for step in 0...16 {
+            let f = CGFloat(step) / 16
+            let point = CGPoint(x: start.x + (end.x - start.x) * f, y: start.y + (end.y - start.y) * f)
+            let before = keyboard.value
+            fingers.play([.tap(point, start: 0, hold: 0.06)])
+            Thread.sleep(forTimeInterval: 0.25)
+            let after = keyboard.value
+            let text = after.hasPrefix(before) ? String(after.dropFirst(before.count)) : "?"
+            typed.append(String(format: "%.0f,%.0f:", point.x, point.y) + (text.isEmpty ? "-" : text.replacingOccurrences(of: " ", with: "_")))
+        }
+        report("sweep \(first) to \(second): \(typed.joined(separator: " "))")
     }
 
     /// A picture while a finger rests on `point` (the letter's pop-up).
@@ -213,18 +256,21 @@ final class DuoTypingSessionTests: XCTestCase {
             let split = caseName.hasSuffix("split")
             choose(split ? "full" : "split")
             choose(split ? "split" : "full")
-        case "dismissMidSwipe":
-            // The app goes away while a finger is still drawing a word.
+        case "dismissMidSwipe", "foldMidSwipe":
+            // The app goes away, or the Duo folds, while a finger is still drawing a word.
             if let frames = keyboard.frames(), let h = frames.key("h"), let e = frames.key("e"), let l = frames.key("l"),
                let o = frames.key("o") {
-                let path = [h, e, l, o, l, e].map { CGPoint(x: $0.midX, y: $0.midY) }
-                let swipe = fingers.start([.path(path, start: 0, duration: 2.4)])
-                Thread.sleep(forTimeInterval: 0.9)
-                XCUIDevice.shared.press(.home)
+                let path = [h, e, l, o, l, e, l, o].map { CGPoint(x: $0.midX, y: $0.midY) }
+                let swipe = fingers.start([.path(path, start: 0, duration: 3)])
+                Thread.sleep(forTimeInterval: 0.8)
+                // Not the Home button: XCUITest refuses it while a gesture plays.
+                let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+                if step == "foldMidSwipe" { hinge?.angle = 0 } else { settings.activate() }
                 _ = XCTWaiter.wait(for: [swipe], timeout: 10)
                 Thread.sleep(forTimeInterval: 1)
-                app.activate()
-                Thread.sleep(forTimeInterval: 1.5)
+                if step == "foldMidSwipe" { hinge?.angle = .pi } else { app.activate() }
+                Thread.sleep(forTimeInterval: 2)
+                if keyboard.key("q").exists { keyboard.screenshot("\(caseName)-\(step)-back") }
             }
         default:
             XCTFail("unknown step \(step)")
@@ -264,19 +310,36 @@ final class DuoTypingSessionTests: XCTestCase {
     /// Finds the orientation the synthesizer's points must be given in: the one where a tap on h types h.
     private func calibrate() -> Bool {
         guard let h = keyboard.frames()?.key("h") else { return false }
-        fingers.useDisplay(of: keyboard.app.windows.firstMatch)
-        report("display \(fingers.displayID.map(String.init) ?? "unset"), screen \(XCUIScreen.main)")
-        for orientation in [fingers.interfaceOrientation, 1, 3, 4, 2] {
-            fingers.interfaceOrientation = orientation
-            let before = keyboard.value
-            fingers.play([.tap(CGPoint(x: h.midX, y: h.midY), start: 0, hold: 0.06)])
+        guard let q = keyboard.frames()?.key("q"), let m = keyboard.frames()?.key("m") else { return false }
+        return calibrate(on: CGPoint(x: h.midX, y: h.midY), CGPoint(x: q.midX, y: q.midY), CGPoint(x: m.midX, y: m.midY))
+    }
+
+    private func calibrate(on h: CGPoint, _ q: CGPoint, _ m: CGPoint) -> Bool {
+        let live = keyboard!
+        fingers.oneAtATime = nil
+        var before = keyboard.value
+        fingers.calibrate([h, q, m]) { live.tap($0, wait: 0.4) }
+        report("ordinary taps on h q m typed \(keyboard.value.dropFirst(before.count)); it had \(fingers.summary)")
+        if environment["AERE_ONE_FINGER"] == nil {
+            before = keyboard.value
+            fingers.play([.tap(h, start: 0, hold: 0.06)])
             Thread.sleep(forTimeInterval: 0.4)
-            if keyboard.value == before + "h" {
-                report("calibrated: interfaceOrientation \(orientation)")
-                return true
-            }
+            let typed = keyboard.value.dropFirst(before.count)
+            report("our tap typed \(typed.isEmpty ? "nothing" : String(typed))" + (fingers.lastError.map { ", error \($0)" } ?? ""))
+            if typed == "h" { return true }
         }
-        return false
+        // Ordinary touches do arrive: one finger at a time, with its slide, but never two overlapping.
+        fingers.oneAtATime = { finger in
+            guard let first = finger.samples.first, let last = finger.samples.last, finger.samples.count < 40 else { return }
+            if last.point == first.point { return live.coordinate(first.point).tap() }
+            live.coordinate(first.point).press(forDuration: 0.02, thenDragTo: live.coordinate(last.point),
+                                               withVelocity: XCUIGestureVelocity(rawValue: 250), thenHoldForDuration: 0)
+        }
+        before = keyboard.value
+        keyboard.tap(h, wait: 0.4)
+        let works = keyboard.value == before + "h"
+        report("one finger at a time: \(works ? "works" : "does not type either")")
+        return works
     }
 
     // MARK: - Checks
@@ -294,17 +357,33 @@ final class DuoTypingSessionTests: XCTestCase {
             holdForPicture(CGPoint(x: m.midX, y: m.midY), "\(caseName)-m-held")
         }
 
+        // AERE_SESSION_RUNS picks some of them, for a shorter run.
+        let runs = Set(list("AERE_SESSION_RUNS", "sweep still drift m fast"))
+        if step == "fresh", runs.contains("sweep"), let g = frames.key("g"), let v = frames.key("v"), let b = frames.key("b"), let h = frames.key("h"),
+           let d = frames.key("d"), let f = frames.key("f") {
+            sweep(from: CGPoint(x: g.midX, y: g.midY), "g", to: CGPoint(x: v.midX, y: v.midY), "v")
+            sweep(from: CGPoint(x: b.midX, y: b.midY), "b", to: CGPoint(x: b.midX, y: 2 * b.midY - h.midY), "the row below")
+            sweep(from: CGPoint(x: d.midX, y: d.midY), "d", to: CGPoint(x: f.midX, y: f.midY), "f")
+        }
+
         let copies = split ? ["g.2", "v.2"] : []
         let letters = KeyboardFrames.letters + copies
-        run("\(step) still", letters.map { Tap(key: $0, drift: .zero, hold: 0.07) }, every: 0.22, frames)
-        run("\(step) drift 3-12", letters.shuffled(using: &random).map { Tap(key: $0, drift: drift(3...12), hold: 0.08) },
-            every: 0.2, frames)
-        run("\(step) drift 12-20", letters.shuffled(using: &random).map { Tap(key: $0, drift: drift(12...20), hold: 0.09) },
-            every: 0.2, frames)
-        run("\(step) m drift", (0..<16).map { _ in Tap(key: "m", drift: drift(3...20), hold: 0.09) }, every: 0.25, frames)
-        // Each tap lands before the one before it lifts.
+        if runs.contains("still") {
+            run("\(step) still", letters.map { Tap(key: $0, drift: .zero, hold: 0.07) }, every: 0.22, frames)
+        }
+        if runs.contains("drift") {
+            run("\(step) drift 3-12", letters.shuffled(using: &random).map { Tap(key: $0, drift: drift(3...12), hold: 0.08) },
+                every: 0.2, frames)
+            run("\(step) drift 12-20", letters.shuffled(using: &random).map { Tap(key: $0, drift: drift(12...20), hold: 0.09) },
+                every: 0.2, frames)
+        }
+        if runs.contains("m") {
+            run("\(step) m drift", (0..<16).map { _ in Tap(key: "m", drift: drift(3...20), hold: 0.09) }, every: 0.25, frames)
+        }
+        // Each tap lands the moment the one before it lifts (see `SyntheticFingers` for why they don't overlap).
         let sentence = "themanyvoicesgavemeamomentofgiving"
-        run("\(step) rollover", sentence.map { Tap(key: String($0), drift: drift(2...10), hold: 0.13) }, every: 0.1, frames)
+        guard fingers.oneAtATime == nil, runs.contains("fast") else { return attachIfAsked("\(caseName)-\(step)-after") }
+        run("\(step) fast", sentence.map { Tap(key: String($0), drift: drift(2...10), hold: 0.09) }, every: 0.1, frames)
         attachIfAsked("\(caseName)-\(step)-after")
     }
 
@@ -326,11 +405,23 @@ final class DuoTypingSessionTests: XCTestCase {
         fingers.play(played)
         Thread.sleep(forTimeInterval: 0.6)
         let after = keyboard.value
-        let typed = after.hasPrefix(before) ? String(after.dropFirst(before.count)) : "?\(after)"
+        let typed = Self.inserted(in: before, giving: after)
         let ok = typed == wanted
         report("\(ok ? "OK  " : "FAIL") \(label): wanted \(wanted) typed \(typed)" + (ok ? "" : " taps \(aimed.joined(separator: " "))"))
         XCTAssertEqual(typed, wanted, "\(caseName) \(label)")
         if !ok { keyboard.screenshot("\(caseName)-\(label.replacingOccurrences(of: " ", with: "-"))-FAIL") }
+    }
+
+    /// What was typed, wherever the cursor was: re-focusing the field can leave it in the middle of the text.
+    private static func inserted(in before: String, giving after: String) -> String {
+        let added = after.count - before.count
+        guard added >= 0 else { return "?\(after)" }
+        let start = zip(before, after).prefix { $0 == $1 }.count
+        // "ab|mm" + "m": the shared start can run past the cursor, so step back until the rest fits.
+        for cut in stride(from: start, through: 0, by: -1) where after.dropFirst(cut + added) == before.dropFirst(cut) {
+            return String(after.dropFirst(cut).prefix(added))
+        }
+        return "?\(after)"
     }
 
     private func attachIfAsked(_ name: String) {

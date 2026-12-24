@@ -1048,8 +1048,10 @@ extension TypingReplayTests {
     ///   ignored).
     /// For sentences of letters and spaces the random draws are the same as `replay`'s, so seed 23 is plan
     /// `taps-test-s23` of the live harness.
+    ///
+    /// `layout`: any other keyboard of the matrix. The split ones have no "." key, so their sentences need to be letters.
     func replayLive(_ sentences: [String], seed: UInt64, thumb: ThumbModel = ThumbModel(), set: String = "",
-                    hostLag: Int = 0, records: (([String: Any]) -> Void)? = nil,
+                    layout: KeyboardTestLayout = .duoClosed, hostLag: Int = 0, records: (([String: Any]) -> Void)? = nil,
                     wordHook: ((_ sentence: Int, _ word: Int, _ typed: String, _ taps: [[Character: Double]]) -> Void)? = nil) throws -> Result {
         let savedLearned = AppGroupConfig.learnedWords
         let savedLearn = AppGroupConfig.learnTouchOffsetsEnabled
@@ -1059,13 +1061,13 @@ extension TypingReplayTests {
             AppGroupConfig.learnedWords = savedLearned
             AppGroupConfig.learnTouchOffsetsEnabled = savedLearn
         }
-        let grid = Self.makeLiveGrid()
+        let grid = Self.makeLiveGrid(layout)
         grid.touchModel = TouchModelStore(defaults: nil)
         let personal = PersonalLanguage(defaults: nil)
         let frames = grid.letterAndSpaceFrames
         let space = try XCTUnwrap(frames.space)
-        let period = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind == .character(raw: ".", isTopRowLetter: false) }?.visualFrame,
-                                   "the live bottom row has a \".\" key")
+        // Where the live row has no "." (landscape closed, the split) it is typed on the 123 page, like the other symbols.
+        let period = grid.renderedKeyFrames.first { $0.kind == .character(raw: ".", isTopRowLetter: false) }?.visualFrame
         let pitchX = frames.letters["w"]!.midX - frames.letters["q"]!.midX
         let pitchY = frames.letters["a"]!.midY - frames.letters["q"]!.midY
         let band = (frames.letters["q"]!.midY - pitchY / 2)...(space.midY + pitchY / 2)
@@ -1172,7 +1174,7 @@ extension TypingReplayTests {
                         let p = aimed(at: frame)
                         rawTyped.append(nearestLetter(p, frames.letters))
                         tap(p)
-                    } else if ch == "." && vm.page == .letters {
+                    } else if ch == ".", vm.page == .letters, let period {
                         capture(wi)
                         rawTyped.append(".")
                         tap(aimed(at: period))
@@ -1230,18 +1232,20 @@ extension TypingReplayTests {
         return result
     }
 
-    /// The keyboard grid the live harness taps on the closed iPhone Duo (452 pt view, default bottom row).
-    static func makeLiveGrid() -> NativeKeyboardGridView {
-        let grid = NativeKeyboardGridView(frame: CGRect(x: 0, y: 0, width: 452, height: 220))
+    /// The keyboard grid the live harness taps on the closed iPhone Duo (452 pt view, default bottom row), or the same
+    /// on another keyboard of the matrix.
+    static func makeLiveGrid(_ layout: KeyboardTestLayout = .duoClosed) -> NativeKeyboardGridView {
+        let grid = NativeKeyboardGridView(frame: CGRect(x: 0, y: 0, width: layout.width, height: 220))
+        grid.phoneLandscapeOverride = false
         grid.showNumberRow = false
         grid.showGlobeKey = true
         grid.showEmojiKey = true
         grid.needsInputModeSwitchKey = true
-        grid.splitKeyboardEnabled = true
+        grid.splitKeyboardEnabled = layout.isSplit
         grid.bottomRowLayout = nil
         grid.page = .letters
         grid.layoutIfNeeded()
-        grid.frame = CGRect(x: 0, y: 0, width: 452, height: grid.preferredGridHeight)
+        grid.frame = CGRect(x: 0, y: 0, width: layout.width, height: grid.preferredGridHeight)
         grid.setNeedsLayout()
         grid.layoutIfNeeded()
         return grid
@@ -1273,6 +1277,26 @@ extension TypingReplayTests {
     func testRealisticLiveHeldOutSeeds23to25() throws {
         let r = try liveRun(TypingReplayCorpus.test, set: "test")
         XCTAssertLessThan(r.wer, r.rawWER, "autocorrect must beat raw keys")
+    }
+
+    /// The held-out sentences typed by the same thumbs on every keyboard, one row each. The thumbs' scatter is the closed
+    /// Duo's in points, not in keys: wider keys don't make a thumb less exact. The closed Duo's row is seed 23 of
+    /// `testRealisticLiveHeldOutSeeds23to25`, whose gates are unchanged. The others are reported; gates come once there
+    /// are a few runs to set them by.
+    func testRealisticLiveEveryLayout() throws {
+        let closed = KeyboardTestLayout.duoClosed.metrics
+        for layout in KeyboardTestLayout.all {
+            let m = layout.metrics
+            var thumb = ThumbModel()
+            thumb.sigmaX *= Double(closed.keyPitch / m.keyPitch)
+            thumb.sigmaY *= Double(closed.rowPitch / m.rowPitch)
+            thumb.offsetY *= Double(closed.rowPitch / m.rowPitch)
+            let r = try replayLive(TypingReplayCorpus.test, seed: 23, thumb: thumb, set: "test", layout: layout)
+            let fc100 = 100.0 * Double(r.multi.falseCorrections) / Double(max(1, r.multi.cleanWords))
+            print(String(format: "JUDGE layout-typing layout=%@ words=%d wer=%.2f raw=%.2f fc100=%.2f ",
+                         layout.name, r.words, r.wer * 100, r.rawWER * 100, fc100) + r.live.description)
+            XCTAssertLessThanOrEqual(r.wer, r.rawWER, "\(layout): autocorrect must not make typing worse")
+        }
     }
 
     func testRealisticLiveDev400() throws {

@@ -15,6 +15,8 @@
 # Runs (AereKeyboardTests, on your own simulator; it needs a signed simulator build, so the App Group works):
 #   - typing replay, realistic live mode: dev400 and the held-out TypingReplayCorpus set, seeds 23-25 each
 #     (+ locked300 with --locked);
+#   - typing replay, realistic live mode, on every keyboard (iPhones, the closed Duo and the unfolded one, split and
+#     full, both ways up): the held-out set, seed 23, one row per layout; and the tap storm (TouchStormTests);
 #   - typing replay, default mode: the held-out gate (seeds 23-25) and the clean-text-unchanged check;
 #   - prediction replay: the live bench's 40 sentences and dev400 (+ locked300 with --locked);
 #   - PerformanceBenchmarks (hot-path medians / p95), and the eval-set overlap checks;
@@ -59,6 +61,8 @@ TESTS=(
   AereKeyboardTests/TypingReplayTests/testRealisticLiveGridMatchesLiveKeymap
   AereKeyboardTests/TypingReplayTests/testRealisticLiveDev400
   AereKeyboardTests/TypingReplayTests/testRealisticLiveHeldOutSeeds23to25
+  AereKeyboardTests/TypingReplayTests/testRealisticLiveEveryLayout
+  AereKeyboardTests/TouchStormTests
   AereKeyboardTests/TypingReplayTests/testReplayTestSet
   AereKeyboardTests/TypingReplayTests/testReplayCleanTextIsUnchanged
   AereKeyboardTests/PredictionReplayTests/testPredictionBench40
@@ -102,10 +106,12 @@ probes = [dict((k, float(v)) for k, v in re.findall(r"(\w+)=([-\d.]+)", l)) for 
 def kv(line):
     return dict(re.findall(r"(\w+)=([^\s|]+)", line))
 
-typing, pred = {}, {}
+typing, pred, layouts = {}, {}, []
 for line in text.splitlines():
     if line.startswith("JUDGE typing "):
         d = kv(line); typing[d["set"]] = d
+    elif line.startswith("JUDGE layout-typing "):
+        layouts.append(kv(line))
     elif line.startswith("JUDGE prediction "):
         d = kv(line); pred[d["set"]] = d
 legacy = re.search(r"TYPING-REPLAY set=test words=(\d+) wer=([\d.]+)% raw=([\d.]+)% falseCorrections=(\d+)", text)
@@ -138,6 +144,16 @@ for name, label in [("dev400", "dev400 (tune here)"), ("locked300", "locked300 (
         L.append(f"| {label} | not run | | | | | | |")
         continue
     L.append(f"| {label} | {d['words']} | {cell(d,'wer')} | {cell(d,'raw')} | {cell(d,'fc100')} ({d['fc']}/{d['clean']}) | {d['lost']} | {d['derails']} | {d['returns']} |")
+L.append("")
+L.append("### Every keyboard (held-out set, seed 23, the same thumb scatter in points; reported, not gated)")
+L.append("")
+L.append("| Keyboard | Words | WER after autocorrect, % | Raw-key WER, % | False corrections / 100 clean words | Lost taps | Letter tap, ms | Rebuild, ms |")
+L.append("|---|---|---|---|---|---|---|---|")
+for d in layouts:
+    ms = ["{:.3f}".format(perf[k][0]) if k in perf else "-" for k in (f"grid.tapDownUp[{d['layout']}]", f"grid.rebuild[{d['layout']}]")]
+    L.append(f"| {d['layout']} | {d['words']} | {cell(d,'wer')} | {cell(d,'raw')} | {cell(d,'fc100')} | {d['lost']} | {ms[0]} | {ms[1]} |")
+if not layouts:
+    L.append("| not run | | | | | | | |")
 L.append("")
 L.append("Default replay mode (the unit gate): " + (f"held-out WER {legacy.group(2)}% (raw {legacy.group(3)}%), {legacy.group(4)} false corrections, {legacy.group(1)} words" if legacy else "not run") + ".")
 L.append("Clean text typed at key centres: " + (f"{clean_errors} errors in {clean.group(1)} words, {clean.group(3)} false corrections (gate: 0)" if clean else "not run") + ".")
