@@ -125,6 +125,29 @@ a swipe: there is no trail and no decode, and a slide is a tap that moved. It ty
 or nothing once the finger is more than 48 pt outside that key. Key flicks, sliding off shift or 123 onto a key, and
 Slide to Delete Words don't depend on it. The "Slide to type" lesson shows only while it is on.
 
+## The split keyboard (unfolded iPhone Duo)
+
+The split keyboard draws G and V in both halves and leaves a gap of about three to four keys between them. Until
+2026-12-24 the decoder got one centre per letter (the right half's) and the raw path, so a swipe over the left G or V was
+measured against the wrong key, and every word whose path crossed the gap was too long for its own template.
+
+`SwipePlane` (`AereKeyboard/SwipePlane.swift`) now turns the path, its times and the key centres into the same swipe over
+a one-piece keyboard before the decoder sees them:
+
+- **The map** comes from the key centres, so it holds for QWERTY, AZERTY, QWERTZ and Spanish. The right half slides left
+  as one piece until the copies of a letter coincide or, without copies, the inner keys of the tightest row are one
+  pitch apart. For English that gives plain QWERTY exactly.
+- **In the gap** x runs evenly between the two inner keys, and time shrinks with the distance, so that crossing it isn't
+  read as a pause.
+- **A slanted stroke** across the gap is kept straight. Without that, only its width would shrink, and the steeper piece
+  in the middle would look like two corners.
+- **One-piece keyboards** are detected (no wide step in every row) and passed through untouched, bit for bit
+  (`testOnePieceKeyboardsAreLeftAlone`).
+
+`testSwipeReplayOnEveryLayout` replays the held-out sentences on six layouts: a regular iPhone (402 pt), the closed Duo
+(452 pt), and the unfolded Duo at 655 and 801 pt, full and split. All are held to the closed Duo's budgets. The synthetic
+finger aims at the nearer copy of a letter drawn twice. How people really cross the gap isn't in any dataset we know of.
+
 ## 4. What's left
 
 - **Touch timestamps (pause evidence): measured, not shipped.** The decoder accepts `times:` and already has the pause logic. On dev it adds +0.9 (typical, 95.66 → 96.54) and +2.2 (sloppy, 84.04 → 86.26) top-1.

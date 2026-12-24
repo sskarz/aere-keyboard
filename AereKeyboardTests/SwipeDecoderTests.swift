@@ -77,6 +77,120 @@ final class SwipeDecoderTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(jittered, Self.words.count * 8 / 10)
     }
 
+    // MARK: Split keyboard (SwipePlane)
+
+    private func layoutGrid(width: CGFloat, split: Bool, language: KeyboardLanguage = .english) -> NativeKeyboardGridView {
+        let height = KeyboardLayoutMetrics.resolve(width: width, showNumberRow: false, splitEnabled: split).gridHeight
+        let grid = NativeKeyboardGridView(frame: CGRect(x: 0, y: 0, width: width, height: height))
+        grid.showNumberRow = false
+        grid.splitKeyboardEnabled = split
+        grid.letterLayout = .forLanguage(language)
+        grid.page = .letters
+        grid.layoutIfNeeded()
+        return grid
+    }
+
+    private static let languages: [KeyboardLanguage] = [.english, .spanish, .french, .german, .portuguese]
+
+    /// A keyboard in one piece reads exactly as before: the same path, times and centres, bit for bit.
+    func testOnePieceKeyboardsAreLeftAlone() {
+        for language in Self.languages {
+            for width: CGFloat in [402, 440, 452, 528, 655, 801] {
+                let grid = layoutGrid(width: width, split: false, language: language)
+                let positions = grid.letterKeyPositions
+                XCTAssertNil(SwipePlane(positions: positions), "\(language) \(width)")
+                XCTAssertTrue(positions.values.allSatisfy { $0.count == 1 })
+                let path = [CGPoint(x: 10.1, y: 20.7), CGPoint(x: width / 2, y: 77.3), CGPoint(x: width - 3.3, y: 130)]
+                let swipe = SwipePlane.flatten(path: path, times: [1, 1.1, 1.3], positions: positions)
+                XCTAssertEqual(swipe.path, path)
+                XCTAssertEqual(swipe.times, [1, 1.1, 1.3])
+                XCTAssertEqual(swipe.centers, grid.letterKeyCenters)
+            }
+        }
+    }
+
+    /// English's split keyboard becomes plain QWERTY: both copies of G and V on one spot, every row evenly spaced.
+    func testSplitEnglishBecomesPlainQwerty() throws {
+        for width: CGFloat in [655, 801] {
+            let grid = layoutGrid(width: width, split: true)
+            let positions = grid.letterKeyPositions, pitch = grid.letterKeyWidth
+            XCTAssertEqual(positions["g"]?.count, 2)
+            XCTAssertEqual(positions["v"]?.count, 2)
+            let plane = try XCTUnwrap(SwipePlane(positions: positions))
+            for letter in "gv" {
+                let copies = try XCTUnwrap(positions[letter]).map { plane.flatten($0) }
+                XCTAssertEqual(copies[0].x, copies[1].x, accuracy: 0.01)
+            }
+            let centers = SwipePlane.flatten(path: [], times: nil, positions: positions).centers
+            for row in ["qwertyuiop", "asdfghjkl", "zxcvbnm"] {
+                for (a, b) in zip(row, row.dropFirst()) {
+                    XCTAssertEqual(centers[b]!.x - centers[a]!.x, pitch, accuracy: 0.01, "\(a)\(b) at \(width)")
+                }
+            }
+        }
+    }
+
+    func testSplitLanguageLayoutsKeepTheirKeysApartAndInOrder() throws {
+        for language in Self.languages {
+            for width: CGFloat in [655, 801] {
+                let grid = layoutGrid(width: width, split: true, language: language)
+                XCTAssertNotNil(SwipePlane(positions: grid.letterKeyPositions), "\(language)")
+                let centers = SwipePlane.flatten(path: [], times: nil, positions: grid.letterKeyPositions).centers
+                for row in TypingLanguageLayout.forLanguage(language).letterRows {
+                    let keys = row.compactMap(\.first).filter(\.isLetter)
+                    let pitch = centers[keys[1]]!.x - centers[keys[0]]!.x
+                    for (a, b) in zip(keys, keys.dropFirst()) {
+                        let step = centers[b]!.x - centers[a]!.x
+                        XCTAssertGreaterThan(step, 0.99 * pitch, "\(language) \(a)\(b)")
+                        XCTAssertLessThan(step, 2.6 * pitch, "\(language) \(a)\(b): the gap is gone")
+                    }
+                }
+            }
+        }
+    }
+
+    /// A straight stroke across the gap stays straight, at the speed the finger had.
+    func testStrokeAcrossTheGapStaysStraight() throws {
+        let grid = layoutGrid(width: 801, split: true)
+        let positions = grid.letterKeyPositions
+        let r = try XCTUnwrap(positions["r"]?.first), n = try XCTUnwrap(positions["n"]?.first)
+        let path = (0...24).map { i -> CGPoint in
+            let t = CGFloat(i) / 24
+            return CGPoint(x: r.x + (n.x - r.x) * t, y: r.y + (n.y - r.y) * t)
+        }
+        let swipe = SwipePlane.flatten(path: path, times: path.indices.map { Double($0) * 0.01 }, positions: positions)
+        let from = swipe.path[0], to = swipe.path[24]
+        XCTAssertEqual(to.x, try XCTUnwrap(swipe.centers["n"]).x, accuracy: 0.01)
+        for p in swipe.path {
+            let along = (p.x - from.x) / (to.x - from.x)
+            XCTAssertEqual(p.y, from.y + (to.y - from.y) * along, accuracy: 0.5)
+        }
+        let times = try XCTUnwrap(swipe.times)
+        XCTAssertTrue(zip(times, times.dropFirst()).allSatisfy { $0 <= $1 })
+        XCTAssertLessThan(times[24], 0.24, "the gap's share of the time is gone")
+    }
+
+    /// Clean swipes on the split keyboard, over either copy of G and V, read as on any other.
+    func testDecodesWordsOnTheSplitKeyboardWithEitherCopy() throws {
+        let decoder = try XCTUnwrap(SwipeDecoder.shared)
+        for width: CGFloat in [655, 801] {
+            let grid = layoutGrid(width: width, split: true)
+            let positions = grid.letterKeyPositions
+            for copy in [0, 1] {
+                let drawn = positions.mapValues { $0.count > copy ? $0[copy] : $0[0] }
+                var misses: [String] = []
+                let words = Self.words + ["great", "very", "give", "over", "night", "right", "every", "never"]
+                for word in words {
+                    let swipe = SwipePlane.flatten(path: syntheticPath(word, centers: drawn), times: nil, positions: positions)
+                    let read = decoder.decode(path: swipe.path, keyCenters: swipe.centers, keyWidth: grid.letterKeyWidth)
+                    if read.first?.word.lowercased() != word { misses.append("\(word)->\(read.map(\.word))") }
+                }
+                // One word may go to a neighbour with the same shape ("over"/"offer").
+                XCTAssertLessThanOrEqual(misses.count, 1, "\(width) copy \(copy): \(misses)")
+            }
+        }
+    }
+
     func testRepeatedLettersCollapseAndContextBreaksTies() throws {
         let decoder = try XCTUnwrap(SwipeDecoder.shared)
         let grid = makeGrid()
