@@ -2621,7 +2621,7 @@ final class NativeKeyboardGridView: UIView {
 
     /// Highest point (grid coordinates) a callout may reach: the top of the extension view, i.e. over
     /// the suggestion bar but never clipped by the extension's bounds.
-    private var popupMinY: CGFloat {
+    var popupMinY: CGFloat {
         -metrics.suggestionBarHeight + 1
     }
 

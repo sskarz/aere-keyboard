@@ -670,7 +670,6 @@ final class KeyPopupView: UIView {
 
         singleLabel.textColor = keyColors?.colors(dark: isDarkMode).labelColor ?? NativeKeyboardPalette.label(dark: isDarkMode)
         let asTile = showsLetterAsTile && keyColors == nil
-        singleLabel.font = .systemFont(ofSize: asTile ? (fontSize * 1.24).rounded() : fontSize, weight: asTile ? .regular : .light)
         singleLabel.text = text
 
         CATransaction.begin()
@@ -686,6 +685,14 @@ final class KeyPopupView: UIView {
         )
         CATransaction.commit()
         singleLabel.frame = bubble.insetBy(dx: 2, dy: 2).offsetBy(dx: 0, dy: 1)
+        if asTile {
+            // Over the top row the keyboard's edge leaves a lower tile: the letter shrinks with it (a line of San
+            // Francisco is about 1.2 times its size).
+            let size = min((fontSize * 1.24).rounded(), (singleLabel.frame.height / 1.2).rounded(.down))
+            singleLabel.font = .systemFont(ofSize: size, weight: .regular)
+        } else {
+            singleLabel.font = .systemFont(ofSize: fontSize, weight: .light)
+        }
     }
 
     func showAlternates(

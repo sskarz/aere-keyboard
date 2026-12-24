@@ -148,6 +148,29 @@ final class KeyboardLayoutMatrixTests: XCTestCase {
         }
     }
 
+    /// The keyboard's top edge leaves less room over the top row: the tile's letter fits the tile it gets, in every row.
+    func testAPressedLetterFitsItsTile() throws {
+        for layout in KeyboardTestLayout.duoUnfolded {
+            let grid = layout.makeGrid()
+            let popup = try XCTUnwrap(grid.subviews.compactMap { $0 as? KeyPopupView }.first)
+            var sizes: [Character: CGFloat] = [:]
+            for letter: Character in ["q", "t", "p", "a", "g", "l", "z", "m"] {
+                let key = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind.letter == letter }?.visualFrame)
+                popup.showSingle(text: String(letter).uppercased(), above: key, containerWidth: grid.bounds.width,
+                                 minY: grid.popupMinY, fontSize: (grid.metrics.letterFontSize * 1.7).rounded(),
+                                 keyRadius: grid.metrics.keyCornerRadius, isDarkMode: false)
+                let label = try XCTUnwrap(popup.subviews.compactMap { $0 as? UILabel }.first { !$0.isHidden })
+                let shape = try XCTUnwrap(popup.layer.sublayers?.compactMap { $0 as? CAShapeLayer }.first?.path)
+                let context = "\(layout) \(letter)"
+                XCTAssertLessThanOrEqual(label.font.lineHeight, label.frame.height, context)
+                XCTAssertGreaterThanOrEqual(popup.frame.minY + shape.boundingBoxOfPath.minY, grid.popupMinY - 0.5, context)
+                XCTAssertGreaterThanOrEqual(label.font.pointSize, grid.metrics.letterFontSize, "\(context): no smaller than on the key")
+                sizes[letter] = label.font.pointSize
+            }
+            XCTAssertEqual(sizes["a"], sizes["m"], "\(layout): below the top row every tile has the full size")
+        }
+    }
+
     /// One grid taken through every layout in turn ends each time with the keys a new grid would have.
     func testAGridMovedBetweenLayoutsMatchesANewOne() {
         let grid = KeyboardTestLayout.duoClosed.makeGrid()
