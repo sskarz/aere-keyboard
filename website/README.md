@@ -62,6 +62,7 @@ Noteworthy / Bradley Hand for the few handwritten notes, with web-safe fallbacks
 - Re-read `privacy.html` against the shipping build. It describes the clipboard chip and My Info, so update
   it if those features change. The privacy policy URL goes in App Store Connect (App Privacy) and the
   support URL in the app's metadata.
-- Publish with `scripts/publish-website.sh`.
+- This folder is an older, keyboard-only copy. The live site (`sskarz/aere-site`) also has the Aere Browser pages, so
+  edit that repo directly. `scripts/publish-website.sh` refuses to publish if it would delete a live file.
 
 All links are relative, so the site also works from a subpath.
