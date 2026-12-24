@@ -446,7 +446,7 @@ final class KeyboardEndToEndTests: XCTestCase {
     /// ~10–15% of fast keystrokes had no touch event at all). Simulator A/B with the same 5 taps:
     /// clear surfaces -> only the key-center control typed ("T"); 1% fill -> all gap taps typed ("Ttfgv").
     /// This test taps ONLY inside gaps and requires every tap to produce exactly one character.
-    /// The gap points come from the keys' own hit frames (they meet in the middle of each gap), so this runs on every
+    /// The gap points come from the keys' own hit frames (a frame's right and bottom edges lie in the gap in every layout), so this runs on every
     /// configuration; unfolded it also taps gaps on the right half.
     func testLiveKeyboardTapsInGapsBetweenKeysAreNeverDropped() throws {
         let keyboard = LiveKeyboard.launch(self, prefill: "Go")

@@ -38,8 +38,8 @@ final class KeyLookUITests: XCTestCase {
 
     // MARK: Key flicks
 
-    /// Pulling e down types 3 where key flicks are on; with the setting off the same pull types e. Unfolded they are
-    /// on to start with; on iPhone and the closed Duo the test turns them on first.
+    /// Pulling e down types 3 where key flicks are on; with the setting off the same pull types e. They are off by
+    /// default everywhere: the test turns them on first.
     func testPullingAKeyDownTypesItsFlick() throws {
         let unfolded = KeyboardTestConfiguration.current == .duoUnfolded
         let toggleID = unfolded ? "toggle.keyFlicksUnfolded" : "toggle.keyFlicksPhone"
@@ -59,9 +59,9 @@ final class KeyLookUITests: XCTestCase {
         pull(keyboard, "e")
         XCTAssertTrue(waitFor(keyboard, value: "xe", timeout: 2), "flicks off: the pull types e: \(keyboard.value)")
 
-        // Defaults back: on unfolded, off elsewhere.
+        // The defaults back: off everywhere.
         setSwitch("toggle.keyFlicksPhone", on: false)
-        if XCUIDevice.shared.hinge != nil { setSwitch("toggle.keyFlicksUnfolded", on: true) }
+        if XCUIDevice.shared.hinge != nil { setSwitch("toggle.keyFlicksUnfolded", on: false) }
     }
 
     // MARK: Helpers
@@ -70,7 +70,8 @@ final class KeyLookUITests: XCTestCase {
     private func keyFace(_ keyboard: LiveKeyboard, _ name: String) -> (Int, Int, Int)? {
         guard let hit = keyboard.frames()?.key(name) else { return nil }
         let pixels = ScreenPixels()
-        // The hit frame is the face plus half a gutter all round; this point is inside the face, under the glyph.
+        // The hit frame is the face and its share of the gaps (unfolded nearly all of the gap below and to the right);
+        // this point is inside the face in every layout, under the glyph.
         return pixels.rgb(hit.midX - hit.width * 0.25, hit.midY + hit.height * 0.24)
     }
 

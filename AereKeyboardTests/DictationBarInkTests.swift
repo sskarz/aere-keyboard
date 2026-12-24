@@ -28,7 +28,7 @@ final class DictationBarInkTests: XCTestCase {
             for cap in keycaps {
                 XCTAssertEqual(cap.layer.cornerRadius, grid.metrics.keyCornerRadius, "\(cap.kind)")
                 XCTAssertEqual(cap.layer.cornerCurve, .continuous)
-                // Unfolded, letters also carry their key flick character (KeyFlicks; on by default there).
+                // With key flicks on (off by default), letters also carry their flick character.
                 XCTAssertEqual(cap.layer.sublayers?.count, cap.flickText == nil ? 3 : 4, "title, icon and hint only (\(cap.kind))")
                 XCTAssertTrue(CATransform3DIsIdentity(cap.layer.sublayerTransform))
                 let expected: UIColor = cap.kind == .returnKey ? .systemBlue : NativeKeyboardPalette.keyFill(dark: false)

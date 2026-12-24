@@ -334,8 +334,9 @@ final class AereMatchesAppleKeyboardTests: XCTestCase {
                 chooseLayout("full", keyboard: keyboard)
                 if let frames = keyboard.frames() { XCTAssertNil(frames.key("g.2"), "\(name): full-size keyboard") }
                 assertMatchesApple(keyboard, "unfolded-\(name)-full")
-                chooseLayout("split", keyboard: keyboard) // back to the default
+                chooseLayout("split", keyboard: keyboard)
                 if let frames = keyboard.frames() { XCTAssertNotNil(frames.key("g.2"), "\(name): split again") }
+                if !landscape { chooseLayout("full", keyboard: keyboard) } // back to the default
             }
         }
     }

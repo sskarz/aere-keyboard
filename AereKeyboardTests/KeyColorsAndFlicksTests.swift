@@ -241,6 +241,19 @@ final class KeyColorsAndFlicksTests: XCTestCase {
         XCTAssertEqual(AppGroupConfig.keyFlickPreference, KeyFlickPreference(unfolded: false, phone: true))
     }
 
+    /// Changing one switch stores that one only: the other keeps following its default.
+    func testChangingOneFlickSwitchLeavesTheOtherUnset() {
+        let unfolded = "keyboard.keyFlicks.unfolded", phone = "keyboard.keyFlicks.phone"
+        AppGroupConfig.defaults.removeObject(forKey: unfolded)
+        AppGroupConfig.defaults.removeObject(forKey: phone)
+        AppGroupConfig.keyFlickPreference.phone = true
+        XCTAssertEqual(AppGroupConfig.defaults.object(forKey: phone) as? Bool, true)
+        XCTAssertNil(AppGroupConfig.defaults.object(forKey: unfolded))
+        AppGroupConfig.keyFlickPreference.phone = false
+        XCTAssertEqual(AppGroupConfig.defaults.object(forKey: phone) as? Bool, false, "turned off again: stored")
+        XCTAssertNil(AppGroupConfig.defaults.object(forKey: unfolded))
+    }
+
     // MARK: - Key flicks: thresholds
 
     func testPullThresholds() {
