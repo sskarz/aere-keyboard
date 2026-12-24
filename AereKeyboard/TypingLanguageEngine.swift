@@ -385,6 +385,7 @@ final class TypingLanguageEngine {
     func recordAutocorrect(original: String, corrected: String, triggerText: String) {
         for e in listeners { e.recordAutocorrect(original: original, corrected: corrected, triggerText: triggerText) }
     }
+    func clearAllAutocorrectHistory() { for e in listeners { e.clearAllAutocorrectHistory() } }
     func consumeRevertRecord(_ record: AutocorrectRecord) { for e in listeners { e.consumeRevertRecord(record) } }
     func matchingRevertRecord(forContextBeforeInput context: String?) -> (record: AutocorrectRecord, includesTrigger: Bool)? {
         primary.matchingRevertRecord(forContextBeforeInput: context)

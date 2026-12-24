@@ -1,8 +1,8 @@
 import UIKit
 import XCTest
 
-/// A host's Send button never reaches the keyboard, so a word stopped on ("good morfing") must already be fixed
-/// by then. These pin the pause commit (`KeyboardViewModel.applyIdleCommit`) and what it must not break.
+/// Autocorrect acts on a key press only: a pause in typing never changes the text. After a pause, space, return and
+/// punctuation still fix the word, and backspace deletes one letter.
 @MainActor
 final class PauseCommitTests: XCTestCase {
     private var doc: MockDocument!
@@ -21,7 +21,7 @@ final class PauseCommitTests: XCTestCase {
         vm.documentContextAfterInputProvider = { [weak doc] in doc?.after }
         vm.hasTextProvider = { [weak doc] in !(doc?.fullText.isEmpty ?? true) }
         vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false,
-                        traits: FieldTraits(returnKeyType: .default, keyboardType: .default, autocorrectionType: .yes,
+                        traits: FieldTraits(returnKeyType: .default, keyboardType: .default, autocorrectionType: .default,
                                             autocapitalizationType: .none, isSecureTextEntry: false,
                                             enablesReturnKeyAutomatically: false, hasText: false))
     }
@@ -34,113 +34,66 @@ final class PauseCommitTests: XCTestCase {
 
     private func type(_ text: String) {
         for ch in text { ch == " " ? vm.handleSpaceTap() : vm.handleCharacterTap(String(ch)) }
-        vm.refreshSuggestionsImmediate()
     }
 
-    /// The reported bug: typed "good morfing", stopped, host Send tapped. The text must already say "morning".
-    func testPauseAppliesPendingAutocorrectBeforeAHostSend() {
-        type("good morfing")
-        XCTAssertTrue(vm.applyIdleCommit())
-        XCTAssertEqual(doc.before, "good morning")
+    /// Types `text`, then stops for longer than anyone pauses between two keys of a word.
+    private func typeAndPause(_ text: String) async throws {
+        type(text)
+        try await Task.sleep(nanoseconds: 1_200_000_000)
     }
 
-    func testPauseLeavesAWordAutocorrectWouldNotChange() {
-        type("good morning")
-        XCTAssertFalse(vm.applyIdleCommit())
-        XCTAssertEqual(doc.before, "good morning")
-    }
+    // MARK: The pause itself changes nothing
 
-    func testPauseDoesNothingWhenTheHostTextDiffersFromWhatWasTyped() {
-        type("good morfing")
-        doc.reset(before: "something else entirely") // the host changed under us: never edit blind
-        XCTAssertFalse(vm.applyIdleCommit())
-        XCTAssertEqual(doc.before, "something else entirely")
-    }
-
-    func testPauseDoesNothingMidWord() {
-        type("good morfing")
-        doc.adjustCursor(by: -2)
-        XCTAssertFalse(vm.applyIdleCommit())
-    }
-
-    func testPauseDoesNothingWithAutocorrectOff() {
-        AppGroupConfig.autocorrectEnabled = false
-        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false,
-                        traits: FieldTraits(autocorrectionType: .no, autocapitalizationType: .none))
-        type("good morfing")
-        XCTAssertFalse(vm.applyIdleCommit())
+    func testPauseLeavesAMisspelledWordAsTyped() async throws {
+        try await typeAndPause("good morfing")
         XCTAssertEqual(doc.before, "good morfing")
     }
 
-    /// Resuming the same word after a pause must give the user's own word back, not "morningx".
-    func testTypingOnAfterAPauseCommitRestoresTheWordAsTyped() {
-        type("good morf")
-        // "morf" may not be an autocorrect case; use a word that is, then continue it.
-        doc.reset(); vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: FieldTraits(autocapitalizationType: .none))
-        type("teh")
-        XCTAssertTrue(vm.applyIdleCommit())
-        XCTAssertEqual(doc.before, "the")
+    func testPauseLeavesAShortTypoAsTyped() async throws {
+        try await typeAndPause("teh")
+        XCTAssertEqual(doc.before, "teh")
+    }
+
+    func testTypingOnAfterAPauseContinuesTheSameWord() async throws {
+        try await typeAndPause("teh")
         type("m")
         XCTAssertEqual(doc.before, "tehm")
     }
 
-    func testSpaceAfterAPauseCommitKeepsTheFixWithoutDoubleCorrecting() {
-        type("good morfing")
-        XCTAssertTrue(vm.applyIdleCommit())
+    // MARK: The next key still corrects
+
+    func testSpaceAfterAPauseCorrects() async throws {
+        try await typeAndPause("good morfing")
         vm.handleSpaceTap()
         XCTAssertEqual(doc.before, "good morning ")
     }
 
-    func testReturnAfterAPauseCommitKeepsTheFix() {
-        type("good morfing")
-        XCTAssertTrue(vm.applyIdleCommit())
+    /// The keyboard's own return key is Send in some apps, so it must fix the word first.
+    func testReturnAfterAPauseCorrects() async throws {
+        try await typeAndPause("good morfing")
         vm.handleReturnTap()
+        vm.flushPendingReturn() // the return follows its corrected word one turn later
         XCTAssertEqual(doc.before, "good morning\n")
     }
 
-    /// Return and punctuation themselves still fix the word (the keyboard's own return is Send in some apps).
-    func testReturnStillAppliesAPendingAutocorrect() {
+    func testPunctuationAfterAPauseCorrects() async throws {
+        try await typeAndPause("good morfing")
+        type(".")
+        XCTAssertEqual(doc.before, "good morning.")
+    }
+
+    func testReturnWithoutAPauseCorrects() {
         type("good morfing")
         vm.handleReturnTap()
+        vm.flushPendingReturn() // the return follows its corrected word one turn later
         XCTAssertEqual(doc.before, "good morning\n")
     }
 
-    func testBackspaceAfterAPauseCommitRestoresWhatWasTyped() {
-        type("good teh")
-        XCTAssertTrue(vm.applyIdleCommit())
-        XCTAssertEqual(doc.before, "good the")
+    // MARK: Backspace
+
+    func testBackspaceAfterAPauseDeletesOneLetter() async throws {
+        try await typeAndPause("good morfing")
         vm.beginDeletePress(); vm.endDeletePress()
-        XCTAssertEqual(doc.before, "good teh")
-    }
-
-    func testPauseTimerFiresOnItsOwn() async throws {
-        type("good morfing")
-        try await Task.sleep(nanoseconds: KeyboardViewModel.idleCommitNanoseconds + 400_000_000)
-        XCTAssertEqual(doc.before, "good morning")
-    }
-
-    func testAnotherLetterBeforeThePauseCancelsTheTimer() async throws {
-        type("teh")
-        try await Task.sleep(nanoseconds: KeyboardViewModel.idleCommitNanoseconds / 2)
-        type("x")
-        try await Task.sleep(nanoseconds: KeyboardViewModel.idleCommitNanoseconds / 2 + 100_000_000)
-        XCTAssertEqual(doc.before, "tehx", "the pause restarts from the last letter")
-    }
-
-    /// Review finding: a space makes the fix final, so a later letter must never "revert" an earlier word.
-    func testLetterAfterSpaceNeverRevertsAnEarlierPauseFix() {
-        type("teh")
-        XCTAssertTrue(vm.applyIdleCommit())
-        vm.handleSpaceTap()
-        type("x")
-        XCTAssertEqual(doc.before, "the x")
-    }
-
-    /// Review finding: a trackpad drag in progress means the cursor or a selection is moving; never edit then.
-    func testPauseDoesNothingWhileTheTrackpadIsActive() {
-        type("teh")
-        vm.beginTrackpadMode()
-        XCTAssertFalse(vm.applyIdleCommit())
-        XCTAssertEqual(doc.before, "teh")
+        XCTAssertEqual(doc.before, "good morfin")
     }
 }
