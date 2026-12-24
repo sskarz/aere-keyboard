@@ -265,6 +265,13 @@ struct KeyboardLayoutMetrics: Equatable {
 
     var keyWidth: CGFloat { keyPitch - keyGap }
     var rowPitch: CGFloat { keyHeight + rowGap }
+    /// How the gap between two keys is shared. Unfolded, Apple's keyboard gives nearly all of it to the key above and to
+    /// the key on the left: a key's touch area starts 1pt above its face and 1.65pt left of it (measured with taps and
+    /// from its frames, docs/research/apple-keyboard-geometry.md). Elsewhere neighbours meet in the middle.
+    var rowGapToKeyBelow: CGFloat { isWide ? 1 : rowGap / 2 }
+    var rowGapToKeyAbove: CGFloat { rowGap - rowGapToKeyBelow }
+    var keyGapToKeyRight: CGFloat { isWide ? 1.65 : keyGap / 2 }
+    var keyGapToKeyLeft: CGFloat { keyGap - keyGapToKeyRight }
     var isWide: Bool { widthClass == .wideSplit || widthClass == .wideMerged }
     var isSplit: Bool { widthClass == .wideSplit }
 
@@ -308,6 +315,8 @@ struct KeyboardLayoutMetrics: Equatable {
     var splitRightRow1MinX: CGFloat { width - sideMargin - (5 * keyPitch - keyGap) }
     /// Left edge of the right-hand cluster's home row (duplicated G).
     var splitRightRow2MinX: CGFloat { width - sideMargin - (5.5 * keyPitch - keyGap) }
+    /// Right edge of the left-hand cluster's top row (T).
+    var splitLeftRow1MaxX: CGFloat { sideMargin + 5 * keyPitch - keyGap }
     /// Right edge of the left-hand cluster's home row (G).
     var splitLeftRow2MaxX: CGFloat { sideMargin + 5.5 * keyPitch - keyGap }
 

@@ -8,7 +8,7 @@ enum KeyboardTestConfiguration: String {
     case iPhone
     /// iPhone Duo, closed: the cover display, one keyboard inset 7pt from the screen edges.
     case duoClosed
-    /// iPhone Duo, unfolded: the inner display, split keyboard inset ~75pt from the screen edges.
+    /// iPhone Duo, unfolded: the inner display, a full or split keyboard inset ~75pt from the screen edges (landscape).
     case duoUnfolded
 
     static var current: KeyboardTestConfiguration {
@@ -54,7 +54,7 @@ enum DuoPosture {
 }
 
 /// Frames of the live keyboard, from one accessibility snapshot of the host app. The keyboard extension exposes
-/// every key (`keyboard.key.<name>`, duplicates as `.2`) with its hit frame (the key face plus half of each gap;
+/// every key (`keyboard.key.<name>`, duplicates as `.2`) with its hit frame (the key face and its share of each gap;
 /// edge keys reach the view edges) and the bar's buttons (`keyboard.suggestion.N`, `keyboard.dictation`, ...).
 /// Nothing here is calibrated per device: positions come from the keyboard's own layout.
 struct KeyboardFrames {
@@ -188,6 +188,8 @@ struct KeyboardGeometry: CustomStringConvertible {
     /// Keys whose face isn't drawn (same colour as the platter around it).
     let undrawnKeys: [String]
     let pixels: ScreenPixels
+    /// The edges found above the keys (screen points) and how many columns found each: the platter's top is the commonest.
+    var platterEdges = ""
 
     var platterToFirstRow: CGFloat? {
         guard let platterTop, let firstRowTop else { return nil }
@@ -199,7 +201,7 @@ struct KeyboardGeometry: CustomStringConvertible {
         func f(_ v: CGFloat?) -> String { v.map { String(format: "%.2f", $0) } ?? "nil" }
         return "view \(frames.view.integral) platterTop \(f(platterTop)) stripAboveView \(f(stripAboveView)) " +
             "bar \(f(frames.barHeight)) firstRowTop \(f(firstRowTop)) platter->row1 \(f(platterToFirstRow)) " +
-            "undrawn \(undrawnKeys)"
+            "undrawn \(undrawnKeys) edges \(platterEdges)"
     }
 
     /// A point on the key face, clear of the glyph, for a key whose face is about as wide as its hit frame.
@@ -215,6 +217,7 @@ struct KeyboardGeometry: CustomStringConvertible {
         //    meet suggestion text or a hairline stop low; the rest stop at the platter's top edge. Take the most
         //    common answer (half-point bins), then the highest value in that bin.
         var platterTop: CGFloat?
+        var edges = ""
         if let row = firstRowTop {
             var tops: [CGFloat] = []
             var x = frames.view.minX + 2
@@ -225,14 +228,20 @@ struct KeyboardGeometry: CustomStringConvertible {
             let bins = Dictionary(grouping: tops) { ($0 * 2).rounded() }
             if let best = bins.max(by: { $0.value.count < $1.value.count || ($0.value.count == $1.value.count && $0.key > $1.key) }) {
                 platterTop = best.value.min()
+                edges = bins.sorted { $0.value.count > $1.value.count }.prefix(4)
+                    .map { String(format: "%.1fx%d", $0.key / 2, $0.value.count) }.joined(separator: " ")
             }
         }
         // 3. Every key is drawn: along the middle of its hit frame, a good part (the face) differs from the platter
-        //    in the gap just above it. A blank keyboard has the accessibility elements but only platter pixels.
+        //    in the gap below it (above it for the bottom row). Not at the hit frame's top edge: unfolded that is the
+        //    key's own face, since nearly the whole gap belongs to the key above. A blank keyboard has the accessibility elements but only platter pixels.
         var undrawn: [String] = []
+        // Not the view's bottom: on a regular iPhone its frame reaches below the keys.
+        let keysBottom = frames.keyNames.compactMap { frames.key($0)?.maxY }.max() ?? frames.view.maxY
         for name in frames.keyNames {
             guard let hit = frames.key(name) else { continue }
-            let platter = pixels.rgb(hit.midX, hit.minY + 1)
+            let isBottomRow = hit.maxY > keysBottom - 12
+            let platter = pixels.rgb(hit.midX, isBottomRow ? hit.minY - 2 : hit.maxY - 2)
             var differing = 0, samples = 0
             var x = hit.minX + 1
             while x < hit.maxX - 1 {
@@ -243,7 +252,7 @@ struct KeyboardGeometry: CustomStringConvertible {
             if Double(differing) < 0.3 * Double(max(samples, 1)) { undrawn.append(name) }
         }
         return KeyboardGeometry(frames: frames, platterTop: platterTop, firstRowTop: firstRowTop,
-                                undrawnKeys: undrawn.sorted(), pixels: pixels)
+                                undrawnKeys: undrawn.sorted(), pixels: pixels, platterEdges: edges)
     }
 }
 
@@ -271,6 +280,7 @@ struct LiveKeyboard {
         let keyboard = LiveKeyboard(app: app, test: test)
         XCTAssertTrue(keyboard.field.waitForExistence(timeout: 6), "Live Test Field must appear", file: file, line: line)
         keyboard.requireAere(file: file, line: line)
+        keyboard.requireExpectedLayout(file: file, line: line)
         return keyboard
     }
 
@@ -280,6 +290,13 @@ struct LiveKeyboard {
                       "The Aere keyboard is not the active keyboard on this simulator (run scripts/prepare-sim.sh <udid>)",
                       file: file, line: line)
         XCTAssertTrue(waitForKeys(), "The Aere keyboard's keys must come up", file: file, line: line)
+    }
+
+    /// `TEST_RUNNER_DUO_LAYOUT=full|split` (scripts/verify.sh): the layout the unfolded run is meant to have. A setting left
+    /// by an earlier run would otherwise test the other one without a word.
+    private func requireExpectedLayout(file: StaticString, line: UInt) {
+        guard let expected = ProcessInfo.processInfo.environment["DUO_LAYOUT"], configuration == .duoUnfolded else { return }
+        XCTAssertEqual(isSplit().map { $0 ? "split" : "full" }, expected, "the unfolded keyboard's layout at launch", file: file, line: line)
     }
 
     /// Waits until the letter keys are in the accessibility tree and stable (the keyboard finished presenting).
@@ -443,12 +460,59 @@ struct LiveKeyboard {
     }
 
     func screenshot(_ name: String) { attach(ScreenPixels().image, name: name) }
+
+    /// Where a bar element is on screen. Read through `KeyboardFrames` (shifted by where a key really is): a
+    /// resolved SwiftUI element's frame can come back in the extension's own coordinates, which on the inset
+    /// landscape keyboard (x ≈ 75) lands the tap beside it.
+    private func barElement(_ identifier: String) -> CGRect? {
+        let deadline = Date().addingTimeInterval(3)
+        repeat {
+            if let frame = KeyboardFrames.read(app)?.elements[identifier] { return frame }
+            Thread.sleep(forTimeInterval: 0.3)
+        } while Date() < deadline
+        return nil
+    }
+
+    /// ••• -> "split" or "full" (unfolded only), for the way the display is turned. The choice is stored.
+    func chooseLayout(_ chip: String, _ context: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard let more = barElement("keyboard.more") else {
+            return XCTFail("\(context): the ••• button", file: file, line: line)
+        }
+        tap(CGPoint(x: more.midX, y: more.midY), wait: 0.8)
+        guard let button = barElement("keyboard.more.\(chip)") else {
+            return XCTFail("\(context): the \(chip) chip", file: file, line: line)
+        }
+        tap(CGPoint(x: button.midX, y: button.midY), wait: 1.0)
+        _ = waitForKeys()
+    }
+
+    /// Whether the keys are in two halves now; nil without a keyboard. Each half has a space bar in every language, but a
+    /// second G only in some.
+    func isSplit() -> Bool? {
+        guard waitForKeys(), let frames = frames() else { return nil }
+        return frames.key("space.2") != nil
+    }
+
+    /// Split keys for this test, whatever the setting is; the setting it found comes back at the end. Call it unfolded.
+    func useSplitLayout(_ context: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard let wasSplit = isSplit() else { return XCTFail("\(context): no keyboard to split", file: file, line: line) }
+        guard !wasSplit else { return }
+        chooseLayout("split", context)
+        XCTAssertEqual(isSplit(), true, "\(context): split after ••• Split")
+        test.addTeardownBlock {
+            guard KeyboardTestConfiguration.current == .duoUnfolded else {
+                return XCTFail("\(context): split stays stored: the Duo was closed before it could be put back")
+            }
+            if !key("q").exists { reshow() }
+            chooseLayout("full", "teardown")
+        }
+    }
 }
 
 // MARK: - Tests that run on every configuration, with the unfolded inner display first in mind
 
 /// Live keyboard checks that read key positions from the keyboard itself, so the same test runs on a regular iPhone,
-/// the closed iPhone Duo and the unfolded one (split keyboard in an inset platter). Run the suite once per
+/// the closed iPhone Duo and the unfolded one (split or full keyboard in an inset platter). Run the suite once per
 /// configuration: `scripts/verify.sh` does, and `TEST_RUNNER_DUO_POSTURE=open|closed` picks the Duo's posture.
 final class DuoUnfoldedKeyboardTests: XCTestCase {
     override func setUpWithError() throws {
@@ -456,13 +520,14 @@ final class DuoUnfoldedKeyboardTests: XCTestCase {
         DuoPosture.applyRequested()
     }
 
-    /// The keyboard comes up with every key drawn, inside its view, under a native-height platter. Unfolded: two
+    /// The keyboard comes up with every key drawn, inside its view, under a native-height platter. Unfolded and split: two
     /// halves (Q–T, A–G, Z–V on the left; Y–P, G–L, V–M on the right) with a centre channel between them.
     func testKeyboardDrawsEveryKeyOnBothHalves() throws {
         let keyboard = LiveKeyboard.launch(self)
-        guard let geometry = keyboard.assertFullyDrawn("fresh", screenshot: "keyboard") else { return }
-        let frames = geometry.frames
-        guard keyboard.configuration == .duoUnfolded else { return }
+        guard keyboard.assertFullyDrawn("fresh", screenshot: "keyboard") != nil,
+              keyboard.configuration == .duoUnfolded else { return }
+        keyboard.useSplitLayout("both halves")
+        guard let frames = keyboard.assertFullyDrawn("split", screenshot: "keyboard-split")?.frames else { return }
 
         // Split layout: the left half ends and the right half starts either side of the view's centre.
         let mid = frames.view.midX
@@ -489,6 +554,7 @@ final class DuoUnfoldedKeyboardTests: XCTestCase {
     /// Typing on both halves (and both duplicated keys, G and V, when split) inserts exactly what was tapped.
     func testTypingOnBothHalvesInsertsText() throws {
         let keyboard = LiveKeyboard.launch(self, prefill: "Go")
+        if keyboard.configuration == .duoUnfolded { keyboard.useSplitLayout("both halves") }
         // No space: autocorrect only acts on a space, so the text stays exactly as typed.
         let letters = "qwertyuiopasdfghjklzxcvbnm"
         keyboard.type(letters, wait: 0.2)
@@ -540,11 +606,15 @@ final class DuoUnfoldedKeyboardTests: XCTestCase {
         addTeardownBlock { hinge.angle = start; Thread.sleep(forTimeInterval: 2) }
         let keyboard = LiveKeyboard.launch(self, prefill: "Go")
         keyboard.assertFullyDrawn("before folding")
+        // The split setting is for the unfolded keyboard only: chosen there, it is back after a fold, and never closed.
+        if keyboard.configuration == .duoUnfolded { keyboard.useSplitLayout("before folding") }
         for (round, angle) in [(1, start > .pi / 2 ? 0 : .pi), (2, start)].map({ ($0.0, CGFloat($0.1)) }) {
             hinge.angle = angle
             Thread.sleep(forTimeInterval: 2.5)
             keyboard.reshowIfClosedByTheApp("hinge round \(round)")
             let config = keyboard.configuration
+            let choseSplitHere = config == .duoUnfolded && start < .pi / 2 && keyboard.isSplit() == false // started closed
+            if choseSplitHere { keyboard.chooseLayout("split", "unfolded") }
             guard let geometry = keyboard.assertFullyDrawn("after \(config == .duoUnfolded ? "unfolding" : "folding")",
                                                            screenshot: "hinge-\(round)") else { continue }
             let splitHalves = (geometry.frames.key("g.2") != nil)
@@ -552,6 +622,8 @@ final class DuoUnfoldedKeyboardTests: XCTestCase {
             let before = keyboard.value
             keyboard.tapKey("y", wait: 0.5)
             XCTAssertEqual(keyboard.value.count, before.count + 1, "round \(round): types after the hinge moved")
+            // Back to full now: the test ends closed, where the setting can't be reached.
+            if choseSplitHere { keyboard.chooseLayout("full", "unfolded, afterwards") }
         }
     }
 
@@ -590,7 +662,7 @@ final class DuoUnfoldedKeyboardTests: XCTestCase {
     /// Split per orientation on the inner display: the ••• menu's Split / Full sets the choice for the way the display
     /// is turned, and turning it switches between the two choices by itself. Sets landscape = Split and
     /// portrait = Full through the menu, rotates back and forth without tapping anything, and checks each orientation
-    /// keeps its own layout. Puts both back to Split (the default) and the display back where it started.
+    /// keeps its own layout. Puts back the layouts it found and turns the display to where it was.
     func testSplitFollowsTheOrientationOnTheUnfoldedDisplay() throws {
         guard KeyboardTestConfiguration.current == .duoUnfolded else { throw XCTSkip("Unfolded iPhone Duo only") }
         let keyboard = LiveKeyboard.launch(self, prefill: "Go")
@@ -612,30 +684,10 @@ final class DuoUnfoldedKeyboardTests: XCTestCase {
             keyboard.reshowIfClosedByTheApp(context)
             return displayIsLandscape() == landscape && keyboard.waitForKeys()
         }
-        func isSplit() -> Bool? {
-            guard keyboard.waitForKeys(), let frames = keyboard.frames() else { return nil }
-            return frames.key("g.2") != nil // the right half's duplicated G
-        }
+        func isSplit() -> Bool? { keyboard.isSplit() }
         /// ••• -> Split or Full.
-        /// Where a bar element is on screen. Read through `KeyboardFrames` (shifted by where a key really is): a
-        /// resolved SwiftUI element's frame can come back in the extension's own coordinates, which on the inset
-        /// landscape keyboard (x ≈ 75) lands the tap beside it.
-        func barElement(_ identifier: String) -> CGRect? {
-            let deadline = Date().addingTimeInterval(3)
-            repeat {
-                if let frame = KeyboardFrames.read(keyboard.app)?.elements[identifier] { return frame }
-                Thread.sleep(forTimeInterval: 0.3)
-            } while Date() < deadline
-            return nil
-        }
-        /// ••• -> Split or Full.
-        func choose(_ chip: String, _ context: String) {
-            guard let more = barElement("keyboard.more") else { return XCTFail("\(context): the ••• button") }
-            keyboard.tap(CGPoint(x: more.midX, y: more.midY), wait: 0.8)
-            guard let button = barElement("keyboard.more.\(chip)") else { return XCTFail("\(context): the \(chip) chip") }
-            keyboard.tap(CGPoint(x: button.midX, y: button.midY), wait: 1.0)
-            _ = keyboard.waitForKeys()
-        }
+        func choose(_ chip: String, _ context: String) { keyboard.chooseLayout(chip, context) }
+        var found: [Bool: String] = [:] // by landscape: the layout each orientation had
         /// Every letter key is there and drawn (the platter checks of `assertFullyDrawn` are measured for the
         /// landscape inner display only), and a screenshot for the record.
         func assertDrawn(_ context: String, screenshot name: String) {
@@ -648,21 +700,26 @@ final class DuoUnfoldedKeyboardTests: XCTestCase {
             XCTAssertEqual(geometry.undrawnKeys, [], "\(context): \(geometry)")
         }
         addTeardownBlock {
-            // Back to the default (split in both) and the starting orientation, for the tests after this one.
-            if turnDisplay(landscape: false, "teardown portrait") { choose("split", "teardown portrait") }
-            if turnDisplay(landscape: true, "teardown landscape") { choose("split", "teardown landscape") }
+            // Back to what each orientation had and the starting orientation, for the tests after this one.
+            for (landscape, layout) in found {
+                let context = "teardown \(landscape ? "landscape" : "portrait")"
+                if turnDisplay(landscape: landscape, context) { choose(layout, context) }
+            }
             device.orientation = startOrientation
             Thread.sleep(forTimeInterval: 1.5)
         }
 
         // Landscape: Split.
         guard turnDisplay(landscape: true, "landscape") else { throw XCTSkip("The inner display didn't turn to landscape") }
+        found[true] = isSplit() == true ? "split" : "full"
         choose("split", "landscape")
         XCTAssertEqual(isSplit(), true, "landscape: split after ••• Split")
 
-        // Portrait: Full, through the menu. Only portrait changes.
+        // Portrait: Split and back to Full, through the menu. Only portrait changes.
         guard turnDisplay(landscape: false, "portrait") else { throw XCTSkip("The inner display didn't turn to portrait") }
-        XCTAssertEqual(isSplit(), true, "portrait starts split (the default)")
+        found[false] = isSplit() == true ? "split" : "full"
+        choose("split", "portrait")
+        XCTAssertEqual(isSplit(), true, "portrait: split after ••• Split")
         choose("full", "portrait")
         XCTAssertEqual(isSplit(), false, "portrait: one full keyboard after ••• Full")
         if let frames = keyboard.frames(), let t = frames.key("t"), let y = frames.key("y") {

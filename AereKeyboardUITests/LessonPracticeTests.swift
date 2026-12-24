@@ -242,6 +242,16 @@ final class LessonPracticeTests: XCTestCase {
         waitForCard("cleanupStyle")
         let casual = element("lesson.style.casual")
         XCTAssertTrue(casual.waitForExistence(timeout: 3))
+        // Put the default style back even when a check below fails: the App Group is simulator-wide, and the dictation
+        // tests after this one expect capitals and periods.
+        addTeardownBlock { [self] in
+            app.terminate()
+            launch(["--skip-onboarding", "--open-page", "cleanup"])
+            let removeFillers = app.buttons["picker.cleanupStyle.removeFillers"]
+            for _ in 0..<5 where !removeFillers.isHittable { app.swipeUp() }
+            XCTAssertTrue(removeFillers.exists, "the default cleanup style comes back")
+            if removeFillers.exists { removeFillers.tap() }
+        }
         casual.tap()
         Thread.sleep(forTimeInterval: 0.5)
         shot("cleanupStyle-card")
@@ -253,12 +263,6 @@ final class LessonPracticeTests: XCTestCase {
             XCTAssertEqual(rest, rest.lowercased(), "Casual: lower case (the field's first letter is capitalized)")
             XCTAssertFalse(text.contains("."), "Casual: no periods")
         }
-        // Put the default style back (the App Group is simulator-wide).
-        app.terminate()
-        launch(["--skip-onboarding", "--open-page", "cleanup"])
-        let removeFillers = app.buttons["picker.cleanupStyle.removeFillers"]
-        for _ in 0..<5 where !removeFillers.isHittable { app.swipeUp() }
-        if removeFillers.exists { removeFillers.tap() }
     }
 
     /// The first dictation lesson, the plain one.

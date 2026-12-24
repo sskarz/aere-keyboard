@@ -75,7 +75,7 @@ The file imported above has the original architecture notes (the hidden WKWebVie
 - **Multilingual dictation** (`Shared/MultilingualDictation.swift`, `multilingual-dictation.md`): English-only users keep Parakeet v2, because v3 had 2–4x v2's errors on noisy English. Once another language is on, the keyboard moves to v3, keeping v2 until v3 is ready. Two-language dictation is a toggle in Languages.
 - **Key Colors and Key Flicks** (`Shared/KeyColors.swift`, `KeyFlicks.swift`, `key-colors-and-flicks.md`), both in Layout:
   - Key Colors: Paper, Ink, Red, Blue or Green keys with ink edges and a hatched shadow. Off by default; the iPhone look is unchanged byte for byte.
-  - Key Flicks: pull a letter down for the number or symbol drawn above it. On by default only on the unfolded Duo.
+  - Key Flicks: pull a letter down for the number or symbol drawn above it. Off by default everywhere: Apple has none on any iPhone.
 - **Context smarts** (`FieldVocabulary.swift`, `EmojiMeaning.swift`, `context-vocabulary-and-emoji-meaning.md`):
   - Names in the field ("Vercel", "@sam") help the next dictation spell them, read once at its start, never in private fields or Incognito.
   - Emoji by meaning: "celebrate" offers 🎊, from a precomputed table (no NaturalLanguage in the keyboard).
@@ -88,7 +88,8 @@ The file imported above has the original architecture notes (the hidden WKWebVie
 - **Haptics** (`KeyboardFeedbackEngine.swift`, `docs/research/keyboard-haptics.md`): the keyboard plays on its own Core Haptics engine (`CoreHapticsOutput`, one per process, on its own serial queue; the touch path only enqueues). UIKit's generators all share one UIKit engine that stops and restarts its Core Haptics engine between keys and silently lost haptics under fast typing (pairing generators, 5efb014, couldn't help). Ours starts on appear, stays running, and restarts itself on any iOS stop, reset, throwing play or hung start. UIKit's generators remain the fallback (simulator, or Core Haptics failing to start 3 times; retried on the next appear). Debug: `keyboard.debug.haptics` probe and a "Haptics" log line at each hide.
 - **Apple 1:1 geometry** (`KeyboardLayoutMetrics`, `apple-keyboard-geometry.md`):
   - The unfolded Duo's full-size keyboard matches Apple's in portrait and landscape.
-  - Regular iPhones in landscape get Apple's one-piece layout, `phoneLandscape`. Split stays Duo-only and user-chosen.
+  - Regular iPhones in landscape get Apple's one-piece layout, `phoneLandscape`. Split stays Duo-only and user-chosen; the unfolded keyboard opens full in both orientations. A test about split asks for it (`useSplitKeyboard`, live `useSplitLayout`).
+  - Tests run over every layout: `KeyboardTestLayout.all` (`KeyboardLayoutMatrix.swift`), shared by the touch, typing and speed tests. `TouchStormTests` taps while the keyboard folds, turns and moves; `DuoTypingSessionTests` (UI, live) types on the unfolded Duo and on Apple's keyboard with the same fingers. Add a new layout to the matrix, not to one test.
   - The closed Duo in landscape (528pt view) gets Apple's one-piece closed-landscape keyboard, `foldClosedLandscape`, pixel-matched (owner's choice 2026-11-28); emoji sits where Apple has its mic.
 - **One height** (`KeyboardPresentationTracker.swift`): the keyboard keeps its height across re-shows, app switches, rotations, globe switches and folds. It reads the host's platter strip state from the first frame of each appearance (`KeyboardHeightConsistencyTests`).
 - **Lessons:** release 3 in `LessonCatalog.hexParity`, offered by What's New to anyone who saw release 2.
@@ -138,7 +139,7 @@ The file imported above has the original architecture notes (the hidden WKWebVie
   TEST_RUNNER_DUO_POSTURE=open xcodebuild test-without-building -project Aere.xcodeproj -scheme Aere -destination 'id=<duo udid>' -only-testing:AereKeyboardUITests -derivedDataPath <dir>
   ```
   The unfolded inner display is the main target. `TEST_RUNNER_AERE_KEYBOARD_SHOTS=<folder>` also saves the keyboard screenshots there. (`TEST_RUNNER_AERE_SCREENSHOT_DIR` is a different switch: it runs the Parakeet walkthrough, which downloads the 464 MB model.)
-- **The whole gate:** `scripts/verify.sh <duo udid> <iphone udid>`. It runs the unit tests once, then the UI suite on the Duo unfolded, the Duo closed and the regular iPhone, then the device build.
+- **The whole gate:** `scripts/verify.sh <duo udid> <iphone udid>`. It runs the unit tests once, then the UI suite on the Duo unfolded (full keys; the key tests again on split ones), the Duo closed and the regular iPhone, then the device build.
 - **Build for the user's iPhone:**
   ```bash
   xcodebuild -project Aere.xcodeproj -scheme Aere -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath <dir> -allowProvisioningUpdates build

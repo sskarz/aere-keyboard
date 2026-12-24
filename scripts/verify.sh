@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The gate before a change is done: the unit tests once, the UI suite on a regular iPhone and on the iPhone Duo
-# closed AND unfolded (the inner display, split keyboard), and the device build.
+# closed AND unfolded (the inner display: everything on the full keyboard, the tests that touch keys again on the
+# split one), and the device build.
 #
 #   scripts/verify.sh <duo udid> <iphone udid>        (or DUO_SIM_ID=… IPHONE_SIM_ID=… scripts/verify.sh)
 #
@@ -8,20 +9,22 @@
 #   xcrun simctl create "Me-Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo com.apple.CoreSimulator.SimRuntime.iOS-27-3
 #   xcrun simctl create "Me-17Pro" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-3
 #   scripts/prepare-sim.sh <udid> build/verify     (for each)
-# ONLY=unfolded|closed|iphone|unit runs one step (the build always runs). Logs and results: build/verify/logs.
+# ONLY=unfolded|closed|iphone|unit runs one step (the build always runs); JOBS=8 builds with more than 4 jobs. One
+# simulator runs at a time and the other is shut down. Logs and results: build/verify/logs.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 DUO="${1:-${DUO_SIM_ID:-}}"
 IPHONE="${2:-${IPHONE_SIM_ID:-}}"
 if [[ -z "$DUO" || -z "$IPHONE" ]]; then
-  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 fi
 DD="${DERIVED_DATA:-build/verify}"
 LOGS="$DD/logs"
 mkdir -p "$LOGS"
 ONLY="${ONLY:-}"
+JOBS="${JOBS:-4}"
 FAILED=()
 
 want() { [[ -z "$ONLY" || "$ONLY" == "$1" ]]; }
@@ -62,30 +65,76 @@ fake_dictation() { # <udid> on|off
     xcrun simctl spawn "$1" defaults delete "$prefs" debug.syntheticInsertCaption 2>/dev/null || true
   fi
 }
-trap 'fake_dictation "$DUO" off 2>/dev/null; fake_dictation "$IPHONE" off 2>/dev/null' EXIT
+# Split Keyboard for both orientations of the unfolded display; off = never set, the old single setting included (the
+# keyboard opens full).
+split_keys() { # <udid> on|off
+  local prefs key; prefs="$(group_prefs "$1")"
+  xcrun simctl spawn "$1" defaults delete "$prefs" keyboard.splitKeyboardEnabled 2>/dev/null || true
+  for key in keyboard.splitKeyboardLandscape keyboard.splitKeyboardPortrait; do
+    if [[ "$2" == on ]]; then
+      xcrun simctl spawn "$1" defaults write "$prefs" "$key" -bool true
+    else
+      xcrun simctl spawn "$1" defaults delete "$prefs" "$key" 2>/dev/null || true
+    fi
+  done
+}
+trap 'split_keys "$DUO" off 2>/dev/null; fake_dictation "$DUO" off 2>/dev/null; fake_dictation "$IPHONE" off 2>/dev/null' EXIT
 
-for udid in "$DUO" "$IPHONE"; do
-  xcrun simctl boot "$udid" 2>/dev/null || true
-  xcrun simctl bootstatus "$udid" -b > /dev/null
-  xcrun simctl spawn "$udid" defaults write com.apple.preferences.sounds keyboard-audio -bool false
-done
+# One simulator at a time, and none beside a build: the Mac is shared.
+use_sim() { # <udid>, or nothing for none
+  local udid
+  for udid in "$DUO" "$IPHONE"; do
+    [[ "$udid" == "${1:-}" ]] || xcrun simctl shutdown "$udid" 2>/dev/null || true
+  done
+  [[ -n "${1:-}" ]] || return 0
+  xcrun simctl boot "$1" 2>/dev/null || true
+  xcrun simctl bootstatus "$1" -b > /dev/null
+  xcrun simctl spawn "$1" defaults write com.apple.preferences.sounds keyboard-audio -bool false
+}
 
+use_sim
 echo "==> Build for testing (signed: the App Group needs it)"
-if ! xcodebuild build-for-testing -project Aere.xcodeproj -scheme Aere -destination "id=$DUO" -derivedDataPath "$DD" \
+if ! nice xcodebuild build-for-testing -project Aere.xcodeproj -scheme Aere -destination "id=$DUO" -derivedDataPath "$DD" -jobs "$JOBS" \
     > "$LOGS/build.log" 2>&1; then
   echo "    FAILED (log: $LOGS/build.log)"; grep -E 'error:' "$LOGS/build.log" | sort -u | head; exit 1
 fi
 
 DICTATION_TEST="-only-testing:AereKeyboardUITests/DuoUnfoldedKeyboardTests/testDictationBarSpansTheFullWidth"
 WORDS_TEST="-only-testing:AereKeyboardUITests/MyWordsUITests/testAFixMadeTwiceIsAppliedToTheNextDictation"
+# The tests that type on, or measure, the live keys.
+SPLIT_TESTS=()
+for name in DuoUnfoldedKeyboardTests KeyboardHeightConsistencyTests KeyLookUITests KeysUITests TypingLanguagesUITests \
+    KeyboardEndToEndTests/testLiveKeyboardSpacebarAutocorrectsInTestField \
+    KeyboardEndToEndTests/testLiveKeyboardBackspaceDeletesWithoutTypingM \
+    KeyboardEndToEndTests/testLiveTrackpadMovesTheCursorBetweenLines \
+    KeyboardEndToEndTests/testLiveKeyboardTapsInGapsBetweenKeysAreNeverDropped \
+    KeyboardEndToEndTests/testLiveKeyboardRedrawsAfterDismissAndReshow \
+    KeyboardEndToEndTests/testLiveKeyboardFixesSeveralTyposInARow; do
+  SPLIT_TESTS+=("-only-testing:AereKeyboardUITests/$name")
+done
+if want unfolded || want closed; then
+  use_sim "$DUO"
+  split_keys "$DUO" off # whatever earlier runs left
+fi
 for posture in open closed; do
   label=$([[ $posture == open ]] && echo unfolded || echo closed)
   want "$label" || continue
-  run_tests "ui-duo-$label" "$DUO" TEST_RUNNER_DUO_POSTURE=$posture -- -only-testing:AereKeyboardUITests
+  layout=(TEST_RUNNER_DUO_POSTURE=$posture TEST_RUNNER_DUO_LAYOUT=full)
+  run_tests "ui-duo-$label" "$DUO" "${layout[@]}" -- -only-testing:AereKeyboardUITests
   fake_dictation "$DUO" on
-  run_tests "ui-duo-$label-dictation-bar" "$DUO" TEST_RUNNER_DUO_POSTURE=$posture -- "$DICTATION_TEST" "$WORDS_TEST"
+  run_tests "ui-duo-$label-dictation-bar" "$DUO" "${layout[@]}" -- "$DICTATION_TEST" "$WORDS_TEST"
   fake_dictation "$DUO" off
+  if [[ $posture == open ]]; then
+    layout=(TEST_RUNNER_DUO_POSTURE=open TEST_RUNNER_DUO_LAYOUT=split)
+    split_keys "$DUO" on
+    run_tests "ui-duo-unfolded-split" "$DUO" "${layout[@]}" -- "${SPLIT_TESTS[@]}"
+    fake_dictation "$DUO" on
+    run_tests "ui-duo-unfolded-split-dictation-bar" "$DUO" "${layout[@]}" -- "$DICTATION_TEST"
+    fake_dictation "$DUO" off
+    split_keys "$DUO" off
+  fi
 done
+if want iphone || want unit; then use_sim "$IPHONE"; fi
 if want iphone; then
   run_tests ui-iphone "$IPHONE" -- -only-testing:AereKeyboardUITests
 fi
@@ -94,7 +143,8 @@ if want unit; then
 fi
 
 echo "==> Device (iphoneos) build"
-if xcodebuild build -project Aere.xcodeproj -scheme Aere -configuration Debug -sdk iphoneos \
+use_sim
+if nice xcodebuild build -project Aere.xcodeproj -scheme Aere -configuration Debug -sdk iphoneos -jobs "$JOBS" \
     -destination 'generic/platform=iOS' -derivedDataPath "$DD" CODE_SIGNING_ALLOWED=NO > "$LOGS/device-build.log" 2>&1; then
   echo "    ok"
 else

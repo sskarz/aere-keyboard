@@ -78,6 +78,23 @@ Original notes:
 - **Flaky UI tests** (each failed once on 2026-11-27, passed on rerun):
   - `BarToolsUITests.testLiveFreshCopyChipPastesJustThePhoneNumber`: no clipboard chips appeared, so the keyboard didn't see the copy.
   - `KeyboardEndToEndTests.testBottomRowEditorDragToReorder`: Duo unfolded.
+  - `KeyboardHeightConsistencyTests.testHeightIsTheSameAfterFoldingAndUnfolding` (measured 2026-12-24, the same on main at
+    65f00be and with the unfolded typing changes; the key grid never changes):
+    - 2pt lower: iOS draws the strip above the keyboard 4pt tall instead of 6. Aere's view (801x242) and bar (39) are
+      the same either way. Without closing the keyboard in between, the first unfold after an app launch gave 6 and every
+      later one 4 (main 18 of 18, branch 23 of 23); the test closes and re-shows it, which mostly gives 6 again. The
+      extension can't see the strip.
+    - 5pt taller, first reading only: an app launched after an earlier fold gets iOS's full 11pt strip, but Aere still
+      grows its bar for the short one (39 instead of 34). Main 1 of 5 runs that start unfolded, branch 2 of 5. This one is
+      Aere's (`KeyboardPresentationTracker`): not fixed.
+  - On the iPhone 17 Pro (2026-12-24; main at 65f00be behaves the same where it says so):
+    - `KeyboardHeightConsistencyTests.testHeightIsTheSameAfterTheGlobeAndBack` fails every time, on main too: the strip iOS
+      draws above the keyboard is 17pt taller after the globe and back (visible height 252 → 269). Aere's bar and keys stay
+      in place.
+    - `LessonPracticeTests.testDictationLessonsEndToEnd`: failed once, then passed 2 of 2 here and on main. The test read the
+      field 0.1s before the lesson's own check passed, so it still saw the text before the cleanup.
+    - `AereMatchesAppleKeyboardTests.testKeysMatchApplesKeyboard`: failed once, then passed 2 of 2 here and on main. The
+      keyboard was gone between two reads after the turn to landscape (likely the test's timing; not proven).
 - **Apple PCC tier** (C1): needs a managed entitlement for the app and keyboard App IDs, which the owner must apply for.
 - **Earlier owner questions still open:**
   - AI rewrite defaults (the older docs say AI rewrite was declined).

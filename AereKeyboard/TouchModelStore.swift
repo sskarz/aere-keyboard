@@ -33,7 +33,11 @@ final class TouchModelStore {
         self.defaults = defaults
         if let data = defaults?.data(forKey: Self.storageKey),
            let decoded = try? JSONDecoder().decode([String: Stat].self, from: data) {
-            stats = decoded
+            // Until December 2026 the unfolded iPhone Duo's landscape and portrait keyboards shared one entry. Which taps
+            // came from which can't be told apart, so those are learned again (20 taps a key).
+            stats = decoded.filter { key, _ in
+                !key.hasPrefix("wide") || WideKeyboardOrientation.allCases.contains { key.contains("-\($0.rawValue)") }
+            }
         }
     }
 

@@ -143,6 +143,22 @@ enum NativeKeyboardPalette {
         dark ? UIColor(white: 1.0, alpha: 0.36) : UIColor(white: 0.0, alpha: 0.155)
     }
 
+    /// Any pressed key of the unfolded iPhone Duo: a little lighter than on the iPhone. Composites to rgb(197,197,200)
+    /// light and rgb(131,131,130) dark, as on Apple's keyboard there.
+    static func unfoldedPressedFill(dark: Bool) -> UIColor {
+        dark ? UIColor(white: 1.0, alpha: 0.44) : UIColor(white: 0.0, alpha: 0.128)
+    }
+
+    /// The key under a letter's tile, unfolded: hardly darker than the keyboard, since the tile shows the press.
+    static func keyUnderTileFill(dark: Bool) -> UIColor {
+        dark ? UIColor(white: 0.42, alpha: 1) : UIColor(white: 0.902, alpha: 1)
+    }
+
+    /// The tile of a pressed letter, unfolded.
+    static func tileFill(dark: Bool) -> UIColor {
+        dark ? UIColor(white: 0.314, alpha: 1) : .white
+    }
+
     static func label(dark: Bool) -> UIColor {
         dark ? .white : .black
     }
@@ -180,6 +196,28 @@ final class KeycapView: UIView {
 
     private var opticalYOffset: CGFloat = 0
     private var isPressedState: Bool = false
+
+    /// What a press looks like (`keyColors` have their own).
+    enum PressedLook {
+        case phone
+        /// The unfolded iPhone Duo.
+        case unfolded
+        /// The same, for a letter whose tile shows above it.
+        case underTile
+    }
+
+    var pressedLook = PressedLook.phone {
+        didSet { if isPressedState, pressedLook != oldValue { applyColors(animated: false) } }
+    }
+
+    private func pressedFill(dark: Bool) -> UIColor {
+        switch pressedLook {
+        case .phone: return NativeKeyboardPalette.pressedFill(dark: dark)
+        case .unfolded: return NativeKeyboardPalette.unfoldedPressedFill(dark: dark)
+        case .underTile: return NativeKeyboardPalette.keyUnderTileFill(dark: dark)
+        }
+    }
+
     private var isPrimaryHighlighted: Bool = false
     private var isGrayKey: Bool = false
     private var isDimmedState: Bool = false
@@ -438,7 +476,7 @@ final class KeycapView: UIView {
             bg = isPressedState ? NativeKeyboardPalette.keyFill(dark: dark) : .systemBlue
             fg = isPressedState ? NativeKeyboardPalette.label(dark: dark) : .white
         } else if isPressedState {
-            bg = isGhost ? NativeKeyboardPalette.grayKeyFill(dark: dark) : NativeKeyboardPalette.pressedFill(dark: dark)
+            bg = isGhost ? NativeKeyboardPalette.grayKeyFill(dark: dark) : pressedFill(dark: dark)
             fg = NativeKeyboardPalette.label(dark: dark)
         } else if isGhost {
             bg = .clear
@@ -531,6 +569,10 @@ final class KeyPopupView: UIView {
         }
     }
 
+    /// The unfolded iPhone Duo: a pressed letter shows as a tile of its own above the key, as on Apple's keyboard there
+    /// (measured, docs/research/apple-keyboard-geometry.md), not as the iPhone's callout grown out of the key.
+    var showsLetterAsTile = false
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
@@ -561,13 +603,14 @@ final class KeyPopupView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private func applyShapeColors(isDarkMode: Bool) {
+    private func applyShapeColors(isDarkMode: Bool, asTile: Bool = false) {
         if let c = keyColors?.colors(dark: isDarkMode) {
             shapeLayer.fillColor = c.calloutColor.cgColor
             shapeLayer.strokeColor = c.outlineColor.cgColor
             return
         }
-        shapeLayer.fillColor = NativeKeyboardPalette.calloutFill(dark: isDarkMode).cgColor
+        let fill = asTile ? NativeKeyboardPalette.tileFill(dark: isDarkMode) : NativeKeyboardPalette.calloutFill(dark: isDarkMode)
+        shapeLayer.fillColor = fill.cgColor
         shapeLayer.strokeColor = UIColor.black.withAlphaComponent(isDarkMode ? 0.4 : 0.12).cgColor
     }
 
@@ -616,7 +659,8 @@ final class KeyPopupView: UIView {
         bubbleHeight: CGFloat,
         containerWidth: CGFloat,
         minY: CGFloat,
-        keyRadius: CGFloat
+        keyRadius: CGFloat,
+        asTile: Bool = false
     ) -> CGRect {
         let bubbleW = min(bubbleWidth, containerWidth - 4)
         var bubbleX = keyFrame.midX - bubbleW / 2
@@ -631,7 +675,9 @@ final class KeyPopupView: UIView {
         let bubble = bubbleGrid.offsetBy(dx: -frame.minX, dy: -frame.minY)
         let key = keyFrame.offsetBy(dx: -frame.minX, dy: -frame.minY)
         let path: CGPath
-        if keyColors != nil {
+        if asTile {
+            path = UIBezierPath(roundedRect: bubble, cornerRadius: 12).cgPath
+        } else if keyColors != nil {
             // Hand-drawn edge, cached per callout geometry (a key's callout is built on its first press only).
             let r = { (v: CGFloat) in Int((v * 2).rounded()) }
             let cacheKey = "\(r(bubble.minX)),\(r(bubble.minY)),\(r(bubble.width)),\(r(bubble.height))|\(r(key.minX)),\(r(key.minY)),\(r(key.width)),\(r(key.height))|\(r(keyRadius))"
@@ -659,24 +705,33 @@ final class KeyPopupView: UIView {
         isHidden = false
         altStack.isHidden = true
         singleLabel.isHidden = false
-        applyShapeColors(isDarkMode: isDarkMode)
+        let asTile = showsLetterAsTile && keyColors == nil
+        applyShapeColors(isDarkMode: isDarkMode, asTile: asTile)
 
         singleLabel.textColor = keyColors?.colors(dark: isDarkMode).labelColor ?? NativeKeyboardPalette.label(dark: isDarkMode)
-        singleLabel.font = .systemFont(ofSize: fontSize, weight: .light)
         singleLabel.text = text
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let bubble = layoutCallout(
             keyFrame: keyFrame,
-            bubbleWidth: keyFrame.width + 2 * 11,
-            bubbleHeight: max(48, keyFrame.height * 1.12),
+            bubbleWidth: keyFrame.width + 2 * (asTile ? 12 : 11),
+            bubbleHeight: asTile ? 70 : max(48, keyFrame.height * 1.12),
             containerWidth: containerWidth,
             minY: minY,
-            keyRadius: keyRadius
+            keyRadius: keyRadius,
+            asTile: asTile
         )
         CATransaction.commit()
         singleLabel.frame = bubble.insetBy(dx: 2, dy: 2).offsetBy(dx: 0, dy: 1)
+        if asTile {
+            // Over the top row the keyboard's edge leaves a lower tile: the letter shrinks with it (a line of San
+            // Francisco is about 1.2 times its size).
+            let size = min((fontSize * 1.24).rounded(), (singleLabel.frame.height / 1.2).rounded(.down))
+            singleLabel.font = .systemFont(ofSize: size, weight: .regular)
+        } else {
+            singleLabel.font = .systemFont(ofSize: fontSize, weight: .light)
+        }
     }
 
     func showAlternates(

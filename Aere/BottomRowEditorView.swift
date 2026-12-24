@@ -108,7 +108,7 @@ struct BottomRowEditorView: View {
         if posture == .unfolded && split {
             return "Unfolded, the split keyboard keeps your order with Apple's key sizes: keys before the space bar go on the left, keys after it on the right. Tap a key to move it; sizes are set on the Closed keyboard."
         }
-        return editing + " Unfolded, the split keyboard keeps this order with Apple's key sizes."
+        return editing + " Unfolded, the keyboard keeps this order with Apple's key sizes, full or split."
     }
 
     private func save(_ layout: BottomRowLayout) {
@@ -119,7 +119,7 @@ struct BottomRowEditorView: View {
 // MARK: - Preview + direct manipulation
 
 /// Which keyboard the preview shows. iPhone Duo has two: the cover-screen keyboard (where the sizes apply) and
-/// the unfolded one (split by default: the user's order with Apple's split widths).
+/// the unfolded one (full, or split when Split in Landscape is on: the user's order with Apple's widths for it).
 enum PreviewPosture: String, CaseIterable, Identifiable {
     case closed
     case unfolded

@@ -27,10 +27,12 @@ final class KeyboardHeightConsistencyTests: XCTestCase {
         let width: CGFloat
         /// Whether the visible height is compared (see `testHeightIsTheSameAcrossAppSwitchesAndRotations`).
         var checksVisible = true
+        /// Where the numbers come from: the view's frame, the platter's top and the edges it was chosen from.
+        var geometry = ""
         var description: String {
             func f(_ v: CGFloat?) -> String { v.map { String(format: "%.2f", $0) } ?? "nil" }
             return "\(context): width \(f(width)) visible \(f(visibleHeight)) grid \(f(gridHeight)) " +
-                "platter->row1 \(f(platterToFirstRow))" + (checksVisible ? "" : " (grid only)")
+                "platter->row1 \(f(platterToFirstRow))" + (checksVisible ? "" : " (grid only)") + " | \(geometry)"
         }
     }
 
@@ -45,7 +47,7 @@ final class KeyboardHeightConsistencyTests: XCTestCase {
         let geometry = KeyboardGeometry.measure(frames)
         if screenshot || geometry.platterTop == nil { keyboard.attach(geometry.pixels.image, name: "\(geometry.platterTop == nil ? "no-platter" : "reading")-\(context)") }
         return Reading(context: "\(orientationLabel(keyboard.app)) \(context)", visibleHeight: geometry.platterTop.map { bottom - $0 },
-                       gridHeight: bottom - gridTop, platterToFirstRow: geometry.platterToFirstRow, width: width)
+                       gridHeight: bottom - gridTop, platterToFirstRow: geometry.platterToFirstRow, width: width, geometry: geometry.description)
     }
 
     /// All readings of one orientation agree (the visible height to a point: the platter's top edge is a soft
@@ -234,7 +236,7 @@ final class KeyboardHeightConsistencyTests: XCTestCase {
         var byPosture: [String: [Reading]] = [:]
         func record(_ context: String) {
             let posture = KeyboardTestConfiguration.current.rawValue
-            if let reading = read(keyboard, "\(posture) \(context)") { byPosture[posture, default: []].append(reading) }
+            if let reading = read(keyboard, "\(posture) \(context)", screenshot: true) { byPosture[posture, default: []].append(reading) }
         }
         record("first")
         for round in 1...3 {

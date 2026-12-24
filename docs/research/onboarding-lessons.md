@@ -110,7 +110,7 @@ highlight: `firstRunOrder` is full at 8, and a highlight would cut release 3's W
 | Never lose a dictation | Talk 10 s, ✕, Undo; the hint and steps also cover the Paste chip and Dictation › Microphone | `dictation.undoCancel` (or `dictation.heldPaste`) then `dictation.inserted` | dictation |
 | Dictate anywhere | Home › Dictate Anywhere › Dictate Now, Done, come back, tap "Dictation from Aere · Paste" | `dictation.appPaste` | dictation |
 | Color the keys | Pick a colour on the card (the Key Colors swatches, the real setting) | a colour other than the iPhone look picked on the card | – |
-| Pull for numbers | Pull e down for 3, a down for @ | `keys.flick` | – (only where flicks are on for this screen: the unfolded Duo by default) |
+| Pull for numbers | Pull e down for 3, a down for @ | `keys.flick` | – (only where flicks are on for this screen; off by default everywhere) |
 
 The lock-screen and app-switch cases of the Paste chip can't be scripted, so they're in the steps, not the check.
 "Color the keys" can't show the new keys in place: the keyboard reads the colour when it next appears.

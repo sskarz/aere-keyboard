@@ -26,7 +26,7 @@ struct KeyLookSettingsSection: View {
                       footer: "Each letter shows a small number or symbol above it. Pull the key down to type it, as on iPad. A pull that carries on to the key below is still a swipe.") {
             if isFoldable {
                 StyledToggleRow(title: "When Unfolded",
-                                subtitle: "On the big screen, where the keys are iPad-sized. On to start with.",
+                                subtitle: "On the big screen, where the keys are iPad-sized.",
                                 isOn: $flicks.unfolded, identifier: "toggle.keyFlicksUnfolded")
                 StyledToggleRow(title: "When Closed",
                                 subtitle: "On the cover screen. The hints make the smaller keys busier.",

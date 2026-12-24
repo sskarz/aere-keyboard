@@ -98,7 +98,7 @@ final class InkStyleShotsUITests: XCTestCase {
             XCTAssertTrue(keyboard.waitForKeys())
         }
 
-        // One-handed (not unfolded: the split keyboard already brings the keys to the thumbs).
+        // One-handed (not unfolded: Split brings the keys to the thumbs there).
         if keyboard.configuration != .duoUnfolded, tap(keyboard, "keyboard.more"), tap(keyboard, "keyboard.more.keys.oneHanded") {
             XCTAssertNotNil(element(keyboard, "keyboard.oneHanded.swap"), "the one-handed rail")
             keyboard.screenshot("ink-\(tag)-one-handed")

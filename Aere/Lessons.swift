@@ -655,7 +655,7 @@ enum LessonCatalog {
         o.saw(.keyColorsPicked) && o.keyColorTheme != .standard
     }
 
-    /// Only where flicks are on for this screen: the unfolded iPhone Duo by default.
+    /// Only where flicks are on for this screen (off by default).
     static let keyFlicks = Lesson(
         id: "keyFlicks", title: "Pull for numbers", symbol: "arrow.down.to.line",
         prompt: .action("Pull e down to type 3, and a down for @"),

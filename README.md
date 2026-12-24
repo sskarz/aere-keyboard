@@ -47,7 +47,7 @@ If your phone locks or you switch apps mid-sentence, what you said is kept and o
 - **Fix**: after a sentence with a slip, one tap corrects it, with Undo. Writing Tools, Scan Text from a photo, clipboard history, an editing panel and one-handed mode live in the ••• menu.
 - Emoji by name (`:smile`) or by meaning (*"celebrate"* offers 🎉).
 - **Five languages**: English, Spanish, French, German and Portuguese, each with its own layout, accents, autocorrect and predictions. Turn on two and type, even dictate, in both.
-- **Made for iPhone Duo**: unfolded, a full-size or split keyboard, and pull a key down to type the number or symbol above it.
+- **Made for iPhone Duo**: unfolded, a full-size or split keyboard. Turn on Key Flicks to pull a key down for the number or symbol above it.
 
 <p align="center"><img src="docs/media/duo-unfolded.gif" alt="Dictating on the unfolded iPhone Duo" width="88%"></p>
 <p align="center"><img src="docs/media/duo-closed.gif" alt="Dictating on the closed iPhone Duo cover screen" width="50%"></p>

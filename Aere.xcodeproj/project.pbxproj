@@ -401,6 +401,10 @@
 		AB304D57ECC1819276C91597 /* KeyboardHapticsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB3098507FE3C6825BE6AEF4 /* KeyboardHapticsUITests.swift */; };
 		AB206602DF82FB964BCD1A78 /* KeyboardGeometryUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB20642DD96B50A2D1533223 /* KeyboardGeometryUITests.swift */; };
 		AB20840FB487A893B70B0BBE /* AppleKeyboardGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB206B7E7A34AB60DCA455A2 /* AppleKeyboardGeometryTests.swift */; };
+		AA71F3D53AB527BD5DB58C62 /* KeyboardLayoutMatrix.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA719A9A7A6E8ACEC26AAEF9 /* KeyboardLayoutMatrix.swift */; };
+		AA72DA25A27BC72A7E5BB61B /* SyntheticFingers.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA729ADE407ECCD4AD38E8E4 /* SyntheticFingers.swift */; };
+		AA725E64E76B6BDF1072C851 /* DuoTypingSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA7270FADEB09FFB43E8F6CC /* DuoTypingSessionTests.swift */; };
+		AA7391AE4120AD852A97F957 /* TouchStormTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA737F623F6A701ECC48630F /* TouchStormTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -691,6 +695,10 @@
 		AB3098507FE3C6825BE6AEF4 /* KeyboardHapticsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardHapticsUITests.swift; sourceTree = "<group>"; };
 		AB20642DD96B50A2D1533223 /* KeyboardGeometryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardGeometryUITests.swift; sourceTree = "<group>"; };
 		AB206B7E7A34AB60DCA455A2 /* AppleKeyboardGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleKeyboardGeometryTests.swift; sourceTree = "<group>"; };
+		AA719A9A7A6E8ACEC26AAEF9 /* KeyboardLayoutMatrix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLayoutMatrix.swift; sourceTree = "<group>"; };
+		AA729ADE407ECCD4AD38E8E4 /* SyntheticFingers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyntheticFingers.swift; sourceTree = "<group>"; };
+		AA7270FADEB09FFB43E8F6CC /* DuoTypingSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoTypingSessionTests.swift; sourceTree = "<group>"; };
+		AA737F623F6A701ECC48630F /* TouchStormTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchStormTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -981,6 +989,8 @@
 				AB10BB9DBEE2B24FEA820BD3 /* KeyboardPresentationTrackerTests.swift */,
 				AB308E24D55BE3FD10E7693D /* KeyboardHapticsTests.swift */,
 				AB206B7E7A34AB60DCA455A2 /* AppleKeyboardGeometryTests.swift */,
+				AA719A9A7A6E8ACEC26AAEF9 /* KeyboardLayoutMatrix.swift */,
+				AA737F623F6A701ECC48630F /* TouchStormTests.swift */,
 			);
 			path = AereKeyboardTests;
 			sourceTree = "<group>";
@@ -1005,6 +1015,8 @@
 				AB10BDE97FE010EAD16ACDCA /* KeyboardHeightConsistencyTests.swift */,
 				AB3098507FE3C6825BE6AEF4 /* KeyboardHapticsUITests.swift */,
 				AB20642DD96B50A2D1533223 /* KeyboardGeometryUITests.swift */,
+				AA729ADE407ECCD4AD38E8E4 /* SyntheticFingers.swift */,
+				AA7270FADEB09FFB43E8F6CC /* DuoTypingSessionTests.swift */,
 			);
 			path = AereKeyboardUITests;
 			sourceTree = "<group>";
@@ -1478,6 +1490,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AA7391AE4120AD852A97F957 /* TouchStormTests.swift in Sources */,
+				AA71F3D53AB527BD5DB58C62 /* KeyboardLayoutMatrix.swift in Sources */,
 				AB101057FDCA942F2D635FA0 /* KeyboardPresentationTrackerTests.swift in Sources */,
 				AB101190FB38D029392D72E0 /* KeyboardPresentationTracker.swift in Sources */,
 				AB305DEFBE1C0DE066892E73 /* KeyboardHapticsTests.swift in Sources */,
@@ -1634,6 +1648,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AA725E64E76B6BDF1072C851 /* DuoTypingSessionTests.swift in Sources */,
+				AA72DA25A27BC72A7E5BB61B /* SyntheticFingers.swift in Sources */,
 				AB108485509576E079E606D3 /* KeyboardHeightConsistencyTests.swift in Sources */,
 				AB304D57ECC1819276C91597 /* KeyboardHapticsUITests.swift in Sources */,
 				AB206602DF82FB964BCD1A78 /* KeyboardGeometryUITests.swift in Sources */,
