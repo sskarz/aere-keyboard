@@ -1037,9 +1037,9 @@ final class KeyboardViewController: UIInputViewController {
                 self.viewModel.handleCharacterTap(text, fromLongPress: fromLongPress)
             }
         }
-        gridView.onTimedSwipeCompleted = { [weak self] path, times, keyCenters, keyWidth in
+        gridView.onTimedSwipeCompleted = { [weak self] path, times, keyPositions, keyWidth in
             self?.viewModel.handleSwipe(path: path, times: times.isEmpty ? nil : times,
-                                        keyCenters: keyCenters, keyWidth: keyWidth)
+                                        keyPositions: keyPositions, keyWidth: keyWidth)
         }
         gridView.letterPriorProvider = { [weak self] prefix in
             // Passwords aren't words: no language bias on taps in privacy mode (taps land exactly where hit).

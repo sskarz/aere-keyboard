@@ -1359,16 +1359,21 @@ final class KeyboardViewModel: ObservableObject {
     private(set) var lastSwipedWord: String?
     private var swipeGeneration: UInt64 = 0
 
-    /// Decodes a finished swipe off the main thread and commits the best word.
-    func handleSwipe(path: [CGPoint], times: [TimeInterval]? = nil, keyCenters: [Character: CGPoint], keyWidth: CGFloat) {
+    /// Decodes a finished swipe off the main thread and commits the best word. `keyPositions`: every centre of each
+    /// letter key (the split keyboard draws two of them twice).
+    func handleSwipe(path rawPath: [CGPoint], times rawTimes: [TimeInterval]? = nil, keyPositions: [Character: [CGPoint]],
+                     keyWidth: CGFloat) {
         let contextBefore = documentContextBeforeInputProvider?() ?? ""
         // English alone: the English decoder, as before. Other languages: theirs (bilingual: both, the sentence's
         // language weighted up), over the layout's plain letters (an accented key counts for its base letter).
         let decoders = predictionEngine.swipeDecoders(contextBefore: contextBefore)
         guard !decoders.isEmpty else { return }
-        var centers = keyCenters
+        // A split keyboard's swipe is read as the same swipe over a one-piece one.
+        let swipe = SwipePlane.flatten(path: rawPath, times: rawTimes, positions: keyPositions)
+        let path = swipe.path, times = swipe.times
+        var centers = swipe.centers
         if !typingLayout.isEnglish {
-            for (key, point) in keyCenters {
+            for (key, point) in swipe.centers {
                 guard let base = FoldedText.baseLetter(of: String(key)).flatMap(\.first), centers[base] == nil else { continue }
                 centers[base] = point
             }
