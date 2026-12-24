@@ -148,13 +148,54 @@ a one-piece keyboard before the decoder sees them:
 (452 pt), and the unfolded Duo at 655 and 801 pt, full and split. All are held to the closed Duo's budgets. The synthetic
 finger aims at the nearer copy of a letter drawn twice. How people really cross the gap isn't in any dataset we know of.
 
+## The swipe network
+
+*Code complete 2026-12-23; not trained, tuned or measured yet, so there is no trained file in the app and every swipe is still
+decoded by geometry.*
+
+**Why.** On 5,000 swipes by real people the geometric decoder got 85.96% right at first, Hex 90.84%
+(`docs/benchmarks/2026-12-13-typing-on-real-input.md`). Its costs were tuned on our own synthetic finger, and real thumbs cut
+corners and overshoot in ways it doesn't model. A small network can learn them from recordings.
+
+**What it does.** `SwipeNetwork` (`AereKeyboard/SwipeNetwork.swift`, trained by `tools/train_swipe/`) sees 64 points of the path
+(where, which way, how sharp the turn, how slow, how far along) and answers 32 times along it how likely the finger is aiming
+at each key, or at none. A word costs -ln P(its keys | path), summed over every way to spread its keys over the 32 steps (CTC).
+
+- **No keyboard is built in.** Each step draws a smooth pattern over the plane around the finger, and a key's score is the
+  pattern at the key's centre. Path and keys are in key pitches and row pitches, after `SwipePlane` has closed a split. Training
+  bends path and keys together (stretch, turn, shift, rows sliding against each other, mirroring), so it learns the finger, not
+  QWERTY.
+- **0.57 million weights:** 1.14 MB as 16-bit floats, about 2.3 MB in memory, run with Accelerate on the decoder's own queue.
+- **Memory** follows `NeuralPredictor`'s rules: it loads after the keyboard appears and only with 40 MB free, never while
+  dictating, and goes at a memory warning.
+
+**In the decoder.** The candidate search is the same, with wider limits (`Parameters.withNetwork`). A candidate costs the
+network's cost, plus our language model's with two words of context, plus a small share of today's geometry. Without the network
+the decoder runs as before. One thing changed for it too: key and row pitch are now read from the key centres
+(`SwipePlane.pitches`) instead of from q's distance to w and a, which are in different rows on AZERTY.
+
+**What holds the two sides together.** `export.py` writes made-up swipes with the features, probabilities and word costs
+computed in Python, and `SwipeNetworkTests` checks that Swift gets the same.
+
+**Budgets:** decode p95 under 16 ms in Release, under 5 MB more memory, the file under 1.5 MB, and at least 99.5% of the words
+in the dictionary among the candidates.
+
+**Against Apple's keyboard.** `SwipeComparisonUITests` plays whole recorded sentences, with their real curves and timing, through
+Apple's keyboard and ours on the same device, and `score_replay.py` compares them with confidence intervals. XCUITest can only
+draw straight lines, so the test calls the private event classes beneath it (UI test target only).
+
+**The data's limits.** Everyone in the recordings swiped English on a one-piece QWERTY phone keyboard, so AZERTY, QWERTZ and the
+unfolded Duo are tested with our synthetic finger or the same paths laid over other sizes. The 5,000 swipes of the December report
+were picked with Hex's word list. `make_replay.py december` follows the same rules with ours, so its slice is close to that one
+but not identical.
+
 ## 4. What's left
 
 - **Touch timestamps (pause evidence): measured, not shipped.** The decoder accepts `times:` and already has the pause logic. On dev it adds +0.9 (typical, 95.66 → 96.54) and +2.2 (sloppy, 84.04 → 86.26) top-1.
   - That gain is optimistic: our generator slows into keys by construction.
   - Shipping it needs `NativeKeyboardGridView` to record `touch.timestamp` beside `swipePoints` (including coalesced touches) and pass it through `onSwipeCompleted`, plus the matching change in `KeyboardViewController` and `KeyboardViewModel.handleSwipe`.
   - That's outside this change because the grid is being edited for the bottom-row layout.
-- **Real swipes.** Convert FUTO or How We Swipe data (Hex's `convert.py`), replay it through `SwipeReplayTests.replay`, and re-tune the finger-free parameters (location, shape, LM, evidence) on real data. The synthetic finger can't settle how much real thumbs cut corners.
+- **Real swipes:** see "The swipe network".
 - **Adjacent-key two-letter words** ("we", "as", "re") need more than one key of travel to count as a swipe. Unless the finger overshoots, they stay taps. Hex has the same threshold.
 - **Strip and UX parity with Hex.** Several Hex behaviours are absent:
   - a live preview while swiping (decoded every 70 ms);

@@ -217,14 +217,15 @@ final class SwipeReplayTests: XCTestCase {
         print("SWIPE-COMMON aere swipes=\(result.swipes) top1=\(result.top1) (\(String(format: "%.2f", result.top1Rate * 100))%) top3=\(result.top3) (\(String(format: "%.2f", result.top3Rate * 100))%) decode_p50_ms=\(String(format: "%.3f", result.percentile(0.5))) p95_ms=\(String(format: "%.3f", result.percentile(0.95)))")
     }
 
-    /// Real-human swipes: scores Aere on the same prepared slice of the MIT futo-org/swipe.futo.org dataset that Hex's
-    /// `SwipeHumanEvalTests` reads (`FUTO_SWIPE_PATH=<futo-test-N.json>`, made by Hex's `ios/scripts/eval-futo-swipes.py fetch`),
+    /// Real-human swipes: scores Aere on a prepared slice of the MIT futo-org/swipe.futo.org dataset
+    /// (`FUTO_SWIPE_PATH=<json>`): the one Hex's `SwipeHumanEvalTests` reads, made by Hex's `ios/scripts/eval-futo-swipes.py
+    /// fetch`, or one from `tools/train_swipe/make_replay.py`,
     /// with the same unit-grid mapping (x 0...1 over ten columns, y 0...1 over three rows, from q's centre). The previous word
-    /// is the context; Aere's second word of context is not available in that file. Opt-in. Scored on every one-piece
+    /// is the context, and the one before it where the file has it (Hex's and `make_replay.py december` don't). Opt-in. Scored on every one-piece
     /// layout: people drew these swipes on one, so there is no telling how they would cross a split.
     func testFutoRealHumanSwipes() throws {
         guard let path = ProcessInfo.processInfo.environment["FUTO_SWIPE_PATH"] else { throw XCTSkip("set FUTO_SWIPE_PATH") }
-        struct Swipe: Decodable { var word: String; var previous: String?; var startsSentence: Bool; var x: [Double]; var y: [Double]; var t: [Double] }
+        struct Swipe: Decodable { var word: String; var previous: String?; var previous2: String?; var startsSentence: Bool; var x: [Double]; var y: [Double]; var t: [Double] }
         struct File: Decodable { var swipes: [Swipe] }
         let corpus = try JSONDecoder().decode(File.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
         let decoder = try XCTUnwrap(SwipeDecoder.shared)
@@ -244,7 +245,7 @@ final class SwipeReplayTests: XCTestCase {
                 let times = (0..<n).map { item.t[$0] / 1000.0 }
                 let t0 = DispatchTime.now().uptimeNanoseconds
                 let candidates = decoder.decode(path: points, times: times, keyCenters: centers, keyWidth: width,
-                                                prev2: nil, prev1: item.previous, atSentenceStart: item.startsSentence, limit: 3)
+                                                prev2: item.previous2, prev1: item.previous, atSentenceStart: item.startsSentence, limit: 3)
                 result.decodeMs.append(Double(DispatchTime.now().uptimeNanoseconds - t0) / 1_000_000)
                 let target = letters(item.word)
                 let readings = candidates.map { letters($0.word) }

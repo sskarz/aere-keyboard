@@ -782,6 +782,10 @@ final class KeyboardViewController: UIInputViewController {
             } else if NeuralPredictor.shared.loadState == .loaded {
                 NeuralPredictor.shared.unload()
             }
+            // The swipe network last: small, and without it swipes are still read by geometry.
+            if self.viewModel.keys.swipeTypingEnabled {
+                SwipeDecoder.queue.async { SwipeNetwork.shared.prewarm() }
+            }
         }
     }
 
@@ -798,7 +802,7 @@ final class KeyboardViewController: UIInputViewController {
         gridView.discardPendingTaps()
         let perf = KeyboardPerfStats.shared.report()
         AppGroupConfig.appendLog("Perf", (perf.isEmpty ? "" : perf + "; ") + EmojiMemoryProbe.summary() + "; " +
-                                 NeuralPredictor.shared.summary())
+                                 NeuralPredictor.shared.summary() + "; " + SwipeNetwork.shared.summary())
         // Host lag at word commits (multi-word autocorrect, Stage 1); counts since the last hide.
         let lag = AutocorrectLagStats.shared.report()
         if !lag.isEmpty {
@@ -1374,6 +1378,7 @@ final class KeyboardViewController: UIInputViewController {
         releaseHiddenEmojiView()
         viewModel.webViewEngine.releaseRecognizer()
         KeyboardParakeet.shared.handleMemoryWarning()
+        SwipeDecoder.queue.async { SwipeNetwork.shared.unload(backOff: true) } // back when the keyboard next appears
         AppGroupConfig.appendLog("KeyboardExt", "Memory warning: purged caches")
     }
 

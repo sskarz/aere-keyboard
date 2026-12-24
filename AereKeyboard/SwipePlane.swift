@@ -30,22 +30,9 @@ struct SwipePlane {
 
     /// Nil when the keys are in one piece.
     init?(positions: [Character: [CGPoint]]) {
-        var keys: [(letter: Character, point: CGPoint)] = []
-        for (letter, points) in positions { for point in points { keys.append((letter, point)) } }
-        keys.sort { $0.point.y != $1.point.y ? $0.point.y < $1.point.y : $0.point.x < $1.point.x }
-        var rows: [[(letter: Character, point: CGPoint)]] = []
-        for key in keys {
-            if let y = rows.last?.first?.point.y, key.point.y - y < 4 {
-                rows[rows.count - 1].append(key)
-            } else {
-                rows.append([key])
-            }
-        }
-        for i in rows.indices { rows[i].sort { $0.point.x < $1.point.x } }
+        let rows = Self.rows(of: positions)
         guard rows.count >= 2, rows.allSatisfy({ $0.count >= 2 }) else { return nil }
-        let steps = rows.flatMap { row in zip(row, row.dropFirst()).map { $1.point.x - $0.point.x } }.sorted()
-        let pitch = steps[steps.count / 2]
-        guard pitch > 0 else { return nil }
+        guard let pitch = Self.pitch(across: rows) else { return nil }
 
         var seams: [Seam] = []
         var shift = CGFloat.infinity
@@ -60,6 +47,40 @@ struct SwipePlane {
         self.seams = seams
         self.shift = shift
         self.pitch = pitch
+    }
+
+    private typealias Key = (letter: Character, point: CGPoint)
+
+    /// The keys row by row, top to bottom and left to right.
+    private static func rows(of positions: [Character: [CGPoint]]) -> [[Key]] {
+        var keys: [Key] = []
+        for (letter, points) in positions { for point in points { keys.append((letter, point)) } }
+        keys.sort { $0.point.y != $1.point.y ? $0.point.y < $1.point.y : $0.point.x < $1.point.x }
+        var rows: [[Key]] = []
+        for key in keys {
+            if let y = rows.last?.first?.point.y, key.point.y - y < 4 {
+                rows[rows.count - 1].append(key)
+            } else {
+                rows.append([key])
+            }
+        }
+        for i in rows.indices { rows[i].sort { $0.point.x < $1.point.x } }
+        return rows
+    }
+
+    /// The usual step from a key to its neighbour in the same row.
+    private static func pitch(across rows: [[Key]]) -> CGFloat? {
+        let steps = rows.flatMap { row in zip(row, row.dropFirst()).map { $1.point.x - $0.point.x } }.sorted()
+        guard !steps.isEmpty, steps[steps.count / 2] > 0 else { return nil }
+        return steps[steps.count / 2]
+    }
+
+    /// Key pitch across and row pitch down, read off the centres themselves, so that it holds wherever a layout puts its
+    /// letters (AZERTY has q under a). Nil without a row of neighbours or with a single row.
+    static func pitches(of centers: [Character: CGPoint]) -> CGSize? {
+        let rows = rows(of: centers.filter { $0.key.isASCII }.mapValues { [$0] })
+        guard let across = pitch(across: rows), let top = rows.first?.first, let bottom = rows.last?.first, rows.count >= 2 else { return nil }
+        return CGSize(width: across, height: (bottom.point.y - top.point.y) / CGFloat(rows.count - 1))
     }
 
     /// Where a point of the split keyboard lies on the one-piece one.

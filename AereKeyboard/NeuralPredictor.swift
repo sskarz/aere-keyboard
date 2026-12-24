@@ -174,6 +174,7 @@ final class NeuralPredictor: @unchecked Sendable {
                 _isDictating = newValue
                 return started
             }
+            SwipeNetwork.shared.setDictating(newValue) // the swipe network makes room by the same rule
             let available = Self.availableMemory()
             if started, loadState == .loaded, available != 0, available < Self.dictationHeadroom {
                 AppGroupConfig.appendLog("Keyboard", String(format: "[Neural] unloaded for dictation: %.0f MB free",
