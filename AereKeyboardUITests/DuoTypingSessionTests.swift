@@ -236,13 +236,14 @@ final class DuoTypingSessionTests: XCTestCase {
         let down = fingers.start([.tap(CGPoint(x: hit.midX, y: hit.midY), start: 0, hold: 3.5)])
         Thread.sleep(forTimeInterval: 0.3)
         if whileTurning {
-            XCUIDevice.shared.orientation = caseName.hasPrefix("landscape") ? .portrait : .landscapeLeft
+            // The inner display lies sideways when the device is upright.
+            XCUIDevice.shared.orientation = caseName.hasPrefix("landscape") == isUnfoldedCase ? .landscapeLeft : .portrait
         } else {
             XCUIDevice.shared.hinge?.angle = otherAngle
         }
         _ = XCTWaiter.wait(for: [down], timeout: 12)
         Thread.sleep(forTimeInterval: 1)
-        let after = keyboard.value
+        let after = keyboard.value, window = keyboard.app.windows.firstMatch.frame.size
         keyboard.screenshot("\(caseName)-hold-\(key)-\(whileTurning ? "turned" : "folded")")
         if whileTurning {
             turnDisplay(keyboard.app, landscape: caseName.hasPrefix("landscape"))
@@ -252,7 +253,9 @@ final class DuoTypingSessionTests: XCTestCase {
         }
         keyboard.reshowIfClosedByTheApp("\(caseName) hold \(key)")
         report("\(key) held through a \(whileTurning ? "turn" : "fold"): text \(before.count) -> \(after.count) characters, "
-            + "added \(Self.inserted(in: before, giving: after).suffix(12).debugDescription)")
+            + "added \(Self.inserted(in: before, giving: after).suffix(12).debugDescription), window then \(window)")
+        // Delete may have emptied the text before the cursor; the runs after this expect lowercase letters.
+        if key == "delete", let m = keyboard.frames()?.key("m") { keyboard.tap(CGPoint(x: m.midX, y: m.midY)) }
     }
 
     /// Holds the space bar, drags, and types a letter where the cursor went; then the same to the right.

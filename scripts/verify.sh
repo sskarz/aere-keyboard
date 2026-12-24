@@ -9,20 +9,22 @@
 #   xcrun simctl create "Me-Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo com.apple.CoreSimulator.SimRuntime.iOS-27-3
 #   xcrun simctl create "Me-17Pro" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-3
 #   scripts/prepare-sim.sh <udid> build/verify     (for each)
-# ONLY=unfolded|closed|iphone|unit runs one step (the build always runs). Logs and results: build/verify/logs.
+# ONLY=unfolded|closed|iphone|unit runs one step (the build always runs); JOBS=8 builds with more than 4 jobs. One
+# simulator runs at a time and the other is shut down. Logs and results: build/verify/logs.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 DUO="${1:-${DUO_SIM_ID:-}}"
 IPHONE="${2:-${IPHONE_SIM_ID:-}}"
 if [[ -z "$DUO" || -z "$IPHONE" ]]; then
-  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 fi
 DD="${DERIVED_DATA:-build/verify}"
 LOGS="$DD/logs"
 mkdir -p "$LOGS"
 ONLY="${ONLY:-}"
+JOBS="${JOBS:-4}"
 FAILED=()
 
 want() { [[ -z "$ONLY" || "$ONLY" == "$1" ]]; }
@@ -78,14 +80,21 @@ split_keys() { # <udid> on|off
 }
 trap 'split_keys "$DUO" off 2>/dev/null; fake_dictation "$DUO" off 2>/dev/null; fake_dictation "$IPHONE" off 2>/dev/null' EXIT
 
-for udid in "$DUO" "$IPHONE"; do
-  xcrun simctl boot "$udid" 2>/dev/null || true
-  xcrun simctl bootstatus "$udid" -b > /dev/null
-  xcrun simctl spawn "$udid" defaults write com.apple.preferences.sounds keyboard-audio -bool false
-done
+# One simulator at a time, and none beside a build: the Mac is shared.
+use_sim() { # <udid>, or nothing for none
+  local udid
+  for udid in "$DUO" "$IPHONE"; do
+    [[ "$udid" == "${1:-}" ]] || xcrun simctl shutdown "$udid" 2>/dev/null || true
+  done
+  [[ -n "${1:-}" ]] || return 0
+  xcrun simctl boot "$1" 2>/dev/null || true
+  xcrun simctl bootstatus "$1" -b > /dev/null
+  xcrun simctl spawn "$1" defaults write com.apple.preferences.sounds keyboard-audio -bool false
+}
 
+use_sim
 echo "==> Build for testing (signed: the App Group needs it)"
-if ! xcodebuild build-for-testing -project Aere.xcodeproj -scheme Aere -destination "id=$DUO" -derivedDataPath "$DD" \
+if ! nice xcodebuild build-for-testing -project Aere.xcodeproj -scheme Aere -destination "id=$DUO" -derivedDataPath "$DD" -jobs "$JOBS" \
     > "$LOGS/build.log" 2>&1; then
   echo "    FAILED (log: $LOGS/build.log)"; grep -E 'error:' "$LOGS/build.log" | sort -u | head; exit 1
 fi
@@ -103,7 +112,10 @@ for name in DuoUnfoldedKeyboardTests KeyboardHeightConsistencyTests KeyLookUITes
     KeyboardEndToEndTests/testLiveKeyboardFixesSeveralTyposInARow; do
   SPLIT_TESTS+=("-only-testing:AereKeyboardUITests/$name")
 done
-split_keys "$DUO" off # whatever earlier runs left
+if want unfolded || want closed; then
+  use_sim "$DUO"
+  split_keys "$DUO" off # whatever earlier runs left
+fi
 for posture in open closed; do
   label=$([[ $posture == open ]] && echo unfolded || echo closed)
   want "$label" || continue
@@ -122,6 +134,7 @@ for posture in open closed; do
     split_keys "$DUO" off
   fi
 done
+if want iphone || want unit; then use_sim "$IPHONE"; fi
 if want iphone; then
   run_tests ui-iphone "$IPHONE" -- -only-testing:AereKeyboardUITests
 fi
@@ -130,7 +143,8 @@ if want unit; then
 fi
 
 echo "==> Device (iphoneos) build"
-if xcodebuild build -project Aere.xcodeproj -scheme Aere -configuration Debug -sdk iphoneos \
+use_sim
+if nice xcodebuild build -project Aere.xcodeproj -scheme Aere -configuration Debug -sdk iphoneos -jobs "$JOBS" \
     -destination 'generic/platform=iOS' -derivedDataPath "$DD" CODE_SIGNING_ALLOWED=NO > "$LOGS/device-build.log" 2>&1; then
   echo "    ok"
 else
