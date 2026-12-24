@@ -301,9 +301,6 @@ final class AutocorrectBehaviorTests: XCTestCase {
         press("good morfing") { vm.handleReturnTap() }
         XCTAssertEqual(inserts, ["morning", "\n"])
         XCTAssertEqual(doc.before, "good morning\n")
-        // Backspace right after still undoes the whole correction.
-        vm.beginDeletePress(); vm.endDeletePress()
-        XCTAssertEqual(doc.before, "good morfing")
 
         // A joint fix with the previous word.
         press("th e") { vm.handleReturnTap() }
@@ -318,6 +315,11 @@ final class AutocorrectBehaviorTests: XCTestCase {
         XCTAssertEqual(inserts, ["morning "])
         press("good morfing") { vm.handleCharacterTap(".") }
         XCTAssertEqual(inserts, ["morning."])
+
+        // Backspace right after return still undoes the whole correction. Last: an undone word is left alone from then on.
+        press("good morfing") { vm.handleReturnTap() }
+        vm.beginDeletePress(); vm.endDeletePress()
+        XCTAssertEqual(doc.before, "good morfing")
     }
 
     // MARK: - 6. Brand / Proper Capitalization, Case Preservation, Acronyms & Double-Cap Slips
