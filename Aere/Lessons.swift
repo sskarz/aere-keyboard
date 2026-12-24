@@ -345,7 +345,8 @@ enum LessonCatalog {
         steps: ["Put your finger on h.",
                 "Slide through e, l and o without lifting.",
                 "Lift. The word appears, and the next swipe adds a space."],
-        demo: .swipe(word: "hello"), cheer: "One slide, one word."
+        demo: .swipe(word: "hello"), feature: .setting("slideToType") { AppGroupConfig.slideToTypeEnabled },
+        cheer: "One slide, one word."
     ) { o in
         (o.saw(.swipeTyped) && !o.words.isEmpty) || (!o.channelReady && o.words.contains("hello"))
     }

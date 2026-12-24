@@ -117,6 +117,14 @@ Performance budget (`docs/performance.md`):
 - `testPerfSwipeDecode` (8 long words on exact key-centre paths): p50 2.2 → 4.5 ms, p95 10.6 → 6.6 ms. Its median rose because more start/end keys and more words are scored.
 - Memory: only per-swipe arrays (a few thousand entries) and nothing resident. The model is still read in place from the mapped file.
 
+## The setting
+
+Swipe typing can be turned off: Layout › Typing Tools › **Slide to Type** (`AppGroupConfig.slideToTypeEnabled`, on by
+default). The keyboard re-reads it each time it appears. Off, or in a password, code or card field, the grid never starts
+a swipe: there is no trail and no decode, and a slide is a tap that moved. It types the letter the finger came down on,
+or nothing once the finger is more than 48 pt outside that key. Key flicks, sliding off shift or 123 onto a key, and
+Slide to Delete Words don't depend on it. The "Slide to type" lesson shows only while it is on.
+
 ## 4. What's left
 
 - **Touch timestamps (pause evidence): measured, not shipped.** The decoder accepts `times:` and already has the pause logic. On dev it adds +0.9 (typical, 95.66 → 96.54) and +2.2 (sloppy, 84.04 → 86.26) top-1.
