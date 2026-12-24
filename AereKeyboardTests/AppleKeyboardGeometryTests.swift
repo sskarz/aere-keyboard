@@ -363,4 +363,30 @@ final class AppleKeyboardGeometryTests: XCTestCase {
             }
         }
     }
+
+    /// Pressed keys unfolded have Apple's greys there (measured 2026-12-24): the key under a letter's tile hardly darkens,
+    /// the tile shows the press; with Character Preview off the key itself has to. Elsewhere nothing changed.
+    @MainActor
+    func testPressedKeysTakeApplesGreysUnfolded() throws {
+        for layout in KeyboardTestLayout.all {
+            for dark in [false, true] {
+                let grid = layout.makeGrid { $0.overrideUserInterfaceStyle = dark ? .dark : .light }
+                grid.updateTraitsIfNeeded() // no window does it here
+                func pressed(_ kind: (NativeKeyKind) -> Bool) throws -> UIColor? {
+                    let cap = try XCTUnwrap(grid.subviews.compactMap { $0 as? KeycapView }.first { kind($0.kind) })
+                    cap.setPressed(true)
+                    defer { cap.setPressed(false) }
+                    return cap.backgroundColor
+                }
+                XCTAssertEqual(grid.traitCollection.userInterfaceStyle, dark ? .dark : .light, layout.name)
+                let unfolded = KeyboardTestLayout.duoUnfolded.contains { $0.name == layout.name }
+                let key = unfolded ? NativeKeyboardPalette.unfoldedPressedFill(dark: dark) : NativeKeyboardPalette.pressedFill(dark: dark)
+                let letter = unfolded ? NativeKeyboardPalette.keyUnderTileFill(dark: dark) : key
+                XCTAssertEqual(try pressed { $0.letter == "m" }, letter, layout.name)
+                XCTAssertEqual(try pressed { $0 == .shift }, key, layout.name)
+                grid.keyPopupsEnabled = false
+                XCTAssertEqual(try pressed { $0.letter == "m" }, key, "\(layout.name), Character Preview off")
+            }
+        }
+    }
 }

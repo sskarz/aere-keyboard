@@ -66,7 +66,8 @@ key's area starts 1pt above its face and 1.65pt left of it, so nearly all of a g
 key on the left (g ends at 557.7 where v's face starts at 558.7; d ends at 282.7, f's face starts at 284.3).
 
 A pressed letter unfolded: a separate tile 12pt wider than the key on each side, about 70pt tall (68 in portrait),
-corners about 12, 3pt above the key, which turns grey and keeps its letter. Pulling a letter down types no symbol: up to
+corners about 12, 3pt above the key, which keeps its letter and turns rgb(230,230,230) (dark: 107), hardly darker than the
+keyboard; the tile is white (dark: 80). Pressed space, shift and return are rgb(197,197,200) (dark: 131). Pulling a letter down types no symbol: up to
 30pt it is the letter; 45pt down, k typed m, the key then under the finger. Swipe typing works on the full keyboard in
 both orientations; on the split one, words that cross the halves (hello, people, keyboard) typed nothing.
 

@@ -143,6 +143,22 @@ enum NativeKeyboardPalette {
         dark ? UIColor(white: 1.0, alpha: 0.36) : UIColor(white: 0.0, alpha: 0.155)
     }
 
+    /// Any pressed key of the unfolded iPhone Duo: a little lighter than on the iPhone. Composites to rgb(197,197,200)
+    /// light and rgb(131,131,130) dark, as on Apple's keyboard there.
+    static func unfoldedPressedFill(dark: Bool) -> UIColor {
+        dark ? UIColor(white: 1.0, alpha: 0.44) : UIColor(white: 0.0, alpha: 0.128)
+    }
+
+    /// The key under a letter's tile, unfolded: hardly darker than the keyboard, since the tile shows the press.
+    static func keyUnderTileFill(dark: Bool) -> UIColor {
+        dark ? UIColor(white: 0.42, alpha: 1) : UIColor(white: 0.902, alpha: 1)
+    }
+
+    /// The tile of a pressed letter, unfolded.
+    static func tileFill(dark: Bool) -> UIColor {
+        dark ? UIColor(white: 0.314, alpha: 1) : .white
+    }
+
     static func label(dark: Bool) -> UIColor {
         dark ? .white : .black
     }
@@ -180,6 +196,28 @@ final class KeycapView: UIView {
 
     private var opticalYOffset: CGFloat = 0
     private var isPressedState: Bool = false
+
+    /// What a press looks like (`keyColors` have their own).
+    enum PressedLook {
+        case phone
+        /// The unfolded iPhone Duo.
+        case unfolded
+        /// The same, for a letter whose tile shows above it.
+        case underTile
+    }
+
+    var pressedLook = PressedLook.phone {
+        didSet { if isPressedState, pressedLook != oldValue { applyColors(animated: false) } }
+    }
+
+    private func pressedFill(dark: Bool) -> UIColor {
+        switch pressedLook {
+        case .phone: return NativeKeyboardPalette.pressedFill(dark: dark)
+        case .unfolded: return NativeKeyboardPalette.unfoldedPressedFill(dark: dark)
+        case .underTile: return NativeKeyboardPalette.keyUnderTileFill(dark: dark)
+        }
+    }
+
     private var isPrimaryHighlighted: Bool = false
     private var isGrayKey: Bool = false
     private var isDimmedState: Bool = false
@@ -438,7 +476,7 @@ final class KeycapView: UIView {
             bg = isPressedState ? NativeKeyboardPalette.keyFill(dark: dark) : .systemBlue
             fg = isPressedState ? NativeKeyboardPalette.label(dark: dark) : .white
         } else if isPressedState {
-            bg = isGhost ? NativeKeyboardPalette.grayKeyFill(dark: dark) : NativeKeyboardPalette.pressedFill(dark: dark)
+            bg = isGhost ? NativeKeyboardPalette.grayKeyFill(dark: dark) : pressedFill(dark: dark)
             fg = NativeKeyboardPalette.label(dark: dark)
         } else if isGhost {
             bg = .clear
@@ -565,13 +603,14 @@ final class KeyPopupView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private func applyShapeColors(isDarkMode: Bool) {
+    private func applyShapeColors(isDarkMode: Bool, asTile: Bool = false) {
         if let c = keyColors?.colors(dark: isDarkMode) {
             shapeLayer.fillColor = c.calloutColor.cgColor
             shapeLayer.strokeColor = c.outlineColor.cgColor
             return
         }
-        shapeLayer.fillColor = NativeKeyboardPalette.calloutFill(dark: isDarkMode).cgColor
+        let fill = asTile ? NativeKeyboardPalette.tileFill(dark: isDarkMode) : NativeKeyboardPalette.calloutFill(dark: isDarkMode)
+        shapeLayer.fillColor = fill.cgColor
         shapeLayer.strokeColor = UIColor.black.withAlphaComponent(isDarkMode ? 0.4 : 0.12).cgColor
     }
 
@@ -666,10 +705,10 @@ final class KeyPopupView: UIView {
         isHidden = false
         altStack.isHidden = true
         singleLabel.isHidden = false
-        applyShapeColors(isDarkMode: isDarkMode)
+        let asTile = showsLetterAsTile && keyColors == nil
+        applyShapeColors(isDarkMode: isDarkMode, asTile: asTile)
 
         singleLabel.textColor = keyColors?.colors(dark: isDarkMode).labelColor ?? NativeKeyboardPalette.label(dark: isDarkMode)
-        let asTile = showsLetterAsTile && keyColors == nil
         singleLabel.text = text
 
         CATransaction.begin()

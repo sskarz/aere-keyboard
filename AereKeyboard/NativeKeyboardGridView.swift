@@ -56,7 +56,7 @@ final class NativeKeyboardGridView: UIView {
     /// Which letter layout's flick rows the keys carry (`KeyFlicks.rows`). Set by whoever sets the letter layout.
     var flickLayout: KeyFlickLayout = .qwerty { didSet { if oldValue != flickLayout { refreshKeyAppearance() } } }
     var micKeyState: MicKeyState = .idle { didSet { if oldValue != micKeyState { refreshMicKey() } } }
-    var keyPopupsEnabled: Bool = true
+    var keyPopupsEnabled: Bool = true { didSet { if oldValue != keyPopupsEnabled { updatePressedLooks() } } }
     /// Current word prefix typed so far, used for subtle Apple-style seam hit-target biasing.
     var activeWordPrefix: String = "" {
         didSet {
@@ -547,9 +547,19 @@ final class NativeKeyboardGridView: UIView {
             keyViews.append(cap)
         }
         updateKeyShadow()
+        updatePressedLooks()
 
         refreshKeyAppearance()
         layoutKeysOverlays()
+    }
+
+    /// Unfolded, pressed keys take Apple's greys there; the key under a letter's tile hardly darkens, unless Character
+    /// Preview is off and the key is all that shows the press.
+    private func updatePressedLooks() {
+        for (item, cap) in zip(keyItems, keyViews) {
+            guard metrics.isWide else { cap.pressedLook = .phone; continue }
+            if case .character = item.kind, keyPopupsEnabled { cap.pressedLook = .underTile } else { cap.pressedLook = .unfolded }
+        }
     }
 
     /// Re-attaches touches kept alive across a rebuild (a page swap, another size) to the matching key of the new layout.
