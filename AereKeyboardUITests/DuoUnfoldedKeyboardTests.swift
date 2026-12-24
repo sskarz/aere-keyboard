@@ -188,6 +188,8 @@ struct KeyboardGeometry: CustomStringConvertible {
     /// Keys whose face isn't drawn (same colour as the platter around it).
     let undrawnKeys: [String]
     let pixels: ScreenPixels
+    /// The edges found above the keys (screen points) and how many columns found each: the platter's top is the commonest.
+    var platterEdges = ""
 
     var platterToFirstRow: CGFloat? {
         guard let platterTop, let firstRowTop else { return nil }
@@ -199,7 +201,7 @@ struct KeyboardGeometry: CustomStringConvertible {
         func f(_ v: CGFloat?) -> String { v.map { String(format: "%.2f", $0) } ?? "nil" }
         return "view \(frames.view.integral) platterTop \(f(platterTop)) stripAboveView \(f(stripAboveView)) " +
             "bar \(f(frames.barHeight)) firstRowTop \(f(firstRowTop)) platter->row1 \(f(platterToFirstRow)) " +
-            "undrawn \(undrawnKeys)"
+            "undrawn \(undrawnKeys) edges \(platterEdges)"
     }
 
     /// A point on the key face, clear of the glyph, for a key whose face is about as wide as its hit frame.
@@ -215,6 +217,7 @@ struct KeyboardGeometry: CustomStringConvertible {
         //    meet suggestion text or a hairline stop low; the rest stop at the platter's top edge. Take the most
         //    common answer (half-point bins), then the highest value in that bin.
         var platterTop: CGFloat?
+        var edges = ""
         if let row = firstRowTop {
             var tops: [CGFloat] = []
             var x = frames.view.minX + 2
@@ -225,6 +228,8 @@ struct KeyboardGeometry: CustomStringConvertible {
             let bins = Dictionary(grouping: tops) { ($0 * 2).rounded() }
             if let best = bins.max(by: { $0.value.count < $1.value.count || ($0.value.count == $1.value.count && $0.key > $1.key) }) {
                 platterTop = best.value.min()
+                edges = bins.sorted { $0.value.count > $1.value.count }.prefix(4)
+                    .map { String(format: "%.1fx%d", $0.key / 2, $0.value.count) }.joined(separator: " ")
             }
         }
         // 3. Every key is drawn: along the middle of its hit frame, a good part (the face) differs from the platter
@@ -245,7 +250,7 @@ struct KeyboardGeometry: CustomStringConvertible {
             if Double(differing) < 0.3 * Double(max(samples, 1)) { undrawn.append(name) }
         }
         return KeyboardGeometry(frames: frames, platterTop: platterTop, firstRowTop: firstRowTop,
-                                undrawnKeys: undrawn.sorted(), pixels: pixels)
+                                undrawnKeys: undrawn.sorted(), pixels: pixels, platterEdges: edges)
     }
 }
 

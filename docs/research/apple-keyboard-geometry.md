@@ -143,6 +143,8 @@ Screenshots (cropped to the keyboard, 2x): `docs/research/apple-keyboard-geometr
 `iphone17pro-landscape`, `iphone17promax-landscape` and `iphone17-portrait` (no change). Apple's Duo
 screenshots were taken without the emoji keyboard (123 | globe | space | mic | return); Aere's show globe and
 emoji, so their 123 is Apple's emoji-keyboard width.
+`duo-unfolded-landscape-full-4-pressed-aere-left-apple-right.png` shows a held m (light and dark) and space, and
+`duo-unfolded-landscape-split-4-aere-typing.png` the split keyboard with its suggestions.
 
 ## What Aere does now (`KeyboardLayoutMetrics`, `NativeKeyboardGridView`)
 
