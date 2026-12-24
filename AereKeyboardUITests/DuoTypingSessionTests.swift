@@ -1,0 +1,360 @@
+import XCTest
+
+/// Types on the live keyboard the way two thumbs do (small drags, overlapping taps) in every unfolded iPhone Duo layout,
+/// before and after everything that rebuilds or re-presents the keyboard, and reports what each tap produced.
+///
+/// Opt-in: it takes minutes and changes the ••• menu's Split / Full choice.
+///
+///     TEST_RUNNER_AERE_TYPING_SESSION=1 TEST_RUNNER_DUO_POSTURE=open \
+///     TEST_RUNNER_AERE_SESSION_CASES="landscape-split portrait-full" \
+///     TEST_RUNNER_AERE_SESSION_STEPS="fresh fold rotate" \
+///     TEST_RUNNER_AERE_SESSION_OUT=<folder> xcodebuild test-without-building … \
+///       -only-testing:AereKeyboardUITests/DuoTypingSessionTests
+///
+/// Turn autocorrect off in the App Group first, so the field shows exactly what the keys typed. With the touch trace on
+/// (`diagnostics.touchTelemetryEnabled`), `log stream` shows the key each tap hit and why any swipe began.
+@MainActor
+final class DuoTypingSessionTests: XCTestCase {
+    private var environment: [String: String] { ProcessInfo.processInfo.environment }
+    private var keyboard: LiveKeyboard!
+    private var fingers: SyntheticFingers!
+    private var caseName = ""
+    private var random = SeededRandom(seed: 20261223)
+    private var lines: [String] = []
+
+    override func setUp() async throws {
+        try await super.setUp()
+        continueAfterFailure = true
+        guard environment["AERE_TYPING_SESSION"] != nil else {
+            throw XCTSkip("set TEST_RUNNER_AERE_TYPING_SESSION=1 to run the live typing session")
+        }
+        DuoPosture.applyRequested()
+    }
+
+    private func list(_ name: String, _ fallback: String) -> [String] {
+        (environment[name] ?? fallback).split(whereSeparator: { $0 == " " || $0 == "," }).map(String.init)
+    }
+
+    func testTypingInEveryUnfoldedLayout() throws {
+        guard let synth = SyntheticFingers() else { throw XCTSkip("no event synthesizer in this Xcode") }
+        fingers = synth
+        let steps = list("AERE_SESSION_STEPS", "fresh fold foldHidden rotate globe appSwitch emoji menu dismissMidSwipe")
+        for name in list("AERE_SESSION_CASES", "landscape-split landscape-full portrait-full portrait-split") {
+            caseName = name
+            launch()
+            keyboard.requireAere()
+            XCTAssertTrue(turnDisplay(keyboard.app, landscape: name.hasPrefix("landscape")), "\(name): the display turns")
+            keyboard.reshowIfClosedByTheApp("\(name) start")
+            choose(name.hasSuffix("split") ? "split" : "full")
+            guard calibrate() else { XCTFail("\(name): no finger reached the keys"); continue }
+            for step in steps {
+                perform(step)
+                check(step)
+            }
+        }
+        report("done")
+    }
+
+    /// The same taps, drags and swipes on Apple's keyboard in the same field, for comparison: what a small slide types,
+    /// whether pulling a key down types a symbol, whether swipe typing works, and what a held letter looks like. Records
+    /// only; nothing here can fail Aere. `com.apple.keyboard.preferences` decides whether Apple's keyboard is split.
+    func testAppleKeyboardWithTheSameFingers() throws {
+        guard let synth = SyntheticFingers() else { throw XCTSkip("no event synthesizer in this Xcode") }
+        fingers = synth
+        for name in list("AERE_SESSION_CASES", "landscape portrait") {
+            caseName = "apple-\(name)"
+            launch()
+            XCTAssertTrue(turnDisplay(keyboard.app, landscape: name.hasPrefix("landscape")), "\(name): the display turns")
+            keyboard.reshowIfClosedByTheApp("\(caseName) start")
+            let app = keyboard.app
+            for _ in 0..<4 where keyboard.key("q").exists {
+                guard let globe = keyboard.frames()?.key("globe") else { break }
+                keyboard.tap(CGPoint(x: globe.midX, y: globe.midY), wait: 1.5)
+            }
+            guard app.keyboards.keys["q"].waitForExistence(timeout: 4) else { report("Apple's keyboard did not come up"); continue }
+            // The split keyboard has g and v twice; the merged one lists them twice in the same place.
+            var keys: [String: [CGRect]] = [:]
+            for letter in KeyboardFrames.letters {
+                for key in app.keyboards.keys.matching(identifier: letter).allElementsBoundByIndex {
+                    let frame = key.frame
+                    if !(keys[letter] ?? []).contains(frame) { keys[letter, default: []].append(frame) }
+                }
+            }
+            let split = (keys["g"]?.count ?? 0) > 1
+            report("Apple's keyboard \(app.keyboards.firstMatch.frame.integral) split \(split) q \(keys["q"]?.first ?? .null) "
+                   + "m \(keys["m"]?.first ?? .null) g \(keys["g"] ?? [])")
+            keyboard.screenshot(caseName)
+            fingers.useDisplay(of: app.windows.firstMatch)
+            func centre(_ letter: String) -> CGPoint { keys[letter]?.first.map { CGPoint(x: $0.midX, y: $0.midY) } ?? .zero }
+            var calibrated = false
+            for orientation in [fingers.interfaceOrientation, 1, 3, 4, 2] where !calibrated {
+                fingers.interfaceOrientation = orientation
+                let before = keyboard.value
+                fingers.play([.tap(centre("h"), start: 0, hold: 0.06)])
+                Thread.sleep(forTimeInterval: 0.4)
+                calibrated = keyboard.value == before + "h"
+            }
+            guard calibrated else { report("no finger reached Apple's keys"); continue }
+            holdForPicture(centre("m"), "\(caseName)-m-held")
+
+            func play(_ label: String, _ wanted: String, _ paths: [SyntheticFingers.Finger]) {
+                let before = keyboard.value
+                fingers.play(paths)
+                Thread.sleep(forTimeInterval: 0.8)
+                let after = keyboard.value
+                report("\(label): wanted \(wanted) typed \(after.hasPrefix(before) ? String(after.dropFirst(before.count)) : "?\(after)")")
+            }
+            let letters = KeyboardFrames.letters
+            for (label, range) in [("drift 3-12", 3.0...12), ("drift 12-20", 12...20)] {
+                play(label, letters.joined(), letters.enumerated().map {
+                    .tap(centre($1), start: Double($0) * 0.2, hold: 0.09, drift: drift(range))
+                })
+            }
+            play("m drift 3-20", String(repeating: "m", count: 16), (0..<16).map {
+                .tap(centre("m"), start: Double($0) * 0.25, hold: 0.09, drift: drift(3...20))
+            })
+            let sentence = "themanyvoicesgavemeamomentofgiving".map(String.init)
+            play("rollover", sentence.joined(), sentence.enumerated().map {
+                .tap(centre($1), start: Double($0) * 0.1, hold: 0.13, drift: drift(2...10))
+            })
+            for pull in [20.0, 30, 45] {
+                play("pulled down \(Int(pull)) pt", "m k", [
+                    .tap(centre("m"), start: 0, hold: 0.15, drift: CGVector(dx: 0, dy: pull)),
+                    .tap(centre("k"), start: 0.6, hold: 0.15, drift: CGVector(dx: 0, dy: pull)),
+                ])
+            }
+            for word in ["hello", "people", "keyboard"] {
+                play("swiped", word, [.path(word.map { centre(String($0)) }, start: 0, duration: 0.16 * Double(word.count))])
+            }
+            keyboard.screenshot("\(caseName)-after")
+            returnFromAppleKeyboard()
+        }
+        report("done")
+    }
+
+    /// Opens the app's test field with Aere up. iOS can fall back to Apple's keyboard when it ended the extension's
+    /// last process slowly, which would otherwise spend the whole session on the wrong keyboard.
+    private func launch() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--focus-test-field", "--skip-onboarding", "--prefill-text", "Go"]
+        app.launch()
+        keyboard = LiveKeyboard(app: app, test: self)
+        XCTAssertTrue(keyboard.field.waitForExistence(timeout: 6), "Live Test Field must appear")
+        if !keyboard.key("q").waitForExistence(timeout: 5) {
+            report("Apple's keyboard came up instead of Aere: switching with the globe")
+            returnFromAppleKeyboard()
+        }
+    }
+
+    /// A picture while a finger rests on `point` (the letter's pop-up).
+    private func holdForPicture(_ point: CGPoint, _ name: String) {
+        let held = fingers.start([.tap(point, start: 0, hold: 1.6)])
+        Thread.sleep(forTimeInterval: 0.35)
+        keyboard.screenshot(name)
+        _ = XCTWaiter.wait(for: [held], timeout: 10)
+        Thread.sleep(forTimeInterval: 0.4)
+    }
+
+    // MARK: - Steps
+
+    private func perform(_ step: String) {
+        let hinge = XCUIDevice.shared.hinge, app = keyboard.app
+        switch step {
+        case "fresh": break
+        case "fold":
+            hinge?.angle = 0
+            Thread.sleep(forTimeInterval: 2.5)
+            hinge?.angle = .pi
+            Thread.sleep(forTimeInterval: 2.5)
+        case "foldFingerDown":
+            // A thumb rests on m while the Duo folds and unfolds.
+            if let m = keyboard.frames()?.key("m") {
+                let down = fingers.start([.tap(CGPoint(x: m.midX, y: m.midY), start: 0, hold: 4)])
+                Thread.sleep(forTimeInterval: 0.6)
+                hinge?.angle = 0
+                Thread.sleep(forTimeInterval: 1.5)
+                hinge?.angle = .pi
+                _ = XCTWaiter.wait(for: [down], timeout: 12)
+                Thread.sleep(forTimeInterval: 2)
+            }
+        case "foldHidden":
+            keyboard.dismiss()
+            hinge?.angle = 0
+            Thread.sleep(forTimeInterval: 2.5)
+            hinge?.angle = .pi
+            Thread.sleep(forTimeInterval: 2.5)
+        case "rotate":
+            let landscape = caseName.hasPrefix("landscape")
+            turnDisplay(app, landscape: !landscape)
+            keyboard.reshowIfClosedByTheApp("\(caseName) turned away")
+            turnDisplay(app, landscape: landscape)
+        case "globe":
+            if let globe = keyboard.frames()?.key("globe") {
+                keyboard.tap(CGPoint(x: globe.midX, y: globe.midY), wait: 1.5)
+                report("globe: host \(app.state == .runningForeground ? "running" : "NOT running, state \(app.state.rawValue)")")
+                keyboard.screenshot("\(caseName)-apple-after-globe")
+                returnFromAppleKeyboard()
+            }
+        case "appSwitch":
+            XCUIDevice.shared.press(.home)
+            Thread.sleep(forTimeInterval: 1.5)
+            app.activate()
+            Thread.sleep(forTimeInterval: 1.5)
+        case "emoji":
+            if let emoji = keyboard.frames()?.key("emoji") {
+                keyboard.tap(CGPoint(x: emoji.midX, y: emoji.midY), wait: 1.2)
+                if let abc = KeyboardFrames.read(app)?.elements["emoji.abc"] {
+                    keyboard.tap(CGPoint(x: abc.midX, y: abc.midY), wait: 1)
+                }
+            } else {
+                report("emoji: no emoji key")
+            }
+        case "menu":
+            let split = caseName.hasSuffix("split")
+            choose(split ? "full" : "split")
+            choose(split ? "split" : "full")
+        case "dismissMidSwipe":
+            // The app goes away while a finger is still drawing a word.
+            if let frames = keyboard.frames(), let h = frames.key("h"), let e = frames.key("e"), let l = frames.key("l"),
+               let o = frames.key("o") {
+                let path = [h, e, l, o, l, e].map { CGPoint(x: $0.midX, y: $0.midY) }
+                let swipe = fingers.start([.path(path, start: 0, duration: 2.4)])
+                Thread.sleep(forTimeInterval: 0.9)
+                XCUIDevice.shared.press(.home)
+                _ = XCTWaiter.wait(for: [swipe], timeout: 10)
+                Thread.sleep(forTimeInterval: 1)
+                app.activate()
+                Thread.sleep(forTimeInterval: 1.5)
+            }
+        default:
+            XCTFail("unknown step \(step)")
+        }
+        keyboard.reshowIfClosedByTheApp("\(caseName) \(step)")
+    }
+
+    private func returnFromAppleKeyboard() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for _ in 0..<5 where !keyboard.key("q").exists {
+            for target in [keyboard.app, springboard] where target.buttons["Continue"].exists { target.buttons["Continue"].tap() }
+            if let next = [keyboard.app.buttons["Next keyboard"], springboard.buttons["Next keyboard"]].first(where: { $0.exists }) {
+                next.tap()
+            }
+            _ = keyboard.key("q").waitForExistence(timeout: 2)
+        }
+    }
+
+    /// ••• › Split or Full. Read through `KeyboardFrames`: a resolved SwiftUI element's frame can come back in the
+    /// extension's own coordinates.
+    private func choose(_ chip: String) {
+        func element(_ identifier: String) -> CGRect? {
+            let deadline = Date().addingTimeInterval(3)
+            repeat {
+                if let frame = KeyboardFrames.read(keyboard.app)?.elements[identifier] { return frame }
+                Thread.sleep(forTimeInterval: 0.3)
+            } while Date() < deadline
+            return nil
+        }
+        guard let more = element("keyboard.more") else { return XCTFail("\(caseName): the ••• button") }
+        keyboard.tap(CGPoint(x: more.midX, y: more.midY), wait: 0.8)
+        guard let button = element("keyboard.more.\(chip)") else { return XCTFail("\(caseName): the \(chip) chip") }
+        keyboard.tap(CGPoint(x: button.midX, y: button.midY), wait: 1)
+        _ = keyboard.waitForKeys()
+    }
+
+    /// Finds the orientation the synthesizer's points must be given in: the one where a tap on h types h.
+    private func calibrate() -> Bool {
+        guard let h = keyboard.frames()?.key("h") else { return false }
+        fingers.useDisplay(of: keyboard.app.windows.firstMatch)
+        report("display \(fingers.displayID.map(String.init) ?? "unset"), screen \(XCUIScreen.main)")
+        for orientation in [fingers.interfaceOrientation, 1, 3, 4, 2] {
+            fingers.interfaceOrientation = orientation
+            let before = keyboard.value
+            fingers.play([.tap(CGPoint(x: h.midX, y: h.midY), start: 0, hold: 0.06)])
+            Thread.sleep(forTimeInterval: 0.4)
+            if keyboard.value == before + "h" {
+                report("calibrated: interfaceOrientation \(orientation)")
+                return true
+            }
+        }
+        return false
+    }
+
+    // MARK: - Checks
+
+    /// `key` as in `keyboard.key.<key>`; "g.2" is the right-hand copy of g on the split keyboard.
+    private struct Tap { let key: String; let drift: CGVector; let hold: TimeInterval }
+
+    private func check(_ step: String) {
+        guard let frames = keyboard.frames() else { return report("\(step): no keyboard") }
+        let split = frames.key("g.2") != nil
+        XCTAssertEqual(split, caseName.hasSuffix("split"), "\(caseName) \(step): the layout chosen")
+        report("\(step): view \(frames.view.integral) q \(frames.key("q")?.integral ?? .null) m \(frames.key("m")?.integral ?? .null)")
+        attachIfAsked("\(caseName)-\(step)")
+        if step == "fresh", environment["AERE_KEYBOARD_SHOTS"] != nil, let m = frames.key("m") {
+            holdForPicture(CGPoint(x: m.midX, y: m.midY), "\(caseName)-m-held")
+        }
+
+        let copies = split ? ["g.2", "v.2"] : []
+        let letters = KeyboardFrames.letters + copies
+        run("\(step) still", letters.map { Tap(key: $0, drift: .zero, hold: 0.07) }, every: 0.22, frames)
+        run("\(step) drift 3-12", letters.shuffled(using: &random).map { Tap(key: $0, drift: drift(3...12), hold: 0.08) },
+            every: 0.2, frames)
+        run("\(step) drift 12-20", letters.shuffled(using: &random).map { Tap(key: $0, drift: drift(12...20), hold: 0.09) },
+            every: 0.2, frames)
+        run("\(step) m drift", (0..<16).map { _ in Tap(key: "m", drift: drift(3...20), hold: 0.09) }, every: 0.25, frames)
+        // Each tap lands before the one before it lifts.
+        let sentence = "themanyvoicesgavemeamomentofgiving"
+        run("\(step) rollover", sentence.map { Tap(key: String($0), drift: drift(2...10), hold: 0.13) }, every: 0.1, frames)
+        attachIfAsked("\(caseName)-\(step)-after")
+    }
+
+    private func drift(_ range: ClosedRange<Double>) -> CGVector {
+        let length = Double.random(in: range, using: &random), angle = Double.random(in: 0..<(2 * .pi), using: &random)
+        return CGVector(dx: length * cos(angle), dy: length * sin(angle))
+    }
+
+    /// Plays the taps as one gesture and compares the text they typed with the keys they were aimed at.
+    private func run(_ label: String, _ taps: [Tap], every gap: TimeInterval, _ frames: KeyboardFrames) {
+        let before = keyboard.value
+        var wanted = "", played: [SyntheticFingers.Finger] = [], aimed: [String] = []
+        for (index, tap) in taps.enumerated() {
+            guard let hit = frames.key(tap.key) else { XCTFail("\(caseName) \(label): no key \(tap.key)"); continue }
+            wanted += tap.key.prefix(1)
+            aimed.append(String(format: "%@(%.0f,%.0f)", tap.key, tap.drift.dx, tap.drift.dy))
+            played.append(.tap(CGPoint(x: hit.midX, y: hit.midY), start: Double(index) * gap, hold: tap.hold, drift: tap.drift))
+        }
+        fingers.play(played)
+        Thread.sleep(forTimeInterval: 0.6)
+        let after = keyboard.value
+        let typed = after.hasPrefix(before) ? String(after.dropFirst(before.count)) : "?\(after)"
+        let ok = typed == wanted
+        report("\(ok ? "OK  " : "FAIL") \(label): wanted \(wanted) typed \(typed)" + (ok ? "" : " taps \(aimed.joined(separator: " "))"))
+        XCTAssertEqual(typed, wanted, "\(caseName) \(label)")
+        if !ok { keyboard.screenshot("\(caseName)-\(label.replacingOccurrences(of: " ", with: "-"))-FAIL") }
+    }
+
+    private func attachIfAsked(_ name: String) {
+        if environment["AERE_KEYBOARD_SHOTS"] != nil { keyboard.screenshot(name) }
+    }
+
+    private func report(_ line: String) {
+        lines.append("[\(caseName)] \(line)")
+        NSLog("SESSION [%@] %@", caseName, line)
+        guard let folder = environment["AERE_SESSION_OUT"] else { return }
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        try? lines.joined(separator: "\n").write(toFile: "\(folder)/session.txt", atomically: true, encoding: .utf8)
+    }
+}
+
+/// The same drifts on every run.
+struct SeededRandom: RandomNumberGenerator {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
