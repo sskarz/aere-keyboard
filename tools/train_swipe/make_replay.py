@@ -11,11 +11,12 @@ repository.
 - `slice`: a fixed draw from those (5,000 with seed 1), made without looking at any word list. Every decoder is scored on
   the same one, over all its swipes and over those whose word our dictionary has. It isn't the slice of
   docs/benchmarks/2026-12-13-typing-on-real-input.md, and its scores can't be set beside that report's.
-- `sentences`: whole sentences by one person with a swipe for every word, for the test against Apple's keyboard
+- `sentences`: whole sentences from one session with a swipe for every word, for the test against Apple's keyboard
   (SwipeComparisonUITests). One-letter words are taps.
 
 Schema: {"swipes": [{"id", "word", "previous", "previous2", "startsSentence", "x", "y", "t"}]}, x from 0 to 1 over ten key
-widths, y from 0 to 1 over three rows, t in ms; or {"sentences": [{"id", "words": [the same]}]}.
+widths, y from 0 to 1 over three rows, t in ms; or {"sentences": [{"id", "session", "words": [the same]}]}, session
+an index that says only which sentences come from the same one.
 """
 
 import argparse
@@ -31,7 +32,8 @@ import common
 from prepare import NO_DISTANCE
 
 PUNCTUATION = ".,!?;:\"()[]{}"
-MARGIN = 0.5
+#: How far outside the plane a touch of a whole sentence may lie: 0.8 of a key across, a quarter of a row down.
+MARGIN = 0.08
 
 
 def plain(word):
@@ -103,11 +105,12 @@ def whole_sentences(rows, count, seed):
         swipes = [swipe(words[i]) for i in range(len(expected))]
         if all(in_range(s) for s in swipes):
             whole[session].append(dict(id=swipes[0]["id"], words=swipes))
-    # At most two sentences a person, so that nobody's handwriting decides the result.
+    # At most two sentences a session, so that no one finger decides the result.
     rng = random.Random(seed)
-    chosen = [s for session in sorted(whole) for s in rng.sample(whole[session], min(2, len(whole[session])))]
+    chosen = [dict(s, session=index) for index, session in enumerate(sorted(whole))
+              for s in rng.sample(whole[session], min(2, len(whole[session])))]
     rng.shuffle(chosen)
-    return chosen[:count], collections.Counter(people=len(whole), whole=sum(map(len, whole.values())))
+    return chosen[:count], collections.Counter(sessions=len(whole), whole=sum(map(len, whole.values())))
 
 
 def main():

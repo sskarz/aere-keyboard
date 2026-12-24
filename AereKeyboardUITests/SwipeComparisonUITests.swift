@@ -23,12 +23,15 @@ final class SwipeComparisonUITests: XCTestCase {
     }
     private struct Sentence: Decodable {
         var id: Int
+        /// Which recording session it is from: an index, for score_replay.py's intervals.
+        var session: Int
         var words: [Swipe]
     }
     private struct File: Decodable { var sentences: [Sentence] }
 
     private struct Typed: Codable {
         var id: Int
+        var session: Int
         var intended: [String]
         /// 1 for a swipe, 0 for a one-letter word, which is tapped.
         var swiped: [Int]
@@ -95,10 +98,17 @@ final class SwipeComparisonUITests: XCTestCase {
     // MARK: One sentence
 
     private func type(_ sentence: Sentence, on board: Board, in app: XCUIApplication) throws -> Typed {
-        var typed = Typed(id: sentence.id, intended: sentence.words.map(\.word), swiped: [], after: [], final: "")
+        var typed = Typed(id: sentence.id, session: sentence.session, intended: sentence.words.map(\.word), swiped: [], after: [], final: "")
         var before = ""
         for swipe in sentence.words {
             let letters = swipe.word.lowercased().filter { $0 >= "a" && $0 <= "z" }
+            // What came in late still belongs to the word before.
+            let now = text(app)
+            if now != before {
+                before = now
+                if !typed.after.isEmpty { typed.after[typed.after.count - 1] = now }
+            }
+            var tapped = false
             if Set(letters).count > 1 {
                 let count = min(swipe.x.count, swipe.y.count, swipe.t.count)
                 let points = (0..<count).map { board.point(swipe.x[$0], swipe.y[$0]) }
@@ -110,8 +120,9 @@ final class SwipeComparisonUITests: XCTestCase {
                 taps += letters.compactMap { board.letters[$0] } + [board.space]
                 for tap in taps { try RecordedTouch.play(points: [tap, tap], times: [0, 0.06]) }
                 typed.swiped.append(0)
+                tapped = true
             }
-            before = settledText(app, changedFrom: before)
+            before = settledText(app, changedFrom: before, untilSpace: tapped)
             typed.after.append(before)
         }
         // A keyboard may still take back an earlier word once the last one is in.
@@ -120,13 +131,16 @@ final class SwipeComparisonUITests: XCTestCase {
         return typed
     }
 
-    /// The field's text once the swiped word is in it (at most a second: a swipe may also type nothing).
-    private func settledText(_ app: XCUIApplication, changedFrom before: String) -> String {
-        let deadline = Date().addingTimeInterval(1)
-        var now = text(app)
-        while now == before, Date() < deadline {
+    /// The field's text once it has changed and then stayed the same for 250 ms: a keyboard may put a word in by steps, or fix
+    /// it right after. A tapped word is in only with the space after it. At most two seconds: a swipe may also type nothing.
+    private func settledText(_ app: XCUIApplication, changedFrom before: String, untilSpace: Bool) -> String {
+        let deadline = Date().addingTimeInterval(2)
+        var now = text(app), since = Date()
+        while Date() < deadline {
+            if now != before, !untilSpace || now.last?.isWhitespace == true, Date().timeIntervalSince(since) >= 0.25 { break }
             Thread.sleep(forTimeInterval: 0.05)
-            now = text(app)
+            let next = text(app)
+            if next != now { (now, since) = (next, Date()) }
         }
         return now
     }
@@ -181,9 +195,20 @@ final class SwipeComparisonUITests: XCTestCase {
             space = try XCTUnwrap(key("space").map { CGPoint(x: $0.midX, y: $0.midY) }, "Apple's space bar")
         }
         XCTAssertEqual(letters.count, 26, "every letter key must be found")
-        let board = Board(q: letters["q"]!, p: letters["p"]!, z: letters["z"]!, space: space, letters: letters)
-        let pitch = (board.p.x - board.q.x) / 9
-        try XCTSkipIf(abs(letters["y"]!.x - letters["t"]!.x - pitch) > 0.2 * pitch, "a split keyboard: the recordings don't fit it")
+        func gap(_ a: Character, _ b: Character) -> CGFloat { letters[b]!.x - letters[a]!.x }
+        // The edge keys' frames may reach to the keyboard's edge, so their middles aren't the keys': only w...o count across, and
+        // rows two and three down.
+        let split = gap("t", "y") > 1.2 * gap("w", "e")
+        let pitch = split ? gap("w", "r") / 2 : gap("w", "o") / 7
+        for (a, b) in [("w", "e"), ("e", "r"), ("u", "i"), ("i", "o")] + (split ? [] : [("t", "y")]) as [(Character, Character)] {
+            XCTAssertEqual(gap(a, b), pitch, accuracy: 0.02 * pitch, "\(a) to \(b): the keys aren't where they seem")
+        }
+        try XCTSkipIf(split, "a split keyboard: nobody recorded swipes on one")
+        let row = letters["z"]!.y - letters["a"]!.y
+        let top = letters["a"]!.y - row
+        let board = Board(q: CGPoint(x: letters["w"]!.x - pitch, y: top), p: CGPoint(x: letters["o"]!.x + pitch, y: top),
+                          z: CGPoint(x: letters["w"]!.x + pitch / 2, y: letters["z"]!.y), space: space, letters: letters)
+        print("SWIPE-COMPARE keys: pitch \(pitch), row \(row), q \(board.q) (its frame's middle \(letters["q"]!)), p \(board.p) (\(letters["p"]!))")
         return (app, board)
     }
 }
@@ -201,7 +226,7 @@ private enum RecordedTouch {
         var description: String
     }
 
-    private static func method<T>(_ object: AnyObject, _ name: String, as type: T.Type) throws -> (T, Selector) {
+    private static func method<T>(_ object: NSObject, _ name: String, as type: T.Type) throws -> (T, Selector) {
         let selector = NSSelectorFromString(name)
         guard object.responds(to: selector), let implementation = object.method(for: selector) else {
             throw Unavailable(description: "this Xcode's XCTest has no \(name)")
@@ -209,9 +234,9 @@ private enum RecordedTouch {
         return (unsafeBitCast(implementation, to: type), selector)
     }
 
-    private static func allocate(_ name: String) throws -> AnyObject {
+    private static func allocate(_ name: String) throws -> NSObject {
         guard let type = NSClassFromString(name) as? NSObject.Type,
-              let object = (type as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue() else {
+              let object = (type as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue() as? NSObject else {
             throw Unavailable(description: "this Xcode's XCTest has no \(name)")
         }
         return object

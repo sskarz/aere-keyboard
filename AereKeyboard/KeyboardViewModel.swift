@@ -1391,11 +1391,13 @@ final class KeyboardViewModel: ObservableObject {
                                                    atSentenceStart: context.atSentenceStart, limit: 3).map(\.word)
             } else {
                 // Both vocabularies: each candidate's score plus its language's weight (ln), best first.
+                // The network reads the swipe once, for both: scores with and without it can't be compared.
+                let reading = decoders[0].decoder.read(path: path, times: times, keyCenters: keyCentersForDecode, keyWidth: keyWidth)
                 var pool: [(word: String, score: Float)] = []
                 for (decoder, weight) in decoders {
                     for c in decoder.decode(path: path, times: times, keyCenters: keyCentersForDecode, keyWidth: keyWidth,
                                             prev2: context.prev2, prev1: context.prev1,
-                                            atSentenceStart: context.atSentenceStart, limit: 3) {
+                                            atSentenceStart: context.atSentenceStart, limit: 3, reading: .given(reading)) {
                         pool.append((c.word, c.score + Float(log(max(weight, 1e-3)))))
                     }
                 }

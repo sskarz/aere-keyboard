@@ -163,29 +163,36 @@ at each key, or at none. A word costs -ln P(its keys | path), summed over every 
 
 - **No keyboard is built in.** Each step draws a smooth pattern over the plane around the finger, and a key's score is the
   pattern at the key's centre. Path and keys are in key pitches and row pitches, after `SwipePlane` has closed a split. Training
-  bends path and keys together (stretch, turn, shift, rows sliding against each other, mirroring), so it learns the finger, not
-  QWERTY.
+  bends path and keys together (stretch, turn, shift, rows sliding against each other, mirroring), so that it learns the finger
+  and not QWERTY. How far that carries is unmeasured.
+- **Only where the letters are English's, for now** (`SwipeNetwork.knows`): English and Portuguese, and any bilingual pair on
+  that layout. French, German and Spanish have their rows elsewhere, which training almost never shows it, and keep today's
+  geometry until the network is measured on them. In bilingual typing it reads a swipe once and both decoders get that reading,
+  or neither does.
 - **0.57 million weights:** 1.14 MB as 16-bit floats, about 2.3 MB in memory, run with Accelerate on the decoder's own queue.
 - **Memory** follows `NeuralPredictor`'s rules: it loads after the keyboard appears and only with 40 MB free, never while
   dictating, and goes at a memory warning.
 
 **In the decoder.** The candidate search is the same, with wider limits (`Parameters.withNetwork`). A candidate costs the
 network's cost, plus our language model's with two words of context, plus a small share of today's geometry. Without the network
-the decoder runs as before, to the bit, on QWERTY and QWERTZ. On AZERTY it changed too: q, w and a are in other rows there, so
-key and row pitch are now measured from neighbouring keys (`SwipePlane.pitches`).
+the decoder is meant to run as before, to the bit, on QWERTY and QWERTZ (`swipe-golden.json` holds words and scores recorded
+from the decoder before it). Two exceptions, where key and row pitch are now measured from neighbouring keys
+(`SwipePlane.pitches`): AZERTY, whose q, w and a are in other rows, and the landscape iPhone at key height S, whose rows are
+36 pt apart, just under half a key (36.1), and used to be taken for a whole key apart.
 
 **What holds the two sides together.** `export.py` writes made-up swipes with the features, probabilities and word costs
 computed in Python, and `SwipeNetworkTests` checks that Swift gets the same.
 
-**Budgets:** decode p95 under 16 ms in Release, under 5 MB more memory, the file under 1.5 MB, and at least 99.5% of the words
+**Budgets:** decode p95 under 16 ms in Release on an iPhone (not yet measured there), under 5 MB more memory, the file under 1.5 MB, and at least 99.5% of the words
 in the dictionary among the candidates.
 
 **Against Apple's keyboard.** `SwipeComparisonUITests` plays whole recorded sentences, with their real curves and timing, through
 Apple's keyboard and ours on the same device, and `score_replay.py` compares them with confidence intervals. XCUITest can only
 draw straight lines, so the test calls the private event classes beneath it (UI test target only).
 
-**The data's limits.** Everyone in the recordings swiped English on a one-piece QWERTY phone keyboard, so AZERTY, QWERTZ and the
-unfolded Duo are tested with our synthetic finger or the same paths laid over other sizes. Results are reported
+**The data's limits.** Everyone in the recordings swiped English on a one-piece QWERTY phone keyboard. The unfolded Duo is tested
+with the same paths laid over its size, and with our synthetic finger. French, German, Spanish and Portuguese have only the
+synthetic finger and today's decoder (`testSwipeReplayInOtherLanguages`). Results are reported
 on 5,000 swipes drawn from the test split with our own seed and no word list (`make_replay.py slice`), over all of them and over
 those whose word is in our dictionary. That is a different test from the December report's, so the numbers can't be compared.
 

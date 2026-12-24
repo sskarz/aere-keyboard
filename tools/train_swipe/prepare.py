@@ -78,14 +78,14 @@ def read_slice(job):
             record = json.loads(line)
             counts["rows"] += 1
             sessions.add(record["session"])
-            sentences.add(record["sentence"])
+            sentences.add(common.same_sentence(record["sentence"]))
             found = usable(record)
             if isinstance(found, str):
                 counts[found] += 1
                 continue
             keys, path = found
             if training:
-                if record["sentence"] in held_out:
+                if common.same_sentence(record["sentence"]) in held_out:
                     counts["sentence also in dev or test"] += 1
                     continue
                 if (np.hypot(*(path[0, :2] - CENTRES[keys[0]])) > FAR
@@ -155,7 +155,7 @@ def main():
         stats[f"{one} and {other}"] = shared
         print(one, "and", other, "share", json.dumps(shared), flush=True)
         if shared["sessions"]:
-            sys.exit(f"{one} and {other} share people's sessions: a score on {other} would flatter the model")
+            sys.exit(f"{one} and {other} share sessions: a score on {other} would flatter the model")
     with open(os.path.join(out, "stats.json"), "w") as file:
         json.dump(stats, file, indent=1)
 

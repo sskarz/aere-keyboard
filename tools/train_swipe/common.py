@@ -58,6 +58,11 @@ def spelling(word):
     return keys
 
 
+def same_sentence(sentence):
+    """What two copies of a sentence share, whatever their case, punctuation and spacing."""
+    return " ".join(re.sub(r"[^\w\s]", "", sentence.casefold()).split())
+
+
 def path_of(record):
     """A dataset row's touches as (x, y, t) in the plane before centring: x, y in pitches with q at (0, 0), t in seconds
     from the first touch. The dataset's x and y run from 0 to 1 over ten key widths and three rows."""

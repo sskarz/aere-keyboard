@@ -188,19 +188,29 @@ final class SwipeDecoder: @unchecked Sendable {
 
     // MARK: - Decode
 
-    /// - Parameters:
-    ///   - path: raw touch points in view coordinates.
-    ///   - times: optional `UITouch.timestamp` of each point; pauses then count as evidence.
-    ///   - keyCenters: centres of letter keys (lowercase a-z) in the same coordinates.
-    ///   - keyWidth: letter key pitch in points, from q to w (measured from the centres where a layout has them in different rows).
-    func decode(path rawPath: [CGPoint], times: [TimeInterval]? = nil, keyCenters: [Character: CGPoint],
-                keyWidth: CGFloat, prev2: String? = nil, prev1: String? = nil, atSentenceStart: Bool = false,
-                limit: Int = 3) -> [Candidate] {
-        var p = parameters
-        guard rawPath.count >= 2, keyWidth > 0, limit > 0, p.samples >= 4 else { return [] }
-        let n = p.samples
+    /// Where `decode` gets the network's reading: from its own network, or from `read` for several decoders at once.
+    enum ReadingSource {
+        case own
+        case given(SwipeNetwork.Reading?)
+    }
+
+    /// A swipe and its keyboard in pitches: one key across, one row down.
+    private struct Gesture {
+        var x: [Float] = [], y: [Float] = []
+        /// Empty without times.
+        var times: [Double] = []
+        var length: Float = 0
+        /// a...z, NaN for a letter without a key.
+        var keyX: [Float], keyY: [Float]
+
+        var isTimed: Bool { times.count == x.count && (times.last ?? 0) - (times.first ?? 0) > 0.02 }
+    }
+
+    private static func gesture(path rawPath: [CGPoint], times: [TimeInterval]?, keyCenters: [Character: CGPoint], keyWidth: CGFloat) -> Gesture {
         // One key across and one row down. With q, w and a where QWERTY and QWERTZ have them, a's distance below q is the row
-        // pitch and `keyWidth` (q to w) the key's; elsewhere (AZERTY) both are measured from neighbouring keys.
+        // pitch and `keyWidth` (q to w) the key's; elsewhere both are measured from neighbouring keys. Elsewhere is AZERTY, and
+        // any layout with rows under half a key apart: the landscape iPhone's at key height S (rows 36 pt, half a key 36.1),
+        // where a row used to count as a whole key.
         let units: CGSize = {
             if let q = keyCenters["q"], let w = keyCenters["w"], let a = keyCenters["a"], abs(w.y - q.y) < 4, a.y - q.y > keyWidth * 0.5 {
                 return CGSize(width: keyWidth, height: a.y - q.y)
@@ -232,9 +242,40 @@ final class SwipeDecoder: @unchecked Sendable {
             gx.append(x); gy.append(y)
             if let useTimes { gt.append(max(useTimes[i], gt.last ?? useTimes[i])) }
         }
+        return Gesture(x: gx, y: gy, times: gt, length: gestureLength, keyX: kx, keyY: ky)
+    }
+
+    private static func read(_ gesture: Gesture, with network: SwipeNetwork?) -> SwipeNetwork.Reading? {
+        network?.read(x: gesture.x, y: gesture.y, times: gesture.isTimed ? gesture.times : nil, keyX: gesture.keyX, keyY: gesture.keyY)
+    }
+
+    /// The network's reading of a swipe, nil without one. Two decoders whose scores are compared must both get this one
+    /// (`ReadingSource.given`): with and without the network the scores are on different scales.
+    func read(path: [CGPoint], times: [TimeInterval]? = nil, keyCenters: [Character: CGPoint], keyWidth: CGFloat) -> SwipeNetwork.Reading? {
+        guard network != nil, path.count >= 2, keyWidth > 0 else { return nil }
+        return Self.read(Self.gesture(path: path, times: times, keyCenters: keyCenters, keyWidth: keyWidth), with: network)
+    }
+
+    /// - Parameters:
+    ///   - path: raw touch points in view coordinates.
+    ///   - times: optional `UITouch.timestamp` of each point; pauses then count as evidence.
+    ///   - keyCenters: centres of letter keys (lowercase a-z) in the same coordinates.
+    ///   - keyWidth: letter key pitch in points, from q to w (measured from the centres where a layout has them in different rows).
+    func decode(path rawPath: [CGPoint], times: [TimeInterval]? = nil, keyCenters: [Character: CGPoint],
+                keyWidth: CGFloat, prev2: String? = nil, prev1: String? = nil, atSentenceStart: Bool = false,
+                limit: Int = 3, reading source: ReadingSource = .own) -> [Candidate] {
+        var p = parameters
+        guard rawPath.count >= 2, keyWidth > 0, limit > 0, p.samples >= 4 else { return [] }
+        let n = p.samples
+        let gesture = Self.gesture(path: rawPath, times: times, keyCenters: keyCenters, keyWidth: keyWidth)
+        let kx = gesture.keyX, ky = gesture.keyY, gx = gesture.x, gy = gesture.y, gt = gesture.times, gestureLength = gesture.length
         guard gx.count >= 2, gestureLength >= p.minimumLength else { return [] }
-        let timed = gt.count == gx.count && (gt.last ?? 0) - (gt.first ?? 0) > 0.02
-        let reading = network?.read(x: gx, y: gy, times: timed ? gt : nil, keyX: kx, keyY: ky)
+        let timed = gesture.isTimed
+        let reading: SwipeNetwork.Reading?
+        switch source {
+        case .own: reading = Self.read(gesture, with: network)
+        case .given(let given): reading = given
+        }
         if reading != nil { p = networkParameters }
         var sx = [Float](repeating: 0, count: n), sy = [Float](repeating: 0, count: n)
         Self.resample(gx, gy, count: gx.count, length: gestureLength, into: &sx, &sy)

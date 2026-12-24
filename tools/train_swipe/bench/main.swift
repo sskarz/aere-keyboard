@@ -147,7 +147,7 @@ func describe(_ s: Score) -> String {
     func at(_ share: Double) -> String { String(format: "%.2f", sorted[Int(Double(sorted.count - 1) * share)]) }
     return "swipes=\(swipes.count) top1=\(percent(s.top1, swipes.count)) top3=\(percent(s.top3, swipes.count)) empty=\(s.empty) "
         + "in-dictionary=\(s.inDictionary) top1-of-those=\(percent(s.top1InDictionary, s.inDictionary)) "
-        + "p50=\(at(0.5))ms p95=\(at(0.95))ms p99=\(at(0.99))ms"
+        + "p50=\(at(0.5))ms p95=\(at(0.95))ms p99=\(at(0.99))ms (this Mac, not an iPhone)"
 }
 
 var best = networkURL == nil ? Parameters() : Parameters.withNetwork

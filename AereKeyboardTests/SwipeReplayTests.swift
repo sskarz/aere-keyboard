@@ -149,19 +149,37 @@ final class SwipeReplayTests: XCTestCase {
     }
 
     /// The same sentences on every layout people swipe on: a regular iPhone, the closed Duo, and the unfolded Duo in
-    /// portrait (655 pt) and landscape (801 pt), full and split. Every layout is held to the closed Duo's budgets, so
+    /// portrait (655 pt) and landscape (801 pt), full and split. With each touch's time, as the live grid sends them. Every layout is held to the closed Duo's budgets, so
     /// none can fall behind unseen.
     func testSwipeReplayOnEveryLayout() throws {
         for layout in Layout.all {
             var typical = Result(), sloppy = Result()
-            typical.add(try replay(TypingReplayCorpus.test, seed: 23, layout: layout))
-            sloppy.add(try replay(TypingReplayCorpus.test, seed: 23, finger: .sloppy, layout: layout))
+            typical.add(try replay(TypingReplayCorpus.test, seed: 23, passTimes: true, layout: layout))
+            sloppy.add(try replay(TypingReplayCorpus.test, seed: 23, finger: .sloppy, passTimes: true, layout: layout))
             print("SWIPE-REPLAY set=test layout=\(layout.name) finger=typical \(typical)")
             print("SWIPE-REPLAY set=test layout=\(layout.name) finger=sloppy \(sloppy)")
             XCTAssertGreaterThanOrEqual(typical.top1Rate, Self.testTop1Budget, "\(layout.name): \(typical)")
             XCTAssertGreaterThanOrEqual(typical.top3Rate, Self.testTop3Budget, "\(layout.name): \(typical)")
             XCTAssertGreaterThanOrEqual(sloppy.top1Rate, Self.sloppyTop1Budget, "\(layout.name): \(sloppy)")
             XCTAssertGreaterThanOrEqual(Double(typical.recognised) / Double(max(1, typical.swipes)), 0.97, "\(layout.name): \(typical)")
+        }
+    }
+
+    /// The other typing languages on their own layouts, regular iPhone and unfolded Duo, by their own decoder. Reported, not yet
+    /// gated: there was no number for them before. The finger swipes the plain letters, ones with a key of their own (ö, ñ)
+    /// included, which is how the decoder reads them; a French clitic (j', l') is typed, not swiped.
+    func testSwipeReplayInOtherLanguages() throws {
+        for language in [KeyboardLanguage.french, .german, .spanish, .portuguese] {
+            let decoder = try XCTUnwrap(TypingLanguageResources.load(language)?.swipeDecoder, "\(language)")
+            for layout in [Layout.iPhone, .duoPortraitFull] {
+                var result = Result()
+                for seed: UInt64 in [23, 24, 25] {
+                    result.add(try replay(LanguageTypingSets.sentences(language), seed: seed, decoder: decoder, passTimes: true,
+                                          layout: layout, language: language))
+                }
+                print("SWIPE-REPLAY language=\(language.rawValue) layout=\(layout.name) finger=typical \(result)")
+                XCTAssertGreaterThan(result.swipes, 100, "\(language): hardly anything was swiped")
+            }
         }
     }
 
@@ -311,12 +329,13 @@ final class SwipeReplayTests: XCTestCase {
 
     // MARK: Harness
 
-    private func makeGrid(_ layout: Layout = .duoClosed) -> NativeKeyboardGridView {
+    private func makeGrid(_ layout: Layout = .duoClosed, language: KeyboardLanguage = .english) -> NativeKeyboardGridView {
         let height = layout.height ?? KeyboardLayoutMetrics.resolve(width: layout.width, showNumberRow: false,
                                                                     splitEnabled: layout.split).gridHeight
         let grid = NativeKeyboardGridView(frame: CGRect(x: 0, y: 0, width: layout.width, height: height))
         grid.showNumberRow = false
         grid.splitKeyboardEnabled = layout.split
+        if language != .english { grid.letterLayout = .forLanguage(language) }
         grid.page = .letters
         grid.layoutIfNeeded()
         return grid
@@ -324,13 +343,19 @@ final class SwipeReplayTests: XCTestCase {
 
     func replay(_ sentences: [String], seed: UInt64, finger: Finger = .typical,
                 decoder customDecoder: SwipeDecoder? = nil, passTimes: Bool = false,
-                layout: Layout = .duoClosed) throws -> Result {
+                layout: Layout = .duoClosed, language: KeyboardLanguage = .english) throws -> Result {
         let decoder = try customDecoder ?? XCTUnwrap(SwipeDecoder.shared, "bundled language model must load")
-        let grid = makeGrid(layout)
+        let grid = makeGrid(layout, language: language)
         let centers = grid.letterKeyCenters
         let positions = grid.letterKeyPositions
-        let width = grid.letterKeyWidth
-        let pitch = (x: Double(width), y: Double(centers["a"]!.y - centers["q"]!.y))
+        var width = grid.letterKeyWidth
+        var pitch = (x: Double(width), y: Double(centers["a"]!.y - centers["q"]!.y))
+        if language != .english { // q, w and a are elsewhere on AZERTY
+            let pitches = try XCTUnwrap(SwipePlane.pitches(of: centers))
+            width = pitches.width
+            pitch = (Double(pitches.width), Double(pitches.height))
+        }
+        func plain(_ word: String) -> String { FoldedText.fold(word: word).lowercased().filter { $0 >= "a" && $0 <= "z" } }
         var rng = SeededRandom(seed: seed)
         var result = Result()
         // Warm the mapped model pages so the first decode isn't an outlier.
@@ -341,13 +366,16 @@ final class SwipeReplayTests: XCTestCase {
             var typed = ""
             for word in words {
                 defer { typed += (typed.isEmpty ? "" : " ") + word }
-                let letters = word.lowercased().filter { $0 >= "a" && $0 <= "z" }
+                let clitic = language == .french ? word.lastIndex { $0 == "'" || $0 == "\u{2019}" } : nil
+                let swiped = clitic.map { String(word[word.index(after: $0)...]) } ?? word
+                let letters = plain(swiped)
                 guard letters.count >= 2 else { continue } // one-letter words are tapped
                 let stroke = Self.synthesize(Self.route(letters, positions: positions), pitch: pitch, finger: finger, rng: &rng)
                 if Self.recognisedAsSwipe(stroke, keyWidth: width) { result.recognised += 1 } else {
                     result.misses.append("NOT-RECOGNISED \(word) dur=\(String(format: "%.3f", stroke.times.last! - stroke.times.first!))")
                 }
-                let context = KeyboardViewModel.swipeContext(before: typed)
+                let before = clitic.map { typed + (typed.isEmpty ? "" : " ") + word[...$0] } ?? typed
+                let context = KeyboardViewModel.swipeContext(before: before)
                 let t0 = DispatchTime.now().uptimeNanoseconds
                 // As `KeyboardViewModel.handleSwipe`: a split keyboard's swipe is flattened first.
                 let swipe = SwipePlane.flatten(path: stroke.points, times: passTimes ? stroke.times : nil, positions: positions)
@@ -356,7 +384,7 @@ final class SwipeReplayTests: XCTestCase {
                                                 prev2: context.prev2, prev1: context.prev1,
                                                 atSentenceStart: context.atSentenceStart, limit: 3)
                 result.decodeMs.append(Double(DispatchTime.now().uptimeNanoseconds - t0) / 1_000_000)
-                let readings = candidates.map { $0.word.lowercased().filter { $0 >= "a" && $0 <= "z" } }
+                let readings = candidates.map { plain($0.word) }
                 let right = readings.first == letters
                 result.swipes += 1
                 if right { result.top1 += 1 } else {

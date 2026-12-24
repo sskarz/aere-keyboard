@@ -6,9 +6,11 @@ import os
 /// `SwipeDecoder` turns that into words. Trained by this project on people's recorded swipes (`tools/train_swipe/`, which
 /// also documents the file's layout); design and results: docs/research/swipe-typing.md.
 ///
+/// - **For English's letters where English has them, for now** (`knows`): the recordings are all of QWERTY. Other layouts
+///   are decoded by geometry until the network has been measured on them.
 /// - **No keyboard is built in.** The path and the key centres come in the plane `SwipeDecoder` works in (one key pitch
 ///   across, one row down). At each step the network draws a smooth pattern over the plane around the finger, and each key's
-///   score is that pattern at the key's centre. So it reads QWERTY, AZERTY, QWERTZ and the Duo's keyboards alike.
+///   score is that pattern at the key's centre. So one network serves every size, and other layouts need no other network.
 /// - **No frameworks to load.** The weights are one flat file of 16-bit floats, unpacked to about 2.3 MB, multiplied with
 ///   Accelerate on the calling thread.
 /// - **Memory.** Like `NeuralPredictor`: it loads only with `loadHeadroom` free, never while dictating, and goes at a memory
@@ -116,8 +118,6 @@ final class SwipeNetwork: @unchecked Sendable {
     private var network: Network?
     private var state: LoadState = .notLoaded
     private var dictating = false
-    /// The last swipe's reading: with two typing languages both decoders ask about the same one.
-    private var last: (points: [Float], centres: [Float], reading: Reading)?
     private var milliseconds: [Double] = []
 
     /// `SWIPE_NETWORK=0` in the launch environment turns the network off (to compare on the same build).
@@ -176,7 +176,6 @@ final class SwipeNetwork: @unchecked Sendable {
     private func drop(_ newState: LoadState) {
         guard state != .failed else { return }
         network = nil
-        last = nil
         state = newState
     }
 
@@ -252,7 +251,7 @@ final class SwipeNetwork: @unchecked Sendable {
     ///   - x, y: the path in pitches, no point repeated (`SwipeDecoder.decode`).
     ///   - times: seconds at each point, or nil when they mean nothing.
     ///   - keyX, keyY: the centres of a...z in the same plane, NaN for a letter without a key.
-    /// Nil when the network isn't there: not bundled, too little memory, or dictating.
+    /// Nil when the network isn't there (not bundled, too little memory, dictating) or doesn't know the layout.
     func read(x: [Float], y: [Float], times: [Double]?, keyX: [Float], keyY: [Float]) -> Reading? {
         guard url != nil, x.count >= 2, x.count == y.count, keyX.count == 26, keyY.count == 26 else { return nil }
         var minX = Float.infinity, maxX = -Float.infinity, minY = Float.infinity, maxY = -Float.infinity
@@ -260,7 +259,7 @@ final class SwipeNetwork: @unchecked Sendable {
             minX = min(minX, keyX[k]); maxX = max(maxX, keyX[k])
             minY = min(minY, keyY[k]); maxY = max(maxY, keyY[k])
         }
-        guard minX <= maxX else { return nil }
+        guard minX <= maxX, Self.knows(keyX: keyX, keyY: keyY, middleX: (minX + maxX) / 2, middleY: (minY + maxY) / 2) else { return nil }
         let middleX = (minX + maxX) / 2, middleY = (minY + maxY) / 2
         guard let (points, length) = Self.resample(x: x, y: y, times: times, middleX: middleX, middleY: middleY) else { return nil }
         var centres = [Float](repeating: .nan, count: 52)
@@ -270,16 +269,26 @@ final class SwipeNetwork: @unchecked Sendable {
         }
         return lock.withLock {
             guard loadIfNeeded(), let network else { return nil }
-            // (NaN never equals itself: compare the bits.)
-            if let last, last.points == points, last.centres.elementsEqual(centres, by: { $0.bitPattern == $1.bitPattern }) { return last.reading }
             let start = DispatchTime.now().uptimeNanoseconds
             let features = Self.features(points, length: length, timed: times != nil)
             let reading = Self.run(network, features: features, points: points, centres: centres)
             if milliseconds.count >= 256 { milliseconds.removeFirst(128) }
             milliseconds.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
-            last = (points, centres, reading)
             return reading
         }
+    }
+
+    /// Whether every letter is where QWERTY has it, give or take 0.3 of a key: English and Portuguese, not Spanish (its
+    /// home row starts under q), French or German.
+    private static func knows(keyX: [Float], keyY: [Float], middleX: Float, middleY: Float) -> Bool {
+        for (row, (letters, offset)) in [("qwertyuiop", Float(0)), ("asdfghjkl", 0.5), ("zxcvbnm", 1.5)].enumerated() {
+            for (column, letter) in letters.utf8.enumerated() {
+                let k = Int(letter) - 97
+                // From the middle of the box around the keys, which on QWERTY is 4.5 keys right of q and a row down.
+                guard abs(keyX[k] - middleX - (offset + Float(column) - 4.5)) <= 0.3, abs(keyY[k] - middleY - Float(row - 1)) <= 0.3 else { return false }
+            }
+        }
+        return true
     }
 
     /// `points` places equally spaced along the path as x, y (from the keyboard's middle) and seconds, and its length.

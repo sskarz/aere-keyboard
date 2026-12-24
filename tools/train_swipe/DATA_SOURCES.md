@@ -24,12 +24,16 @@ Counted over all rows (2026-12-23):
 | | train | dev | test |
 |---|---|---|---|
 | swipes | 939,550 | 54,269 | 49,970 |
-| sessions (people) | 10,889 | 692 | 697 |
+| sessions | 10,889 | 692 | 697 |
 | sentences | 96,164 | 5,809 | 5,362 |
 
-- **No session is in two splits**, so a test score is about people the network never saw. `prepare.py` stops if that changes.
-- **Some sentences are:** 365 of test's 5,362 (6.8%) and 399 of dev's 5,809 (6.9%) are also in train, and 27 are in both dev
-  and test. `prepare.py` drops the shared ones from training. Almost all *words* are shared, as they would be for any text:
+- **No session is in two splits**, so a test score is about recordings the network never saw. `prepare.py` stops if that
+  changes. Sessions aren't people: the rows don't say whether somebody recorded more than one.
+- **Some sentences are:** 365 of test's 5,362 (6.8%) and 399 of dev's 5,809 (6.9%) are also in train, counting exact copies.
+  `prepare.py` drops those from training, and copies that differ only in case, punctuation or spacing too.
+- **27 sentences are in both dev and test**, and stay: the weights are tuned on dev, so for those the tuning has seen the text
+  (not the swipes) that test scores.
+- **Words:** almost all are shared, as they would be for any text:
   95.9% of the swipes in test are of a word that is somewhere in train.
 - **Against the language model:** its training text (`tools/LANGUAGE_DATA_SOURCES.md`) has no Wikipedia, so the prompts
   shouldn't be in it, but the raw text isn't on this machine and this hasn't been checked sentence by sentence.
