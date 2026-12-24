@@ -378,8 +378,8 @@ final class SwipeNetwork: @unchecked Sendable {
             func block(_ b: Block, rows: Int) {
                 let bytes = c * MemoryLayout<Float>.size
                 for row in 0..<rows {
-                    for (tap, from) in [row - b.dilation, row, row + b.dilation].enumerated() {
-                        let to = taps + (3 * row + tap) * c
+                    for tap in 0..<3 {
+                        let from = row + (tap - 1) * b.dilation, to = taps + (3 * row + tap) * c
                         if from >= 0, from < rows { memcpy(to, x + from * c, bytes) } else { memset(to, 0, bytes) }
                     }
                 }

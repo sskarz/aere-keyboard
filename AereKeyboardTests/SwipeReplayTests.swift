@@ -221,7 +221,8 @@ final class SwipeReplayTests: XCTestCase {
     /// (`FUTO_SWIPE_PATH=<json>`): the one Hex's `SwipeHumanEvalTests` reads, made by Hex's `ios/scripts/eval-futo-swipes.py
     /// fetch`, or one from `tools/train_swipe/make_replay.py`,
     /// with the same unit-grid mapping (x 0...1 over ten columns, y 0...1 over three rows, from q's centre). The previous word
-    /// is the context, and the one before it where the file has it (Hex's and `make_replay.py december` don't). Opt-in. Scored on every one-piece
+    /// is the context, and the one before it where the file has it (Hex's doesn't). Two results: every swipe, and those whose
+    /// word our dictionary has. Opt-in. Scored on every one-piece
     /// layout: people drew these swipes on one, so there is no telling how they would cross a split.
     func testFutoRealHumanSwipes() throws {
         guard let path = ProcessInfo.processInfo.environment["FUTO_SWIPE_PATH"] else { throw XCTSkip("set FUTO_SWIPE_PATH") }
@@ -237,7 +238,7 @@ final class SwipeReplayTests: XCTestCase {
             let colPitch = (pKey.x - q.x) / 9, rowPitch = (z.y - q.y) / 2
             _ = decoder.decode(path: [centers["t"]!, centers["h"]!, centers["e"]!], keyCenters: centers, keyWidth: width)
             var result = Result()
-            var empty = 0
+            var empty = 0, known = 0, knownRight = 0
             for item in corpus.swipes {
                 let n = min(item.x.count, item.y.count, item.t.count)
                 guard n >= 3 else { continue }
@@ -253,7 +254,12 @@ final class SwipeReplayTests: XCTestCase {
                 result.swipes += 1
                 if readings.first == target { result.top1 += 1 }
                 if readings.prefix(3).contains(target) { result.top3 += 1 }
+                if decoder.model.contains(target) || decoder.model.contains(item.word.lowercased()) {
+                    known += 1
+                    if readings.first == target { knownRight += 1 }
+                }
             }
+            print("AERE-FUTO-SUMMARY layout=\(layout.name) in-dictionary=\(known) top1=\(knownRight) (\(String(format: "%.2f", 100 * Double(knownRight) / Double(max(1, known))))%)")
             print("AERE-FUTO-SUMMARY layout=\(layout.name) total=\(result.swipes) top1=\(result.top1) (\(String(format: "%.2f", result.top1Rate * 100))%) top3=\(result.top3) (\(String(format: "%.2f", result.top3Rate * 100))%) empty=\(empty) p50_ms=\(String(format: "%.3f", result.percentile(0.5))) p95_ms=\(String(format: "%.3f", result.percentile(0.95)))")
         }
     }

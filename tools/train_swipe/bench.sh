@@ -2,7 +2,7 @@
 # Builds bench/ (the keyboard's own decoder as a command-line tool, optimised) and runs it. Everything after the two files is
 # passed on; see bench/main.swift.
 #
-#   tools/train_swipe/bench.sh ~/aere-swipe-data/replay/test-5000.json [--network <Swipe.kbswipe>] [options]
+#   tools/train_swipe/bench.sh ~/aere-swipe-data/replay/test-slice.json [--network <Swipe.kbswipe>] [options]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 OUT="${SWIPE_BENCH_DIR:-$HOME/aere-swipe-data/bench}"

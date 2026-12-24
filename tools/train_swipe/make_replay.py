@@ -4,14 +4,13 @@ repository.
 
   M="python -I tools/train_swipe/make_replay.py --data ~/aere-swipe-data/swipe-1"
   $M words     --split dev  --out ~/aere-swipe-data/replay/dev-words.json      [--limit N]
-  $M december  --out ~/aere-swipe-data/replay/test-5000.json --dict AereKeyboard/Resources/en_US.kbdict
+  $M slice     --split test --out ~/aere-swipe-data/replay/test-slice.json   [--count 5000]
   $M sentences --split test --out ~/aere-swipe-data/replay/test-sentences.json --count 300
 
 - `words`: every usable swipe with the two words before it, for tuning (dev) and the final report (test).
-- `december`: the first 5,000 usable swipes of the test split, by the rules of the slice in
-  docs/benchmarks/2026-12-13-typing-on-real-input.md (Hex's ios/scripts/eval-futo-swipes.py, MIT; written anew here). That
-  slice kept only words in Hex's own word list, which isn't on this machine: `--dict` stands in with ours, so a few of the
-  swipes differ. `--vocab words.txt` (one word a line) uses another list.
+- `slice`: a fixed draw from those (5,000 with seed 1), made without looking at any word list. Every decoder is scored on
+  the same one, over all its swipes and over those whose word our dictionary has. It isn't the slice of
+  docs/benchmarks/2026-12-13-typing-on-real-input.md, and its scores can't be set beside that report's.
 - `sentences`: whole sentences by one person with a swipe for every word, for the test against Apple's keyboard
   (SwipeComparisonUITests). One-letter words are taps.
 
@@ -24,7 +23,6 @@ import collections
 import json
 import os
 import random
-import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -38,10 +36,6 @@ MARGIN = 0.5
 
 def plain(word):
     return word.replace("\u2019", "'").strip(PUNCTUATION)
-
-
-def letters(word):
-    return "".join(c for c in word.lower() if "a" <= c <= "z")
 
 
 def context(sentence, index):
@@ -71,50 +65,6 @@ def swipe(record):
 
 def in_range(s):
     return all(-MARGIN <= v <= 1 + MARGIN for v in s["x"] + s["y"])
-
-
-def dictionary(path):
-    """The words of a kbdict (tools/build_language_model.py)."""
-    data = open(path, "rb").read()
-    if data[:4] != b"KBLM":
-        sys.exit(f"{path} is no kbdict")
-    count = struct.unpack_from("<I", data, 8)[0]
-    section = lambda i: struct.unpack_from("<II", data, 48 + 8 * i)
-    offsets = struct.unpack_from(f"<{count + 1}I", data, section(0)[0])
-    start, length = section(1)
-    blob = data[start : start + length]
-    return {blob[offsets[i] : offsets[i + 1]].decode("utf-8") for i in range(count)}
-
-
-def december(rows, words, limit):
-    known = words | {letters(w) for w in words if "'" in w}
-    counts, slots, out = collections.Counter(), set(), []
-    for record in rows:
-        if len(out) >= limit:
-            break
-        counts["read"] += 1
-        if record.get("potentially_invalid_sentence") or record.get("distance", 0) >= NO_DISTANCE + 3 or len(record["data"]) < 3:
-            counts["unusable"] += 1
-            continue
-        slot = (record["session"], record["sentence"], int(record["word_idx"]))
-        if slot in slots:
-            counts["swiped again"] += 1
-            continue
-        slots.add(slot)
-        word = plain(record["word"])
-        if len(letters(word)) < 2:
-            counts["one letter"] += 1
-            continue
-        if word.lower() not in known and letters(word) not in known:
-            counts["not in the word list"] += 1
-            continue
-        s = swipe(record)
-        if not in_range(s):
-            counts["off the keyboard"] += 1
-            continue
-        s["previous2"] = None  # that slice had one word of context
-        out.append(s)
-    return out, counts
 
 
 def every_word(rows, limit):
@@ -162,35 +112,28 @@ def whole_sentences(rows, count, seed):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("kind", choices=("words", "december", "sentences"))
+    ap.add_argument("kind", choices=("words", "slice", "sentences"))
     ap.add_argument("--data", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--split", choices=("dev", "test"), default="test")
     ap.add_argument("--limit", type=int, default=0)
-    ap.add_argument("--count", type=int, default=300)
+    ap.add_argument("--count", type=int, default=0, help="5000 swipes for slice, 300 sentences")
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--dict")
-    ap.add_argument("--vocab")
     a = ap.parse_args()
-    split = "test" if a.kind == "december" else a.split
-    rows = common.rows(os.path.join(os.path.expanduser(a.data), split + ".jsonl"))
+    rows = common.rows(os.path.join(os.path.expanduser(a.data), a.split + ".jsonl"))
     if a.kind == "words":
         found, counts = every_word(rows, a.limit)
-    elif a.kind == "december":
-        if a.vocab:
-            words = {line.strip().lower() for line in open(os.path.expanduser(a.vocab), encoding="utf-8") if line.strip()}
-        elif a.dict:
-            words = dictionary(a.dict)
-        else:
-            ap.error("december needs --dict or --vocab")
-        found, counts = december(rows, words, a.limit or 5000)
+    elif a.kind == "slice":
+        found, counts = every_word(rows, 0)
+        chosen = random.Random(a.seed).sample(range(len(found)), min(a.count or 5000, len(found)))
+        found = [found[i] for i in sorted(chosen)]
     else:
-        found, counts = whole_sentences(rows, a.count, a.seed)
+        found, counts = whole_sentences(rows, a.count or 300, a.seed)
     out = os.path.expanduser(a.out)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     name = "sentences" if a.kind == "sentences" else "swipes"
     with open(out, "w", encoding="utf-8") as file:
-        json.dump({"dataset": "futo-org/swipe.futo.org swipe-1, MIT", "split": split, "counts": counts, name: found}, file,
+        json.dump({"dataset": "futo-org/swipe.futo.org swipe-1, MIT", "split": a.split, "counts": counts, name: found}, file,
                   separators=(",", ":"))
     print(f"{len(found)} {name} -> {out}", json.dumps(counts))
 

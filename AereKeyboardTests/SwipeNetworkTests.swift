@@ -141,7 +141,7 @@ final class SwipeNetworkTests: XCTestCase {
         backedOff.unload(backOff: true)
         var centers: [Character: CGPoint] = [:]
         for k in 0..<26 { centers[Character(UnicodeScalar(UInt8(97 + k)))] = CGPoint(x: 20 + 40 * CGFloat(qwerty.x[k]), y: 28 + 56 * CGFloat(qwerty.y[k])) }
-        for word in ["the", "hello", "keyboard", "good", "tired"] {
+        for word in ["the", "hello", "keyboard", "good", "world"] {
             let corners = keys(of: word).map { centers[Character(UnicodeScalar(UInt8(97 + $0)))]! }
             let path = zip(corners, corners.dropFirst()).flatMap { a, b in
                 (0..<8).map { CGPoint(x: a.x + (b.x - a.x) * CGFloat($0) / 8, y: a.y + (b.y - a.y) * CGFloat($0) / 8) }

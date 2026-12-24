@@ -171,8 +171,8 @@ at each key, or at none. A word costs -ln P(its keys | path), summed over every 
 
 **In the decoder.** The candidate search is the same, with wider limits (`Parameters.withNetwork`). A candidate costs the
 network's cost, plus our language model's with two words of context, plus a small share of today's geometry. Without the network
-the decoder runs as before. One thing changed for it too: key and row pitch are now read from the key centres
-(`SwipePlane.pitches`) instead of from q's distance to w and a, which are in different rows on AZERTY.
+the decoder runs as before, to the bit, on QWERTY and QWERTZ. On AZERTY it changed too: q, w and a are in other rows there, so
+key and row pitch are now measured from neighbouring keys (`SwipePlane.pitches`).
 
 **What holds the two sides together.** `export.py` writes made-up swipes with the features, probabilities and word costs
 computed in Python, and `SwipeNetworkTests` checks that Swift gets the same.
@@ -185,9 +185,9 @@ Apple's keyboard and ours on the same device, and `score_replay.py` compares the
 draw straight lines, so the test calls the private event classes beneath it (UI test target only).
 
 **The data's limits.** Everyone in the recordings swiped English on a one-piece QWERTY phone keyboard, so AZERTY, QWERTZ and the
-unfolded Duo are tested with our synthetic finger or the same paths laid over other sizes. The 5,000 swipes of the December report
-were picked with Hex's word list. `make_replay.py december` follows the same rules with ours, so its slice is close to that one
-but not identical.
+unfolded Duo are tested with our synthetic finger or the same paths laid over other sizes. Results are reported
+on 5,000 swipes drawn from the test split with our own seed and no word list (`make_replay.py slice`), over all of them and over
+those whose word is in our dictionary. That is a different test from the December report's, so the numbers can't be compared.
 
 ## 4. What's left
 

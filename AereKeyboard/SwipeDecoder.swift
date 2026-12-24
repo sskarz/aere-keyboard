@@ -192,15 +192,22 @@ final class SwipeDecoder: @unchecked Sendable {
     ///   - path: raw touch points in view coordinates.
     ///   - times: optional `UITouch.timestamp` of each point; pauses then count as evidence.
     ///   - keyCenters: centres of letter keys (lowercase a-z) in the same coordinates.
-    ///   - keyWidth: letter key pitch in points, for centres that don't show it (the pitches are read from the centres).
+    ///   - keyWidth: letter key pitch in points, from q to w (measured from the centres where a layout has them in different rows).
     func decode(path rawPath: [CGPoint], times: [TimeInterval]? = nil, keyCenters: [Character: CGPoint],
                 keyWidth: CGFloat, prev2: String? = nil, prev1: String? = nil, atSentenceStart: Bool = false,
                 limit: Int = 3) -> [Candidate] {
         var p = parameters
         guard rawPath.count >= 2, keyWidth > 0, limit > 0, p.samples >= 4 else { return [] }
         let n = p.samples
-        let pitches = SwipePlane.pitches(of: keyCenters) ?? CGSize(width: keyWidth, height: keyWidth)
-        let unitX = Float(pitches.width), unitY = Float(pitches.height)
+        // One key across and one row down. With q, w and a where QWERTY and QWERTZ have them, a's distance below q is the row
+        // pitch and `keyWidth` (q to w) the key's; elsewhere (AZERTY) both are measured from neighbouring keys.
+        let units: CGSize = {
+            if let q = keyCenters["q"], let w = keyCenters["w"], let a = keyCenters["a"], abs(w.y - q.y) < 4, a.y - q.y > keyWidth * 0.5 {
+                return CGSize(width: keyWidth, height: a.y - q.y)
+            }
+            return SwipePlane.pitches(of: keyCenters) ?? CGSize(width: keyWidth, height: keyWidth)
+        }()
+        let unitX = Float(units.width), unitY = Float(units.height)
 
         // Key centres in pitches, indexed a=0...z=25.
         var kx = [Float](repeating: .nan, count: 26), ky = [Float](repeating: .nan, count: 26)
@@ -268,8 +275,11 @@ final class SwipeDecoder: @unchecked Sendable {
         let minLen = p.minLengthRatio * gestureLength, maxLen = p.maxLengthRatio * gestureLength
         let rareCasedCost = p.rareCasedCost, rareCasedLogProb = p.rareCasedLogProb, lmWeight = p.lmWeight
         let unicode = model.keysAreUnicode
-        let nearRadius = p.nearRadius, letterCost = p.letterCost, locationWeight = p.locationWeight
+        let nearRadius = p.nearRadius, letterCost = p.letterCost
+        // The geometry's share is folded into its weights, and the network's terms are added last as zeros without one: the
+        // sums then round exactly as they did before there was a network.
         let geometryShare = p.geometryShare, networkWeight = p.networkWeight
+        let locationWeight = geometryShare * p.locationWeight, shapeWeight = geometryShare * p.shapeWeight
         // Hot loop over thousands of words: raw buffers and scalar captures keep it cheap even unoptimised.
         let seq = UnsafeMutablePointer<Int>.allocate(capacity: 48)
         let nearP = UnsafeMutablePointer<Float>.allocate(capacity: 26)
@@ -283,7 +293,7 @@ final class SwipeDecoder: @unchecked Sendable {
             let fc = Character(UnicodeScalar(UInt8(97 + f)))
             for (l, _) in ends {
                 let lc = Character(UnicodeScalar(UInt8(97 + l)))
-                let fixed = startCost[f] + endCost[l]
+                let fixed = geometryShare * (startCost[f] + endCost[l])
                 model.forEachCandidate(first: fc, last: lc, lengthRange: 1...40) { id, letters in
                     // Keys of the word, repeats collapsed; every key near the path.
                     let packed: (count: Int, squares: Float) = model.withKeyBytes(of: id) { bytes in
@@ -332,8 +342,8 @@ final class SwipeDecoder: @unchecked Sendable {
                         extra = rareCasedCost
                     }
                     ids.append(id); letterCounts.append(letters); lms.append(0); rares.append(extra); lengths.append(length)
-                    rough.append(geometryShare * (fixed + locationWeight * packed.squares / Float(count))
-                                 + networkWeight * keyCost - lmWeight * unigram + extra + letterCost * Float(letters))
+                    rough.append(fixed - lmWeight * unigram + extra + letterCost * Float(letters)
+                                 + locationWeight * packed.squares / Float(count) + networkWeight * keyCost)
                     for j in 0..<count { sequence.append(seq[j]) }
                     offsets.append(sequence.count)
                 }
@@ -390,7 +400,7 @@ final class SwipeDecoder: @unchecked Sendable {
         for c in pool {
             _ = template(c)
             let loc = Self.meanSquaredDistance(ixP, iyP, sxP, syP, n)
-            quick.append((c, fixedCost(c) + p.geometryShare * (p.locationWeight * loc + p.shapeWeight * Self.shapeDistance(shxP, shyP, ixP, iyP, n))))
+            quick.append((c, fixedCost(c) + locationWeight * loc + shapeWeight * Self.shapeDistance(shxP, shyP, ixP, iyP, n)))
         }
         quick.sort { $0.cost < $1.cost || ($0.cost == $1.cost && $0.c < $1.c) }
 
@@ -408,7 +418,7 @@ final class SwipeDecoder: @unchecked Sendable {
                 ev = Self.evidenceCost(vxP, vyP, count: m, evidence: evidence, timed: timed, parameters: p,
                                        rowA: &evA, rowB: &evB)
             }
-            final.append((ids[c], fixedCost(c) + p.geometryShare * (p.locationWeight * loc + p.shapeWeight * shape + ev)))
+            final.append((ids[c], fixedCost(c) + locationWeight * loc + shapeWeight * shape + geometryShare * ev))
         }
         final.sort { $0.cost < $1.cost || ($0.cost == $1.cost && $0.id < $1.id) }
 
