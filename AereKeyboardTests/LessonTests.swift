@@ -193,10 +193,10 @@ final class LessonCatalogTests: XCTestCase {
         AppGroupConfig.emojiSuggestionsEnabled = false
         XCTAssertFalse(LessonCatalog.emojiMeaning.feature.isAvailable, "meaning needs Emoji Suggestions")
 
-        // Flicks: only where they're on for this screen (the unfolded Duo by default, off on iPhone and closed).
+        // Flicks: only where they're on for this screen (off everywhere by default).
         let wide = DeviceModel.isUnfolded
         AppGroupConfig.keyFlickPreference = KeyFlickPreference()
-        XCTAssertEqual(LessonCatalog.keyFlicks.feature.isAvailable, wide, "the defaults")
+        XCTAssertFalse(LessonCatalog.keyFlicks.feature.isAvailable, "the defaults")
         AppGroupConfig.keyFlickPreference = KeyFlickPreference(unfolded: !wide, phone: wide)
         XCTAssertFalse(LessonCatalog.keyFlicks.feature.isAvailable, "off for this screen")
         AppGroupConfig.keyFlickPreference = KeyFlickPreference(unfolded: wide, phone: !wide)

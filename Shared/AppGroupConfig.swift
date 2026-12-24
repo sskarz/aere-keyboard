@@ -367,9 +367,10 @@ public enum AppGroupConfig {
     }
 
     /// What a per-orientation split setting reads as: its own stored value, else the old single setting (so an update
-    /// keeps what the person chose), else split (the default before and after per-orientation split).
-    public static func resolvedSplitPreference(stored: Bool?, legacy: Bool?) -> Bool {
-        stored ?? legacy ?? true
+    /// keeps what the person chose), else split in landscape and full in portrait. Apple's keyboard never splits in portrait,
+    /// and split there makes the keys a quarter smaller (it was the default until December 2026).
+    public static func resolvedSplitPreference(stored: Bool?, legacy: Bool?, orientation: WideKeyboardOrientation) -> Bool {
+        stored ?? legacy ?? (orientation == .landscape)
     }
 
     /// Thumb-friendly split keys on the unfolded iPhone Duo's inner display while it's in landscape.
@@ -387,7 +388,7 @@ public enum AppGroupConfig {
     /// The split setting for one orientation of the unfolded (wide) keyboard.
     public static func splitKeyboard(for orientation: WideKeyboardOrientation) -> Bool {
         resolvedSplitPreference(stored: defaults.object(forKey: splitKey(orientation)) as? Bool,
-                                legacy: legacySplitKeyboardEnabled)
+                                legacy: legacySplitKeyboardEnabled, orientation: orientation)
     }
 
     public static func setSplitKeyboard(_ enabled: Bool, for orientation: WideKeyboardOrientation) {

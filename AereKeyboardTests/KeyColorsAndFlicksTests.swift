@@ -68,11 +68,13 @@ final class KeyColorsAndFlicksTests: XCTestCase {
 
     // MARK: - Key colours: the grid
 
-    private func grid(width: CGFloat = 402, colors: KeyColorTheme = .standard, flicks: KeyFlickPreference? = nil) -> NativeKeyboardGridView {
+    /// Flicks are on when unfolded here, as someone who turned them on has them (they are off by default).
+    private func grid(width: CGFloat = 402, colors: KeyColorTheme = .standard,
+                      flicks: KeyFlickPreference = KeyFlickPreference(unfolded: true, phone: false)) -> NativeKeyboardGridView {
         let m = KeyboardLayoutMetrics.resolve(width: width, showNumberRow: false, splitEnabled: true)
         let g = NativeKeyboardGridView(frame: CGRect(x: 0, y: 0, width: width, height: m.gridHeight))
         g.keysConfig.keyColors = colors
-        if let flicks { g.keysConfig.keyFlicks = flicks }
+        g.keysConfig.keyFlicks = flicks
         g.layoutIfNeeded()
         return g
     }
@@ -227,12 +229,14 @@ final class KeyColorsAndFlicksTests: XCTestCase {
         }
     }
 
-    func testFlicksAreOnByDefaultUnfoldedOnly() {
+    func testFlicksAreOffByDefaultAndKeepWhatWasChosen() {
         AppGroupConfig.defaults.removeObject(forKey: "keyboard.keyFlicks.unfolded")
         AppGroupConfig.defaults.removeObject(forKey: "keyboard.keyFlicks.phone")
         let pref = AppGroupConfig.keyFlickPreference
-        XCTAssertTrue(pref.isOn(wide: true))
+        XCTAssertFalse(pref.isOn(wide: true))
         XCTAssertFalse(pref.isOn(wide: false))
+        AppGroupConfig.keyFlickPreference = KeyFlickPreference(unfolded: true, phone: false)
+        XCTAssertTrue(AppGroupConfig.keyFlickPreference.isOn(wide: true), "turned on in Settings")
         AppGroupConfig.keyFlickPreference = KeyFlickPreference(unfolded: false, phone: true)
         XCTAssertEqual(AppGroupConfig.keyFlickPreference, KeyFlickPreference(unfolded: false, phone: true))
     }
@@ -283,7 +287,7 @@ final class KeyColorsAndFlicksTests: XCTestCase {
 
     // MARK: - Key flicks: the grid
 
-    func testFlicksShowUnfoldedByDefaultAndNotOnPhones() throws {
+    func testFlicksShowWhereTheyAreTurnedOn() throws {
         let wide = grid(width: 800)
         XCTAssertEqual(wide.flickCharacter(for: "e"), "3")
         let e = try XCTUnwrap(caps(wide).first { $0.kind.letter == "e" })
@@ -295,7 +299,7 @@ final class KeyColorsAndFlicksTests: XCTestCase {
         XCTAssertNil(closed.flickCharacter(for: "e"))
         let phoneOn = grid(width: 402, flicks: KeyFlickPreference(unfolded: true, phone: true))
         XCTAssertEqual(phoneOn.flickCharacter(for: "m"), ":")
-        let wideOff = grid(width: 800, flicks: KeyFlickPreference(unfolded: false, phone: false))
+        let wideOff = grid(width: 800, flicks: KeyFlickPreference()) // the default
         XCTAssertNil(wideOff.flickCharacter(for: "e"))
     }
 
