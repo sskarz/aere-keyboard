@@ -127,6 +127,20 @@ final class KeyboardLayoutMatrixTests: XCTestCase {
         }
     }
 
+    /// Unfolded a pressed letter shows as a tile above its key; elsewhere as the iPhone's callout that includes the key.
+    func testPressedLetterIsATileOnlyWhenUnfolded() throws {
+        for layout in KeyboardTestLayout.all {
+            let grid = layout.makeGrid()
+            let popup = try XCTUnwrap(grid.subviews.compactMap { $0 as? KeyPopupView }.first)
+            let m = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind.letter == "m" }?.visualFrame)
+            popup.showSingle(text: "m", above: m, containerWidth: grid.bounds.width, minY: -60, fontSize: 32, keyRadius: 8,
+                             isDarkMode: false)
+            let shape = try XCTUnwrap(popup.layer.sublayers?.compactMap { $0 as? CAShapeLayer }.first?.path)
+            let bottom = popup.frame.minY + shape.boundingBoxOfPath.maxY
+            XCTAssertEqual(bottom, grid.metrics.isWide ? m.minY - 3 : m.maxY, accuracy: 0.5, layout.name)
+        }
+    }
+
     /// One grid taken through every layout in turn ends each time with the keys a new grid would have.
     func testAGridMovedBetweenLayoutsMatchesANewOne() {
         let grid = KeyboardTestLayout.duoClosed.makeGrid()

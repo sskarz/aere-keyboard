@@ -531,6 +531,10 @@ final class KeyPopupView: UIView {
         }
     }
 
+    /// The unfolded iPhone Duo: a pressed letter shows as a tile of its own above the key, as on Apple's keyboard there
+    /// (measured, docs/research/apple-keyboard-geometry.md), not as the iPhone's callout grown out of the key.
+    var showsLetterAsTile = false
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
@@ -616,7 +620,8 @@ final class KeyPopupView: UIView {
         bubbleHeight: CGFloat,
         containerWidth: CGFloat,
         minY: CGFloat,
-        keyRadius: CGFloat
+        keyRadius: CGFloat,
+        asTile: Bool = false
     ) -> CGRect {
         let bubbleW = min(bubbleWidth, containerWidth - 4)
         var bubbleX = keyFrame.midX - bubbleW / 2
@@ -631,7 +636,9 @@ final class KeyPopupView: UIView {
         let bubble = bubbleGrid.offsetBy(dx: -frame.minX, dy: -frame.minY)
         let key = keyFrame.offsetBy(dx: -frame.minX, dy: -frame.minY)
         let path: CGPath
-        if keyColors != nil {
+        if asTile {
+            path = UIBezierPath(roundedRect: bubble, cornerRadius: 12).cgPath
+        } else if keyColors != nil {
             // Hand-drawn edge, cached per callout geometry (a key's callout is built on its first press only).
             let r = { (v: CGFloat) in Int((v * 2).rounded()) }
             let cacheKey = "\(r(bubble.minX)),\(r(bubble.minY)),\(r(bubble.width)),\(r(bubble.height))|\(r(key.minX)),\(r(key.minY)),\(r(key.width)),\(r(key.height))|\(r(keyRadius))"
@@ -662,18 +669,20 @@ final class KeyPopupView: UIView {
         applyShapeColors(isDarkMode: isDarkMode)
 
         singleLabel.textColor = keyColors?.colors(dark: isDarkMode).labelColor ?? NativeKeyboardPalette.label(dark: isDarkMode)
-        singleLabel.font = .systemFont(ofSize: fontSize, weight: .light)
+        let asTile = showsLetterAsTile && keyColors == nil
+        singleLabel.font = .systemFont(ofSize: fontSize, weight: asTile ? .regular : .light)
         singleLabel.text = text
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let bubble = layoutCallout(
             keyFrame: keyFrame,
-            bubbleWidth: keyFrame.width + 2 * 11,
-            bubbleHeight: max(48, keyFrame.height * 1.12),
+            bubbleWidth: keyFrame.width + 2 * (asTile ? 12 : 11),
+            bubbleHeight: asTile ? 70 : max(48, keyFrame.height * 1.12),
             containerWidth: containerWidth,
             minY: minY,
-            keyRadius: keyRadius
+            keyRadius: keyRadius,
+            asTile: asTile
         )
         CATransaction.commit()
         singleLabel.frame = bubble.insetBy(dx: 2, dy: 2).offsetBy(dx: 0, dy: 1)

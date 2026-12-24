@@ -518,6 +518,7 @@ final class NativeKeyboardGridView: UIView {
         layoutOneHandedRail(keyArea: keyArea)
         let palette = keyColorPalette
         popupView.keyColors = palette
+        popupView.showsLetterAsTile = metrics.isWide
         for item in keyItems {
             let cap = KeycapView(kind: item.kind, cornerRadius: metrics.keyCornerRadius, isGhost: item.isGhost,
                                  keyColors: palette)
@@ -1420,8 +1421,10 @@ final class NativeKeyboardGridView: UIView {
         var bestIdx: Int?
         var bestDistSq: CGFloat = isSplitActive ? (4 * 4) : .greatestFiniteMagnitude
         for (idx, item) in keyItems.enumerated() {
-            let clampedX = min(max(point.x, item.hitFrame.minX), item.hitFrame.maxX)
-            let clampedY = min(max(point.y, item.hitFrame.minY), item.hitFrame.maxY)
+            // The channel's margin is the same on both sides, though a key's area reaches further right than left.
+            let area = isSplitActive ? item.visualFrame.insetBy(dx: -metrics.keyGap / 2, dy: -metrics.rowGap / 2) : item.hitFrame
+            let clampedX = min(max(point.x, area.minX), area.maxX)
+            let clampedY = min(max(point.y, area.minY), area.maxY)
             let dx = point.x - clampedX
             let dy = point.y - clampedY
             let distSq = dx * dx + dy * dy

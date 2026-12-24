@@ -61,9 +61,14 @@ mic 744.7–796.3 | return 796.3–874. So 123 is as wide as the globe when the 
 near t (its area ends at 368) and the right one starts near y (589), not under the inner g. Aere has no mic key: its
 right space reaches return. Neither the split nor the full keyboard shows flick hints on the letters.
 
-Rows, from taps 3pt apart straight down from g to v: g up to y 554, v from y 558. The border is the lower key's top
-edge (557.7), not the middle of the gap (about 550), so the whole gap belongs to the key above it. The same between m
-and the row below: m up to 606, the lower key from 609 (its area starts at 609.3).
+Where keys meet, from taps 3-5pt apart (split and full, landscape and portrait) and the frames against the faces: a
+key's area starts 1pt above its face and 1.65pt left of it, so nearly all of a gap belongs to the key above and to the
+key on the left (g ends at 557.7 where v's face starts at 558.7; d ends at 282.7, f's face starts at 284.3).
+
+A pressed letter unfolded: a separate tile 12pt wider than the key on each side, about 70pt tall (68 in portrait),
+corners about 12, 3pt above the key, which turns grey and keeps its letter. Pulling a letter down types no symbol: up to
+30pt it is the letter; 45pt down, k typed m, the key then under the finger. Swipe typing works on the full keyboard in
+both orientations; on the split one, words that cross the halves (hello, people, keyboard) typed nothing.
 
 ### Regular iPhones in landscape
 
