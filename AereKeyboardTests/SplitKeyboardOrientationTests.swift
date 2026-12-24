@@ -39,19 +39,30 @@ final class SplitKeyboardOrientationTests: XCTestCase {
 
     // MARK: - Stored preferences and migration
 
-    func testResolvedPreferenceUsesStoredThenLegacyThenSplit() {
-        XCTAssertTrue(AppGroupConfig.resolvedSplitPreference(stored: nil, legacy: nil), "new install: split")
-        XCTAssertFalse(AppGroupConfig.resolvedSplitPreference(stored: nil, legacy: false), "turned off before: stays off")
-        XCTAssertTrue(AppGroupConfig.resolvedSplitPreference(stored: nil, legacy: true))
-        XCTAssertFalse(AppGroupConfig.resolvedSplitPreference(stored: false, legacy: true), "its own value wins")
-        XCTAssertTrue(AppGroupConfig.resolvedSplitPreference(stored: true, legacy: false))
+    func testResolvedPreferenceUsesStoredThenLegacyThenFull() {
+        func resolved(_ stored: Bool?, _ legacy: Bool?, _ orientation: WideKeyboardOrientation) -> Bool {
+            AppGroupConfig.resolvedSplitPreference(stored: stored, legacy: legacy, orientation: orientation)
+        }
+        for orientation in WideKeyboardOrientation.allCases {
+            XCTAssertFalse(resolved(nil, nil, orientation), "new install: full, as Apple's keyboard opens")
+            XCTAssertFalse(resolved(nil, false, orientation), "turned off before: stays off")
+            XCTAssertTrue(resolved(nil, true, orientation), "turned on before: stays on")
+            XCTAssertFalse(resolved(false, true, orientation), "its own value wins")
+            XCTAssertTrue(resolved(true, false, orientation))
+        }
     }
 
-    func testNeverSetDefaultsToSplitInBothOrientations() {
+    func testNeverSetDefaultsToFullInBothOrientations() {
         clearSplitStorage()
         XCTAssertNil(AppGroupConfig.legacySplitKeyboardEnabled)
-        XCTAssertTrue(AppGroupConfig.splitKeyboardLandscape)
-        XCTAssertTrue(AppGroupConfig.splitKeyboardPortrait)
+        XCTAssertFalse(AppGroupConfig.splitKeyboardLandscape)
+        XCTAssertFalse(AppGroupConfig.splitKeyboardPortrait)
+        XCTAssertEqual(AppGroupConfig.splitKeyboardPreferences, SplitKeyboardPreferences(landscape: false, portrait: false))
+    }
+
+    func testOldSingleSettingThatWasOnKeepsBothOrientationsSplit() {
+        clearSplitStorage()
+        AppGroupConfig.defaults.set(true, forKey: "keyboard.splitKeyboardEnabled")
         XCTAssertEqual(AppGroupConfig.splitKeyboardPreferences, SplitKeyboardPreferences(landscape: true, portrait: true))
     }
 

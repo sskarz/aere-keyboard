@@ -6,7 +6,7 @@ Two keyboard features, both in Settings › Layout:
   just not the background". A small palette of key colours, drawn with Aere's hand-drawn ink edges and hatched
   shadow. Off by default; the iPhone look is unchanged, byte for byte.
 - **Key Flicks**: pull a letter key down to type the number or symbol drawn small above its letter, as on the docked
-  iPad keyboard. Ported from Hex. On by default on the unfolded iPhone Duo, off on iPhone and the closed Duo.
+  iPad keyboard. Ported from Hex. Off by default everywhere (until December 2026 on when unfolded).
 
 Branch `feat/hp-w3-keys`. Review images: `docs/research/key-colors/`.
 
@@ -119,7 +119,8 @@ adding its rows there** (and setting `NativeKeyboardGridView.flickLayout`); `Key
 The key is the one the touch went down on, as the probabilistic hit test resolved it (Aere's keys never slide to a
 neighbour); delete, space (trackpad) and the 123/shift press-and-slide never flick.
 
-Defaults (`KeyFlickPreference`, `Shared/KeyFlickSettings.swift`): on when unfolded, off on iPhone and the closed Duo.
+Defaults (`KeyFlickPreference`, `Shared/KeyFlickSettings.swift`): off everywhere since December 2026
+(Apple's keyboard has no flicks on any iPhone, the unfolded Duo included). Before that they were on when unfolded.
 Layout › **Key Flicks** shows "When Unfolded" and "When Closed" on the Duo, one switch on other iPhones.
 
 ## Measurements

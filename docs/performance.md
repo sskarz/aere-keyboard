@@ -308,7 +308,7 @@ language for the whole process, like English's; a language that is no longer ena
 | `engine.suggestions/keystroke` | 0.044–0.045 ms | 0.042–0.045 ms |
 | `viewModel.characterTap` | 0.004–0.005 ms | 0.007–0.008 ms (the language routing; 3 µs) |
 | `viewModel.spaceTap(personal 4000, cold)` | 0.76–0.90 ms | 0.79–0.84 ms |
-| `grid.relayout(fold/unfold)` | 2.49–2.72 ms | 3.33–3.36 ms: key flicks' labels, on by default unfolded (flicks off: 2.36–2.49 ms) |
+| `grid.relayout(fold/unfold)` | 2.49–2.72 ms | 3.33–3.36 ms: key flicks' labels, then on by default unfolded (flicks off: 2.36–2.49 ms) |
 | `controller.loadView+viewDidLoad` | 4.3–5.5 ms | 4.6–5.9 ms (noise; overlapping) |
 | `feedback.keyTap` / `selectionTick` (same harness on both) | 0.076–0.087 / 0.213–0.224 ms | 0.076–0.112 / 0.239–0.241 ms |
 | `dictation.format` | 1.24–1.30 ms | 1.35–1.37 ms (per-language routing) |

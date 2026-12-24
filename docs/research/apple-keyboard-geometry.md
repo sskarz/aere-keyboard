@@ -20,8 +20,10 @@ Earlier measurements (closed Duo, split unfolded Duo, portrait iPhones): `docs/n
   (`measure <png> 3 <yStartPx> 250`). At 3x a value is good to 1/3pt; alternating 55.0 / 55.33 widths are pixel
   snapping of a 55.2pt key.
 - The visible keyboard top is the platter's top edge, scanned up a column clear of the suggestions.
-- Apple's split on the unfolded Duo: Apple splits in landscape by default. Its full-size landscape keyboard came
-  from turning the split off in `com.apple.keyboard.preferences` (`KeyboardShouldSplitInDefaultContext = NO`,
+- Apple's split on the unfolded Duo: on a fresh iOS 27.3 simulator with no keyboard setting touched (2026-12-23) the
+  keyboard is full in both orientations; with the split on, landscape splits and portrait stays full. (These notes
+  said before that landscape splits by default. Not checked on a real iPhone Duo.) The full-size landscape keyboard
+  measured here came from turning the split off in `com.apple.keyboard.preferences` (`KeyboardShouldSplitInDefaultContext = NO`,
   `UIKeyboardPersistentSplitProgress = 0`); `KeyboardAllowPaddle` alone doesn't merge it. Portrait is always full.
 - iPhone 17 and iPhone 17 Pro have the same 402 x 874 screen in the iOS 27.3 simulator, and their keyboards
   measured identical. The iPhone 17 Pro Max (440 x 956) was measured too, as a different size.
@@ -50,6 +52,24 @@ Earlier measurements (closed Duo, split unfolded Duo, portrait iPhones): `docs/n
 | Glyphs | "l" 18.67 tall, "x" 11.67 x 13.67, "123" 27 x 13.33 | "l" 19.0, "x" 12 x 14, "123" 25.33 x 12.33 |
 
 With the emoji keyboard added, Apple's 123 shrinks to the globe's width; return keeps its width.
+
+### iPhone Duo unfolded, landscape, split (2026-12-23)
+
+Bottom row with the emoji keyboard on, touch areas from the accessibility frames (screen points; a face is about 5 in
+from each side): 123 83–134.7 | globe 134.7–186.7 | emoji 186.7–238.3 | space 238.3–365 || space 586–744.7 |
+mic 744.7–796.3 | return 796.3–874. So 123 is as wide as the globe when the emoji key is there, the left space ends
+near t (its area ends at 368) and the right one starts near y (589), not under the inner g. Aere has no mic key: its
+right space reaches return. Neither the split nor the full keyboard shows flick hints on the letters.
+
+Where keys meet, from taps 3-5pt apart (split and full, landscape and portrait) and the frames against the faces: a
+key's area starts 1pt above its face and 1.65pt left of it, so nearly all of a gap belongs to the key above and to the
+key on the left (g ends at 557.7 where v's face starts at 558.7; d ends at 282.7, f's face starts at 284.3).
+
+A pressed letter unfolded: a separate tile 12pt wider than the key on each side, about 70pt tall (68 in portrait),
+corners about 12, 3pt above the key, which keeps its letter and turns rgb(230,230,230) (dark: 107), hardly darker than the
+keyboard; the tile is white (dark: 80). Pressed space, shift and return are rgb(197,197,200) (dark: 131). Pulling a letter down types no symbol: up to
+30pt it is the letter; 45pt down, k typed m, the key then under the finger. Swipe typing works on the full keyboard in
+both orientations; on the split one, words that cross the halves (hello, people, keyboard) typed nothing.
 
 ### Regular iPhones in landscape
 
@@ -123,6 +143,8 @@ Screenshots (cropped to the keyboard, 2x): `docs/research/apple-keyboard-geometr
 `iphone17pro-landscape`, `iphone17promax-landscape` and `iphone17-portrait` (no change). Apple's Duo
 screenshots were taken without the emoji keyboard (123 | globe | space | mic | return); Aere's show globe and
 emoji, so their 123 is Apple's emoji-keyboard width.
+`duo-unfolded-landscape-full-4-pressed-aere-left-apple-right.png` shows a held m (light and dark) and space, and
+`duo-unfolded-landscape-split-4-aere-typing.png` the split keyboard with its suggestions.
 
 ## What Aere does now (`KeyboardLayoutMetrics`, `NativeKeyboardGridView`)
 

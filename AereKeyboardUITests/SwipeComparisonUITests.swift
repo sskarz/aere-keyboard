@@ -198,7 +198,7 @@ final class SwipeComparisonUITests: XCTestCase {
             turn(app)
             XCTAssertTrue(live.waitForKeys(), "Aere's keyboard must appear")
             let frames = try XCTUnwrap(live.frames())
-            try XCTSkipIf(frames.key("g.2") != nil, "nobody recorded swipes on a split keyboard: turn the split off")
+            try XCTSkipIf(live.isSplit() == true, "nobody recorded swipes on a split keyboard: choose Full in the ••• menu")
             for letter in KeyboardFrames.letters { letters[Character(letter)] = frames.key(letter).map { CGPoint(x: $0.midX, y: $0.midY) } }
             space = try XCTUnwrap(frames.key("space").map { CGPoint(x: $0.midX, y: $0.midY) })
         } else {

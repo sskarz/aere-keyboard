@@ -375,12 +375,12 @@ final class BottomRowLayoutTests: XCTestCase {
         XCTAssertEqual(order, [.pageToggle, .globe, comma, .space(isRightHalf: false), .space(isRightHalf: true),
                                .emoji, period, .returnKey])
         XCTAssertEqual(try frame(open, .pageToggle).minX + ox, 85, accuracy: 0.5)
-        XCTAssertEqual(try frame(open, .globe).minX + ox, 162.67, accuracy: 0.5, "Apple's globe position")
+        XCTAssertEqual(try frame(open, .globe).minX + ox, 136.67, accuracy: 0.5, "Apple's globe position with three keys there")
         XCTAssertEqual(try frame(open, comma).width, o.splitUtilityKeyWidth, accuracy: 0.01)
-        XCTAssertEqual(try frame(open, .space(isRightHalf: false)).maxX, o.splitLeftRow2MaxX, accuracy: 0.01,
-                       "left half ends under G")
-        XCTAssertEqual(try frame(open, .space(isRightHalf: true)).minX, o.splitRightRow2MinX, accuracy: 0.01,
-                       "right half starts under the second G")
+        XCTAssertEqual(try frame(open, .space(isRightHalf: false)).maxX, o.splitLeftRow1MaxX, accuracy: 0.01,
+                       "left half ends under T")
+        XCTAssertEqual(try frame(open, .space(isRightHalf: true)).minX, o.splitRightRow1MinX, accuracy: 0.01,
+                       "right half starts under Y")
         XCTAssertEqual(try frame(open, .returnKey).maxX + ox, 866, accuracy: 0.5)
         XCTAssertEqual(try frame(open, .emoji).maxX + o.keyGap, try frame(open, period).minX, accuracy: 0.01)
         for item in open.renderedKeyFrames.suffix(8) {

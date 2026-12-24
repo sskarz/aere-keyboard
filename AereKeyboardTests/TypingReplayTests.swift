@@ -101,6 +101,11 @@ final class TypingReplayTests: XCTestCase {
         /// Spaces the thumb skipped, and how many of those word pairs still came out as two right words.
         var missedSpaces = 0
         var missedSpacesSplit = 0
+        /// `replayLive` only: spaces tapped, those aimed at the right half of a split space bar, and those that came down
+        /// outside every space key's touch area.
+        var spaceTaps = 0
+        var rightSpaceTaps = 0
+        var spaceTapsOutside = 0
         var wer: Double { Double(errors) / Double(max(1, words)) }
         var rawWER: Double { Double(rawErrors) / Double(max(1, words)) }
         var p95: Double {
@@ -1027,6 +1032,16 @@ struct LiveTapStats: CustomStringConvertible {
     }
 }
 
+/// Where the simulated thumbs go for space on a keyboard with a half of it on each side.
+enum SpaceAim: String {
+    /// Always the left half, as every number before December 24, 2026 was measured.
+    case leftHalf = "left"
+    /// The half nearest the tap before it (by the half's touch area): the thumb that typed the word's last letter also
+    /// types the space. Real people may use one thumb for every space, or the other one than for the letter, so the two
+    /// aims are reported side by side rather than one replacing the other.
+    case nearestHalf = "nearest"
+}
+
 extension TypingReplayTests {
     /// Realistic live mode: the keyboard the live harness (benchmarks/, AereBench `testTyping`) taps on the closed
     /// iPhone Duo, with the same rules for taps that miss the letters. The default `replay` stays as it was (its gates
@@ -1048,8 +1063,12 @@ extension TypingReplayTests {
     ///   ignored).
     /// For sentences of letters and spaces the random draws are the same as `replay`'s, so seed 23 is plan
     /// `taps-test-s23` of the live harness.
+    ///
+    /// `layout`: any other keyboard of the matrix. The split ones have no "." key, so their sentences need to be letters.
+    /// `spaceAim`: which half of a split space bar the thumbs go for (`SpaceAim`). It changes no random draw, so runs with
+    /// either aim have the same scatter on every tap.
     func replayLive(_ sentences: [String], seed: UInt64, thumb: ThumbModel = ThumbModel(), set: String = "",
-                    hostLag: Int = 0, records: (([String: Any]) -> Void)? = nil,
+                    layout: KeyboardTestLayout = .duoClosed, spaceAim: SpaceAim = .leftHalf, hostLag: Int = 0, records: (([String: Any]) -> Void)? = nil,
                     wordHook: ((_ sentence: Int, _ word: Int, _ typed: String, _ taps: [[Character: Double]]) -> Void)? = nil) throws -> Result {
         let savedLearned = AppGroupConfig.learnedWords
         let savedLearn = AppGroupConfig.learnTouchOffsetsEnabled
@@ -1059,13 +1078,26 @@ extension TypingReplayTests {
             AppGroupConfig.learnedWords = savedLearned
             AppGroupConfig.learnTouchOffsetsEnabled = savedLearn
         }
-        let grid = Self.makeLiveGrid()
+        let grid = Self.makeLiveGrid(layout)
         grid.touchModel = TouchModelStore(defaults: nil)
         let personal = PersonalLanguage(defaults: nil)
         let frames = grid.letterAndSpaceFrames
         let space = try XCTUnwrap(frames.space)
-        let period = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind == .character(raw: ".", isTopRowLetter: false) }?.visualFrame,
-                                   "the live bottom row has a \".\" key")
+        // Each half of the space bar: the face the thumb goes for, and the area that takes its touch.
+        var spaceHalves: [(face: CGRect, touch: CGRect)] = []
+        for (drawn, touch) in zip(grid.renderedKeyFrames, grid.renderedHitFrames) {
+            if case .space = drawn.kind { spaceHalves.append((drawn.visualFrame, touch.hitFrame)) }
+        }
+        /// The space the thumb goes for after a tap at `last`.
+        func spaceTarget(after last: CGPoint?) -> CGRect {
+            guard spaceAim == .nearestHalf, let last else { return space }
+            func distance(_ r: CGRect) -> CGFloat {
+                hypot(max(r.minX - last.x, 0, last.x - r.maxX), max(r.minY - last.y, 0, last.y - r.maxY))
+            }
+            return spaceHalves.min { distance($0.touch) < distance($1.touch) }?.face ?? space
+        }
+        // Where the live row has no "." (landscape closed, the split) it is typed on the 123 page, like the other symbols.
+        let period = grid.renderedKeyFrames.first { $0.kind == .character(raw: ".", isTopRowLetter: false) }?.visualFrame
         let pitchX = frames.letters["w"]!.midX - frames.letters["q"]!.midX
         let pitchY = frames.letters["a"]!.midY - frames.letters["q"]!.midY
         let band = (frames.letters["q"]!.midY - pitchY / 2)...(space.midY + pitchY / 2)
@@ -1111,6 +1143,7 @@ extension TypingReplayTests {
             var derailed = false
             var stats = LiveTapStats()
             var tapCount = 0
+            var lastTap: CGPoint?
             var lost: [Int] = []
             // `wordHook` (analysis only): the letters the view model holds when each word is committed, and their taps.
             var wordTaps: [[Character: Double]] = []
@@ -1127,7 +1160,7 @@ extension TypingReplayTests {
             }
             /// One tap at `p`, as the live keyboard would take it.
             func tap(_ p: CGPoint) {
-                defer { tapCount += 1 }
+                defer { tapCount += 1; lastTap = p }
                 sync()
                 guard !derailed, band.contains(p.y) else { stats.lostTaps += 1; lost.append(tapCount); return }
                 if trace { print("TRACE-LIVE prefix=\(vm.activeWordPrefix) kind=\(String(describing: grid.resolvedKeyKind(at: p))) at=(\(Int(p.x)),\(Int(p.y))) doc=\(doc.text.debugDescription)") }
@@ -1173,7 +1206,7 @@ extension TypingReplayTests {
                         let p = aimed(at: frame)
                         rawTyped.append(nearestLetter(p, frames.letters))
                         tap(p)
-                    } else if ch == "." && vm.page == .letters {
+                    } else if ch == ".", vm.page == .letters, let period {
                         capture(wi)
                         rawTyped.append(".")
                         tap(aimed(at: period))
@@ -1199,9 +1232,14 @@ extension TypingReplayTests {
                 // already committed the last word). A sentence of letters ends with a space, as in the live plans.
                 if isLast, let mark = token.last, ".,!?".contains(mark) { continue }
                 if !isLast && rng.uniform() < thumb.missedSpace { continue }
-                let p = CGPoint(x: space.midX + CGFloat(rng.gaussian() * 0.25 * Double(pitchX)) * 2,
-                                y: space.midY + CGFloat(rng.gaussian() * thumb.sigmaY * Double(pitchY)))
+                let target = spaceTarget(after: lastTap)
+                let sideways = rng.gaussian() * (thumb.sigmaX == 0 ? 0 : 0.25)
+                let p = CGPoint(x: target.midX + CGFloat(sideways * Double(pitchX)) * 2,
+                                y: target.midY + CGFloat(rng.gaussian() * thumb.sigmaY * Double(pitchY)))
                 capture(wi)
+                result.spaceTaps += 1
+                if target.midX > midX { result.rightSpaceTaps += 1 }
+                if !spaceHalves.contains(where: { $0.touch.contains(p) }) { result.spaceTapsOutside += 1 }
                 let start = DispatchTime.now().uptimeNanoseconds
                 tap(p)
                 result.spaceDecodeMs.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
@@ -1231,21 +1269,43 @@ extension TypingReplayTests {
         return result
     }
 
-    /// The keyboard grid the live harness taps on the closed iPhone Duo (452 pt view, default bottom row).
-    static func makeLiveGrid() -> NativeKeyboardGridView {
-        let grid = NativeKeyboardGridView(frame: CGRect(x: 0, y: 0, width: 452, height: 220))
+    /// The keyboard grid the live harness taps on the closed iPhone Duo (452 pt view, default bottom row), or the same
+    /// on another keyboard of the matrix.
+    static func makeLiveGrid(_ layout: KeyboardTestLayout = .duoClosed) -> NativeKeyboardGridView {
+        let grid = NativeKeyboardGridView(frame: CGRect(x: 0, y: 0, width: layout.width, height: 220))
+        grid.phoneLandscapeOverride = layout.isPhoneLandscape
         grid.showNumberRow = false
         grid.showGlobeKey = true
         grid.showEmojiKey = true
         grid.needsInputModeSwitchKey = true
-        grid.splitKeyboardEnabled = true
+        grid.splitKeyboardEnabled = layout.isSplit
         grid.bottomRowLayout = nil
         grid.page = .letters
         grid.layoutIfNeeded()
-        grid.frame = CGRect(x: 0, y: 0, width: 452, height: grid.preferredGridHeight)
+        grid.frame = CGRect(x: 0, y: 0, width: layout.width, height: grid.preferredGridHeight)
         grid.setNeedsLayout()
         grid.layoutIfNeeded()
         return grid
+    }
+
+    /// The same misspelled word, each key hit at the same place, is corrected to the same word on every keyboard: how wide
+    /// the keys are or where the split runs says nothing about which word was meant. Where on the key does: "worlf" is
+    /// "world" (d is next to f) until the taps land right of the middle, away from d; then it is "wolf".
+    func testATypoIsCorrectedTheSameInEveryLayout() throws {
+        var thumb = ThumbModel()
+        thumb.sigmaX = 0; thumb.sigmaY = 0; thumb.offsetY = 0; thumb.inward = 0; thumb.missedSpace = 0
+        for typed in ["the worlf", "my freinds", "it is wprking", "see you tomorroe", "that was graet", "on the wau", "thats helo"] {
+            for bias in [-0.2, -0.1, 0, 0.05, 0.1, 0.15, 0.2] {
+                thumb.userBiasX = bias
+                var results: [String: String] = [:]
+                for layout in KeyboardTestLayout.all {
+                    _ = try replayLive([typed], seed: 23, thumb: thumb, layout: layout,
+                                       records: { results[layout.name] = $0["out"] as? String })
+                }
+                print("TYPO \(typed) \(bias): \(Set(results.values).sorted())")
+                XCTAssertEqual(Set(results.values).count, 1, "\(typed), \(bias) keys right of the middle: \(results)")
+            }
+        }
     }
 
     /// Seeds 23–25 of a sentence set in realistic live mode, summed (the live harness's three rounds).
@@ -1274,6 +1334,53 @@ extension TypingReplayTests {
     func testRealisticLiveHeldOutSeeds23to25() throws {
         let r = try liveRun(TypingReplayCorpus.test, set: "test")
         XCTAssertLessThan(r.wer, r.rawWER, "autocorrect must beat raw keys")
+    }
+
+    /// The held-out sentences typed by the same thumbs on every keyboard, one row each. The thumbs' scatter is the closed
+    /// Duo's in points, not in keys: wider keys don't make a thumb less exact. The closed Duo's row is seed 23 of
+    /// `testRealisticLiveHeldOutSeeds23to25`, whose gates are unchanged. The others are reported; gates come once there
+    /// are a few runs to set them by.
+    /// A split keyboard gets a second row, `layout-typing-space`: the same taps with the spaces typed on the nearest half.
+    /// `TEST_RUNNER_LAYOUT_SEEDS=23,24,25` sums more rounds (the judge and the tests use seed 23 alone), and
+    /// `TEST_RUNNER_LAYOUT_NAMES=duo-open` keeps the layouts whose name starts so.
+    func testRealisticLiveEveryLayout() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let seeds = (environment["LAYOUT_SEEDS"] ?? "23").split(separator: ",").compactMap { UInt64($0) }
+        let closed = KeyboardTestLayout.duoClosed.metrics
+        for layout in KeyboardTestLayout.all where layout.name.hasPrefix(environment["LAYOUT_NAMES"] ?? "") {
+            let m = layout.metrics
+            var thumb = ThumbModel()
+            thumb.sigmaX *= Double(closed.keyPitch / m.keyPitch)
+            thumb.sigmaY *= Double(closed.rowPitch / m.rowPitch)
+            thumb.offsetY *= Double(closed.rowPitch / m.rowPitch)
+            func typed(_ aim: SpaceAim) throws -> Result {
+                var total = Result()
+                for seed in seeds {
+                    let r = try replayLive(TypingReplayCorpus.test, seed: seed, thumb: thumb, set: "test", layout: layout, spaceAim: aim)
+                    total.words += r.words; total.errors += r.errors; total.rawErrors += r.rawErrors
+                    total.multi.add(r.multi); total.live.add(r.live)
+                    total.spaceTaps += r.spaceTaps; total.rightSpaceTaps += r.rightSpaceTaps
+                    total.spaceTapsOutside += r.spaceTapsOutside
+                }
+                return total
+            }
+            func numbers(_ r: Result) -> String {
+                String(format: "words=%d wer=%.2f raw=%.2f fc100=%.2f ", r.words, r.wer * 100, r.rawWER * 100,
+                       100.0 * Double(r.multi.falseCorrections) / Double(max(1, r.multi.cleanWords)))
+            }
+            let r = try typed(.leftHalf)
+            print("JUDGE layout-typing layout=\(layout.name) " + numbers(r) + r.live.description)
+            XCTAssertLessThanOrEqual(r.wer, r.rawWER, "\(layout): autocorrect must not make typing worse")
+
+            guard layout.isSplit, m.isWide else { continue }
+            let near = try typed(.nearestHalf)
+            print("JUDGE layout-typing-space layout=\(layout.name) aim=\(SpaceAim.nearestHalf.rawValue) " + numbers(near)
+                + "spaces=\(near.spaceTaps) right=\(near.rightSpaceTaps) outside=\(near.spaceTapsOutside) "
+                + "left-aim-outside=\(r.spaceTapsOutside) " + near.live.description)
+            XCTAssertGreaterThan(near.rightSpaceTaps, 0, "\(layout): some words end on the right half")
+            XCTAssertLessThan(near.rightSpaceTaps, near.spaceTaps, "\(layout): and some on the left")
+            XCTAssertLessThanOrEqual(near.wer, near.rawWER, "\(layout): autocorrect must not make typing worse")
+        }
     }
 
     func testRealisticLiveDev400() throws {

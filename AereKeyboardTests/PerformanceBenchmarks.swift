@@ -535,6 +535,27 @@ final class PerformanceBenchmarks: XCTestCase {
         }
     }
 
+    /// A letter tap's touch-down and lift, and a rebuild (a fold or a rotation), on every keyboard of the matrix.
+    func testPerfTapAndRebuildOnEveryLayout() {
+        for layout in KeyboardTestLayout.all {
+            let grid = layout.makeGrid()
+            grid.onCharacterCommit = { _, _ in }
+            let frames = grid.letterAndSpaceFrames, word = Array("because")
+            var clock: TimeInterval = 100, i = 0
+            bench("grid.tapDownUp[\(layout)]", iterations: 200, budgetMedianMs: 1) {
+                let rect = frames.letters[word[i % word.count]]!
+                clock += 0.1
+                let t = HapticTestTouch(CGPoint(x: rect.midX, y: rect.midY), at: clock)
+                grid.touchesBegan([t], with: nil)
+                t.fakePhase = .ended
+                t.time += 0.05
+                grid.touchesEnded([t], with: nil)
+                i += 1
+            }
+            bench("grid.rebuild[\(layout)]", iterations: 20, budgetMedianMs: 20) { grid.rebuildKeys() }
+        }
+    }
+
     /// Haptics on the touch path: a key's touch-down and lift through the grid with the haptic wired to a real
     /// `KeyboardFeedbackEngine`, and the engine's key tap and trackpad / delete tick on their own. Taps are spaced
     /// 11 ms apart (untimed), past the engine's 10 ms double-tap guard, so every one reaches the generator. (The

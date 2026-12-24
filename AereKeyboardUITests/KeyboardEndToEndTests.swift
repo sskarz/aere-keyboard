@@ -291,7 +291,7 @@ final class KeyboardEndToEndTests: XCTestCase {
 
     func testLiveKeyboardSpacebarAutocorrectsInTestField() {
         // The space bar's position comes from the keyboard itself (LiveKeyboard), so this runs on every iPhone and
-        // both iPhone Duo postures (unfolded: the left half's space bar).
+        // both iPhone Duo postures (unfolded and split: the left half's space bar).
         let keyboard = LiveKeyboard.launch(self, prefill: "I think whst")
         keyboard.tapKey("space", wait: 0.6)
         XCTAssertEqual(keyboard.value, "I think what ", "Tapping live Spacebar must autocorrect 'whst' -> 'what '")
@@ -446,7 +446,7 @@ final class KeyboardEndToEndTests: XCTestCase {
     /// ~10–15% of fast keystrokes had no touch event at all). Simulator A/B with the same 5 taps:
     /// clear surfaces -> only the key-center control typed ("T"); 1% fill -> all gap taps typed ("Ttfgv").
     /// This test taps ONLY inside gaps and requires every tap to produce exactly one character.
-    /// The gap points come from the keys' own hit frames (they meet in the middle of each gap), so this runs on every
+    /// The gap points come from the keys' own hit frames (a frame's right and bottom edges lie in the gap in every layout), so this runs on every
     /// configuration; unfolded it also taps gaps on the right half.
     func testLiveKeyboardTapsInGapsBetweenKeysAreNeverDropped() throws {
         let keyboard = LiveKeyboard.launch(self, prefill: "Go")
@@ -833,8 +833,8 @@ final class KeyboardEndToEndTests: XCTestCase {
         if closed.exists { closed.tap() }
     }
 
-    /// iPhone Duo: the preview switches between the cover keyboard (sizes apply) and the unfolded split one (the
-    /// same order, Apple's split widths, two clusters around the space bar).
+    /// iPhone Duo: the preview switches between the cover keyboard (sizes apply) and the unfolded one, full or split
+    /// (the same order, Apple's widths for it, two clusters around the space bar).
     func testBottomRowEditorPreviewShowsBothDuoPostures() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--skip-onboarding"]
@@ -855,7 +855,7 @@ final class KeyboardEndToEndTests: XCTestCase {
         let page = bottomRowKey("123", in: app).frame, ret = bottomRowKey("return", in: app).frame
         let space = bottomRowKey("space", in: app).frame
         XCTAssertLessThan(page.maxX, space.minX)
-        XCTAssertLessThan(space.maxX, ret.minX, "left half of the space bar, then the right cluster")
+        XCTAssertLessThan(space.maxX, ret.minX, "the space bar (split: its left half), then the right cluster")
         XCTAssertNotEqual(ret.width, closedReturn.width)
         // Taps still select (to move keys); sizes are edited closed.
         bottomRowKey("return", in: app).tap()

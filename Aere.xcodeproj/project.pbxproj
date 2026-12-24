@@ -411,6 +411,9 @@
 		5B1D5591898B9D497B338733 /* SwipeComparisonUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B1DBAC9D30984E8B44FC2B1 /* SwipeComparisonUITests.swift */; };
 		5B1D7F4474E7FB67A5C0E04F /* swipe-golden.json in Resources */ = {isa = PBXBuildFile; fileRef = 5B1D6C520B2310F3D197B8AE /* swipe-golden.json */; };
 		AA71F3D53AB527BD5DB58C62 /* KeyboardLayoutMatrix.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA719A9A7A6E8ACEC26AAEF9 /* KeyboardLayoutMatrix.swift */; };
+		AA72DA25A27BC72A7E5BB61B /* SyntheticFingers.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA729ADE407ECCD4AD38E8E4 /* SyntheticFingers.swift */; };
+		AA725E64E76B6BDF1072C851 /* DuoTypingSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA7270FADEB09FFB43E8F6CC /* DuoTypingSessionTests.swift */; };
+		AA7391AE4120AD852A97F957 /* TouchStormTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA737F623F6A701ECC48630F /* TouchStormTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -709,6 +712,9 @@
 		5B1DBAC9D30984E8B44FC2B1 /* SwipeComparisonUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeComparisonUITests.swift; sourceTree = "<group>"; };
 		5B1D6C520B2310F3D197B8AE /* swipe-golden.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Fixtures/swipe-golden.json; sourceTree = "<group>"; };
 		AA719A9A7A6E8ACEC26AAEF9 /* KeyboardLayoutMatrix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLayoutMatrix.swift; sourceTree = "<group>"; };
+		AA729ADE407ECCD4AD38E8E4 /* SyntheticFingers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyntheticFingers.swift; sourceTree = "<group>"; };
+		AA7270FADEB09FFB43E8F6CC /* DuoTypingSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoTypingSessionTests.swift; sourceTree = "<group>"; };
+		AA737F623F6A701ECC48630F /* TouchStormTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchStormTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1006,6 +1012,7 @@
 				5B1D6482DC604C2D0CD8D2B9 /* swipe-tiny.json */,
 				5B1D6C520B2310F3D197B8AE /* swipe-golden.json */,
 				AA719A9A7A6E8ACEC26AAEF9 /* KeyboardLayoutMatrix.swift */,
+				AA737F623F6A701ECC48630F /* TouchStormTests.swift */,
 			);
 			path = AereKeyboardTests;
 			sourceTree = "<group>";
@@ -1031,6 +1038,8 @@
 				AB3098507FE3C6825BE6AEF4 /* KeyboardHapticsUITests.swift */,
 				AB20642DD96B50A2D1533223 /* KeyboardGeometryUITests.swift */,
 				5B1DBAC9D30984E8B44FC2B1 /* SwipeComparisonUITests.swift */,
+				AA729ADE407ECCD4AD38E8E4 /* SyntheticFingers.swift */,
+				AA7270FADEB09FFB43E8F6CC /* DuoTypingSessionTests.swift */,
 			);
 			path = AereKeyboardUITests;
 			sourceTree = "<group>";
@@ -1512,6 +1521,7 @@
 				5B1D508BB6E39C1E0C3B6061 /* SwipeNetworkTests.swift in Sources */,
 				5B1D10D9200A182D3AB9BAB9 /* SwipeNetwork.swift in Sources */,
 				5B1DCFE529EEDE12A4A6A72B /* SwipePlane.swift in Sources */,
+				AA7391AE4120AD852A97F957 /* TouchStormTests.swift in Sources */,
 				AA71F3D53AB527BD5DB58C62 /* KeyboardLayoutMatrix.swift in Sources */,
 				AB101057FDCA942F2D635FA0 /* KeyboardPresentationTrackerTests.swift in Sources */,
 				AB101190FB38D029392D72E0 /* KeyboardPresentationTracker.swift in Sources */,
@@ -1670,6 +1680,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				5B1D5591898B9D497B338733 /* SwipeComparisonUITests.swift in Sources */,
+				AA725E64E76B6BDF1072C851 /* DuoTypingSessionTests.swift in Sources */,
+				AA72DA25A27BC72A7E5BB61B /* SyntheticFingers.swift in Sources */,
 				AB108485509576E079E606D3 /* KeyboardHeightConsistencyTests.swift in Sources */,
 				AB304D57ECC1819276C91597 /* KeyboardHapticsUITests.swift in Sources */,
 				AB206602DF82FB964BCD1A78 /* KeyboardGeometryUITests.swift in Sources */,

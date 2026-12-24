@@ -28,7 +28,7 @@ final class DictationBarInkTests: XCTestCase {
             for cap in keycaps {
                 XCTAssertEqual(cap.layer.cornerRadius, grid.metrics.keyCornerRadius, "\(cap.kind)")
                 XCTAssertEqual(cap.layer.cornerCurve, .continuous)
-                // Unfolded, letters also carry their key flick character (KeyFlicks; on by default there).
+                // With key flicks on (off by default), letters also carry their flick character.
                 XCTAssertEqual(cap.layer.sublayers?.count, cap.flickText == nil ? 3 : 4, "title, icon and hint only (\(cap.kind))")
                 XCTAssertTrue(CATransform3DIsIdentity(cap.layer.sublayerTransform))
                 let expected: UIColor = cap.kind == .returnKey ? .systemBlue : NativeKeyboardPalette.keyFill(dark: false)
@@ -79,7 +79,8 @@ final class DictationBarInkTests: XCTestCase {
     /// The tap layer's zones are the bar's fixed ranges: ✕ left of the style chip, the two chips, ✓ right of the
     /// language chip; the tray's ×, four items and ›.
     func testDictationBarTapZonesAreTheFixedRanges() {
-        for width in [CGFloat(402), 452, 800] {
+        for (width, split) in [(CGFloat(402), false), (452, false), (800, true), (800, false)] {
+            useSplitKeyboard(split)
             let vm = KeyboardViewModel()
             vm.updateLayoutWidth(width)
             let m = vm.layoutMetrics
@@ -120,7 +121,8 @@ final class DictationBarInkTests: XCTestCase {
 
     func testRenderDictationBarForReview() throws {
         let dir = snapshotDirectory()
-        for (name, width) in [("phone", CGFloat(402)), ("duo-closed", 452), ("duo-open", 800)] {
+        for (name, width) in [("phone", CGFloat(402)), ("duo-closed", 452), ("duo-open", 800), ("duo-open-full", 800)] {
+            useSplitKeyboard(name == "duo-open")
             for dark in [false, true] {
                 let h = try BarHarness(dark: dark, width: width)
                 defer { h.tearDown() }

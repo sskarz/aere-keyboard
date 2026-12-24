@@ -74,6 +74,25 @@ struct KeyboardTestLayout: CustomStringConvertible {
     }
 }
 
+extension XCTestCase {
+    /// The Split Keyboard setting, both orientations, for the keyboards made from here on; what was stored comes back after
+    /// the test. A test about the split keyboard asks for it: the app opens the full one.
+    func useSplitKeyboard(_ split: Bool) {
+        let keys = ["keyboard.splitKeyboardLandscape", "keyboard.splitKeyboardPortrait"]
+        let stored = keys.map { AppGroupConfig.defaults.object(forKey: $0) }
+        for orientation in WideKeyboardOrientation.allCases { AppGroupConfig.setSplitKeyboard(split, for: orientation) }
+        addTeardownBlock {
+            for (key, value) in zip(keys, stored) {
+                if let value {
+                    AppGroupConfig.defaults.set(value, forKey: key)
+                } else {
+                    AppGroupConfig.defaults.removeObject(forKey: key)
+                }
+            }
+        }
+    }
+}
+
 @MainActor
 final class KeyboardLayoutMatrixTests: XCTestCase {
     /// Each entry really is the layout its name says, so a test over the matrix covers what it claims to.
@@ -89,6 +108,86 @@ final class KeyboardLayoutMatrixTests: XCTestCase {
 
     func testNamesAreUnique() {
         XCTAssertEqual(Set(KeyboardTestLayout.all.map(\.name)).count, KeyboardTestLayout.all.count)
+    }
+
+    /// Apple's split keyboard in landscape with the emoji keyboard added (iOS 27.3 simulator, 2026-12-23), in the view's
+    /// own points: 123, globe and emoji 41.7 wide, the space halves ending under t and starting under y.
+    func testSplitBottomRowMatchesApples() {
+        let grid = KeyboardTestLayout.duoOpenLandscapeSplit.makeGrid {
+            $0.showGlobeKey = true
+            $0.showEmojiKey = true
+            $0.needsInputModeSwitchKey = true
+        }
+        func frame(_ kind: NativeKeyKind) -> CGRect { grid.renderedKeyFrames.first { $0.kind == kind }?.visualFrame ?? .zero }
+        func letter(_ raw: String) -> CGRect { grid.renderedKeyFrames.first { $0.kind.letter == Character(raw) }?.visualFrame ?? .zero }
+        XCTAssertEqual(frame(.pageToggle).width, 41.67, accuracy: 0.5)
+        XCTAssertEqual(frame(.globe).minX, 61.5, accuracy: 0.7)
+        XCTAssertEqual(frame(.emoji).minX, 113.3, accuracy: 0.7)
+        XCTAssertEqual(frame(.space(isRightHalf: false)).minX, 165, accuracy: 0.7)
+        XCTAssertEqual(frame(.space(isRightHalf: false)).maxX, letter("t").maxX, accuracy: 0.5)
+        XCTAssertEqual(frame(.space(isRightHalf: true)).minX, letter("y").minX, accuracy: 0.5)
+        // Under the inner ends of g and v a tap is still a space.
+        for x in [letter("v").maxX - 2, letter("t").maxX + 12] {
+            XCTAssertEqual(grid.resolvedKeyKind(at: CGPoint(x: x, y: frame(.pageToggle).midY)), .space(isRightHalf: false))
+        }
+    }
+
+    /// Where one key's touches end and the next one's begin: unfolded just above the lower key and just left of the
+    /// right one, as on Apple's keyboard; closed and on iPhones in the middle of the gap.
+    func testKeysMeetWhereApplesDo() throws {
+        for layout in KeyboardTestLayout.all {
+            let grid = layout.makeGrid()
+            for (upper, lower) in [("t", "g"), ("g", "v")] {
+                let above = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind.letter == Character(upper) }?.visualFrame)
+                let below = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind.letter == Character(lower) }?.visualFrame)
+                let x = max(above.minX, below.minX) + 4
+                let border = grid.metrics.isWide ? below.minY - 1 : (above.maxY + below.minY) / 2
+                XCTAssertEqual(grid.resolvedKeyKind(at: CGPoint(x: x, y: border - 1))?.letter, Character(upper), "\(layout) \(upper) \(lower)")
+                XCTAssertEqual(grid.resolvedKeyKind(at: CGPoint(x: x, y: border + 1))?.letter, Character(lower), "\(layout) \(upper) \(lower)")
+            }
+            let d = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind.letter == "d" }?.visualFrame)
+            let f = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind.letter == "f" }?.visualFrame)
+            let border = grid.metrics.isWide ? f.minX - 1.65 : (d.maxX + f.minX) / 2
+            XCTAssertEqual(grid.resolvedKeyKind(at: CGPoint(x: border - 1, y: d.midY))?.letter, "d", "\(layout)")
+            XCTAssertEqual(grid.resolvedKeyKind(at: CGPoint(x: border + 1, y: d.midY))?.letter, "f", "\(layout)")
+        }
+    }
+
+    /// Unfolded a pressed letter shows as a tile above its key; elsewhere as the iPhone's callout that includes the key.
+    func testPressedLetterIsATileOnlyWhenUnfolded() throws {
+        for layout in KeyboardTestLayout.all {
+            let grid = layout.makeGrid()
+            let popup = try XCTUnwrap(grid.subviews.compactMap { $0 as? KeyPopupView }.first)
+            let m = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind.letter == "m" }?.visualFrame)
+            popup.showSingle(text: "m", above: m, containerWidth: grid.bounds.width, minY: -60, fontSize: 32, keyRadius: 8,
+                             isDarkMode: false)
+            let shape = try XCTUnwrap(popup.layer.sublayers?.compactMap { $0 as? CAShapeLayer }.first?.path)
+            let bottom = popup.frame.minY + shape.boundingBoxOfPath.maxY
+            XCTAssertEqual(bottom, grid.metrics.isWide ? m.minY - 3 : m.maxY, accuracy: 0.5, layout.name)
+        }
+    }
+
+    /// The keyboard's top edge leaves less room over the top row: the tile's letter fits the tile it gets, in every row.
+    func testAPressedLetterFitsItsTile() throws {
+        for layout in KeyboardTestLayout.duoUnfolded {
+            let grid = layout.makeGrid()
+            let popup = try XCTUnwrap(grid.subviews.compactMap { $0 as? KeyPopupView }.first)
+            var sizes: [Character: CGFloat] = [:]
+            for letter: Character in ["q", "t", "p", "a", "g", "l", "z", "m"] {
+                let key = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind.letter == letter }?.visualFrame)
+                popup.showSingle(text: String(letter).uppercased(), above: key, containerWidth: grid.bounds.width,
+                                 minY: grid.popupMinY, fontSize: (grid.metrics.letterFontSize * 1.7).rounded(),
+                                 keyRadius: grid.metrics.keyCornerRadius, isDarkMode: false)
+                let label = try XCTUnwrap(popup.subviews.compactMap { $0 as? UILabel }.first { !$0.isHidden })
+                let shape = try XCTUnwrap(popup.layer.sublayers?.compactMap { $0 as? CAShapeLayer }.first?.path)
+                let context = "\(layout) \(letter)"
+                XCTAssertLessThanOrEqual(label.font.lineHeight, label.frame.height, context)
+                XCTAssertGreaterThanOrEqual(popup.frame.minY + shape.boundingBoxOfPath.minY, grid.popupMinY - 0.5, context)
+                XCTAssertGreaterThanOrEqual(label.font.pointSize, grid.metrics.letterFontSize, "\(context): no smaller than on the key")
+                sizes[letter] = label.font.pointSize
+            }
+            XCTAssertEqual(sizes["a"], sizes["m"], "\(layout): below the top row every tile has the full size")
+        }
     }
 
     /// One grid taken through every layout in turn ends each time with the keys a new grid would have.

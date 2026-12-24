@@ -62,7 +62,7 @@ final class KeysUITests: XCTestCase {
     }
 
     /// ••• › One-Handed narrows the keys towards the right; the arrow moves them left; the other button restores full
-    /// width. Unfolded there is no One-Handed entry (the split keyboard already brings the keys to the thumbs).
+    /// width. Unfolded there is no One-Handed entry (Split brings the keys to the thumbs there).
     func testOneHandedNarrowsAndRestores() throws {
         let keyboard = LiveKeyboard.launch(self, prefill: "Go")
         guard KeyboardTestConfiguration.current != .duoUnfolded else {

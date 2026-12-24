@@ -56,7 +56,7 @@ final class NativeKeyboardGridView: UIView {
     /// Which letter layout's flick rows the keys carry (`KeyFlicks.rows`). Set by whoever sets the letter layout.
     var flickLayout: KeyFlickLayout = .qwerty { didSet { if oldValue != flickLayout { refreshKeyAppearance() } } }
     var micKeyState: MicKeyState = .idle { didSet { if oldValue != micKeyState { refreshMicKey() } } }
-    var keyPopupsEnabled: Bool = true
+    var keyPopupsEnabled: Bool = true { didSet { if oldValue != keyPopupsEnabled { updatePressedLooks() } } }
     /// Current word prefix typed so far, used for subtle Apple-style seam hit-target biasing.
     var activeWordPrefix: String = "" {
         didSet {
@@ -179,10 +179,13 @@ final class NativeKeyboardGridView: UIView {
         return centers
     }
 
-    /// Letter key pitch (q→w centre distance, else median width plus gap) used as the swipe distance unit.
+    /// Letter key pitch (centre distance of the first two neighbours in a letter row, else median width plus gap) used
+    /// as the swipe distance unit. Not q→w: on AZERTY those are in different rows, one and a half keys apart.
     var letterKeyWidth: CGFloat {
-        let centers = letterKeyCenters
-        if let q = centers["q"], let w = centers["w"], w.x > q.x { return w.x - q.x }
+        for (left, right) in zip(keyItems, keyItems.dropFirst()) where left.kind.letter != nil && right.kind.letter != nil {
+            let a = left.visualFrame, b = right.visualFrame
+            if abs(a.midY - b.midY) < 1, b.midX > a.midX, b.minX - a.maxX < a.width { return b.midX - a.midX }
+        }
         let widths = keyItems.compactMap { $0.kind.letter != nil ? $0.visualFrame.width : nil }.sorted()
         guard !widths.isEmpty else { return 0 }
         return widths[widths.count / 2] + 6
@@ -221,7 +224,7 @@ final class NativeKeyboardGridView: UIView {
         swipeTrailLayer.add(fade, forKey: "fade")
     }
 
-    private func beginSwipe(_ state: inout ActiveTouch, touchID: ObjectIdentifier) {
+    private func beginSwipe(_ state: inout ActiveTouch, touchID: ObjectIdentifier, travel: CGFloat, sinceLastTap: TimeInterval) {
         state.isSwiping = true
         state.longPressWork?.cancel()
         state.longPressWork = nil
@@ -231,7 +234,8 @@ final class NativeKeyboardGridView: UIView {
             popupView.hide()
         }
         if telemetry.isEnabled, let touch = state.touch {
-            telemetry.record("SW #\(telemetry.number(for: touch)) swipe began pts=\(state.swipePoints.count)")
+            let held = touch.timestamp - state.beganTimestamp
+            telemetry.record("SW #\(telemetry.number(for: touch)) swipe began on \(TouchTelemetry.describe(state.keyKind)) pts=\(state.swipePoints.count) travel=\(String(format: "%.1f", travel)) after=\(TouchTelemetry.ms(held)) key=\(String(format: "%.1f", letterKeyWidth)) sinceTap=\(TouchTelemetry.ms(min(sinceLastTap, 99)))")
         }
     }
 
@@ -295,6 +299,8 @@ final class NativeKeyboardGridView: UIView {
     /// The hatched shadow under coloured keys (nil for the iPhone look).
     private(set) var keyShadowLayer: KeyInkShadowLayer?
     private var lastLaidOutBounds: CGRect = .zero
+    /// The grid's size when its keys were made (a deferred rebuild leaves it behind `lastLaidOutBounds`).
+    private var keysSize: CGSize = .zero
     private var layoutGeneration: Int = 0
     private var pendingRebuild: Bool = false
     /// The per-key accessibility elements, built lazily (see `accessibilityElements`); nil after a rebuild.
@@ -308,6 +314,12 @@ final class NativeKeyboardGridView: UIView {
         var keyIndex: Int
         var keyKind: NativeKeyKind
         var startPoint: CGPoint
+        /// The finger and the grid in the window at touch-down, to tell a finger that moved from a grid that did.
+        var startInWindow: CGPoint = .zero
+        var gridAtStart: CGRect = .zero
+        /// The grid moved or changed size since touch-down (a fold, a rotation, the keyboard sliding in). For good: such
+        /// a touch is a tap, never a swipe.
+        var gridMoved: Bool = false
         var longPressWork: DispatchWorkItem?
         var isAlternatesActive: Bool = false
         var alternates: [String] = []
@@ -326,6 +338,9 @@ final class NativeKeyboardGridView: UIView {
         /// Press-and-slide (123 / #+= / shift): the modifier that began this touch. Its action fires on
         /// touch-down, then `keyIndex`/`keyKind` follow the finger and lifting types the key under it.
         var slideOrigin: NativeKeyKind?
+        /// Where the finger of a press-and-slide was in the window when the grid moved or changed size under it. It slides
+        /// on from there only once it really travels.
+        var slideRest: CGPoint?
         var didSlide: Bool = false
         var pageBeforePress: KeyboardPage = .letters
         var shiftBeforePress: ShiftState = .lowercase
@@ -340,6 +355,39 @@ final class NativeKeyboardGridView: UIView {
     }
 
     private var activeTouches: [ObjectIdentifier: ActiveTouch] = [:]
+
+    /// The grid's place in its window.
+    private var gridInWindow: CGRect { convert(bounds, to: nil) }
+
+    /// Where the finger of `state` is, in the grid's coordinates. If the grid moved under it, where it would be had the
+    /// grid stayed: a finger resting on m while the keyboard folds, turns or slides hasn't travelled.
+    private func location(of touch: UITouch, _ state: inout ActiveTouch) -> CGPoint {
+        if !state.gridMoved {
+            let grid = gridInWindow, start = state.gridAtStart
+            state.gridMoved = abs(grid.minX - start.minX) > 0.5 || abs(grid.minY - start.minY) > 0.5
+                || abs(grid.width - start.width) > 0.5 || abs(grid.height - start.height) > 0.5
+        }
+        guard state.gridMoved else { return touch.location(in: self) }
+        let finger = touch.location(in: nil)
+        return CGPoint(x: state.startPoint.x + finger.x - state.startInWindow.x,
+                       y: state.startPoint.y + finger.y - state.startInWindow.y)
+    }
+
+    /// Whether a press-and-slide finger is on its way to another key. When the grid moves or changes size under it, other
+    /// keys are there without the finger having gone anywhere, so from then on it first has to travel.
+    private func fingerSlides(_ touch: UITouch, _ state: inout ActiveTouch) -> Bool {
+        let grid = gridInWindow, finger = touch.location(in: nil)
+        let old = state.gridAtStart
+        if abs(grid.minX - old.minX) > 0.5 || abs(grid.minY - old.minY) > 0.5
+            || abs(grid.width - old.width) > 0.5 || abs(grid.height - old.height) > 0.5 {
+            state.gridAtStart = grid
+            state.slideRest = finger
+        }
+        guard let rest = state.slideRest else { return true }
+        guard hypot(finger.x - rest.x, finger.y - rest.y) > 18 else { return false }
+        state.slideRest = nil
+        return true
+    }
     private var telemetry: TouchTelemetry { TouchTelemetry.shared }
     /// Set by `applyPrefixSeamBiasIfApplicable` when it changes the hit key (read once by telemetry).
     private var lastBiasNote: String?
@@ -431,6 +479,9 @@ final class NativeKeyboardGridView: UIView {
             if info.keyIndex < keyViews.count {
                 keyViews[info.keyIndex].setPressed(false)
             }
+            if info.isSwiping {
+                fadeSwipeTrail()
+            }
             if info.isTrackpadActive {
                 endTrackpadVisuals()
                 onTrackpadEnded?()
@@ -454,7 +505,21 @@ final class NativeKeyboardGridView: UIView {
         // rebuilds until activeTouches drains (touchesEnded / touchesCancelled).
         // Exception: a held press-and-slide modifier (123 / #+= / shift) survives the page swap it caused,
         // so the finger can travel onto the new page's keys.
-        let survivors = activeTouches.filter { $0.value.slideOrigin != nil || $0.value.hasCommitted }
+        // Another size (a fold, a rotation) or a switch between split and full can't wait: the next tap would be read
+        // against keys that are elsewhere on screen. Taps in flight then carry on, on the same key of the new layout.
+        let newMetrics = KeyboardLayoutMetrics.resolve(
+            width: bounds.width,
+            showNumberRow: showNumberRow,
+            splitEnabled: splitKeyboardEnabled,
+            keyHeightOffset: keyHeightOffset,
+            phoneLandscape: isPhoneLandscape(width: bounds.width)
+        )
+        let resized = abs(bounds.width - keysSize.width) > 0.5 || abs(bounds.height - keysSize.height) > 0.5
+            || newMetrics.widthClass != metrics.widthClass
+        let survivors = activeTouches.filter {
+            $0.value.slideOrigin != nil || $0.value.hasCommitted
+                || (resized && !$0.value.isSwiping && !$0.value.isAlternatesActive && !$0.value.isTrackpadActive)
+        }
         if !keyViews.isEmpty && !activeTouches.isEmpty && survivors.count != activeTouches.count {
             pendingRebuild = true
             telemetry.record("RB deferred active=\(activeTouches.count)")
@@ -463,19 +528,15 @@ final class NativeKeyboardGridView: UIView {
 
         pendingRebuild = false
         layoutGeneration &+= 1
-        metrics = KeyboardLayoutMetrics.resolve(
-            width: bounds.width,
-            showNumberRow: showNumberRow,
-            splitEnabled: splitKeyboardEnabled,
-            keyHeightOffset: keyHeightOffset,
-            phoneLandscape: isPhoneLandscape(width: bounds.width)
-        )
+        metrics = newMetrics
         let keyArea = oneHandedKeyArea
         if keyArea.width < bounds.width - 0.5 { metrics = metrics.narrowed(to: keyArea.width) }
         telemetry.record("RB run gen=\(layoutGeneration) bounds=\(TouchTelemetry.fmt(CGPoint(x: bounds.width, y: bounds.height))) page=\(page) split=\(isSplitActive)")
         for id in survivors.keys { activeTouches.removeValue(forKey: id) }
         cancelAllTouches()
-        defer { restoreSlideSurvivors(survivors) }
+        let oldFrames = keyItems.map(\.visualFrame)
+        defer { restoreSurvivors(survivors, oldFrames: oldFrames) }
+        keysSize = bounds.size
 
         keyViews.forEach { $0.removeFromSuperview() }
         keyViews.removeAll()
@@ -488,6 +549,7 @@ final class NativeKeyboardGridView: UIView {
         layoutOneHandedRail(keyArea: keyArea)
         let palette = keyColorPalette
         popupView.keyColors = palette
+        popupView.showsLetterAsTile = metrics.isWide
         for item in keyItems {
             let cap = KeycapView(kind: item.kind, cornerRadius: metrics.keyCornerRadius, isGhost: item.isGhost,
                                  keyColors: palette)
@@ -497,27 +559,80 @@ final class NativeKeyboardGridView: UIView {
             keyViews.append(cap)
         }
         updateKeyShadow()
+        updatePressedLooks()
 
         refreshKeyAppearance()
         layoutKeysOverlays()
     }
 
-    /// Re-attaches touches kept alive across a page-swap rebuild to the matching key of the new layout.
-    private func restoreSlideSurvivors(_ survivors: [ObjectIdentifier: ActiveTouch]) {
+    /// Unfolded, pressed keys take Apple's greys there; the key under a letter's tile hardly darkens, unless Character
+    /// Preview is off and the key is all that shows the press.
+    private func updatePressedLooks() {
+        for (item, cap) in zip(keyItems, keyViews) {
+            guard metrics.isWide else { cap.pressedLook = .phone; continue }
+            if case .character = item.kind, keyPopupsEnabled { cap.pressedLook = .underTile } else { cap.pressedLook = .unfolded }
+        }
+    }
+
+    /// Re-attaches touches kept alive across a rebuild (a page swap, another size) to the matching key of the new layout.
+    /// A tap whose key the new layout doesn't have ("." on the split keyboard) stays without one and types on lift.
+    private func restoreSurvivors(_ survivors: [ObjectIdentifier: ActiveTouch], oldFrames: [CGRect]) {
         for (id, var state) in survivors {
+            let oldFrame = oldFrames.indices.contains(state.keyIndex) ? oldFrames[state.keyIndex] : nil
             state.keyIndex = Int.max
             if !state.hasCommitted {
-                let point = state.touch?.location(in: self)
-                let kind = state.keyKind
-                let matches = keyItems.indices.filter { keyItems[$0].kind == kind }
-                let best = matches.first { i in point.map { keyItems[i].hitFrame.contains($0) } ?? false } ?? matches.first
+                let best = matchingKeyIndex(for: state.keyKind, near: state.touch?.location(in: self))
                 if let best, best < keyViews.count {
                     state.keyIndex = best
                     keyViews[best].setPressed(true)
                 }
+                if state.slideOrigin == nil {
+                    // From here on only the finger's travel counts, and what was a pull or a swipe in the making is a tap.
+                    state.gridMoved = true
+                    state.flick = nil
+                    if let best {
+                        // The tap keeps its place on the key, whose size changed too: on its face, so that a tap from the
+                        // gap beside a small key isn't far from a large one. One that had no key in the old layout is
+                        // taken to be on the middle of this one.
+                        let frame = keyItems[best].visualFrame
+                        var place = CGPoint.zero
+                        if let oldFrame, oldFrame.width > 0, oldFrame.height > 0 {
+                            place = CGPoint(x: min(0.5, max(-0.5, (state.startPoint.x - oldFrame.midX) / oldFrame.width)),
+                                            y: min(0.5, max(-0.5, (state.startPoint.y - oldFrame.midY) / oldFrame.height)))
+                        }
+                        state.startPoint = CGPoint(x: frame.midX + place.x * frame.width, y: frame.midY + place.y * frame.height)
+                    }
+                }
             }
             activeTouches[id] = state
         }
+    }
+
+    /// The key of this layout that a finger on a `kind` key now holds: the same key, or for a space bar any space bar when
+    /// there is none of the same half. Of several, the one under the finger, else the nearest.
+    private func matchingKeyIndex(for kind: NativeKeyKind, near point: CGPoint?) -> Int? {
+        var matches = keyItems.indices.filter { keyItems[$0].kind == kind }
+        if matches.isEmpty, case .space = kind {
+            matches = keyItems.indices.filter { if case .space = keyItems[$0].kind { return true } else { return false } }
+        }
+        guard let point else { return matches.first }
+        func distance(_ index: Int) -> CGFloat {
+            let area = keyItems[index].hitFrame
+            return hypot(max(area.minX - point.x, 0, point.x - area.maxX), max(area.minY - point.y, 0, point.y - area.maxY))
+        }
+        return matches.min { distance($0) < distance($1) }
+    }
+
+    /// Whether a finger lifted at `point` still types its key: up to 48 pt past the key's face, so fast thumbs never lose
+    /// a letter while dragging well away still cancels a tap. A finger that stayed where it went down always does: unfolded
+    /// the touch areas of a and of the bottom row reach further than that. With no such key in the layout any more, up to
+    /// 48 pt from where the finger went down.
+    private func liftTypesKey(_ state: ActiveTouch, at point: CGPoint) -> Bool {
+        let travel = hypot(point.x - state.startPoint.x, point.y - state.startPoint.y)
+        if state.keyIndex < keyItems.count {
+            return travel <= 18 || keyItems[state.keyIndex].visualFrame.insetBy(dx: -48, dy: -48).contains(point)
+        }
+        return state.gridMoved && travel <= 48
     }
 
     private func flushPendingRebuildIfNeeded() {
@@ -771,9 +886,10 @@ final class NativeKeyboardGridView: UIView {
         return max(0, bounds.height - m.gridBottomInset - m.keyStackHeight)
     }
 
-    /// Builds one key. `visual` is the drawn key face; the hit frame is the face grown by half a gutter
-    /// on every side (so neighbouring hit frames meet exactly in the middle of each gap: zero dead
-    /// zones), optionally overridden per edge (outer keys reach the view edges).
+    /// Builds one key. `visual` is the drawn key face; the hit frame is the face grown into the gaps around it so that
+    /// neighbours meet with no dead zone: in the middle of each gap, except unfolded, where nearly the whole gap belongs
+    /// to the key above and to the key on the left, as on Apple's keyboard there. Optionally overridden per edge (outer
+    /// keys reach the view edges).
     private func makeItem(
         _ kind: NativeKeyKind,
         _ visual: CGRect,
@@ -783,12 +899,10 @@ final class NativeKeyboardGridView: UIView {
         hitMaxY: CGFloat? = nil,
         isGhost: Bool = false
     ) -> KeyLayoutItem {
-        let hg = metrics.keyGap / 2
-        let vg = metrics.rowGap / 2
-        let minX = hitMinX ?? (visual.minX - hg)
-        let maxX = hitMaxX ?? (visual.maxX + hg)
-        let minY = hitMinY ?? (visual.minY - vg)
-        let maxY = hitMaxY ?? (visual.maxY + vg)
+        let minX = hitMinX ?? (visual.minX - metrics.keyGapToKeyRight)
+        let maxX = hitMaxX ?? (visual.maxX + metrics.keyGapToKeyLeft)
+        let minY = hitMinY ?? (visual.minY - metrics.rowGapToKeyBelow)
+        let maxY = hitMaxY ?? (visual.maxY + metrics.rowGapToKeyAbove)
         return KeyLayoutItem(
             kind: kind,
             visualFrame: visual,
@@ -876,28 +990,28 @@ final class NativeKeyboardGridView: UIView {
             // z..m sit on home-row columns 1...7 (z under s, m under k).
             let firstX = row2X(1)
             let lastMaxX = row2X(middleKeys.count) + keyW
-            items.append(makeItem(.shift, shiftFrame, hitMinX: 0, hitMaxX: firstX - gap / 2))
+            items.append(makeItem(.shift, shiftFrame, hitMinX: 0, hitMaxX: firstX - metrics.keyGapToKeyRight))
             for (i, raw) in middleKeys.enumerated() {
                 items.append(makeItem(
                     .character(raw: raw, isTopRowLetter: false),
                     CGRect(x: row2X(i + 1), y: y, width: keyW, height: kH)
                 ))
             }
-            items.append(makeItem(.delete, deleteFrame, hitMinX: lastMaxX + gap / 2, hitMaxX: width))
+            items.append(makeItem(.delete, deleteFrame, hitMinX: lastMaxX + metrics.keyGapToKeyLeft, hitMaxX: width))
         } else {
             // Five wider punctuation keys between #+= and delete, with the same inner gap as shift–z.
             let innerGap = row2X(1) - (margin + modW)
             let startX = margin + modW + innerGap
             let endX = width - margin - modW - innerGap
             let slot = (endX - startX + gap) / CGFloat(middleKeys.count)
-            items.append(makeItem(.symbolToggle, shiftFrame, hitMinX: 0, hitMaxX: startX - gap / 2))
+            items.append(makeItem(.symbolToggle, shiftFrame, hitMinX: 0, hitMaxX: startX - metrics.keyGapToKeyRight))
             for (i, raw) in middleKeys.enumerated() {
                 items.append(makeItem(
                     .character(raw: raw, isTopRowLetter: false),
                     CGRect(x: startX + CGFloat(i) * slot, y: y, width: slot - gap, height: kH)
                 ))
             }
-            items.append(makeItem(.delete, deleteFrame, hitMinX: endX + gap / 2, hitMaxX: width))
+            items.append(makeItem(.delete, deleteFrame, hitMinX: endX + metrics.keyGapToKeyLeft, hitMaxX: width))
         }
         y += m.rowPitch
         }
@@ -910,7 +1024,7 @@ final class NativeKeyboardGridView: UIView {
         //    123 [margin…col0] | emoji [col1] | space [col2…col6] | return [col7…margin]; with no emoji either,
         //    123 spans [margin…col1].
         // Every hit frame extends down to the view bottom (zero bottom dead strip).
-        let bottomHit = max(bounds.height, y + kH + m.rowGap / 2)
+        let bottomHit = max(bounds.height, y + kH + m.rowGapToKeyAbove)
         // The user's own bottom row (same footprint rules, see `BottomRowSolver`).
         if let layout = resolvedBottomRow {
             items += BottomRowSolver.standard(layout, metrics: m, width: width, y: y, bottomHit: bottomHit).map(Self.layoutItem)
@@ -1055,13 +1169,13 @@ final class NativeKeyboardGridView: UIView {
         let modW = m.shiftWidth
         let firstX = margin + (columns - CGFloat(middle.count)) / 2 * pitch
         let lastMaxX = firstX + CGFloat(middle.count - 1) * pitch + keyW
-        items.append(makeItem(.shift, CGRect(x: margin, y: y, width: modW, height: kH), hitMinX: 0, hitMaxX: firstX - gap / 2))
+        items.append(makeItem(.shift, CGRect(x: margin, y: y, width: modW, height: kH), hitMinX: 0, hitMaxX: firstX - metrics.keyGapToKeyRight))
         for (i, raw) in middle.enumerated() {
             items.append(makeItem(.character(raw: raw, isTopRowLetter: false),
                                   CGRect(x: firstX + CGFloat(i) * pitch, y: y, width: keyW, height: kH)))
         }
         items.append(makeItem(.delete, CGRect(x: width - margin - modW, y: y, width: modW, height: kH),
-                              hitMinX: lastMaxX + gap / 2, hitMaxX: width))
+                              hitMinX: lastMaxX + metrics.keyGapToKeyLeft, hitMaxX: width))
         return y + m.rowPitch
     }
 
@@ -1104,7 +1218,7 @@ final class NativeKeyboardGridView: UIView {
         let modW = m.shiftWidth
         let leftStart = leftEdge + 1.5 * pitch
         let shiftFrame = CGRect(x: leftEdge, y: y, width: max(modW, leftStart - gap - leftEdge), height: kH)
-        items.append(makeItem(.shift, shiftFrame, hitMinX: 0, hitMaxX: leftStart - gap / 2))
+        items.append(makeItem(.shift, shiftFrame, hitMinX: 0, hitMaxX: leftStart - metrics.keyGapToKeyRight))
         for (i, raw) in row3.prefix(leftCount).enumerated() {
             items.append(makeItem(.character(raw: raw, isTopRowLetter: false),
                                   CGRect(x: leftStart + CGFloat(i) * pitch, y: y, width: keyW, height: kH)))
@@ -1117,7 +1231,7 @@ final class NativeKeyboardGridView: UIView {
                                   CGRect(x: rightStart + CGFloat(i) * pitch, y: y, width: keyW, height: kH)))
         }
         items.append(makeItem(.delete, CGRect(x: rightEdge - modW, y: y, width: modW, height: kH),
-                              hitMinX: rightEnd + gap / 2, hitMaxX: width))
+                              hitMinX: rightEnd + metrics.keyGapToKeyLeft, hitMaxX: width))
         return y + m.rowPitch
     }
 
@@ -1221,7 +1335,7 @@ final class NativeKeyboardGridView: UIView {
         if isLetters {
             let leftChars = ["z", "x", "c", "v"]
             let leftStart = r2LeftStart + pitch
-            items.append(makeItem(.shift, shiftFrame, hitMinX: 0, hitMaxX: leftStart - gap / 2))
+            items.append(makeItem(.shift, shiftFrame, hitMinX: 0, hitMaxX: leftStart - metrics.keyGapToKeyRight))
             for (i, raw) in leftChars.enumerated() {
                 items.append(makeItem(
                     .character(raw: raw, isTopRowLetter: false),
@@ -1236,7 +1350,7 @@ final class NativeKeyboardGridView: UIView {
                 ))
             }
             let mMaxX = r2RightStart + CGFloat(rightChars.count - 1) * pitch + keyW
-            items.append(makeItem(.delete, deleteFrame, hitMinX: mMaxX + gap / 2, hitMaxX: width))
+            items.append(makeItem(.delete, deleteFrame, hitMinX: mMaxX + metrics.keyGapToKeyLeft, hitMaxX: width))
         } else {
             // Numbers & Symbols: 3-key punctuation clusters filling each half's inner span.
             let leftPunct = Array(rows[2].prefix(3))  // . , ?
@@ -1244,7 +1358,7 @@ final class NativeKeyboardGridView: UIView {
             let innerGap = (r2LeftStart + pitch) - (leftEdge + modW)
             let lpStart = leftEdge + modW + innerGap
             let lpSlot = (leftClusterMaxX - lpStart + gap) / CGFloat(leftPunct.count)
-            items.append(makeItem(.symbolToggle, shiftFrame, hitMinX: 0, hitMaxX: lpStart - gap / 2))
+            items.append(makeItem(.symbolToggle, shiftFrame, hitMinX: 0, hitMaxX: lpStart - metrics.keyGapToKeyRight))
             for (i, raw) in leftPunct.enumerated() {
                 items.append(makeItem(
                     .character(raw: raw, isTopRowLetter: false),
@@ -1259,13 +1373,13 @@ final class NativeKeyboardGridView: UIView {
                     CGRect(x: r2RightStart + CGFloat(i) * rpSlot, y: y, width: rpSlot - gap, height: kH)
                 ))
             }
-            items.append(makeItem(.delete, deleteFrame, hitMinX: rpEnd + gap / 2, hitMaxX: width))
+            items.append(makeItem(.delete, deleteFrame, hitMinX: rpEnd + metrics.keyGapToKeyLeft, hitMaxX: width))
         }
         y += m.rowPitch
         }
 
         // Row 4: [123 67.7][globe/emoji 41.7][space (invisible)…] | […space (invisible)][mic 41.7][return 67.7]
-        let bottomHit = max(bounds.height, y + kH + m.rowGap / 2)
+        let bottomHit = max(bounds.height, y + kH + m.rowGapToKeyAbove)
         // The user's own bottom row: their order, Apple's split widths (sizes are ignored here).
         if let layout = resolvedBottomRow {
             items += BottomRowSolver.split(layout, metrics: m, width: width, y: y, bottomHit: bottomHit).map(Self.layoutItem)
@@ -1278,10 +1392,13 @@ final class NativeKeyboardGridView: UIView {
         let globeSlotKind: NativeKeyKind = (showGlobeKey && (needsGlobeSlot || !showEmojiKey)) ? .globe : .emoji
         let showExtraEmoji = showGlobeKey && showEmojiKey && needsGlobeSlot
 
+        // As on Apple's split keyboard: 123 is only as wide as the globe when the emoji key is there too, and the two
+        // halves of the space bar end where the top row's do (t, y). Their touch areas still reach under g and v.
+        let toggleW = showExtraEmoji ? utilW : pageW
         var lx = leftEdge
-        items.append(makeItem(.pageToggle, CGRect(x: lx, y: y, width: pageW, height: kH),
+        items.append(makeItem(.pageToggle, CGRect(x: lx, y: y, width: toggleW, height: kH),
                               hitMinX: 0, hitMaxY: bottomHit))
-        lx += pageW + gap
+        lx += toggleW + gap
         if showGlobeSlot {
             items.append(makeItem(globeSlotKind, CGRect(x: lx, y: y, width: utilW, height: kH), hitMaxY: bottomHit))
             lx += utilW + gap
@@ -1291,14 +1408,14 @@ final class NativeKeyboardGridView: UIView {
             lx += utilW + gap
         }
         items.append(makeItem(.space(isRightHalf: false),
-                              CGRect(x: lx, y: y, width: max(keyW, leftClusterMaxX - lx), height: kH),
-                              hitMaxY: bottomHit))
+                              CGRect(x: lx, y: y, width: max(keyW, m.splitLeftRow1MaxX - lx), height: kH),
+                              hitMaxX: max(leftClusterMaxX, lx + keyW) + metrics.keyGapToKeyLeft, hitMaxY: bottomHit))
 
         let returnFrame = CGRect(x: rightEdge - pageW, y: y, width: pageW, height: kH)
         let rightSpaceMaxX = returnFrame.minX - gap
         items.append(makeItem(.space(isRightHalf: true),
-                              CGRect(x: r2RightStart, y: y, width: max(keyW, rightSpaceMaxX - r2RightStart), height: kH),
-                              hitMaxY: bottomHit))
+                              CGRect(x: r1RightStart, y: y, width: max(keyW, rightSpaceMaxX - r1RightStart), height: kH),
+                              hitMinX: r2RightStart - metrics.keyGapToKeyRight, hitMaxY: bottomHit))
         items.append(makeItem(.returnKey, returnFrame, hitMaxX: width, hitMaxY: bottomHit))
 
         return items
@@ -1338,6 +1455,11 @@ final class NativeKeyboardGridView: UIView {
     private func hitTestKeyIndex(at rawPoint: CGPoint) -> Int? {
         guard bounds.insetBy(dx: -4, dy: -4).contains(rawPoint) else { return nil }
         let point = learnedHitPoint(rawPoint)
+        // `point` has the learned offset taken off, to find the key. The scores below measure from each letter's learned
+        // centre, so unfolded they weigh the tap where it landed and the offset counts once (replay: the same wrong words
+        // either way, 4.13% and 4.11%). The other keyboards weigh `point`, as they always have: scoring `rawPoint` there
+        // typed no better (7.61%, 7.58% with `point`).
+        let scored = metrics.isWide ? rawPoint : point
 
         var directIdx: Int?
         for (idx, item) in keyItems.enumerated() {
@@ -1352,26 +1474,26 @@ final class NativeKeyboardGridView: UIView {
             // was a letter undershot (or a space, decided by the letter's own space competition), as on Apple's
             // keyboard. Taps on the keycap itself still type the function key.
             if page == .letters, let above = letterIndexAboveFunctionKeyGap(idx, at: point) {
-                return applyPrefixSeamBiasIfApplicable(directIndex: above, at: point)
+                return applyPrefixSeamBiasIfApplicable(directIndex: above, at: point, scored: scored)
             }
             if page == .letters, case .space = keyItems[idx].kind {
-                return resolveSpaceEdgeTap(spaceIndex: idx, at: point)
+                return resolveSpaceEdgeTap(spaceIndex: idx, at: scored)
             }
             if page == .letters, case .character(let raw, _) = keyItems[idx].kind, raw == "." || raw == "," {
                 // Apple's "." sits right under n: a thumb landing on its top edge mid-word usually meant n/m.
                 // A comma key in the user's bottom row sits under the letters the same way.
                 if raw == ".", Self.periodEdgeWordEndScale > 0 {
-                    return resolveBottomRightEdgeTap(keyIndex: idx, at: point, band: Self.periodEdgeBand,
+                    return resolveBottomRightEdgeTap(keyIndex: idx, at: scored, band: Self.periodEdgeBand,
                                                      endScale: Self.periodEdgeWordEndScale, emptyPrefixEnd: 0.05,
                                                      endProvider: periodEndProbabilityProvider)
                 }
-                return resolveSpaceEdgeTap(spaceIndex: idx, at: point, endScale: Self.periodEdgeEndScale)
+                return resolveSpaceEdgeTap(spaceIndex: idx, at: scored, endScale: Self.periodEdgeEndScale)
             }
             if page == .letters, case .returnKey = keyItems[idx].kind {
-                return resolveBottomRightEdgeTap(keyIndex: idx, at: point, band: Self.returnEdgeBand,
+                return resolveBottomRightEdgeTap(keyIndex: idx, at: scored, band: Self.returnEdgeBand,
                                                  endScale: Self.returnEdgeEndScale, emptyPrefixEnd: Self.returnEdgeEmptyPrefixEnd)
             }
-            return applyPrefixSeamBiasIfApplicable(directIndex: idx, at: point)
+            return applyPrefixSeamBiasIfApplicable(directIndex: idx, at: point, scored: scored)
         }
 
         // In standard mode, every tap inside the keyboard grid resolves to its nearest key (zero dead zones).
@@ -1379,8 +1501,10 @@ final class NativeKeyboardGridView: UIView {
         var bestIdx: Int?
         var bestDistSq: CGFloat = isSplitActive ? (4 * 4) : .greatestFiniteMagnitude
         for (idx, item) in keyItems.enumerated() {
-            let clampedX = min(max(point.x, item.hitFrame.minX), item.hitFrame.maxX)
-            let clampedY = min(max(point.y, item.hitFrame.minY), item.hitFrame.maxY)
+            // The channel's margin is the same on both sides, though a key's area reaches further right than left.
+            let area = isSplitActive ? item.visualFrame.insetBy(dx: -metrics.keyGap / 2, dy: -metrics.rowGap / 2) : item.hitFrame
+            let clampedX = min(max(point.x, area.minX), area.maxX)
+            let clampedY = min(max(point.y, area.minY), area.maxY)
             let dx = point.x - clampedX
             let dy = point.y - clampedY
             let distSq = dx * dx + dy * dy
@@ -1390,7 +1514,7 @@ final class NativeKeyboardGridView: UIView {
             }
         }
         if let idx = bestIdx {
-            return applyPrefixSeamBiasIfApplicable(directIndex: idx, at: point)
+            return applyPrefixSeamBiasIfApplicable(directIndex: idx, at: point, scored: scored)
         }
         return nil
     }
@@ -1404,7 +1528,7 @@ final class NativeKeyboardGridView: UIView {
     /// - A tap in the gap below the bottom letter row also competes with the space bar, weighted by how likely
     ///   the word is to end here (thumbs aimed at space undershoot into that gap: "this" + gap -> space).
     /// - With no language signal (empty prior, e.g. an already-broken word) letters are left as hit.
-    private func applyPrefixSeamBiasIfApplicable(directIndex: Int, at point: CGPoint) -> Int {
+    private func applyPrefixSeamBiasIfApplicable(directIndex: Int, at point: CGPoint, scored: CGPoint) -> Int {
         guard page == .letters, !activeWordPrefix.isEmpty, directIndex < keyItems.count else {
             return directIndex
         }
@@ -1428,7 +1552,7 @@ final class NativeKeyboardGridView: UIView {
         // aimed at space land low on c–m once the word is done ("photos" + low v -> space).
         if point.y > direct.visualFrame.midY + pitch.height * CGFloat(Self.spaceCompeteMinDy),
            let spaceIdx = spaceKeyIndex(below: direct, near: point) {
-            if spaceBeatsLetters(at: point, spaceIndex: spaceIdx, row: direct) {
+            if spaceBeatsLetters(at: scored, hit: point, spaceIndex: spaceIdx, row: direct) {
                 if telemetry.isEnabled { lastBiasNote = "\(directRaw)->space prefix=\(activeWordPrefix)" }
                 return spaceIdx
             }
@@ -1453,7 +1577,7 @@ final class NativeKeyboardGridView: UIView {
         var bestIdx = directIndex
         var bestScore = -Double.greatestFiniteMagnitude
         for (idx, item) in keyItems.enumerated() {
-            guard let spatial = spatialLogLikelihood(of: item, at: point),
+            guard let spatial = spatialLogLikelihood(of: item, at: scored),
                   case .character(let raw, _) = item.kind,
                   let ch = raw.lowercased().first else { continue }
             if insideRowBand && abs(item.visualFrame.midY - direct.visualFrame.midY) > 1 { continue }
@@ -1528,7 +1652,8 @@ final class NativeKeyboardGridView: UIView {
     /// the prior is unreliable after a mis-hit: "to" + a tap under b is a space, "the" + a tap low on m is still
     /// "them". Leaning to the letter is cheap: a letter the user didn't mean is still repaired at the next space (a
     /// two-word reading of the glued token, priced with this tap's space likelihood), a space they didn't mean isn't.
-    private func spaceBeatsLetters(at point: CGPoint, spaceIndex: Int, row: KeyLayoutItem) -> Bool {
+    /// `hit`: where the tap counts as being when it is asked which key it is on (see `hitTestKeyIndex`).
+    private func spaceBeatsLetters(at point: CGPoint, hit: CGPoint, spaceIndex: Int, row: KeyLayoutItem) -> Bool {
         guard !activeWordPrefix.isEmpty, let provider = wordEndProbabilityProvider else { return false }
         let endProb = min(0.95, max(0, provider(activeWordPrefix)))
         guard endProb > 0 else { return false }
@@ -1542,7 +1667,7 @@ final class NativeKeyboardGridView: UIView {
         let power = Self.spaceLetterPriorPower
         let prior = letterPriorProvider?(activeWordPrefix) ?? [:]
         let topPrior = prior.values.max() ?? 0
-        let inGap = point.y > row.visualFrame.maxY && (row.kind.letter.flatMap { prior[$0] } ?? 0) < 0.03 &&
+        let inGap = hit.y > row.visualFrame.maxY && (row.kind.letter.flatMap { prior[$0] } ?? 0) < 0.03 &&
             (endProb >= Self.gapFullPriorMinEnd || prior.isEmpty)
         var letterMass = 0.0
         for item in keyItems {
@@ -1689,13 +1814,23 @@ final class NativeKeyboardGridView: UIView {
 
     /// Learned per-key tap offsets ("Learn How I Type"); tests inject an in-memory store.
     var touchModel: TouchModelStore = .shared
-    /// Taps of the word being typed: (letter, dx, dy) in pitch units, labelled once the word stands.
-    private var pendingWordTaps: [(letter: Character, dx: Double, dy: Double)] = []
-    /// The last word that stood, learned once the next word is committed (see `labelPendingTaps`).
-    private var heldWordTaps: [(letter: Character, dx: Double, dy: Double)] = []
+    /// A letter tap waiting to be learned: how far from its key's centre it landed, in pitch units, and the layout it was
+    /// made on (the keyboard may have turned or folded by the time it is learned).
+    private struct WordTap {
+        let letter: Character, layout: String
+        let dx: Double, dy: Double
+    }
 
+    /// Taps of the word being typed, labelled once the word stands.
+    private var pendingWordTaps: [WordTap] = []
+    /// The last word that stood, learned once the next word is committed (see `labelPendingTaps`).
+    private var heldWordTaps: [WordTap] = []
+
+    /// Touch offsets are learned per layout. The unfolded Duo's two orientations are two layouts: its keys are a quarter
+    /// wider in landscape and the thumbs come from elsewhere.
     private var touchLayoutKey: String {
-        "\(metrics.widthClass)\(isSplitActive ? "-split" : "")\(oneHandedSideInUse == .off ? "" : "-onehanded")"
+        let turned = isWideLayout ? "-\(WideKeyboardOrientation.classify(keyboardWidth: bounds.width, screenSize: nil).rawValue)" : ""
+        return "\(metrics.widthClass)\(turned)\(isSplitActive ? "-split" : "")\(oneHandedSideInUse == .off ? "" : "-onehanded")"
     }
 
     /// Where taps aimed at `item` really land: the visual centre, shifted by the user's learned offset.
@@ -1708,8 +1843,11 @@ final class NativeKeyboardGridView: UIView {
         return CGPoint(x: center.x + CGFloat(offset.dx) * pitch.width, y: center.y + CGFloat(offset.dy) * pitch.height)
     }
 
-    /// Undoes this user's learned bias before hit-testing: the tap is moved by the learned offset of the letter
-    /// key nearest to it (only on the letters page, only once that key has enough taps).
+    /// Undoes this user's learned bias before hit-testing: a tap on a letter key or near one is moved by the learned
+    /// offset of the nearest letter (only on the letters page, only once that key has enough taps). Unfolded, a tap on
+    /// any other key stays where it is: nothing was learned about space, delete, shift or return. On the narrower
+    /// keyboards such a tap moves too, as it always has: there it's as often a letter that landed low (typing replay:
+    /// 7.46% wrong words with it, 7.58% without).
     private func learnedHitPoint(_ point: CGPoint) -> CGPoint {
         guard page == .letters, touchModel.hasLearnedKeys, touchModel.isEnabled else { return point }
         var nearest: KeyLayoutItem?
@@ -1720,18 +1858,26 @@ final class NativeKeyboardGridView: UIView {
         }
         guard let item = nearest, let letter = item.kind.letter else { return point }
         let pitch = letterPitch(for: item)
-        guard best < max(pitch.width, pitch.height) * 1.2 else { return point } // the space bar, edges
+        if metrics.isWide {
+            let reach = max(metrics.keyGap, metrics.rowGap)
+            guard item.visualFrame.insetBy(dx: -reach, dy: -reach).contains(point),
+                  !keyItems.contains(where: { $0.kind.letter == nil && $0.visualFrame.contains(point) }) else { return point }
+        } else {
+            guard best < max(pitch.width, pitch.height) * 1.2 else { return point } // the space bar, edges
+        }
         let offset = touchModel.offset(letter: letter, layout: touchLayoutKey)
         return CGPoint(x: point.x - CGFloat(offset.dx) * pitch.width, y: point.y - CGFloat(offset.dy) * pitch.height)
     }
 
     /// Remembers where a letter tap landed relative to its key (labelled later, if the word stands).
     func noteLetterTap(_ letter: Character, at point: CGPoint) {
-        guard let item = keyItems.first(where: { $0.kind.letter == letter }) else { return }
+        // The split keyboard has g and v on both halves: the copy that was tapped.
+        let copies = keyItems.filter { $0.kind.letter == letter }
+        guard let item = copies.min(by: { abs($0.visualFrame.midX - point.x) < abs($1.visualFrame.midX - point.x) }) else { return }
         let pitch = letterPitch(for: item)
-        pendingWordTaps.append((letter,
-                                Double(point.x - item.visualFrame.midX) / Double(pitch.width),
-                                Double(point.y - item.visualFrame.midY) / Double(pitch.height)))
+        pendingWordTaps.append(WordTap(letter: letter, layout: touchLayoutKey,
+                                       dx: Double(point.x - item.visualFrame.midX) / Double(pitch.width),
+                                       dy: Double(point.y - item.visualFrame.midY) / Double(pitch.height)))
         if pendingWordTaps.count > 40 { pendingWordTaps.removeFirst(pendingWordTaps.count - 40) }
     }
 
@@ -1757,7 +1903,7 @@ final class NativeKeyboardGridView: UIView {
 
     private func flushHeldWord() {
         for tap in heldWordTaps {
-            touchModel.add(letter: tap.letter, layout: touchLayoutKey, dx: tap.dx, dy: tap.dy)
+            touchModel.add(letter: tap.letter, layout: tap.layout, dx: tap.dx, dy: tap.dy)
         }
         heldWordTaps = []
     }
@@ -1821,13 +1967,14 @@ final class NativeKeyboardGridView: UIView {
         return out
     }
 
-    /// Commits a letter, first reporting where the tap landed so autocorrect can use the real touch position.
-    private func commitLetter(raw: String, startPoint: CGPoint) {
+    /// Commits a letter, first reporting where the tap landed so autocorrect can use the real touch position. A tap the
+    /// keyboard moved under teaches nothing (`learns` false): where it lies on its key now is a guess.
+    private func commitLetter(raw: String, startPoint: CGPoint, learns: Bool = true) {
         characterCommitCount &+= 1
         if let report = onLetterTapGeometry, raw.count == 1, raw.first?.isLetter == true {
             report(letterLogLikelihoods(at: startPoint))
         }
-        if raw.count == 1, let letter = raw.lowercased().first, letter.isLetter {
+        if learns, raw.count == 1, let letter = raw.lowercased().first, letter.isLetter {
             noteLetterTap(letter, at: startPoint)
         }
         lastTapCommitTime = CACurrentMediaTime()
@@ -1866,14 +2013,16 @@ final class NativeKeyboardGridView: UIView {
             if state.isSwiping {
                 fadeSwipeTrail()
             }
-            if case .delete = state.keyKind {
+            if state.isDeleteSwiping {
+                keysActions?.deleteSwipeEnded(commit: false)
+            } else if case .delete = state.keyKind {
                 onDeletePressEnded?()
             } else if state.touch == nil && !state.hasCommitted {
                 // If UIKit ever released a touch object without delivering touchesEnded/Cancelled,
                 // commit pending character/space instead of silently dropping it.
                 switch state.keyKind {
                 case .character(let raw, _):
-                    commitLetter(raw: raw, startPoint: state.startPoint)
+                    commitLetter(raw: raw, startPoint: state.startPoint, learns: !state.gridMoved)
                 case .space:
                     commitSpace(startPoint: state.startPoint)
                 default:
@@ -1881,6 +2030,8 @@ final class NativeKeyboardGridView: UIView {
                 }
             }
         }
+        // These touches never reach touchesEnded, which runs a rebuild that waited for them.
+        if !deadIDs.isEmpty { flushPendingRebuildIfNeeded() }
     }
 
     // MARK: - Key colours
@@ -2020,7 +2171,9 @@ final class NativeKeyboardGridView: UIView {
                 beganTimestamp: touch.timestamp,
                 keyIndex: idx,
                 keyKind: item.kind,
-                startPoint: point
+                startPoint: point,
+                startInWindow: touch.location(in: nil),
+                gridAtStart: gridInWindow
             )
             switch item.kind {
             case .pageToggle, .symbolToggle, .shift:
@@ -2068,7 +2221,7 @@ final class NativeKeyboardGridView: UIView {
                           current.keyIndex < self.keyViews.count,
                           case .space = current.keyKind else { return }
                     current.isTrackpadActive = true
-                    current.trackpadDrag = TrackpadDragTracker(at: liveTouch.location(in: self))
+                    current.trackpadDrag = TrackpadDragTracker(at: self.location(of: liveTouch, &current))
                     self.activeTouches[touchID] = current
                     if self.telemetry.isEnabled {
                         self.telemetry.record("TP #\(self.telemetry.number(for: liveTouch)) trackpad began")
@@ -2119,7 +2272,8 @@ final class NativeKeyboardGridView: UIView {
         for touch in touches {
             let touchID = ObjectIdentifier(touch)
             guard var state = activeTouches[touchID], !state.hasCommitted else { continue }
-            let point = touch.location(in: self)
+            // Press-and-slide types the key under the finger, wherever the keys are now; everything else is travel.
+            let point = state.slideOrigin == nil ? location(of: touch, &state) : touch.location(in: self)
 
             if state.slideOrigin == nil && !state.isSystemGlobe {
                 if state.isSwiping {
@@ -2141,11 +2295,12 @@ final class NativeKeyboardGridView: UIView {
                         state.flick?.move(to: point)
                     }
                 }
-                if !state.swipePoints.isEmpty, !state.isAlternatesActive, activeTouches.count == 1 {
+                if !state.swipePoints.isEmpty, !state.isAlternatesActive, !state.gridMoved, activeTouches.count == 1 {
                     state.swipePoints.append(point)
                     state.swipeTimes.append(touch.timestamp)
                     let displacement = hypot(point.x - state.startPoint.x, point.y - state.startPoint.y)
-                    let sinceLastTap = state.beganTimestamp - lastTapCommitTime
+                    // Two thumbs overlap: the earlier tap is often committed after this finger landed.
+                    let sinceLastTap = max(0, state.beganTimestamp - lastTapCommitTime)
                     // A straight pull short of the key below is a flick, not a swipe (yet).
                     let flickHolds = state.flick?.holdsOffSwipe(at: point, overPull: flickOverPull) == true
                     if !flickHolds, SwipeDecoder.isSwipe(displacement: displacement,
@@ -2153,7 +2308,7 @@ final class NativeKeyboardGridView: UIView {
                                             keyWidth: letterKeyWidth,
                                             sinceLastTap: sinceLastTap) {
                         state.flick?.cancel()
-                        beginSwipe(&state, touchID: touchID)
+                        beginSwipe(&state, touchID: touchID, travel: displacement, sinceLastTap: sinceLastTap)
                         activeTouches[touchID] = state
                         updateSwipeTrail(state.swipePoints)
                         continue
@@ -2177,6 +2332,10 @@ final class NativeKeyboardGridView: UIView {
                     forward(self, event)
                 }
             } else if state.slideOrigin != nil {
+                guard fingerSlides(touch, &state) else {
+                    activeTouches[touchID] = state
+                    continue
+                }
                 if let idx = hitTestKeyIndex(at: point), idx < keyItems.count, idx != state.keyIndex {
                     retargetSlide(&state, touchID: touchID, to: idx)
                 }
@@ -2215,7 +2374,7 @@ final class NativeKeyboardGridView: UIView {
         let ordered = touches.sorted { $0.timestamp < $1.timestamp }
         for touch in ordered {
             let touchID = ObjectIdentifier(touch)
-            guard let state = activeTouches.removeValue(forKey: touchID) else {
+            guard var state = activeTouches.removeValue(forKey: touchID) else {
                 if telemetry.isEnabled {
                     telemetry.record("E #\(telemetry.number(for: touch)) ORPHAN (no matching touchesBegan) p=\(TouchTelemetry.fmt(touch.location(in: self)))")
                 }
@@ -2231,15 +2390,14 @@ final class NativeKeyboardGridView: UIView {
                 popupView.hide()
             }
 
-            let point = touch.location(in: self)
+            let point = state.slideOrigin == nil && !state.isSwiping ? location(of: touch, &state) : touch.location(in: self)
             if telemetry.isEnabled {
                 let held = touch.timestamp - state.beganTimestamp
                 let lat = CACurrentMediaTime() - touch.timestamp
                 let outcome: String
                 if state.hasCommitted {
                     outcome = "already-committed(rollover)"
-                } else if state.keyIndex < keyItems.count,
-                          !keyItems[state.keyIndex].visualFrame.insetBy(dx: -48, dy: -48).contains(point),
+                } else if !liftTypesKey(state, at: point), !state.isSwiping, state.slideOrigin == nil,
                           !state.isAlternatesActive, !state.isTrackpadActive {
                     outcome = "REJECT-far"
                 } else {
@@ -2284,13 +2442,8 @@ final class NativeKeyboardGridView: UIView {
                     onCharacterCommit?(state.alternates[state.selectedAltIndex], true)
                 } else if let flick = state.flick, flick.commits {
                     commitFlick(flick.character)
-                } else if state.keyIndex < keyItems.count {
-                    // Generous lift tolerance so fast thumb flicks never drop a letter,
-                    // while dragging > 48pt away still lets the user cancel an unintended tap.
-                    let expanded = keyItems[state.keyIndex].visualFrame.insetBy(dx: -48, dy: -48)
-                    if expanded.contains(point) {
-                        commitLetter(raw: raw, startPoint: state.startPoint)
-                    }
+                } else if liftTypesKey(state, at: point) {
+                    commitLetter(raw: raw, startPoint: state.startPoint, learns: !state.gridMoved)
                 }
 
             case .shift, .pageToggle, .symbolToggle:
@@ -2316,10 +2469,7 @@ final class NativeKeyboardGridView: UIView {
                 }
 
             case .mic:
-                if state.keyIndex < keyItems.count,
-                   keyItems[state.keyIndex].visualFrame.insetBy(dx: -48, dy: -48).contains(point) {
-                    onMicTap?()
-                }
+                if liftTypesKey(state, at: point) { onMicTap?() }
 
             case .emoji: // EMOJI
                 onEmojiKeyTap?()
@@ -2328,20 +2478,12 @@ final class NativeKeyboardGridView: UIView {
                 if state.isTrackpadActive {
                     endTrackpadVisuals()
                     onTrackpadEnded?()
-                } else if state.keyIndex < keyItems.count {
-                    let expanded = keyItems[state.keyIndex].visualFrame.insetBy(dx: -48, dy: -48)
-                    if expanded.contains(point) {
-                        commitSpace(startPoint: state.startPoint)
-                    }
+                } else if liftTypesKey(state, at: point) {
+                    commitSpace(startPoint: state.startPoint)
                 }
 
             case .returnKey:
-                if state.keyIndex < keyItems.count {
-                    let expanded = keyItems[state.keyIndex].visualFrame.insetBy(dx: -48, dy: -48)
-                    if expanded.contains(point) {
-                        onReturnTap?()
-                    }
-                }
+                if liftTypesKey(state, at: point) { onReturnTap?() }
             }
         }
 
@@ -2368,7 +2510,7 @@ final class NativeKeyboardGridView: UIView {
         }
         for touch in ordered {
             let touchID = ObjectIdentifier(touch)
-            guard let state = activeTouches.removeValue(forKey: touchID) else {
+            guard var state = activeTouches.removeValue(forKey: touchID) else {
                 if telemetry.isEnabled {
                     telemetry.record("C #\(telemetry.number(for: touch)) ORPHAN culprit=\(culprit)")
                 }
@@ -2400,18 +2542,18 @@ final class NativeKeyboardGridView: UIView {
             // the touch. Previously that silently dropped the keystroke (the key lit up, nothing typed).
             // A short, stationary tap stolen by a recognizer is a real keystroke, so commit it.
             // Swipes (> 18pt travel, e.g. the home gesture) and bare UIKit cancels are still dropped.
-            let point = touch.location(in: self)
+            let point = location(of: touch, &state)
             let held = CACurrentMediaTime() - state.registeredAt
             let travel = hypot(point.x - state.startPoint.x, point.y - state.startPoint.y)
             var salvaged = false
             if stolenByRecognizer, !state.hasCommitted, !state.isAlternatesActive, !state.isTrackpadActive,
-               held < 0.6, travel <= 18, state.keyIndex < keyItems.count {
+               held < 0.6, travel <= 18, state.keyIndex < keyItems.count || state.gridMoved {
                 switch state.keyKind {
                 case .character(let raw, _):
                     if let flick = state.flick, flick.commits {
                         commitFlick(flick.character)
                     } else {
-                        commitLetter(raw: raw, startPoint: state.startPoint)
+                        commitLetter(raw: raw, startPoint: state.startPoint, learns: !state.gridMoved)
                     }
                     salvaged = true
                 case .space:
@@ -2530,7 +2672,7 @@ final class NativeKeyboardGridView: UIView {
 
     /// Highest point (grid coordinates) a callout may reach: the top of the extension view, i.e. over
     /// the suggestion bar but never clipped by the extension's bounds.
-    private var popupMinY: CGFloat {
+    var popupMinY: CGFloat {
         -metrics.suggestionBarHeight + 1
     }
 
@@ -2664,7 +2806,7 @@ final class NativeKeyboardGridView: UIView {
                 if let flick = otherState.flick, flick.commits {
                     commitFlick(flick.character) // a held pull rolled over types its character
                 } else {
-                    commitLetter(raw: raw, startPoint: otherState.startPoint)
+                    commitLetter(raw: raw, startPoint: otherState.startPoint, learns: !otherState.gridMoved)
                 }
 
             case .space:
@@ -2757,7 +2899,7 @@ final class KeyAccessibilityElement: UIAccessibilityElement {
         self.kind = kind
         self.visualCenter = CGPoint(x: visualFrame.midX, y: visualFrame.midY)
         super.init(accessibilityContainer: grid)
-        // The hit frame (the key face plus half of each gap) so exploring by touch never falls between keys.
+        // The hit frame (the key face and its share of each gap) so exploring by touch never falls between keys.
         accessibilityFrameInContainerSpace = hitFrame.intersection(grid.bounds).isNull ? hitFrame : hitFrame.intersection(grid.bounds)
         accessibilityIdentifier = identifier
     }
@@ -2799,7 +2941,7 @@ private extension KeyLayoutItem {
 }
 
 extension NativeKeyboardGridView {
-    /// One-handed mode as drawn now: never on the wide (unfolded) keyboard, whose split layout already serves thumbs.
+    /// One-handed mode as drawn now: never on the wide (unfolded) keyboard, which can be split for the thumbs instead.
     var oneHandedSideInUse: OneHandedSide {
         bounds.width >= KeyboardLayoutMetrics.wideThreshold ? .off : keysConfig.oneHandedSide
     }
