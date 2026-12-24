@@ -700,9 +700,7 @@ final class KeyboardViewModel: ObservableObject {
         // External text edit or cursor jump: resync shadow prefix & clear transient state
         AutocorrectLagStats.shared.update { $0.lateResets += 1 }
         if !isTrackpadActive { clearTextSelection() }
-        // The cursor moved or the text changed from outside: a pending pause fix, its revert record and the swiped
-        // word all belonged to the old position.
-        cancelIdleCommit()
+        // The cursor moved or the text changed from outside: the swiped word belonged to the old position.
         lastSwipedWord = nil
         lastInsertionAppendedAutoSpace = false
         shiftWasManuallyTapped = false
@@ -867,9 +865,6 @@ final class KeyboardViewModel: ObservableObject {
             activeWordPrefix = ""
             activeWordTaps.removeAll()
         }
-        // A pause-applied fix ("morfing" -> "morning") is the user's word again if they carry on typing the same word.
-        if let idle = idleCommit, text.allSatisfy({ $0.isLetter || $0 == "'" || $0 == "’" }) { revertIdleCommit(idle) }
-        cancelIdleCommit()
 
         let singleChar: Character? = (text.count == 1) ? text.first : nil
         let mayAbsorbAutoSpace = lastInsertionAppendedAutoSpace && !fromLongPress &&
@@ -972,7 +967,6 @@ final class KeyboardViewModel: ObservableObject {
 
         // Coalesced off-main-thread spell-check so rapid burst typing NEVER blocks the main thread!
         scheduleSuggestionRefresh()
-        scheduleIdleCommit()
     }
 
     /// True when `word` at the end of `context` is a whole word (nothing letter-like right before it), so a swipe of
@@ -984,83 +978,8 @@ final class KeyboardViewModel: ObservableObject {
         return !(prev.isLetter || prev.isNumber || prev == "'" || prev == "’")
     }
 
-    // MARK: - Pause commit (a host Send button never reaches the keyboard)
-
-    /// A fix that was applied because the user stopped typing, not because they hit space or return.
-    struct IdleCommit: Equatable { let original: String; let replacement: String }
-    private(set) var idleCommit: IdleCommit?
-    private var idleCommitTask: Task<Void, Never>?
-    /// How long after the last letter a pending autocorrection is applied on its own.
-    static let idleCommitNanoseconds: UInt64 = 700_000_000
-
-    private func cancelIdleCommit() {
-        idleCommitTask?.cancel()
-        idleCommitTask = nil
-        idleCommit = nil
-    }
-
-    private func scheduleIdleCommit() {
-        idleCommitTask?.cancel()
-        guard isAutocorrectActive, !activeWordPrefix.isEmpty else { return }
-        idleCommitTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: Self.idleCommitNanoseconds)
-            guard !Task.isCancelled, let self else { return }
-            self.applyIdleCommit()
-        }
-    }
-
-    /// Apple's keyboard fixes "good morfing" -> "good morning" when Send is tapped, because it is part of the system.
-    /// A third-party keyboard never sees a host's Send button, so the word it is stopped on is fixed once typing
-    /// pauses, the one moment it can still reach the text. Typing on in the same word, or backspace, puts the
-    /// original back (`revertIdleCommit`); space, punctuation and return just carry on from the corrected word.
-    /// Returns whether it changed the text.
-    @discardableResult
-    func applyIdleCommit() -> Bool {
-        idleCommitTask = nil
-        guard isAutocorrectActive, idleCommit == nil, !activeWordPrefix.isEmpty, state == .idle,
-              !isTrackpadActive, textSelection == nil, fieldRole != .username else { return false }
-        let contextAfter = documentContextAfterInputProvider?()
-        let (contextBefore, hostMatch) = resolveContextBefore(documentContextBeforeInputProvider?(), after: contextAfter)
-        // Only when the host shows exactly what was typed: never edit blind.
-        guard hostMatch != .diverged, predictionEngine.currentWord(before: contextBefore) == activeWordPrefix,
-              contextBefore.hasSuffix(activeWordPrefix) else { return false }
-        guard let pending = predictionEngine.pendingAutocorrect(
-            forContextBeforeInput: contextBefore, contextAfterInput: contextAfter, enabled: true,
-            isCapsLock: shiftState == .capsLock),
-              pending.original == activeWordPrefix, pending.replacement != pending.original else { return false }
-        // The pause fix is the keyboard's own edit, not a keystroke: it must not end a shift double tap in progress.
-        let shiftTapPending = lastInternalMutationTime == shiftTapMutationMark
-        lastInternalMutationTime = CACurrentMediaTime()
-        if shiftTapPending { shiftTapMutationMark = lastInternalMutationTime }
-        for _ in 0..<pending.original.count { proxyDeleteBackward() }
-        proxyInsert(pending.replacement)
-        idleCommit = IdleCommit(original: pending.original, replacement: pending.replacement)
-        activeWordPrefix = pending.replacement
-        activeWordTaps.removeAll()
-        syncTapGeometryToEngine()
-        predictionEngine.recordAutocorrect(original: pending.original, corrected: pending.replacement, triggerText: "")
-        AutocorrectLagStats.shared.update { $0.wordsFixed += 1 }
-        updateAutoCapitalization()
-        onGridStateChanged?()
-        refreshSuggestionsImmediate()
-        return true
-    }
-
-    /// Puts the word as typed back in place of a pause-applied fix.
-    private func revertIdleCommit(_ idle: IdleCommit) {
-        idleCommit = nil
-        let contextBefore = documentContextBeforeInputProvider?() ?? ""
-        guard contextBefore.hasSuffix(idle.replacement), activeWordPrefix == idle.replacement else { return }
-        for _ in 0..<idle.replacement.count { proxyDeleteBackward() }
-        proxyInsert(idle.original)
-        activeWordPrefix = idle.original
-        activeWordTaps.removeAll()
-        predictionEngine.clearLastAutocorrect()
-    }
-
     func handleSpaceTap() {
         dismissCleanupUndo()
-        idleCommit = nil // the corrected word is final once a space follows it
         let spaceGeometry = pendingSpaceGeometry
         pendingSpaceGeometry = nil
         lastSwipedWord = nil
@@ -1155,7 +1074,6 @@ final class KeyboardViewModel: ObservableObject {
 
     func handleReturnTap() {
         dismissCleanupUndo()
-        cancelIdleCommit()
         lastInternalMutationTime = CACurrentMediaTime()
         lastSpaceTapTime = 0
         lastInsertionAppendedAutoSpace = false
@@ -1471,7 +1389,6 @@ final class KeyboardViewModel: ObservableObject {
         lastSpaceTapTime = 0
         deleteDidRepeat = false
         deleteRevertedAutocorrect = false
-        cancelIdleCommit() // Backspace on a pause-applied fix reverts it like any autocorrection (record below)
 
         if tryRevertLastAutocorrect() {
             deleteRevertedAutocorrect = true
@@ -1632,7 +1549,6 @@ final class KeyboardViewModel: ObservableObject {
     func beginTrackpadMode() {
         guard !isTrackpadActive else { return }
         dismissCleanupUndo()
-        cancelIdleCommit()
         isTrackpadActive = true
         lastInsertionAppendedAutoSpace = false
         predictionEngine.clearLastAutocorrect()

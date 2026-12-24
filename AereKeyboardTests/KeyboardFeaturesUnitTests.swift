@@ -119,13 +119,12 @@ final class KeyboardFeaturesUnitTests: XCTestCase {
 
     // MARK: Shift double-tap -> caps lock (both starting states, timing)
 
-    private func makeShiftRig(initial: String, autocap: UITextAutocapitalizationType = .sentences)
-        -> (KeyboardViewModel, () -> String, (CFTimeInterval) -> Void) {
+    private func makeShiftRig(initial: String) -> (KeyboardViewModel, () -> String, (CFTimeInterval) -> Void) {
         var buffer = initial
         var clock: CFTimeInterval = 100
         let vm = makeViewModel(buffer: { buffer }, insert: { buffer.append($0) }, delete: { if !buffer.isEmpty { buffer.removeLast() } })
         vm.shiftClock = { clock }
-        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: FieldTraits(autocapitalizationType: autocap))
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: FieldTraits(autocapitalizationType: .sentences))
         return (vm, { buffer }, { clock += $0 })
     }
 
@@ -195,18 +194,6 @@ final class KeyboardFeaturesUnitTests: XCTestCase {
         advance(0.1)
         vm.handleShiftTap()
         XCTAssertEqual(vm.shiftState, .shifted, "a fourth quick tap is a fresh single tap, not caps lock again")
-    }
-
-    /// The pause fix (an automatic edit 0.7 s after the last letter) must not cancel a double tap that spans it.
-    func testPauseFixBetweenTwoShiftTapsKeepsTheDoubleTap() {
-        let (vm, _, advance) = makeShiftRig(initial: "", autocap: .none)
-        for ch in "teh" { vm.handleCharacterTap(String(ch)) }
-        vm.handleShiftTap()
-        advance(0.2)
-        XCTAssertTrue(vm.applyIdleCommit())
-        advance(0.2)
-        vm.handleShiftTap()
-        XCTAssertEqual(vm.shiftState, .capsLock)
     }
 
     func testShiftCapsLockAndPageSwitching() {
