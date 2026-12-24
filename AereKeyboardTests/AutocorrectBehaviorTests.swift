@@ -281,47 +281,6 @@ final class AutocorrectBehaviorTests: XCTestCase {
         XCTAssertEqual(doc.before, "tehsite.com")
     }
 
-    /// Hosts that send on return look for an insertion that is exactly "\n", so a correction must not be glued to it.
-    /// Space and punctuation stay one insertion with the word.
-    func testReturnIsInsertedOnItsOwnAfterACorrection() {
-        var inserts: [String] = []
-        vm.insertTextHandler = { [weak doc] text in
-            inserts.append(text)
-            doc?.insert(text)
-        }
-        func press(_ typed: String, then key: () -> Void) {
-            doc.reset()
-            vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: FieldTraits(autocapitalizationType: .none))
-            for ch in typed { ch == " " ? vm.handleSpaceTap() : vm.handleCharacterTap(String(ch)) }
-            inserts = []
-            key()
-        }
-
-        // This word's own correction.
-        press("good morfing") { vm.handleReturnTap() }
-        XCTAssertEqual(inserts, ["morning", "\n"])
-        XCTAssertEqual(doc.before, "good morning\n")
-
-        // A joint fix with the previous word.
-        press("th e") { vm.handleReturnTap() }
-        XCTAssertEqual(inserts, ["the", "\n"])
-        XCTAssertEqual(doc.before, "the\n")
-
-        // Nothing to correct.
-        press("good morning") { vm.handleReturnTap() }
-        XCTAssertEqual(inserts, ["\n"])
-
-        press("good morfing") { vm.handleSpaceTap() }
-        XCTAssertEqual(inserts, ["morning "])
-        press("good morfing") { vm.handleCharacterTap(".") }
-        XCTAssertEqual(inserts, ["morning."])
-
-        // Backspace right after return still undoes the whole correction. Last: an undone word is left alone from then on.
-        press("good morfing") { vm.handleReturnTap() }
-        vm.beginDeletePress(); vm.endDeletePress()
-        XCTAssertEqual(doc.before, "good morfing")
-    }
-
     // MARK: - 6. Brand / Proper Capitalization, Case Preservation, Acronyms & Double-Cap Slips
 
     func testCapitalizationAcronymsAndDoubleInitialCap() {
@@ -1248,5 +1207,247 @@ final class LanguageModelTests: XCTestCase {
             }
         }
         return kr == KERN_SUCCESS ? info.phys_footprint : 0
+    }
+}
+
+/// Return after a correction reaches the host one main-loop turn after the word. iOS gives the host everything a
+/// keyboard inserts in one turn as a single change, and hosts that send on return only act on a lone "\n".
+@MainActor
+final class CorrectedReturnTests: XCTestCase {
+    private var doc: MockDocument!
+    private var vm: KeyboardViewModel!
+    /// What the keyboard inserted, one entry per `insertText`.
+    private var inserts: [String] = []
+    /// Work waiting for the next turn; `runTurn` runs it.
+    private var waiting: [() -> Void] = []
+
+    override func setUp() async throws {
+        try await super.setUp()
+        AppGroupConfig.clearLearnedWords()
+        AppGroupConfig.autocorrectEnabled = true
+        start()
+    }
+
+    override func tearDown() async throws {
+        AppGroupConfig.clearLearnedWords()
+        vm = nil; doc = nil; waiting = []
+        try await super.tearDown()
+    }
+
+    /// A fresh field and keyboard (an undone correction leaves its word alone for the rest of a session).
+    private func start(returnKey: UIReturnKeyType = .default, autocorrection: UITextAutocorrectionType = .default,
+                       autocapitalization: UITextAutocapitalizationType = .none) {
+        doc = MockDocument()
+        vm = KeyboardViewModel()
+        connect()
+        vm.refreshState(hasFullAccess: false, needsInputModeSwitchKey: false,
+                        traits: FieldTraits(returnKeyType: returnKey, autocorrectionType: autocorrection,
+                                            autocapitalizationType: autocapitalization))
+        inserts = []
+        waiting = []
+    }
+
+    private func connect() {
+        vm.nextTurn = { [weak self] in self?.waiting.append($0) }
+        vm.insertTextHandler = { [weak self] in self?.inserts.append($0); self?.doc.insert($0) }
+        vm.deleteBackwardHandler = { [weak self] in self?.doc.deleteBackward() }
+        vm.adjustTextPositionHandler = { [weak self] in self?.doc.adjustCursor(by: $0) }
+        vm.documentContextBeforeInputProvider = { [weak self] in self?.doc.before }
+        vm.documentContextAfterInputProvider = { [weak self] in self?.doc.after }
+        vm.hasTextProvider = { [weak self] in !(self?.doc.fullText.isEmpty ?? true) }
+    }
+
+    private func type(_ text: String) {
+        for ch in text { ch == " " ? vm.handleSpaceTap() : vm.handleCharacterTap(String(ch)) }
+    }
+
+    private func typeThenReturn(_ text: String) {
+        type(text)
+        inserts = []
+        vm.handleReturnTap()
+    }
+
+    private func runTurn() {
+        let work = waiting
+        waiting = []
+        work.forEach { $0() }
+    }
+
+    func testReturnWaitsOneTurnAfterTheCorrection() {
+        for key in [UIReturnKeyType.default, .send, .go, .search, .done] {
+            start(returnKey: key)
+            typeThenReturn("good morfing")
+            XCTAssertEqual(inserts, ["morning"], "return type \(key.rawValue)")
+            runTurn()
+            XCTAssertEqual(inserts, ["morning", "\n"], "return type \(key.rawValue)")
+            vm.flushPendingReturn()
+            XCTAssertEqual(doc.before, "good morning\n", "never sent twice")
+        }
+    }
+
+    /// A web page (autocorrection is always set there) would handle the return before the word.
+    func testReturnStaysWithTheWordInAWebField() {
+        for key in [UIReturnKeyType.default, .send, .go] {
+            start(returnKey: key, autocorrection: .yes)
+            typeThenReturn("good morfing")
+            XCTAssertEqual(inserts, ["morning\n"], "return type \(key.rawValue)")
+            XCTAssertTrue(waiting.isEmpty)
+            vm.beginDeletePress()
+            vm.endDeletePress()
+            XCTAssertEqual(doc.before, "good morfing", "backspace undoes it")
+        }
+    }
+
+    func testReturnWaitsAfterAJointFixToo() {
+        typeThenReturn("th e")
+        XCTAssertEqual(inserts, ["the"])
+        runTurn()
+        XCTAssertEqual(inserts, ["the", "\n"])
+        XCTAssertEqual(doc.before, "the\n")
+    }
+
+    /// With the real main loop: not in the turn of the key press, and there right after it.
+    func testReturnGoesInOnTheNextMainLoopTurn() async {
+        vm.nextTurn = { DispatchQueue.main.async(execute: $0) }
+        typeThenReturn("good morfing")
+        XCTAssertEqual(inserts, ["morning"])
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        XCTAssertEqual(inserts, ["morning", "\n"])
+    }
+
+    func testOnlyReturnAfterACorrectionWaits() {
+        typeThenReturn("good morning")
+        XCTAssertEqual(inserts, ["\n"], "nothing corrected: at once")
+        XCTAssertTrue(waiting.isEmpty)
+
+        start()
+        type("good morfing")
+        inserts = []
+        vm.handleSpaceTap()
+        XCTAssertEqual(inserts, ["morning "], "space stays in one piece with the word")
+
+        start()
+        type("good morfing")
+        inserts = []
+        vm.handleCharacterTap(".")
+        XCTAssertEqual(inserts, ["morning."])
+        XCTAssertTrue(waiting.isEmpty)
+    }
+
+    // MARK: Whatever comes next, the return goes first, once
+
+    func testALaterKeyComesAfterTheReturn() {
+        typeThenReturn("good morfing")
+        type("h")
+        XCTAssertEqual(inserts, ["morning", "\n", "h"])
+        runTurn()
+        XCTAssertEqual(doc.before, "good morning\nh")
+
+        start()
+        typeThenReturn("good morfing")
+        vm.handleReturnTap()
+        runTurn()
+        XCTAssertEqual(doc.before, "good morning\n\n")
+    }
+
+    func testBackspaceStillUndoesTheCorrection() {
+        for turnFirst in [true, false] {
+            start()
+            typeThenReturn("good morfing")
+            if turnFirst { runTurn() }
+            vm.beginDeletePress()
+            vm.endDeletePress()
+            runTurn()
+            XCTAssertEqual(doc.before, "good morfing", "turnFirst \(turnFirst)")
+        }
+    }
+
+    func testASuggestionTapComesAfterTheReturn() {
+        typeThenReturn("good morfing")
+        vm.applySuggestion(TextSuggestion(text: "hello", kind: .prediction))
+        runTurn()
+        XCTAssertEqual(doc.before, "good morning\nhello ")
+    }
+
+    func testAnotherKeyboardComesAfterTheReturn() {
+        var textAtSwitch: String?
+        vm.nextKeyboardHandler = { [weak self] in textAtSwitch = self?.doc.before }
+        typeThenReturn("good morfing")
+        vm.handleGlobeTap()
+        XCTAssertEqual(textAtSwitch, "good morning\n")
+        runTurn()
+        XCTAssertEqual(doc.before, "good morning\n")
+    }
+
+    func testDictationComesAfterTheReturn() {
+        typeThenReturn("good morfing")
+        vm.startDictation()
+        XCTAssertEqual(doc.before, "good morning\n")
+        vm.cancelDictation()
+        runTurn()
+        XCTAssertEqual(doc.before, "good morning\n")
+    }
+
+    func testTheKeyboardGoingAwaySendsTheReturnFirst() {
+        let controller = KeyboardViewController(nibName: nil, bundle: nil)
+        controller.loadViewIfNeeded()
+        vm = controller.viewModelForTesting
+        connect()
+        vm.refreshState(hasFullAccess: false, needsInputModeSwitchKey: false,
+                        traits: FieldTraits(autocapitalizationType: .none))
+        typeThenReturn("good morfing")
+        XCTAssertEqual(doc.before, "good morning")
+        controller.viewWillDisappear(false)
+        XCTAssertEqual(doc.before, "good morning\n")
+        runTurn()
+        XCTAssertEqual(doc.before, "good morning\n")
+    }
+
+    // MARK: Never into another field
+
+    func testReturnIsDroppedInAnotherField() {
+        var field = UUID()
+        vm.voice.documentIdentifier = { field }
+        typeThenReturn("good morfing")
+        field = UUID()
+        doc.reset(before: "another field")
+        runTurn()
+        XCTAssertEqual(doc.before, "another field")
+        type(" h")
+        XCTAssertEqual(doc.before, "another field h", "and it never comes later")
+    }
+
+    func testReturnIsDroppedWhenTheTextChangedUnderIt() {
+        typeThenReturn("good morfing")
+        doc.reset(before: "")
+        runTurn()
+        XCTAssertEqual(doc.before, "", "the host emptied the field")
+
+        start()
+        typeThenReturn("good morfing")
+        doc.reset(before: "something else")
+        vm.handleTextDidChange(traits: FieldTraits(autocapitalizationType: .none))
+        runTurn()
+        XCTAssertEqual(doc.before, "something else")
+    }
+
+    func testReturnIsKeptWhenTheHostOnlyRestyledTheTextBeforeTheWord() {
+        typeThenReturn("good morfing")
+        doc.reset(before: "Good, morning")
+        runTurn()
+        XCTAssertEqual(doc.before, "Good, morning\n")
+    }
+
+    // MARK: The keyboard itself doesn't wait
+
+    func testShiftIsUpForTheNewLineAtOnce() {
+        start(autocapitalization: .sentences)
+        type("Good morfing")
+        XCTAssertEqual(vm.shiftState, .lowercase)
+        vm.handleReturnTap()
+        XCTAssertEqual(doc.before, "Good morning")
+        XCTAssertEqual(vm.shiftState, .shifted, "before the return reaches the host")
+        runTurn()
+        XCTAssertEqual(vm.shiftState, .shifted)
     }
 }

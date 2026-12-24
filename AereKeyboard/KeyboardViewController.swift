@@ -197,6 +197,7 @@ final class KeyboardViewController: UIInputViewController {
         // 3. UIKit tap layer over the SwiftUI suggestion bar (see `SuggestionTapLayer`).
         let tapLayer = SuggestionTapLayer(viewModel: viewModel)
         tapLayer.inputModeListHandler = { [weak self] view, event in
+            self?.viewModel.flushPendingReturn()
             self?.handleInputModeList(from: view, with: event)
         }
         tapLayer.barView = hosting.view
@@ -786,6 +787,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        viewModel.flushPendingReturn() // while the host is still connected
         super.viewWillDisappear(animated)
         trace("willDisappear")
         isShownOrAppearing = false
@@ -1151,6 +1153,7 @@ final class KeyboardViewController: UIInputViewController {
     /// The globe key handed to iOS (tap = next keyboard, hold = the input-mode list).
     private lazy var systemGlobeHandler: (UIView, UIEvent) -> Void = { [weak self] view, event in
         self?.noteGlobeSwitch()
+        self?.viewModel.flushPendingReturn()
         self?.handleInputModeList(from: view, with: event)
     }
 
@@ -1214,6 +1217,7 @@ final class KeyboardViewController: UIInputViewController {
 
         emoji.onInsert = { [weak self] text in
             guard let self else { return }
+            self.viewModel.flushPendingReturn()
             if self.emojiPanel == .search {
                 self.emojiSearchWatch?.noteInsert(text, at: CACurrentMediaTime())
             }

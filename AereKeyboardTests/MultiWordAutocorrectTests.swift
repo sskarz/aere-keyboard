@@ -218,8 +218,8 @@ final class MultiWordAutocorrectTests: XCTestCase {
         XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
     }
 
-    /// Return after a correction is two insertions: a host that shows the word but not yet the line break is only
-    /// behind, and the next word is still corrected in the right place.
+    /// Return after a correction reaches the host after the word: a host that shows the word but not yet the line
+    /// break is only behind, and the next word is still corrected in the right place.
     func testTypingOnAfterACorrectedReturnWithHostBehind() {
         for lag in [0, 1, 2, 5] {
             start(opLag: lag)

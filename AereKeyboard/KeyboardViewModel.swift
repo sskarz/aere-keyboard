@@ -48,6 +48,11 @@ struct FieldTraits: Equatable {
     var role: FieldRole {
         FieldRole.classify(contentType: textContentType, isSecureTextEntry: isSecureTextEntry, keyboardType: keyboardType)
     }
+
+    /// WebKit sets autocorrection to yes or no on every field, where other apps leave the default. In a page, a return
+    /// sent on its own overtakes the word sent just before it: the page sends "good " and "morning" lands in the next
+    /// message. Nothing tells the keyboard when the word has arrived, so there the two stay in one piece.
+    var mayBeWebField: Bool { autocorrectionType == .yes }
 }
 
 @MainActor
@@ -127,6 +132,7 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     func useAutoFillKeyboard() {
+        flushPendingReturn()
         feedback.playModifierTap()
         advanceToNextInputModeHandler?()
     }
@@ -425,19 +431,73 @@ final class KeyboardViewModel: ObservableObject {
 
     /// Every edit goes through these, so the shadow sees them in the order the host will apply them.
     func proxyInsert(_ text: String) {
+        flushPendingReturn()
         hostShadow.didInsert(text, at: CACurrentMediaTime())
         insertTextHandler?(text)
     }
 
     func proxyDeleteBackward() {
+        flushPendingReturn()
         hostShadow.didDeleteBackward(at: CACurrentMediaTime())
         deleteBackwardHandler?()
     }
 
     func proxyAdjustPosition(_ offset: Int) {
+        flushPendingReturn()
         hostShadow.invalidate()
         lastAdjustTime = CACurrentMediaTime()
         adjustTextPositionHandler?(offset)
+    }
+
+    /// The return that committed a correction, on its way to the host.
+    private struct PendingReturn {
+        /// The corrected word it goes in after.
+        let word: String
+        let document: UUID?
+        /// Whether the host showed any text when return was pressed (some never do).
+        let hostShowedText: Bool
+    }
+    private var pendingReturn: PendingReturn?
+    /// Counts pending returns, so a scheduled one never sends a later one early.
+    private var pendingReturnID: UInt64 = 0
+    /// Runs the block on the next main-loop turn (tests hold it back).
+    var nextTurn: (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
+
+    /// Inserts a corrected word, then the return that committed it one main-loop turn later. iOS gives the host all of
+    /// a keyboard's edits from one turn as a single change, and hosts that send or submit on return look for a change
+    /// that is exactly a line break: "morning\n" put a new line in the message instead of sending it.
+    /// The shadow has the return at once, so everything the keyboard decides from the text already counts it.
+    private func insertCorrectionThenReturn(_ word: String) {
+        proxyInsert(word)
+        pendingReturn = PendingReturn(word: word, document: voice.documentIdentifier?(),
+                                      hostShowedText: !(documentContextBeforeInputProvider?() ?? "").isEmpty)
+        hostShadow.didInsert("\n", at: CACurrentMediaTime())
+        pendingReturnID &+= 1
+        let id = pendingReturnID
+        nextTurn { [weak self] in
+            guard let self, self.pendingReturnID == id else { return }
+            self.flushPendingReturn()
+        }
+    }
+
+    /// Sends the pending return now, ahead of whatever comes next: every edit, and anything that leaves the text
+    /// (another keyboard, dictation, the keyboard going away), calls this first. Drops it when the field is no longer
+    /// the one return was pressed in.
+    func flushPendingReturn() {
+        guard let pending = pendingReturn else { return }
+        pendingReturn = nil
+        let host = documentContextBeforeInputProvider?()
+        let shown = host ?? ""
+        let document = voice.documentIdentifier?()
+        let otherField = pending.document != nil && document != nil && pending.document != document
+        let emptied = pending.hostShowedText && shown.isEmpty
+        let changed = hostShadow.locate(host: shown, after: nil, now: CACurrentMediaTime()) == .diverged
+            && !shown.hasSuffix(pending.word)
+        guard !otherField, !emptied, !changed else {
+            hostShadow.reset(before: host, after: documentContextAfterInputProvider?())
+            return
+        }
+        insertTextHandler?("\n")
     }
 
     /// When the keyboard last moved the cursor (the host's context trails it for a moment).
@@ -616,6 +676,7 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     func refreshState(hasFullAccess: Bool, needsInputModeSwitchKey: Bool, traits: FieldTraits) {
+        flushPendingReturn() // before the shadow restarts from this field's text
         self.hasFullAccess = hasFullAccess
         // Like Apple's keyboard, draw a globe exactly when the system is not already showing one (Face ID
         // iPhones put the system globe in the chin below the keyboard). Never hidden when iOS needs it
@@ -670,6 +731,7 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     func handleTextDidChange(traits: FieldTraits) {
+        flushPendingReturn()
         self.fieldTraits = traits
         applyFieldRole(traits)
         wordsObserveTextChange(traits: traits) // words: follows a dictation for the user's fixes
@@ -824,6 +886,7 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     func handleGlobeTap() {
+        flushPendingReturn()
         // Several typing languages: the globe goes through them first, like Apple's list of keyboards. Where iOS
         // draws its own globe (Face ID iPhones) ours is only the language key, so it starts the list over.
         if cyclesTypingLanguages {
@@ -1073,6 +1136,7 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     func handleReturnTap() {
+        flushPendingReturn()
         dismissCleanupUndo()
         lastInternalMutationTime = CACurrentMediaTime()
         lastSpaceTapTime = 0
@@ -1087,7 +1151,8 @@ final class KeyboardViewModel: ObservableObject {
         }
         activeWordPrefix = ""
         if page != .letters { page = .letters }
-        updateAutoCapitalization()
+        // A return still on its way isn't in the host's text yet, but the new line starts now.
+        updateAutoCapitalization(contextBefore: pendingReturn == nil ? nil : "\n")
         updateReturnKeyAppearance()
         onGridStateChanged?()
         refreshSuggestionsImmediate()
@@ -1177,17 +1242,19 @@ final class KeyboardViewModel: ObservableObject {
         return (false, typed)
     }
 
-    /// Puts in a corrected word and the key that committed it. Return goes in on its own: hosts that send or submit on
-    /// return look for an insertion that is exactly a line break (`shouldChangeTextIn`), which "morning\n" is not.
+    /// Puts in a corrected word and the key that committed it: in one piece, except return where it can go on its own.
     private func insertCorrection(_ replacement: String, trigger: String) {
-        guard trigger == "\n" else { return proxyInsert(replacement + trigger) }
-        proxyInsert(replacement)
-        proxyInsert(trigger)
+        if trigger == "\n", !fieldTraits.mayBeWebField {
+            insertCorrectionThenReturn(replacement)
+        } else {
+            proxyInsert(replacement + trigger)
+        }
     }
 
     // MARK: - Suggestion Bar Tap
 
     func applySuggestion(_ suggestion: TextSuggestion) {
+        flushPendingReturn()
         dismissCleanupUndo()
         feedback.playKeyTap()
         lastSwipedWord = nil
@@ -2261,6 +2328,7 @@ final class KeyboardViewModel: ObservableObject {
     func startDictation() {
         // Never dictate into a password / code / card field (the mic is hidden there too).
         guard !isPrivacyMode else { return }
+        flushPendingReturn()
         // The microphone first: WebKit opens it while the rest of the start runs on the main thread (the field's words,
         // the recognizer, the recording bar), so the first words are kept sooner (docs/performance.md, "Dictation start").
         #if DEBUG
