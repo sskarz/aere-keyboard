@@ -191,6 +191,28 @@ final class SwipeDecoderTests: XCTestCase {
         }
     }
 
+    /// AZERTY has q, w and a in other rows, so the decoder measures its keys itself: whatever `letterKeyWidth` says there (one
+    /// key, or q to w as it did, one and a half), words and scores are the same.
+    func testFrenchReadsTheSameWhateverTheKeyWidthSays() throws {
+        let decoder = try XCTUnwrap(TypingLanguageResources.load(.french)?.swipeDecoder)
+        for layout in KeyboardTestLayout.all {
+            let grid = layout.makeGrid { $0.letterLayout = .forLanguage(.french) }
+            let positions = grid.letterKeyPositions
+            let drawn = positions.compactMapValues(\.first)
+            let key = try XCTUnwrap(SwipePlane.pitches(of: drawn)).width
+            for word in ["bonjour", "maison", "avec", "quand", "wagon"] {
+                let path = syntheticPath(word, centers: drawn)
+                let swipe = SwipePlane.flatten(path: path, times: path.indices.map { Double($0) * 0.012 }, positions: positions)
+                let read = [key, 1.5 * key, grid.letterKeyWidth].map {
+                    decoder.decode(path: swipe.path, times: swipe.times, keyCenters: swipe.centers, keyWidth: $0, limit: 5)
+                }
+                XCTAssertFalse(read[0].isEmpty, "\(layout) \(word)")
+                XCTAssertEqual(read[1], read[0], "\(layout) \(word)")
+                XCTAssertEqual(read[2], read[0], "\(layout) \(word)")
+            }
+        }
+    }
+
     func testRepeatedLettersCollapseAndContextBreaksTies() throws {
         let decoder = try XCTUnwrap(SwipeDecoder.shared)
         let grid = makeGrid()

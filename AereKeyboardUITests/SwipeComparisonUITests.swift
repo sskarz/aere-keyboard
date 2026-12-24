@@ -8,6 +8,7 @@ import XCTest
 ///   TEST_RUNNER_SWIPE_COMPARE_OUT=<typed.json>
 ///   TEST_RUNNER_SWIPE_COMPARE_KEYBOARD=apple|aere    (apple: a simulator where Aere is not enabled)
 ///   [TEST_RUNNER_SWIPE_COMPARE_LIMIT=N] [TEST_RUNNER_SWIPE_COMPARE_SKIP=N] [TEST_RUNNER_DUO_POSTURE=open|closed]
+///   [TEST_RUNNER_SWIPE_COMPARE_SIDEWAYS=1]           (the display wider than high; without it, higher than wide)
 ///
 /// Run it with `-test-timeouts-enabled NO`. An output file that already holds sentences is continued, so a run can be cut
 /// into parts.
@@ -58,9 +59,28 @@ final class SwipeComparisonUITests: XCTestCase {
         }
     }
 
+    private let sideways = ProcessInfo.processInfo.environment["SWIPE_COMPARE_SIDEWAYS"] != nil
+
     override func setUpWithError() throws {
         continueAfterFailure = false
         DuoPosture.applyRequested()
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+    }
+
+    /// Turns the device until the display is as wide or high as asked (the unfolded Duo's lies sideways when upright).
+    private func turn(_ app: XCUIApplication) {
+        func isRight() -> Bool {
+            let frame = app.windows.firstMatch.frame
+            return (frame.width > frame.height) == sideways
+        }
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft, .landscapeRight, .portraitUpsideDown] where !isRight() {
+            XCUIDevice.shared.orientation = orientation
+            Thread.sleep(forTimeInterval: 2)
+        }
+        XCTAssertTrue(isRight(), "the display doesn't turn")
+        // Turning may close the keyboard.
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3), !app.descendants(matching: .any)["keyboard.key.q"].exists { field(app).tap() }
+        Thread.sleep(forTimeInterval: 1)
     }
 
     func testReplaySwipedSentences() throws {
@@ -75,7 +95,7 @@ final class SwipeComparisonUITests: XCTestCase {
         if let limit = environment["SWIPE_COMPARE_LIMIT"].flatMap(Int.init) { sentences = Array(sentences.prefix(limit)) }
 
         var (app, board) = try launch(keyboard)
-        let configuration = KeyboardTestConfiguration.current.rawValue
+        let configuration = KeyboardTestConfiguration.current.rawValue + (sideways ? "-sideways" : "")
         let outURL = URL(fileURLWithPath: out)
         var output = Output(keyboard: keyboard, device: configuration, keys: [board.q, board.p, board.z].map { [Double($0.x), Double($0.y)] },
                             sentences: [])
@@ -175,6 +195,8 @@ final class SwipeComparisonUITests: XCTestCase {
         if keyboard == "aere" {
             let live = LiveKeyboard.launch(self, prefill: "")
             app = live.app
+            turn(app)
+            XCTAssertTrue(live.waitForKeys(), "Aere's keyboard must appear")
             let frames = try XCTUnwrap(live.frames())
             try XCTSkipIf(frames.key("g.2") != nil, "nobody recorded swipes on a split keyboard: turn the split off")
             for letter in KeyboardFrames.letters { letters[Character(letter)] = frames.key(letter).map { CGPoint(x: $0.midX, y: $0.midY) } }
@@ -184,6 +206,7 @@ final class SwipeComparisonUITests: XCTestCase {
             app.launchArguments = ["--focus-test-field", "--skip-onboarding"]
             app.launch()
             XCTAssertTrue(field(app).waitForExistence(timeout: 8), "the test field must appear")
+            turn(app)
             XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Apple's keyboard must appear")
             XCTAssertFalse(app.descendants(matching: .any)["keyboard.key.q"].exists, "this is Aere's keyboard, not Apple's")
             Thread.sleep(forTimeInterval: 1)
@@ -209,6 +232,7 @@ final class SwipeComparisonUITests: XCTestCase {
         let board = Board(q: CGPoint(x: letters["w"]!.x - pitch, y: top), p: CGPoint(x: letters["o"]!.x + pitch, y: top),
                           z: CGPoint(x: letters["w"]!.x + pitch / 2, y: letters["z"]!.y), space: space, letters: letters)
         print("SWIPE-COMPARE keys: pitch \(pitch), row \(row), q \(board.q) (its frame's middle \(letters["q"]!)), p \(board.p) (\(letters["p"]!))")
+        RecordedTouch.orientation = try RecordedTouch.orientation(of: app)
         return (app, board)
     }
 }
@@ -242,6 +266,19 @@ private enum RecordedTouch {
         return object
     }
 
+    /// The app's, which the points are measured in.
+    static var orientation = UIInterfaceOrientation.portrait
+
+    /// Which way up the app is drawn: XCUITest knows, but doesn't say so publicly.
+    static func orientation(of app: XCUIApplication) throws -> UIInterfaceOrientation {
+        typealias Get = @convention(c) (AnyObject, Selector) -> Int
+        let (get, name) = try method(app, "interfaceOrientation", as: Get.self)
+        guard let orientation = UIInterfaceOrientation(rawValue: get(app, name)), orientation != .unknown else {
+            throw Unavailable(description: "the app has no orientation")
+        }
+        return orientation
+    }
+
     /// Blocks until the finger has lifted.
     static func play(points: [CGPoint], times: [TimeInterval]) throws {
         guard points.count >= 2, points.count == times.count else { return }
@@ -262,7 +299,7 @@ private enum RecordedTouch {
 
         let blankRecord = try allocate("XCSynthesizedEventRecord")
         let (initRecord, initRecordName) = try method(blankRecord, "initWithName:interfaceOrientation:", as: InitRecord.self)
-        guard let record = initRecord(blankRecord, initRecordName, "Recorded swipe", UIInterfaceOrientation.portrait.rawValue)?.takeRetainedValue() else {
+        guard let record = initRecord(blankRecord, initRecordName, "Recorded swipe", orientation.rawValue)?.takeRetainedValue() else {
             throw Unavailable(description: "no event record")
         }
         let (add, addName) = try method(record, "addPointerEventPath:", as: Add.self)

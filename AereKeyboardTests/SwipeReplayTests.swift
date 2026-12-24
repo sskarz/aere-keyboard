@@ -66,6 +66,8 @@ final class SwipeReplayTests: XCTestCase {
         var top1 = 0
         var top3 = 0
         var recognised = 0
+        /// Swipes from one half of a split keyboard to the other.
+        var crossed = 0
         var decodeMs: [Double] = []
         /// Length bucket -> (swipes, top-1 right).
         var byLength: [Int: (n: Int, right: Int)] = [:]
@@ -79,7 +81,7 @@ final class SwipeReplayTests: XCTestCase {
         }
         static func bucket(_ letters: Int) -> Int { min(letters, 8) }
         mutating func add(_ other: Result) {
-            swipes += other.swipes; top1 += other.top1; top3 += other.top3; recognised += other.recognised
+            swipes += other.swipes; top1 += other.top1; top3 += other.top3; recognised += other.recognised; crossed += other.crossed
             decodeMs += other.decodeMs
             for (k, v) in other.byLength {
                 let cur = byLength[k] ?? (0, 0)
@@ -149,6 +151,23 @@ final class SwipeReplayTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(typical.top3Rate, Self.testTop3Budget, "\(layout.name): \(typical)")
             XCTAssertGreaterThanOrEqual(sloppy.top1Rate, Self.sloppyTop1Budget, "\(layout.name): \(sloppy)")
             XCTAssertGreaterThanOrEqual(Double(typical.recognised) / Double(max(1, typical.swipes)), 0.97, "\(layout.name): \(typical)")
+        }
+    }
+
+    /// Why a split keyboard scores as it does: three seeds each, with and without touch times, and every miss with whether its
+    /// swipe crossed the gap. `SWIPE_VERBOSE=1`; reported only.
+    func testSplitSwipesInDetail() throws {
+        guard ProcessInfo.processInfo.environment["SWIPE_VERBOSE"] != nil else { throw XCTSkip("set SWIPE_VERBOSE") }
+        for layout in [Layout.duoOpenPortraitFull, .duoOpenPortraitSplit, .duoOpenLandscapeFull, .duoOpenLandscapeSplit] {
+            for times in [true, false] {
+                var result = Result()
+                for seed: UInt64 in [23, 24, 25] {
+                    result.add(try replay(TypingReplayCorpus.test, seed: seed, passTimes: times, layout: layout))
+                }
+                let crossed = result.misses.filter { $0.hasSuffix(Self.crossed) }.count
+                print("SWIPE-SPLIT layout=\(layout) times=\(times) crossed=\(result.crossed) missed-of-those=\(crossed) \(result)")
+                for miss in result.misses { print("SWIPE-MISS layout=\(layout) times=\(times) \(miss)") }
+            }
         }
     }
 
@@ -316,6 +335,8 @@ final class SwipeReplayTests: XCTestCase {
 
     // MARK: Harness
 
+    private static let crossed = " [across the gap]"
+
     private func makeGrid(_ layout: Layout = .duoClosed, language: KeyboardLanguage = .english) -> NativeKeyboardGridView {
         layout.makeGrid { grid in
             grid.showNumberRow = false
@@ -352,7 +373,11 @@ final class SwipeReplayTests: XCTestCase {
                 let swiped = clitic.map { String(word[word.index(after: $0)...]) } ?? word
                 let letters = plain(swiped)
                 guard letters.count >= 2 else { continue } // one-letter words are tapped
-                let stroke = Self.synthesize(Self.route(letters, positions: positions), pitch: pitch, finger: finger, rng: &rng)
+                let route = Self.route(letters, positions: positions)
+                let stroke = Self.synthesize(route, pitch: pitch, finger: finger, rng: &rng)
+                let halves = Set(route.map { $0.x > layout.width / 2 })
+                let crosses = layout.isSplit && halves.count == 2
+                if crosses { result.crossed += 1 }
                 if Self.recognisedAsSwipe(stroke, keyWidth: width) { result.recognised += 1 } else {
                     result.misses.append("NOT-RECOGNISED \(word) dur=\(String(format: "%.3f", stroke.times.last! - stroke.times.first!))")
                 }
@@ -370,7 +395,7 @@ final class SwipeReplayTests: XCTestCase {
                 let right = readings.first == letters
                 result.swipes += 1
                 if right { result.top1 += 1 } else {
-                    result.misses.append("\(word) -> \(candidates.map(\.word)) after '\(context.prev1 ?? "<s>")'")
+                    result.misses.append("\(word) -> \(candidates.map(\.word)) after '\(context.prev1 ?? "<s>")'" + (crosses ? Self.crossed : ""))
                 }
                 if readings.prefix(3).contains(letters) { result.top3 += 1 }
                 let b = Result.bucket(letters.count)

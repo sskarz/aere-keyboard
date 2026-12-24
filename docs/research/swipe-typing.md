@@ -208,6 +208,18 @@ synthetic finger and touch times (812 swipes each, right at once, typical / slop
 split upright 98.28% / 90.15%, split sideways 96.80% / 91.38%. On an iPhone, typical finger, their own sentences: French 96.81%,
 German 96.37%, Spanish 98.86%, Portuguese 98.41%.
 
+**Words we don't have.** On the dev split (51,607 swipes) 5.0% are of a word that isn't in our dictionary. 0.3 points of that are
+words we do have, written without their apostrophe in the prompts ("companys"). Of the other 2,406, about 60% are names or other
+capitalised words, 9% have a hyphen, 6% are two words we have written as one, 3% are endings or prefixes on a word we have, and
+22% are anything else, mostly rare words and, at the start of a sentence, names that can't be told from their capital. Nearly all
+are seen once.
+
+**The split keyboard, sideways** (96.80% against 98.52%, one seed). The run logged totals only, so which words fail isn't known yet;
+the loss is spread over all word lengths. A model of the same finger over the same geometry (no decoder) says part of it is the
+finger: it cuts corners by the length of the stroke, and strokes across the gap are longer, so it misses a key by more than
+three quarters of a key in 5.6% of the words instead of 4.5%. `SwipePlane` adds no misses to that (5.3% after it). What it does to
+speed, and so to the pause evidence, isn't measured: `testSplitSwipesInDetail` lists the misses, with and without touch times.
+
 ## 4. What's left
 
 - **Touch timestamps (pause evidence): measured, not shipped.** The decoder accepts `times:` and already has the pause logic. On dev it adds +0.9 (typical, 95.66 → 96.54) and +2.2 (sloppy, 84.04 → 86.26) top-1.
