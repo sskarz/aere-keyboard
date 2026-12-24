@@ -236,9 +236,11 @@ struct KeyboardGeometry: CustomStringConvertible {
         //    in the gap below it (above it for the bottom row). Not at the hit frame's top edge: unfolded that is the
         //    key's own face, since nearly the whole gap belongs to the key above. A blank keyboard has the accessibility elements but only platter pixels.
         var undrawn: [String] = []
+        // Not the view's bottom: on a regular iPhone its frame reaches below the keys.
+        let keysBottom = frames.keyNames.compactMap { frames.key($0)?.maxY }.max() ?? frames.view.maxY
         for name in frames.keyNames {
             guard let hit = frames.key(name) else { continue }
-            let isBottomRow = hit.maxY > frames.view.maxY - 12
+            let isBottomRow = hit.maxY > keysBottom - 12
             let platter = pixels.rgb(hit.midX, isBottomRow ? hit.minY - 2 : hit.maxY - 2)
             var differing = 0, samples = 0
             var x = hit.minX + 1

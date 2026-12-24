@@ -87,6 +87,14 @@ Original notes:
     - 5pt taller, first reading only: an app launched after an earlier fold gets iOS's full 11pt strip, but Aere still
       grows its bar for the short one (39 instead of 34). Main 1 of 5 runs that start unfolded, branch 2 of 5. This one is
       Aere's (`KeyboardPresentationTracker`): not fixed.
+  - On the iPhone 17 Pro (2026-12-24; main at 65f00be behaves the same where it says so):
+    - `KeyboardHeightConsistencyTests.testHeightIsTheSameAfterTheGlobeAndBack` fails every time, on main too: the strip iOS
+      draws above the keyboard is 17pt taller after the globe and back (visible height 252 → 269). Aere's bar and keys stay
+      in place.
+    - `LessonPracticeTests.testDictationLessonsEndToEnd`: failed once, then passed 2 of 2 here and on main. The test read the
+      field 0.1s before the lesson's own check passed, so it still saw the text before the cleanup.
+    - `AereMatchesAppleKeyboardTests.testKeysMatchApplesKeyboard`: failed once, then passed 2 of 2 here and on main. The
+      keyboard was gone between two reads after the turn to landscape (likely the test's timing; not proven).
 - **Apple PCC tier** (C1): needs a managed entitlement for the app and keyboard App IDs, which the owner must apply for.
 - **Earlier owner questions still open:**
   - AI rewrite defaults (the older docs say AI rewrite was declined).
