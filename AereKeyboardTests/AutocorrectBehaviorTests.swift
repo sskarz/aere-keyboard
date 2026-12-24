@@ -1221,6 +1221,9 @@ final class CorrectedReturnTests: XCTestCase {
     /// A field that acts on return and keeps its text (Go, a live search, a plain form field): no line break goes in,
     /// and the keyboard isn't told.
     private var hostSwallowsReturn = false
+    /// What the proxy claims the text is, when it only follows the keyboard's own edits and is never set right (so it
+    /// keeps a line break the field never added). Nil: it shows the field's text.
+    private var proxyClaim: String?
     /// Work waiting for the next turn; `runTurn` runs it.
     private var waiting: [() -> Void] = []
 
@@ -1257,12 +1260,16 @@ final class CorrectedReturnTests: XCTestCase {
         vm.insertTextHandler = { [weak self] text in
             guard let self else { return }
             self.inserts.append(text)
+            self.proxyClaim?.append(text)
             if text == "\n", self.hostSwallowsReturn { return }
             self.doc.insert(text)
         }
-        vm.deleteBackwardHandler = { [weak self] in self?.doc.deleteBackward() }
+        vm.deleteBackwardHandler = { [weak self] in
+            self?.doc.deleteBackward()
+            if self?.proxyClaim?.isEmpty == false { self?.proxyClaim?.removeLast() }
+        }
         vm.adjustTextPositionHandler = { [weak self] in self?.doc.adjustCursor(by: $0) }
-        vm.documentContextBeforeInputProvider = { [weak self] in self?.doc.before }
+        vm.documentContextBeforeInputProvider = { [weak self] in self?.proxyClaim ?? self?.doc.before }
         vm.documentContextAfterInputProvider = { [weak self] in self?.doc.after }
         vm.hasTextProvider = { [weak self] in !(self?.doc.fullText.isEmpty ?? true) }
     }
@@ -1369,30 +1376,35 @@ final class CorrectedReturnTests: XCTestCase {
         XCTAssertEqual(doc.before, "good morning\n\n")
     }
 
-    /// The one-backspace undo ends with a return of its own: only the line break goes. Then the bar offers the original.
+    /// A correction followed by a return of its own can't be undone: backspace takes only the line break, and the bar
+    /// doesn't offer the original at the end of the word (not even from an earlier fix to the same word).
     func testBackspaceAfterTheReturnDeletesOnlyTheLineBreak() {
-        for turnFirst in [true, false] {
-            start()
-            typeThenReturn("good morfing")
-            if turnFirst { runTurn() }
-            XCTAssertFalse(offersUndo(), "turnFirst \(turnFirst)")
-            pressBackspace()
-            runTurn()
-            XCTAssertEqual(doc.before, "good morning", "turnFirst \(turnFirst)")
-            XCTAssertTrue(offersUndo(), "turnFirst \(turnFirst)")
-            vm.applySuggestion(TextSuggestion(text: "morfing", kind: .revert))
-            XCTAssertEqual(doc.before, "good morfing", "turnFirst \(turnFirst)")
+        for (typed, fixed) in [("good morfing", "good morning"), ("good morfing good morfing", "good morning good morning")] {
+            for turnFirst in [true, false] {
+                let name = "\(typed), turnFirst \(turnFirst)"
+                start()
+                typeThenReturn(typed)
+                if turnFirst { runTurn() }
+                XCTAssertFalse(offersUndo(), name)
+                pressBackspace()
+                runTurn()
+                XCTAssertEqual(doc.before, fixed, name)
+                XCTAssertFalse(offersUndo(), name)
+            }
         }
     }
 
     /// The field took the return and kept its text without a line break: undoing "morning\n" there left "goodmorfing".
+    /// Also when the proxy goes on claiming the line break, so that after one backspace it shows "good morning" where
+    /// the field has "good mornin".
     func testBackspaceDeletesOneCharacterWhereTheFieldKeepsItsTextOnReturn() {
         hostSwallowsReturn = true
-        defer { hostSwallowsReturn = false }
+        defer { hostSwallowsReturn = false; proxyClaim = nil }
         for key in [UIReturnKeyType.default, .go, .search, .done, .send] {
             for (typed, fixed) in [("good morfing", "good morning"), ("th e", "the"), ("I wnet ot", "I went to")] {
-                for turnFirst in [true, false] {
-                    let name = "\(typed), return type \(key.rawValue), turnFirst \(turnFirst)"
+                for (turnFirst, proxyIsWrong) in [(true, false), (false, false), (true, true), (false, true)] {
+                    let name = "\(typed), return type \(key.rawValue), turnFirst \(turnFirst), proxyIsWrong \(proxyIsWrong)"
+                    proxyClaim = proxyIsWrong ? "" : nil
                     start(returnKey: key)
                     typeThenReturn(typed)
                     if turnFirst { runTurn() }
@@ -1401,9 +1413,27 @@ final class CorrectedReturnTests: XCTestCase {
                     pressBackspace()
                     runTurn()
                     XCTAssertEqual(doc.before, String(fixed.dropLast()), name)
+                    if proxyIsWrong { XCTAssertEqual(proxyClaim, fixed, name) }
+                    XCTAssertFalse(offersUndo(), name)
                 }
             }
         }
+    }
+
+    /// The same at an earlier corrected word: with the proxy one character ahead, "good the" is really "good th".
+    func testNoUndoOfAnEarlierWordAfterTheReturn() {
+        hostSwallowsReturn = true
+        proxyClaim = ""
+        defer { hostSwallowsReturn = false; proxyClaim = nil }
+        start()
+        typeThenReturn("good teh morfing")
+        runTurn()
+        let sent = doc.before
+        XCTAssertTrue(sent.hasPrefix("good the ") && sent != "good the morfing", "both words are corrected: \(sent)")
+        for _ in 0..<(sent.count - "good th".count) { pressBackspace() }
+        XCTAssertEqual(doc.before, "good th")
+        XCTAssertEqual(proxyClaim, "good the")
+        XCTAssertFalse(offersUndo())
     }
 
     func testASwipedWordComesAfterTheReturn() {

@@ -76,13 +76,25 @@ What keeps it safe:
   keyboard's own edits and doesn't end with the word. A host that is only behind keeps its return.
 - Shadow text, shift and suggestions count the return at once.
 
-**Undo ends at a return of its own.** Backspace right after a correction normally brings the typed word back, by
-deleting the word and the key after it. A field that acts on return can keep its text and add no line break (Go, a live
-search, a plain form field), and the keyboard isn't told: its record says "good morning\n", the field has "good morning".
-Undoing there deleted one character too many and left "goodmorfing". So after a return of its own, backspace deletes one
-character and the bar shows no undo. Losing the undo across a new line is better than eating text. With the cursor back
-at the end of the word, the bar offers the original again; that undo replaces only the word. Space, punctuation and web
-fields keep the one-backspace undo.
+**No undo after a return of its own.** Backspace right after a correction normally brings the typed word back, by
+deleting the word and the key after it, and the bar offers the original whenever the cursor is back at the end of a
+corrected word. A field that acts on return can keep its text and add no line break (Go, a live search, a plain form
+field), and the keyboard isn't told: its record says "good morning\n", the field has "good morning". Undoing there
+deleted one character too many and left "goodmorfing". Whether the proxy gets it right depends on the field. In a
+`UITextField` on the simulator, after return and one backspace (the field has "good mornin"):
+
+| `textFieldShouldReturn` | The proxy says | The bar's undo |
+|---|---|---|
+| `false` | "good mornin" | not offered |
+| `true` | "good morning" | offered, and left "goodmorfing" |
+
+So a correction followed by a return of its own isn't kept for undo, and neither are the ones before it, which had the
+same fault ("good the morning", back to "the", undo: "goodteh"). Backspace deletes one character, and the bar doesn't
+offer the original. Losing that undo is better than eating text. Space, punctuation and web fields keep theirs.
+
+**Limit.** When the last word needed no correction, return has always gone in alone, and older corrections keep their
+undo. In a field like the second one above, going back to one of them and tapping undo still deletes one character too
+many. That was so before this change.
 
 ### Why web pages keep the single piece
 

@@ -1241,19 +1241,18 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     /// Puts in a corrected word and the key that committed it, and records the correction for undo: in one piece, except
-    /// return where it can go on its own. A return on its own ends the one-backspace undo: a field that acts on return
-    /// can keep its text and add no line break ("good morning"), and the keyboard isn't told, so undoing "morning\n"
-    /// would delete one character too many ("goodmorfing"). Backspace then deletes one character; back at the end of the
-    /// word, the bar offers the original again (`matchingRevertRecord`).
+    /// return where it can go on its own. That one can't be undone: a field that acts on return can keep its text and
+    /// add no line break ("good morning"), and the keyboard isn't told, so its idea of the text may be one character
+    /// off. Any undo there, by backspace or from the bar, could delete too much ("goodmorfing"), also one of an earlier
+    /// word, so none is kept.
     private func insertCorrection(of original: String, _ replacement: String, trigger: String) {
-        let returnAlone = trigger == "\n" && !fieldTraits.mayBeWebField
-        if returnAlone {
+        if trigger == "\n", !fieldTraits.mayBeWebField {
             insertCorrectionThenReturn(replacement)
+            predictionEngine.clearAllAutocorrectHistory()
         } else {
             proxyInsert(replacement + trigger)
+            predictionEngine.recordAutocorrect(original: original, corrected: replacement, triggerText: trigger)
         }
-        predictionEngine.recordAutocorrect(original: original, corrected: replacement, triggerText: trigger)
-        if returnAlone { predictionEngine.clearLastAutocorrect() }
     }
 
     // MARK: - Suggestion Bar Tap
