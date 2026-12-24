@@ -1,7 +1,8 @@
 import UIKit
 import XCTest
 
-/// Every keyboard layout the app draws in portrait on an iPhone and in both postures of the iPhone Duo.
+/// Every keyboard layout the app draws: an iPhone upright and held sideways, and the iPhone Duo open and closed, each
+/// in both orientations.
 ///
 /// Touch handling, typing and swipe tests run over all of these: until December 2026 the offline benchmarks laid the
 /// keys out at 452pt (the closed Duo) only, so nothing noticed when the unfolded keyboard behaved differently.
@@ -20,10 +21,15 @@ struct KeyboardTestLayout: CustomStringConvertible {
     let isSplit: Bool
     let widthClass: KeyboardWidthClass
 
+    /// A regular iPhone held sideways: as wide as an unfolded Duo, so the keyboard is told which of the two it is.
+    var isPhoneLandscape: Bool { widthClass == .phoneLandscape }
+
     var description: String { name }
 
     static let phone = KeyboardTestLayout(name: "iphone-402", width: 402, isSplit: false, widthClass: .compactPhone)
     static let phoneLarge = KeyboardTestLayout(name: "iphone-440", width: 440, isSplit: false, widthClass: .largePhone)
+    static let phoneLandscape = KeyboardTestLayout(name: "iphone-landscape", width: 724, isSplit: false,
+                                                   widthClass: .phoneLandscape)
     static let duoClosed = KeyboardTestLayout(name: "duo-closed", width: 452, isSplit: false, widthClass: .foldClosed)
     static let duoClosedLandscape = KeyboardTestLayout(name: "duo-closed-landscape", width: 528, isSplit: false,
                                                        widthClass: .foldClosedLandscape)
@@ -37,11 +43,12 @@ struct KeyboardTestLayout: CustomStringConvertible {
                                                         widthClass: .wideMerged)
 
     static let duoUnfolded = [duoOpenLandscapeSplit, duoOpenLandscapeFull, duoOpenPortraitSplit, duoOpenPortraitFull]
-    static let all = [phone, phoneLarge, duoClosed, duoClosedLandscape] + duoUnfolded
+    static let all = [phone, phoneLarge, phoneLandscape, duoClosed, duoClosedLandscape] + duoUnfolded
 
     /// The layout's own geometry with the native key height and no number row.
     var metrics: KeyboardLayoutMetrics {
-        KeyboardLayoutMetrics.resolve(width: width, showNumberRow: false, splitEnabled: isSplit)
+        KeyboardLayoutMetrics.resolve(width: width, showNumberRow: false, splitEnabled: isSplit,
+                                      phoneLandscape: isPhoneLandscape)
     }
 
     /// The key grid's size at the height the keyboard asks the system for.
@@ -61,7 +68,7 @@ struct KeyboardTestLayout: CustomStringConvertible {
     /// Gives an existing grid this layout, as a fold, an unfold or a rotation does. The caller lays it out.
     @MainActor
     func apply(to grid: NativeKeyboardGridView) {
-        grid.phoneLandscapeOverride = false
+        grid.phoneLandscapeOverride = isPhoneLandscape
         grid.splitKeyboardEnabled = isSplit
         grid.frame.size = gridSize
     }

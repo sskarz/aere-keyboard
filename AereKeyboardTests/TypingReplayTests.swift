@@ -1236,7 +1236,7 @@ extension TypingReplayTests {
     /// on another keyboard of the matrix.
     static func makeLiveGrid(_ layout: KeyboardTestLayout = .duoClosed) -> NativeKeyboardGridView {
         let grid = NativeKeyboardGridView(frame: CGRect(x: 0, y: 0, width: layout.width, height: 220))
-        grid.phoneLandscapeOverride = false
+        grid.phoneLandscapeOverride = layout.isPhoneLandscape
         grid.showNumberRow = false
         grid.showGlobeKey = true
         grid.showEmojiKey = true
