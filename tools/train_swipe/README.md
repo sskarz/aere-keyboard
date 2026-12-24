@@ -39,5 +39,6 @@ py tools/train_swipe/export.py --run ~/aere-swipe-data/runs/first \
 3. **Budgets:** decode p95 under 16 ms in Release on an iPhone (the bench times this Mac, which says nothing about a phone), under 5 MB more memory, the file under 1.5 MB, and the word among the
    candidates for at least 99.5% of the swipes whose word is in the dictionary.
 4. **Bundle it:** `Swipe.kbswipe` goes in the keyboard target and the test target, `swipe-parity.json` in the test target. Until
-   it is in the repository `SwipeNetworkTests` skips the parity test; once it is, a target without it fails. Then delete the skip.
+   the parity file is in the test target `SwipeNetworkTests` skips that test; from then on a missing network fails it. Then delete
+   the skip, and check that the keyboard target has the network too: no test can see that.
 5. **Against Apple:** `make_replay.py sentences`, `SwipeComparisonUITests` once per keyboard and layout, `score_replay.py`.

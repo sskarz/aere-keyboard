@@ -409,6 +409,7 @@
 		5B1D68D9F9ADA04036D8C403 /* swipe-tiny.kbswipe in Resources */ = {isa = PBXBuildFile; fileRef = 5B1D8C8D176A623D81941B8F /* swipe-tiny.kbswipe */; };
 		5B1D9679DC7A7ECCE4FDE4BE /* swipe-tiny.json in Resources */ = {isa = PBXBuildFile; fileRef = 5B1D6482DC604C2D0CD8D2B9 /* swipe-tiny.json */; };
 		5B1D5591898B9D497B338733 /* SwipeComparisonUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B1DBAC9D30984E8B44FC2B1 /* SwipeComparisonUITests.swift */; };
+		5B1D7F4474E7FB67A5C0E04F /* swipe-golden.json in Resources */ = {isa = PBXBuildFile; fileRef = 5B1D6C520B2310F3D197B8AE /* swipe-golden.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -705,6 +706,7 @@
 		5B1D8C8D176A623D81941B8F /* swipe-tiny.kbswipe */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fixtures/swipe-tiny.kbswipe; sourceTree = "<group>"; };
 		5B1D6482DC604C2D0CD8D2B9 /* swipe-tiny.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Fixtures/swipe-tiny.json; sourceTree = "<group>"; };
 		5B1DBAC9D30984E8B44FC2B1 /* SwipeComparisonUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeComparisonUITests.swift; sourceTree = "<group>"; };
+		5B1D6C520B2310F3D197B8AE /* swipe-golden.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Fixtures/swipe-golden.json; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1000,6 +1002,7 @@
 				5B1D77C128028A28801D2F64 /* SwipeNetworkTests.swift */,
 				5B1D8C8D176A623D81941B8F /* swipe-tiny.kbswipe */,
 				5B1D6482DC604C2D0CD8D2B9 /* swipe-tiny.json */,
+				5B1D6C520B2310F3D197B8AE /* swipe-golden.json */,
 			);
 			path = AereKeyboardTests;
 			sourceTree = "<group>";
@@ -1263,6 +1266,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5B1D7F4474E7FB67A5C0E04F /* swipe-golden.json in Resources */,
 				5B1D9679DC7A7ECCE4FDE4BE /* swipe-tiny.json in Resources */,
 				5B1D68D9F9ADA04036D8C403 /* swipe-tiny.kbswipe in Resources */,
 				AA5124C1AEDC4E1C4E0AC1F5 /* typing-sets.txt in Resources */,

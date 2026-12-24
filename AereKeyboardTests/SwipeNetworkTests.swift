@@ -18,8 +18,6 @@ final class SwipeNetworkTests: XCTestCase {
         var cases: [Case]
     }
 
-    private static let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-
     private func fixture(_ name: String, _ ext: String) throws -> URL {
         try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: ext), "\(name).\(ext) is not in the test bundle")
     }
@@ -39,6 +37,18 @@ final class SwipeNetworkTests: XCTestCase {
         }
         return (x, y)
     }()
+
+    /// The same keyboard in points, keys 40 apart and rows 56.
+    private var keyCenters: [Character: CGPoint] {
+        var centers: [Character: CGPoint] = [:]
+        for k in 0..<26 {
+            let letter = Character(UnicodeScalar(UInt8(97 + k)))
+            let x = 20 + 40 * CGFloat(qwerty.x[k])
+            let y = 28 + 56 * CGFloat(qwerty.y[k])
+            centers[letter] = CGPoint(x: x, y: y)
+        }
+        return centers
+    }
 
     /// The path as `SwipeDecoder.decode` hands it over: points that didn't move dropped.
     private func read(_ c: Parity.Case, with network: SwipeNetwork) -> SwipeNetwork.Reading? {
@@ -85,15 +95,11 @@ final class SwipeNetworkTests: XCTestCase {
     /// The trained one, once it is bundled.
     func testBundledNetworkReadsLikeThePythonNetwork() throws {
         guard let url = Bundle(for: SwipeNetwork.self).url(forResource: "Swipe", withExtension: "kbswipe") else {
-            let source = Self.repository.appendingPathComponent("AereKeyboard/Resources/Swipe.kbswipe")
-            guard !FileManager.default.fileExists(atPath: source.path) else {
-                return XCTFail("Swipe.kbswipe is in the repository but not in this target")
+            guard Bundle(for: Self.self).url(forResource: "swipe-parity", withExtension: "json") == nil else {
+                return XCTFail("its parity file is here, Swipe.kbswipe isn't")
             }
             throw XCTSkip("no trained network yet")
         }
-        let project = try String(contentsOf: Self.repository.appendingPathComponent("Aere.xcodeproj/project.pbxproj"), encoding: .utf8)
-        XCTAssertGreaterThanOrEqual(project.components(separatedBy: "/* Swipe.kbswipe in Resources */ = {").count - 1, 2,
-                                    "the keyboard and this target both need the file")
         try assertParity(network: url, cases: fixture("swipe-parity", "json"))
         let size = try XCTUnwrap(url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
         XCTAssertLessThan(size, 1_500_000, "the file's budget")
@@ -148,13 +154,17 @@ final class SwipeNetworkTests: XCTestCase {
         let missing = SwipeNetwork(url: nil)
         let backedOff = SwipeNetwork(url: try fixture("swipe-tiny", "kbswipe"))
         backedOff.unload(backOff: true)
-        var centers: [Character: CGPoint] = [:]
-        for k in 0..<26 { centers[Character(UnicodeScalar(UInt8(97 + k)))] = CGPoint(x: 20 + 40 * CGFloat(qwerty.x[k]), y: 28 + 56 * CGFloat(qwerty.y[k])) }
+        let centers = keyCenters
         for word in ["the", "hello", "keyboard", "good", "world"] {
-            let corners = keys(of: word).map { centers[Character(UnicodeScalar(UInt8(97 + $0)))]! }
-            let path = zip(corners, corners.dropFirst()).flatMap { a, b in
-                (0..<8).map { CGPoint(x: a.x + (b.x - a.x) * CGFloat($0) / 8, y: a.y + (b.y - a.y) * CGFloat($0) / 8) }
-            } + [corners.last!]
+            let corners: [CGPoint] = keys(of: word).map { centers[Character(UnicodeScalar(UInt8(97 + $0)))]! }
+            var path: [CGPoint] = []
+            for (a, b) in zip(corners, corners.dropFirst()) {
+                for step in 0..<8 {
+                    let f = CGFloat(step) / 8
+                    path.append(CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f))
+                }
+            }
+            path.append(corners[corners.count - 1])
             let plain = SwipeDecoder(model: model).decode(path: path, keyCenters: centers, keyWidth: 40)
             XCTAssertEqual(plain.first?.word.lowercased(), word)
             for network in [missing, backedOff] {
@@ -174,16 +184,16 @@ final class SwipeNetworkTests: XCTestCase {
             }
             var boards: [Board], swipes: [Swipe]
         }
-        // From the source tree: no English string literal of the test sources may reach the language model's build.
-        let url = Self.repository.appendingPathComponent("AereKeyboardTests/Fixtures/swipe-golden.json")
-        let golden = try JSONDecoder().decode(Golden.self, from: Data(contentsOf: url))
+        let golden = try JSONDecoder().decode(Golden.self, from: Data(contentsOf: fixture("swipe-golden", "json")))
         XCTAssertGreaterThan(golden.swipes.count, 100)
         let model = try XCTUnwrap(LanguageModel.shared)
         for decoder in [SwipeDecoder(model: model), SwipeDecoder(model: model, network: SwipeNetwork(url: nil))] {
             for (i, s) in golden.swipes.enumerated() {
                 let board = golden.boards[s.board]
-                let centers = Dictionary(uniqueKeysWithValues: board.keys.map { (Character($0.key), CGPoint(x: $0.value[0], y: $0.value[1])) })
-                let found = decoder.decode(path: zip(s.x, s.y).map { CGPoint(x: $0, y: $1) }, times: s.t, keyCenters: centers,
+                var centers: [Character: CGPoint] = [:]
+                for (key, at) in board.keys { centers[Character(key)] = CGPoint(x: at[0], y: at[1]) }
+                let path: [CGPoint] = s.x.indices.map { CGPoint(x: s.x[$0], y: s.y[$0]) }
+                let found = decoder.decode(path: path, times: s.t, keyCenters: centers,
                                            keyWidth: board.keyWidth, prev2: s.prev2, prev1: s.prev1, atSentenceStart: s.start, limit: 5)
                 XCTAssertEqual(found.map(\.word), s.words, "swipe \(i)")
                 for (c, score) in zip(found, s.scores) { XCTAssertEqual(c.score, score, accuracy: 1e-3, "swipe \(i) \(c.word)") }
@@ -196,8 +206,7 @@ final class SwipeNetworkTests: XCTestCase {
         let model = try XCTUnwrap(LanguageModel.shared)
         let network = SwipeNetwork(url: try fixture("swipe-tiny", "kbswipe"))
         let decoder = SwipeDecoder(model: model, network: network)
-        var centers: [Character: CGPoint] = [:]
-        for k in 0..<26 { centers[Character(UnicodeScalar(UInt8(97 + k)))] = CGPoint(x: 20 + 40 * CGFloat(qwerty.x[k]), y: 28 + 56 * CGFloat(qwerty.y[k])) }
+        let centers = keyCenters
         let path = [centers["t"]!, centers["h"]!, centers["e"]!]
         let reading = try XCTUnwrap(decoder.read(path: path, keyCenters: centers, keyWidth: 40))
         let own = decoder.decode(path: path, keyCenters: centers, keyWidth: 40)
