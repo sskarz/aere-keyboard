@@ -479,10 +479,11 @@ struct LiveKeyboard {
         _ = waitForKeys()
     }
 
-    /// Whether the keys are in two halves now (the right half has a G of its own); nil without a keyboard.
+    /// Whether the keys are in two halves now; nil without a keyboard. Each half has a space bar in every language, but a
+    /// second G only in some.
     func isSplit() -> Bool? {
         guard waitForKeys(), let frames = frames() else { return nil }
-        return frames.key("g.2") != nil
+        return frames.key("space.2") != nil
     }
 
     /// Split keys for this test, whatever the setting is; the setting it found comes back at the end. Call it unfolded.

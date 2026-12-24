@@ -234,7 +234,7 @@ final class KeyboardHeightConsistencyTests: XCTestCase {
         var byPosture: [String: [Reading]] = [:]
         func record(_ context: String) {
             let posture = KeyboardTestConfiguration.current.rawValue
-            if let reading = read(keyboard, "\(posture) \(context)") { byPosture[posture, default: []].append(reading) }
+            if let reading = read(keyboard, "\(posture) \(context)", screenshot: true) { byPosture[posture, default: []].append(reading) }
         }
         record("first")
         for round in 1...3 {

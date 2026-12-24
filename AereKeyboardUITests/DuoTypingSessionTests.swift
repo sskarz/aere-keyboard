@@ -122,7 +122,11 @@ final class DuoTypingSessionTests: XCTestCase {
             keyboard.screenshot(caseName)
             func centre(_ letter: String) -> CGPoint { keys[letter]?.first.map { CGPoint(x: $0.midX, y: $0.midY) } ?? .zero }
             guard calibrate(on: centre("h"), centre("q"), centre("m")) else { continue }
-            holdForPicture(centre("m"), "\(caseName)-m-held")
+            for letter in ["m", "t", "p"] { holdForPicture(centre(letter), "\(caseName)-\(letter)-held") }
+            for key in ["space", "shift", "delete", "Return"] {
+                let element = app.keyboards.descendants(matching: .any)[key].firstMatch
+                if element.exists { holdForPicture(CGPoint(x: element.frame.midX, y: element.frame.midY), "\(caseName)-\(key)-held") }
+            }
 
             func play(_ label: String, _ wanted: String, _ paths: [SyntheticFingers.Finger]) {
                 let before = keyboard.value
@@ -201,6 +205,66 @@ final class DuoTypingSessionTests: XCTestCase {
         keyboard.screenshot(name)
         _ = XCTWaiter.wait(for: [held], timeout: 10)
         Thread.sleep(forTimeInterval: 0.4)
+    }
+
+    // MARK: - Pictures to look at
+
+    /// The keyboard at rest, with keys held, its other pages and the suggestions, for a person (or agent) to look at.
+    /// Run it once per appearance (`simctl ui <udid> appearance dark`).
+    private func takePictures() {
+        func shot(_ name: String) { keyboard.screenshot("\(caseName)-look-\(name)") }
+        func centre(_ key: String) -> CGPoint? { keyboard.frames()?.key(key).map { CGPoint(x: $0.midX, y: $0.midY) } }
+        func hold(_ key: String, _ seconds: TimeInterval, as name: String) {
+            guard let point = centre(key) else { return report("look: no \(key) key") }
+            let held = fingers.start([.tap(point, start: 0, hold: seconds + 0.9)])
+            Thread.sleep(forTimeInterval: seconds)
+            shot(name)
+            _ = XCTWaiter.wait(for: [held], timeout: 10)
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        shot("rest")
+        // The top row's previews reach over the bar; t and p are at a split half's edge and the keyboard's.
+        for key in ["t", "p", "m", "space", "shift", "delete", "return", "pageToggle"] { hold(key, 0.2, as: "held-\(key)") }
+        if centre("q") == nil, let letters = centre("pageToggle") { keyboard.tap(letters, wait: 0.6) }
+        for key in ["e", "o"] { hold(key, 1, as: "accents-\(key)") }
+        for letter in ["h", "e", "l"] { if let point = centre(letter) { keyboard.tap(point) } }
+        Thread.sleep(forTimeInterval: 0.6)
+        shot("suggestions")
+        let before = keyboard.value.count
+        if let delete = centre("delete") { fingers.play([.tap(delete, start: 0, hold: 1)]) }
+        Thread.sleep(forTimeInterval: 0.5)
+        report("look: delete held 1 s took \(before - keyboard.value.count) characters away")
+        if let numbers = centre("pageToggle") {
+            keyboard.tap(numbers, wait: 0.8)
+            shot("numbers")
+            keyboard.tap(numbers, wait: 0.8)
+        }
+        if centre("q") == nil { XCTFail("\(caseName): 123 twice comes back to the letters") }
+    }
+
+    /// Autocorrect must be on: a misspelled word before a space, a return and a period, and what delete makes of it.
+    private func reportCorrections() {
+        func type(_ keys: [String]) {
+            for key in keys {
+                guard let frame = keyboard.frames()?.key(key) else { return report("corrections: no \(key) key") }
+                keyboard.tap(CGPoint(x: frame.midX, y: frame.midY), wait: 0.35)
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        type(["space"])
+        for (name, end) in [("a space", "space"), ("return", "return")] {
+            let before = keyboard.value
+            type(["t", "h", "e", "space", "w", "o", "r", "l", "f"])
+            Thread.sleep(forTimeInterval: 3)
+            let waited = keyboard.value
+            type([end])
+            let ended = keyboard.value
+            keyboard.screenshot("\(caseName)-look-corrected-\(end)")
+            type(["delete"])
+            report("corrections: after 3 s \(waited.dropFirst(before.count).debugDescription), \(name) "
+                + "\(ended.dropFirst(before.count).debugDescription), then delete \(keyboard.value.dropFirst(before.count).debugDescription)")
+            type(["space"])
+        }
     }
 
     // MARK: - Steps
@@ -306,6 +370,8 @@ final class DuoTypingSessionTests: XCTestCase {
         case "trackpad": dragOnSpace()
         case "holdInFold": for key in ["m", "space", "delete"] { hold(key, whileTurning: false) }
         case "holdInTurn": for key in ["m", "space", "delete"] { hold(key, whileTurning: true) }
+        case "looks": takePictures()
+        case "corrections": reportCorrections()
         case "fresh": break
         case "fold":
             hinge?.angle = otherAngle
