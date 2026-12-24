@@ -179,6 +179,18 @@ final class TouchStormTests: XCTestCase {
         XCTAssertEqual(bench.typed, [])
     }
 
+    /// "." loses its key in one change and gets it back, elsewhere, in the next.
+    func testATapWhoseKeyComesBackIsTyped() throws {
+        let path = [KeyboardTestLayout.duoOpenLandscapeFull, .duoOpenLandscapeSplit, .duoOpenPortraitFull]
+        let bench = try GridBench(path[0])
+        let start = CACurrentMediaTime()
+        let finger = bench.down(at: try XCTUnwrap(bench.centres(of: ".", in: path[0]).first), time: start)
+        bench.change(to: path[1])
+        bench.change(to: path[2])
+        bench.up(finger, time: start + 0.15)
+        XCTAssertEqual(bench.typed, ["."])
+    }
+
     /// The page changed while a finger was on a letter (the rebuild waits for it), then the keyboard folded.
     func testALetterWhosePageIsGoneIsStillTyped() throws {
         try forEachChange { from, to in

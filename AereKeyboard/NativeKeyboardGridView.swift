@@ -549,12 +549,16 @@ final class NativeKeyboardGridView: UIView {
                     // From here on only the finger's travel counts, and what was a pull or a swipe in the making is a tap.
                     state.gridMoved = true
                     state.flick = nil
-                    if let best, let oldFrame, oldFrame.width > 0, oldFrame.height > 0 {
-                        // The tap keeps its place on the key, whose size changed too.
+                    if let best {
+                        // The tap keeps its place on the key, whose size changed too. One that had no key in the old
+                        // layout is taken to be on the middle of this one.
                         let frame = keyItems[best].visualFrame
-                        state.startPoint = CGPoint(
-                            x: frame.midX + (state.startPoint.x - oldFrame.midX) * frame.width / oldFrame.width,
-                            y: frame.midY + (state.startPoint.y - oldFrame.midY) * frame.height / oldFrame.height)
+                        var place = CGPoint.zero
+                        if let oldFrame, oldFrame.width > 0, oldFrame.height > 0 {
+                            place = CGPoint(x: (state.startPoint.x - oldFrame.midX) / oldFrame.width,
+                                            y: (state.startPoint.y - oldFrame.midY) / oldFrame.height)
+                        }
+                        state.startPoint = CGPoint(x: frame.midX + place.x * frame.width, y: frame.midY + place.y * frame.height)
                     }
                 }
             }
