@@ -211,9 +211,11 @@ final class ScribbleDictationTests: XCTestCase {
 
     // MARK: - The ink reaches the end of the note at every width
 
-    /// Bar widths: small iPhone, iPhone portrait, folded iPhone Duo in landscape, unfolded iPhone Duo (split keys),
-    /// iPad landscape.
+    /// Bar widths: small iPhone, iPhone portrait, folded iPhone Duo in landscape, unfolded iPhone Duo, iPad
+    /// landscape.
     private static let barWidths: [CGFloat] = [320, 402, 678, 951, 1376]
+    /// Every width with split keys and with full ones (only the wide keyboards differ).
+    private static let bars = [true, false].flatMap { split in barWidths.map { (split: split, width: $0) } }
 
     /// The stroke `ScribbleDictationView.renderFrame` draws for a note (same cursor, left limit and loop size).
     private func viewStroke(note: CGRect, caption: Bool, straighten: Double) -> ScribbleInkStroke {
@@ -227,12 +229,13 @@ final class ScribbleDictationTests: XCTestCase {
     /// The unfolded Duo's bug: the pen kept 10 s of history (340 pt), so on a note wider than that the ink stopped
     /// short of its left edge. Sized from the bar, the history covers the note in every phase, at every width.
     func testInkSpansTheWholeNoteAtEveryWidth() {
-        for width in Self.barWidths {
+        for (split, width) in Self.bars {
+            useSplitKeyboard(split)
             let vm = KeyboardViewModel()
             vm.updateLayoutWidth(width)
             let m = vm.layoutMetrics
             let bar = CGSize(width: width, height: m.suggestionBarHeight)
-            if width == 951 { XCTAssertTrue(m.isSplit, "unfolded iPhone Duo: split layout") }
+            if width == 951 { XCTAssertEqual(m.isSplit, split, "unfolded iPhone Duo") }
             // What the view reserves for a bar this wide.
             let reach = ScribbleInkGeometry.loopReach(maxRadius: bar.height / 2)
             var pen = ScribblePenModel(seed: 5)
@@ -301,7 +304,8 @@ final class ScribbleDictationTests: XCTestCase {
         let font = try XCTUnwrap(UIFont(name: ScribbleLiveCaption.fontName, size: 10))
         let words = "so I think we should also put it there and see if you can have this work or have like a sub work on this and then also I want another sub agent to look at it"
         let transcript = Array(repeating: words, count: 6).joined(separator: " ")
-        for width in Self.barWidths {
+        for (split, width) in Self.bars {
+            useSplitKeyboard(split)
             let vm = KeyboardViewModel()
             vm.updateLayoutWidth(width)
             let m = vm.layoutMetrics
@@ -780,6 +784,7 @@ final class ScribbleDictationTests: XCTestCase {
     /// The real SwiftUI bar on the unfolded (split) iPhone Duo width in dark mode, driven through every way a
     /// dictation ends: afterwards the note is gone and no frames run, so it never covers the suggestions.
     func testInkIsGoneAfterEveryEndPathOnTheUnfoldedBar() throws {
+        useSplitKeyboard(true)
         let h = try ScribbleBarHarness(dark: true, width: 951)
         defer { h.tearDown() }
         XCTAssertTrue(h.viewModel.layoutMetrics.isSplit, "unfolded iPhone Duo: split layout")

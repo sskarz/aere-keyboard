@@ -39,13 +39,12 @@ final class SplitKeyboardOrientationTests: XCTestCase {
 
     // MARK: - Stored preferences and migration
 
-    func testResolvedPreferenceUsesStoredThenLegacyThenTheOrientation() {
+    func testResolvedPreferenceUsesStoredThenLegacyThenFull() {
         func resolved(_ stored: Bool?, _ legacy: Bool?, _ orientation: WideKeyboardOrientation) -> Bool {
             AppGroupConfig.resolvedSplitPreference(stored: stored, legacy: legacy, orientation: orientation)
         }
-        XCTAssertTrue(resolved(nil, nil, .landscape), "new install")
-        XCTAssertFalse(resolved(nil, nil, .portrait), "new install: full, as Apple's keyboard always is upright")
         for orientation in WideKeyboardOrientation.allCases {
+            XCTAssertFalse(resolved(nil, nil, orientation), "new install: full, as Apple's keyboard opens")
             XCTAssertFalse(resolved(nil, false, orientation), "turned off before: stays off")
             XCTAssertTrue(resolved(nil, true, orientation), "turned on before: stays on")
             XCTAssertFalse(resolved(false, true, orientation), "its own value wins")
@@ -53,12 +52,18 @@ final class SplitKeyboardOrientationTests: XCTestCase {
         }
     }
 
-    func testNeverSetDefaultsToSplitInLandscapeOnly() {
+    func testNeverSetDefaultsToFullInBothOrientations() {
         clearSplitStorage()
         XCTAssertNil(AppGroupConfig.legacySplitKeyboardEnabled)
-        XCTAssertTrue(AppGroupConfig.splitKeyboardLandscape)
+        XCTAssertFalse(AppGroupConfig.splitKeyboardLandscape)
         XCTAssertFalse(AppGroupConfig.splitKeyboardPortrait)
-        XCTAssertEqual(AppGroupConfig.splitKeyboardPreferences, SplitKeyboardPreferences(landscape: true, portrait: false))
+        XCTAssertEqual(AppGroupConfig.splitKeyboardPreferences, SplitKeyboardPreferences(landscape: false, portrait: false))
+    }
+
+    func testOldSingleSettingThatWasOnKeepsBothOrientationsSplit() {
+        clearSplitStorage()
+        AppGroupConfig.defaults.set(true, forKey: "keyboard.splitKeyboardEnabled")
+        XCTAssertEqual(AppGroupConfig.splitKeyboardPreferences, SplitKeyboardPreferences(landscape: true, portrait: true))
     }
 
     func testOldSingleSettingSeedsBothOrientations() {

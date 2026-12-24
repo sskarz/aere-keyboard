@@ -119,7 +119,7 @@ struct BottomRowEditorView: View {
 // MARK: - Preview + direct manipulation
 
 /// Which keyboard the preview shows. iPhone Duo has two: the cover-screen keyboard (where the sizes apply) and
-/// the unfolded one (split by default: the user's order with Apple's split widths).
+/// the unfolded one (full, or split when Split in Landscape is on: the user's order with Apple's widths for it).
 enum PreviewPosture: String, CaseIterable, Identifiable {
     case closed
     case unfolded

@@ -209,7 +209,8 @@ final class InkPanelControlsTests: XCTestCase {
         let dir = path.map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? FileManager.default.temporaryDirectory.appendingPathComponent("InkSnapshots", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        for (name, width) in [("iPhone", CGFloat(402)), ("duoClosed", 452), ("duoUnfolded", 800)] {
+        for (name, width) in [("iPhone", CGFloat(402)), ("duoClosed", 452), ("duoUnfolded", 800), ("duoUnfoldedFull", 800)] {
+            useSplitKeyboard(name == "duoUnfolded")
             for dark in [false, true] {
                 let h = try InkHarness(dark: dark, width: width)
                 defer { h.tearDown() }

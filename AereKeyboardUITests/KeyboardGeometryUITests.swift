@@ -331,12 +331,13 @@ final class AereMatchesAppleKeyboardTests: XCTestCase {
                 let name = landscape ? "landscape" : "portrait"
                 guard turnDisplay(keyboard.app, landscape: landscape) else { continue }
                 keyboard.reshowIfClosedByTheApp("turned to \(name)")
+                let wasSplit = keyboard.isSplit() == true
                 chooseLayout("full", keyboard: keyboard)
                 if let frames = keyboard.frames() { XCTAssertNil(frames.key("g.2"), "\(name): full-size keyboard") }
                 assertMatchesApple(keyboard, "unfolded-\(name)-full")
                 chooseLayout("split", keyboard: keyboard)
                 if let frames = keyboard.frames() { XCTAssertNotNil(frames.key("g.2"), "\(name): split again") }
-                if !landscape { chooseLayout("full", keyboard: keyboard) } // back to the default
+                if !wasSplit { chooseLayout("full", keyboard: keyboard) } // back to what it was
             }
         }
     }

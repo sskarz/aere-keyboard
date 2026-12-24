@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The gate before a change is done: the unit tests once, the UI suite on a regular iPhone and on the iPhone Duo
-# closed AND unfolded (the inner display, split keyboard), and the device build.
+# closed AND unfolded (the inner display: everything on the full keyboard, the tests that touch keys again on the
+# split one), and the device build.
 #
 #   scripts/verify.sh <duo udid> <iphone udid>        (or DUO_SIM_ID=… IPHONE_SIM_ID=… scripts/verify.sh)
 #
@@ -62,7 +63,18 @@ fake_dictation() { # <udid> on|off
     xcrun simctl spawn "$1" defaults delete "$prefs" debug.syntheticInsertCaption 2>/dev/null || true
   fi
 }
-trap 'fake_dictation "$DUO" off 2>/dev/null; fake_dictation "$IPHONE" off 2>/dev/null' EXIT
+# Split Keyboard for both orientations of the unfolded display; off = never set (the keyboard opens full).
+split_keys() { # <udid> on|off
+  local prefs key; prefs="$(group_prefs "$1")"
+  for key in keyboard.splitKeyboardLandscape keyboard.splitKeyboardPortrait; do
+    if [[ "$2" == on ]]; then
+      xcrun simctl spawn "$1" defaults write "$prefs" "$key" -bool true
+    else
+      xcrun simctl spawn "$1" defaults delete "$prefs" "$key" 2>/dev/null || true
+    fi
+  done
+}
+trap 'split_keys "$DUO" off 2>/dev/null; fake_dictation "$DUO" off 2>/dev/null; fake_dictation "$IPHONE" off 2>/dev/null' EXIT
 
 for udid in "$DUO" "$IPHONE"; do
   xcrun simctl boot "$udid" 2>/dev/null || true
@@ -78,6 +90,17 @@ fi
 
 DICTATION_TEST="-only-testing:AereKeyboardUITests/DuoUnfoldedKeyboardTests/testDictationBarSpansTheFullWidth"
 WORDS_TEST="-only-testing:AereKeyboardUITests/MyWordsUITests/testAFixMadeTwiceIsAppliedToTheNextDictation"
+# The tests that type on, or measure, the live keys.
+SPLIT_TESTS=()
+for name in DuoUnfoldedKeyboardTests KeyboardHeightConsistencyTests KeyLookUITests KeysUITests TypingLanguagesUITests \
+    KeyboardEndToEndTests/testLiveKeyboardSpacebarAutocorrectsInTestField \
+    KeyboardEndToEndTests/testLiveKeyboardBackspaceDeletesWithoutTypingM \
+    KeyboardEndToEndTests/testLiveTrackpadMovesTheCursorBetweenLines \
+    KeyboardEndToEndTests/testLiveKeyboardTapsInGapsBetweenKeysAreNeverDropped \
+    KeyboardEndToEndTests/testLiveKeyboardRedrawsAfterDismissAndReshow \
+    KeyboardEndToEndTests/testLiveKeyboardFixesSeveralTyposInARow; do
+  SPLIT_TESTS+=("-only-testing:AereKeyboardUITests/$name")
+done
 for posture in open closed; do
   label=$([[ $posture == open ]] && echo unfolded || echo closed)
   want "$label" || continue
@@ -85,6 +108,11 @@ for posture in open closed; do
   fake_dictation "$DUO" on
   run_tests "ui-duo-$label-dictation-bar" "$DUO" TEST_RUNNER_DUO_POSTURE=$posture -- "$DICTATION_TEST" "$WORDS_TEST"
   fake_dictation "$DUO" off
+  if [[ $posture == open ]]; then
+    split_keys "$DUO" on
+    run_tests "ui-duo-unfolded-split" "$DUO" TEST_RUNNER_DUO_POSTURE=open -- "${SPLIT_TESTS[@]}"
+    split_keys "$DUO" off
+  fi
 done
 if want iphone; then
   run_tests ui-iphone "$IPHONE" -- -only-testing:AereKeyboardUITests

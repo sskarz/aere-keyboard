@@ -74,6 +74,25 @@ struct KeyboardTestLayout: CustomStringConvertible {
     }
 }
 
+extension XCTestCase {
+    /// The Split Keyboard setting, both orientations, for the keyboards made from here on; what was stored comes back after
+    /// the test. A test about the split keyboard asks for it: the app opens the full one.
+    func useSplitKeyboard(_ split: Bool) {
+        let keys = ["keyboard.splitKeyboardLandscape", "keyboard.splitKeyboardPortrait"]
+        let stored = keys.map { AppGroupConfig.defaults.object(forKey: $0) }
+        for orientation in WideKeyboardOrientation.allCases { AppGroupConfig.setSplitKeyboard(split, for: orientation) }
+        addTeardownBlock {
+            for (key, value) in zip(keys, stored) {
+                if let value {
+                    AppGroupConfig.defaults.set(value, forKey: key)
+                } else {
+                    AppGroupConfig.defaults.removeObject(forKey: key)
+                }
+            }
+        }
+    }
+}
+
 @MainActor
 final class KeyboardLayoutMatrixTests: XCTestCase {
     /// Each entry really is the layout its name says, so a test over the matrix covers what it claims to.
