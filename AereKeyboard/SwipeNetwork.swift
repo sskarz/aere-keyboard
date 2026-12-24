@@ -47,14 +47,17 @@ final class SwipeNetwork: @unchecked Sendable {
         /// 0...25 with no key twice in a row; `scratch` holds `2 * count + 1` values.
         ///
         /// Plain probabilities in `Double` need no rescaling: only words that fit nowhere run out of range, and they cost
-        /// `hopeless`.
-        static func cost(_ p: UnsafePointer<Double>, keys: UnsafePointer<Int>, count: Int, scratch a: UnsafeMutablePointer<Double>) -> Float {
+        /// `hopeless`. So does a word as soon as it is sure to cost more than `most`: what is spread over the states never grows
+        /// from step to step (from each state the next ones are different classes, whose probabilities add up to 1 at most).
+        static func cost(_ p: UnsafePointer<Double>, keys: UnsafePointer<Int>, count: Int, scratch a: UnsafeMutablePointer<Double>,
+                         most: Float = .infinity) -> Float {
             guard count > 0, count <= steps else { return hopeless }
             let states = 2 * count + 1, blank = classes - 1
             var s = 0
             while s < states { a[s] = 0; s += 1 }
             a[0] = p[blank]
             a[1] = p[keys[0]]
+            let least = most < hopeless ? exp(-Double(most)) : 0
             var row = p
             var step = 1
             while step < steps {
@@ -72,6 +75,12 @@ final class SwipeNetwork: @unchecked Sendable {
                         a[s] = sum * row[blank]
                     }
                     s -= 1
+                }
+                if least > 0, step & 3 == 3 {
+                    var left = 0.0
+                    s = max(0, low - 2)
+                    while s < states { left += a[s]; s += 1 }
+                    if left < least { return hopeless }
                 }
                 step += 1
             }

@@ -7,6 +7,9 @@ AdamW with a one-cycle learning rate, CTC loss, a moving average of the weights.
 network is scored on dev (loss, and how many words a reading with no word list gets exactly); the best one by dev loss is
 kept, and training stops early once dev hasn't improved for `--patience` checks. The test split is never read here.
 
+Each check also leaves everything needed to go on in `state.pt`: the same command again continues from there, on the same
+swipes in the same order. `finished` marks a run that got to its end.
+
 `--steps 60 --time` is the smoke test: it prints the seconds per step and what a full run would take.
 """
 
@@ -100,8 +103,25 @@ def main():
     log, best, stale = [], float("inf"), 0
     running = torch.zeros((), device=device)
     order = torch.randperm(count)
-    began = time.time()
-    for step in range(steps):
+    first, spent = 0, 0
+    state_path = os.path.join(out, "state.pt")
+    settings = {k: v for k, v in vars(a).items() if k not in ("data", "out", "device", "time")}
+    if os.path.exists(state_path):
+        state = torch.load(state_path, map_location="cpu", weights_only=True)
+        if state["settings"] != settings or state["count"] != count:
+            sys.exit(f"{state_path} is of a run with other settings or other data")
+        network.load_state_dict(state["network"])
+        averaged.load_state_dict(state["averaged"])
+        optimiser.load_state_dict(state["optimiser"])
+        schedule.load_state_dict(state["schedule"])
+        first, spent, order = state["step"], state["seconds"], state["order"]
+        log, best, stale = state["log"], state["best"], state["stale"]
+        torch.set_rng_state(state["random"])
+        if state["random_mps"] is not None and device.type == "mps":
+            torch.mps.set_rng_state(state["random_mps"])
+        print(f"going on after step {first:,}", flush=True)
+    began = time.time() - spent
+    for step in range(first, steps):
         at = step % per_epoch
         if at == 0 and step:
             order = torch.randperm(count)
@@ -147,9 +167,16 @@ def main():
                            os.path.join(out, "best.pt"))
             else:
                 stale += 1
-                if stale >= a.patience:
-                    print("dev has stopped improving", flush=True)
-                    break
+            cpu = lambda tensors: {k: v.cpu() for k, v in tensors.items()}
+            torch.save(dict(settings=settings, count=count, step=step + 1, seconds=time.time() - began, order=order, log=log, best=best,
+                            stale=stale, network=cpu(network.state_dict()), averaged=cpu(averaged.state_dict()),
+                            optimiser=optimiser.state_dict(), schedule=schedule.state_dict(), random=torch.get_rng_state(),
+                            random_mps=torch.mps.get_rng_state() if device.type == "mps" else None), state_path + ".new")
+            os.replace(state_path + ".new", state_path)
+            if stale >= a.patience:
+                print("dev has stopped improving", flush=True)
+                break
+    open(os.path.join(out, "finished"), "w").close()
 
 
 if __name__ == "__main__":

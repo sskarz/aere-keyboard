@@ -262,7 +262,7 @@ final class SwipeReplayTests: XCTestCase {
             let colPitch = (pKey.x - q.x) / 9, rowPitch = (z.y - q.y) / 2
             _ = decoder.decode(path: [centers["t"]!, centers["h"]!, centers["e"]!], keyCenters: centers, keyWidth: width)
             var result = Result()
-            var empty = 0, known = 0, knownRight = 0
+            var empty = 0, known = 0, knownRight = 0, knownInThree = 0
             for item in corpus.swipes {
                 let n = min(item.x.count, item.y.count, item.t.count)
                 guard n >= 3 else { continue }
@@ -281,9 +281,10 @@ final class SwipeReplayTests: XCTestCase {
                 if decoder.model.contains(target) || decoder.model.contains(item.word.lowercased()) {
                     known += 1
                     if readings.first == target { knownRight += 1 }
+                    if readings.prefix(3).contains(target) { knownInThree += 1 }
                 }
             }
-            print("AERE-FUTO-SUMMARY layout=\(layout.name) in-dictionary=\(known) top1=\(knownRight) (\(String(format: "%.2f", 100 * Double(knownRight) / Double(max(1, known))))%)")
+            print("AERE-FUTO-SUMMARY layout=\(layout.name) in-dictionary=\(known) top1=\(knownRight) (\(String(format: "%.2f", 100 * Double(knownRight) / Double(max(1, known))))%) top3=\(knownInThree) (\(String(format: "%.2f", 100 * Double(knownInThree) / Double(max(1, known))))%)")
             print("AERE-FUTO-SUMMARY layout=\(layout.name) total=\(result.swipes) top1=\(result.top1) (\(String(format: "%.2f", result.top1Rate * 100))%) top3=\(result.top3) (\(String(format: "%.2f", result.top3Rate * 100))%) empty=\(empty) p50_ms=\(String(format: "%.3f", result.percentile(0.5))) p95_ms=\(String(format: "%.3f", result.percentile(0.95)))")
         }
     }

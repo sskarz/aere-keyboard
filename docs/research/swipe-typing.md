@@ -150,8 +150,7 @@ finger aims at the nearer copy of a letter drawn twice. How people really cross 
 
 ## The swipe network
 
-*Code complete 2026-12-23; not trained, tuned or measured yet, so there is no trained file in the app and every swipe is still
-decoded by geometry.*
+*Trained, tuned and bundled 2026-12-24 (`Swipe.kbswipe`). Not yet timed or tried on an iPhone.*
 
 **Why.** On 5,000 swipes by real people the geometric decoder got 85.96% right at first, Hex 90.84%
 (`docs/benchmarks/2026-12-13-typing-on-real-input.md`). Its costs were tuned on our own synthetic finger, and real thumbs cut
@@ -183,8 +182,9 @@ from the decoder before it). Two exceptions, where key and row pitch are now mea
 **What holds the two sides together.** `export.py` writes made-up swipes with the features, probabilities and word costs
 computed in Python, and `SwipeNetworkTests` checks that Swift gets the same.
 
-**Budgets:** decode p95 under 16 ms in Release on an iPhone (not yet measured there), under 5 MB more memory, the file under 1.5 MB, and at least 99.5% of the words
-in the dictionary among the candidates.
+**Budgets:** decode p95 under 16 ms in Release on an iPhone (not measured there yet; 1.4 ms optimised on an M5 Pro Mac), under
+5 MB more memory, the file under 1.5 MB (1.14), and at least 99.5% of the words in the dictionary among the candidates (99.54% on
+test).
 
 **Against Apple's keyboard.** `SwipeComparisonUITests` plays whole recorded sentences, with their real curves and timing, through
 Apple's keyboard and ours on the same device, and `score_replay.py` compares them with confidence intervals. XCUITest can only
@@ -196,13 +196,30 @@ synthetic finger and today's decoder (`testSwipeReplayInOtherLanguages`). Result
 on 5,000 swipes drawn from the test split with our own seed and no word list (`make_replay.py slice`), over all of them and over
 those whose word is in our dictionary. That is a different test from the December report's, so the numbers can't be compared.
 
-**Today's decoder, the number to beat** (2026-12-23, geometry only; the network isn't trained yet):
+**Training and tuning.** 881,837 swipes of 10,889 sessions, 30 epochs in 42 minutes on the Mac mini's GPU. Sentences that also occur
+in dev or test were left out, and no session is in two splits. The epoch and the weights were chosen on all 51,607 dev swipes
+(85.5% → 91.1% right at once). One weight isn't dev's choice: rare names cost 2 nats where dev would have 1, because its sentences
+are full of names. Then test was scored:
 
-| | right at once | among the first three |
+| 5,000 recorded test swipes | right at once | among the first three |
 |---|---|---|
-| 5,000 recorded swipes, all | 85.16% | 90.30% |
-| the 4,760 of them whose word is in our dictionary | 89.33% | |
+| geometry only, all | 85.16% | 90.30% |
+| **with the network, all** | **91.04%** | **94.28%** |
+| geometry only, the 4,760 whose word is in our dictionary | 89.33% | 94.66% |
+| **with the network, the same** | **95.29%** | **98.66%** |
 
+It put 330 swipes right and 36 wrong. No decoder can pass 95.2% on all of them without more words.
+
+**Speed.** Three thousand candidates go to the network's cost instead of 400. To pay for that, a word is dropped once it is 20 nats
+behind the best so far, in the scan and while its network cost adds up, and only the best 200 get the geometry pass. On dev that
+changes no percentage and takes p95 from 2.3 to 1.7 ms (optimised, this Mac).
+
+**The synthetic finger does a little worse with the network** (812 swipes each, right at once, typical / sloppy finger): one-piece
+layouts 98.52% / 91.13% → 97.66% / 90.15%, split upright 98.28% / 90.15% → 98.40% / 92.00%, split sideways 96.80% / 91.38% → 97.41% /
+90.76%. Its misses start or end about half a key off ("kids" as "kiss"), which the network weighs as people's swipes do and this
+finger's don't. We tune on people.
+
+**Before the network** (2026-12-23, geometry only).
 The four one-piece layouts (iPhone, Duo closed, Duo unfolded upright and sideways) give the same count of right words. With the
 synthetic finger and touch times (812 swipes each, right at once, typical / sloppy finger): one-piece layouts 98.52% / 91.13%,
 split upright 98.28% / 90.15%, split sideways 96.80% / 91.38%. On an iPhone, typical finger, their own sentences: French 96.81%,
@@ -214,11 +231,11 @@ capitalised words, 9% have a hyphen, 6% are two words we have written as one, 3%
 22% are anything else, mostly rare words and, at the start of a sentence, names that can't be told from their capital. Nearly all
 are seen once.
 
-**The split keyboard, sideways** (96.80% against 98.52%, one seed). The run logged totals only, so which words fail isn't known yet;
-the loss is spread over all word lengths. A model of the same finger over the same geometry (no decoder) says part of it is the
-finger: it cuts corners by the length of the stroke, and strokes across the gap are longer, so it misses a key by more than
-three quarters of a key in 5.6% of the words instead of 4.5%. `SwipePlane` adds no misses to that (5.3% after it). What it does to
-speed, and so to the pause evidence, isn't measured: `testSplitSwipesInDetail` lists the misses, with and without touch times.
+**The split keyboard, sideways.** With three seeds (2,436 swipes) geometry alone reads 97.33% there against 98.77% on the full
+keyboard. 50 of the 65 misses are swipes across the gap, and the right word is mostly second or third ("there" as "the", "traffic"
+as "tragic"). Touch times help there too (96.76% without them). Part of it is the finger: it cuts corners by the length of the
+stroke, and strokes across the gap are longer. With the network the two are about even: 97.58% split, 97.78% full
+(`testSplitSwipesInDetail`).
 
 ## 4. What's left
 

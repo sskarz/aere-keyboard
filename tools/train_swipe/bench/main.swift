@@ -30,10 +30,10 @@ let knobs: [String: WritableKeyPath<Parameters, Float>] = [
     "lmWeight": \.lmWeight, "geometryShare": \.geometryShare, "networkWeight": \.networkWeight, "rareCasedCost": \.rareCasedCost,
     "letterCost": \.letterCost, "startRadius": \.startRadius, "endRadius": \.endRadius, "nearRadius": \.nearRadius,
     "minLengthRatio": \.minLengthRatio, "maxLengthRatio": \.maxLengthRatio, "locationWeight": \.locationWeight,
-    "shapeWeight": \.shapeWeight,
+    "shapeWeight": \.shapeWeight, "roughMargin": \.roughMargin, "networkMargin": \.networkMargin,
 ]
 let counts: [String: WritableKeyPath<Parameters, Int>] = [
-    "prefilter": \.prefilter, "shortlist": \.shortlist, "maxStartKeys": \.maxStartKeys, "maxEndKeys": \.maxEndKeys,
+    "prefilter": \.prefilter, "networkPrefilter": \.networkPrefilter, "shortlist": \.shortlist, "maxStartKeys": \.maxStartKeys, "maxEndKeys": \.maxEndKeys,
 ]
 func set(_ name: String, _ value: String, in p: inout Parameters) {
     if let knob = knobs[name], let v = Float(value) { p[keyPath: knob] = v }
@@ -82,7 +82,7 @@ func letters(_ word: String) -> String { String(word.lowercased().filter { $0 >=
 
 struct Score {
     var top1 = 0, top3 = 0, found = 0, empty = 0, inDictionary = 0
-    var top1InDictionary = 0, foundInDictionary = 0
+    var top1InDictionary = 0, top3InDictionary = 0, foundInDictionary = 0
     var milliseconds: [Double] = []
     /// 1 where the first candidate was right, in file order.
     var right: [Int] = []
@@ -125,6 +125,7 @@ func run(_ parameters: Parameters, recall: Bool = false) -> Score {
             if known[i] {
                 score.inDictionary += 1
                 if isRight { score.top1InDictionary += 1 }
+                if read.contains(target) { score.top3InDictionary += 1 }
             }
             if recall, decode(parameters.prefilter).contains(target) {
                 score.found += 1
@@ -136,7 +137,7 @@ func run(_ parameters: Parameters, recall: Bool = false) -> Score {
     return parts.reduce(into: Score()) { all, part in
         all.top1 += part.top1; all.top3 += part.top3; all.found += part.found; all.empty += part.empty
         all.inDictionary += part.inDictionary; all.top1InDictionary += part.top1InDictionary
-        all.foundInDictionary += part.foundInDictionary
+        all.top3InDictionary += part.top3InDictionary; all.foundInDictionary += part.foundInDictionary
         all.milliseconds += part.milliseconds; all.right += part.right
     }
 }
@@ -147,6 +148,7 @@ func describe(_ s: Score) -> String {
     func at(_ share: Double) -> String { String(format: "%.2f", sorted[Int(Double(sorted.count - 1) * share)]) }
     return "swipes=\(swipes.count) top1=\(percent(s.top1, swipes.count)) top3=\(percent(s.top3, swipes.count)) empty=\(s.empty) "
         + "in-dictionary=\(s.inDictionary) top1-of-those=\(percent(s.top1InDictionary, s.inDictionary)) "
+        + "top3-of-those=\(percent(s.top3InDictionary, s.inDictionary)) "
         + "p50=\(at(0.5))ms p95=\(at(0.95))ms p99=\(at(0.99))ms (this Mac, not an iPhone)"
 }
 

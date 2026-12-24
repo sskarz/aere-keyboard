@@ -24,7 +24,7 @@ py tools/train_swipe/export.py --run ~/aere-swipe-data/runs/first \
 | `common.py` | The plane, the letters, and the ten input features. `SwipeNetwork.swift` computes the same ones |
 | `model.py` | The network and the CTC loss |
 | `augment.py` | Bends each training path together with its keys |
-| `prepare.py`, `train.py`, `export.py` | The three steps above |
+| `prepare.py`, `train.py`, `export.py` | The three steps above. `train.py` goes on where it stopped when run again |
 | `make_replay.py` | Recorded swipes as JSON for the bench and the replay tests |
 | `bench.sh`, `bench/` | The keyboard's own decoder as a command-line tool: accuracy, time and candidate recall, and tuning with `--try` |
 | `score_replay.py` | Scores Aere against Apple's keyboard from what `SwipeComparisonUITests` typed |
@@ -38,9 +38,8 @@ py tools/train_swipe/export.py --run ~/aere-swipe-data/runs/first \
    on those whose word is in our dictionary.
 3. **Budgets:** decode p95 under 16 ms in Release on an iPhone (the bench times this Mac, which says nothing about a phone), under 5 MB more memory, the file under 1.5 MB, and the word among the
    candidates for at least 99.5% of the swipes whose word is in the dictionary.
-4. **Bundle it:** `Swipe.kbswipe` goes in the keyboard target and the test target, `swipe-parity.json` in the test target. Until
-   the parity file is in the test target `SwipeNetworkTests` skips that test; from then on a missing network fails it. Then delete
-   the skip, and check that the keyboard target has the network too: no test can see that.
+4. **Bundle it:** `Swipe.kbswipe` goes in the keyboard target and the test target, `swipe-parity.json` in the test target. Without
+   them `SwipeNetworkTests` fails. Check that the keyboard target has the network too: no test can see that.
 5. **Against Apple:** `make_replay.py sentences`, `SwipeComparisonUITests` once per keyboard and layout, `score_replay.py`.
    The layouts: iPhone upright and sideways, Duo closed, Duo open upright and sideways, all in one piece (nobody recorded swipes on
    a split keyboard).

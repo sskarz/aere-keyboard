@@ -92,17 +92,48 @@ final class SwipeNetworkTests: XCTestCase {
         try assertParity(network: fixture("swipe-tiny", "kbswipe"), cases: fixture("swipe-tiny", "json"))
     }
 
-    /// The trained one, once it is bundled.
+    /// The trained one. Without its file the keyboard would quietly read swipes by geometry alone.
     func testBundledNetworkReadsLikeThePythonNetwork() throws {
-        guard let url = Bundle(for: SwipeNetwork.self).url(forResource: "Swipe", withExtension: "kbswipe") else {
-            guard Bundle(for: Self.self).url(forResource: "swipe-parity", withExtension: "json") == nil else {
-                return XCTFail("its parity file is here, Swipe.kbswipe isn't")
-            }
-            throw XCTSkip("no trained network yet")
-        }
+        let url = try XCTUnwrap(Bundle(for: SwipeNetwork.self).url(forResource: "Swipe", withExtension: "kbswipe"), "Swipe.kbswipe isn't bundled")
         try assertParity(network: url, cases: fixture("swipe-parity", "json"))
         let size = try XCTUnwrap(url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
         XCTAssertLessThan(size, 1_500_000, "the file's budget")
+    }
+
+    /// Words far behind the best are dropped early to save time; the best and all near it are those of the full search.
+    func testDroppingHopelessWordsEarlyKeepsTheBest() throws {
+        let model = try XCTUnwrap(LanguageModel.shared)
+        let url = try XCTUnwrap(Bundle(for: SwipeNetwork.self).url(forResource: "Swipe", withExtension: "kbswipe"))
+        let network = SwipeNetwork(url: url)
+        network.prewarm()
+        XCTAssertEqual(network.loadState, .loaded)
+        var everything = SwipeDecoder.Parameters.withNetwork
+        everything.roughMargin = .infinity
+        everything.networkMargin = .infinity
+        let quick = SwipeDecoder(model: model, network: network), full = SwipeDecoder(model: model, network: network, networkParameters: everything)
+        let grid = KeyboardTestLayout.phone.makeGrid()
+        let centers = grid.letterKeyCenters, width = grid.letterKeyWidth
+        for word in ["hello", "keyboard", "we", "there", "traffic", "going", "people", "watched", "is", "tomorrow", "just", "conference"] {
+            // Straight from key to key, a little beside each.
+            var path: [CGPoint] = []
+            var beside: CGFloat = 7
+            for letter in word {
+                let center = try XCTUnwrap(centers[letter])
+                let to = CGPoint(x: center.x + beside, y: center.y + 5)
+                beside = -beside
+                guard let from = path.last else { path.append(to); continue }
+                for step in 1...8 {
+                    let share = CGFloat(step) / 8
+                    path.append(CGPoint(x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share))
+                }
+            }
+            let times = path.indices.map { Double($0) * 0.012 }
+            let found = quick.decode(path: path, times: times, keyCenters: centers, keyWidth: width)
+            let all = full.decode(path: path, times: times, keyCenters: centers, keyWidth: width)
+            let best = try XCTUnwrap(all.first, word).score
+            func near(_ words: [SwipeDecoder.Candidate]) -> [SwipeDecoder.Candidate] { words.filter { $0.score > best - 10 } }
+            XCTAssertEqual(near(found), near(all), word)
+        }
     }
 
     /// The forward pass adds up every way to spread a word over the steps, and nothing else: over all words of up to

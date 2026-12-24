@@ -72,6 +72,11 @@ final class SwipeDecoder: @unchecked Sendable {
         /// Words given the quick pass (the best by start / end, language model and key nearness), and of
         /// those the words re-scored with alignment and evidence.
         var prefilter = 400
+        /// With the network, words this many nats behind the best so far are dropped: by the rough cost, and then while the
+        /// network's cost adds up. Of the rest, so many get the quick pass, by everything but their shape.
+        var roughMargin: Float = .infinity
+        var networkMargin: Float = .infinity
+        var networkPrefilter = 200
         var shortlist = 48
         /// Dynamic time warping band, as a share of the samples.
         var band: Float = 0.15
@@ -111,20 +116,25 @@ final class SwipeDecoder: @unchecked Sendable {
         var geometryShare: Float = 1
         var networkWeight: Float = 0
 
-        /// For decoding with the network: a wider search, since the network tells the extra words apart. The weights are
-        /// starting points until they are tuned on the recorded swipes' dev split (`tools/train_swipe/bench.sh --try`).
+        /// For decoding with the network: a wider search, since the network tells the extra words apart. Tuned on the recorded
+        /// swipes' dev split (`tools/train_swipe/bench.sh --try`), but for `rareCasedCost`: those sentences are full of names,
+        /// and dev would have it at 1. Limits: the word is among the candidates for 99.6% of the dev swipes whose word we have.
         static let withNetwork: Parameters = {
             var p = Parameters()
-            p.startRadius = 2.3
-            p.endRadius = 2.7
-            p.maxStartKeys = 7
-            p.maxEndKeys = 9
-            p.nearRadius = 1.9
+            p.startRadius = 3
+            p.endRadius = 3.4
+            p.maxStartKeys = 10
+            p.maxEndKeys = 15
+            p.nearRadius = 2.4
             p.minLengthRatio = 0.3
             p.maxLengthRatio = 2.4
-            p.lmWeight = 0.9
-            p.rareCasedCost = 3
-            p.geometryShare = 0.15
+            p.prefilter = 3000
+            p.roughMargin = 20
+            p.networkMargin = 20
+            p.lmWeight = 0.95
+            p.letterCost = -0.6
+            p.rareCasedCost = 2
+            p.geometryShare = 0.3
             p.networkWeight = 1
             return p
         }()
@@ -330,6 +340,8 @@ final class SwipeDecoder: @unchecked Sendable {
         defer { seq.deallocate(); nearP.deallocate(); kxP.deallocate(); kyP.deallocate(); bestP.deallocate() }
         for k in 0..<26 { nearP[k] = near[k]; kxP[k] = kx[k]; kyP[k] = ky[k]; bestP[k] = reading?.keyCosts[k] ?? 0 }
 
+        var bestRough = Float.infinity
+        let roughMargin = reading == nil ? .infinity : p.roughMargin
         for (f, _) in starts {
             let fc = Character(UnicodeScalar(UInt8(97 + f)))
             for (l, _) in ends {
@@ -382,9 +394,12 @@ final class SwipeDecoder: @unchecked Sendable {
                     if rareCasedCost > 0, unigram < rareCasedLogProb, model.hasCasedDisplayForm(id: id) {
                         extra = rareCasedCost
                     }
+                    let cost = fixed - lmWeight * unigram + extra + letterCost * Float(letters)
+                        + locationWeight * packed.squares / Float(count) + networkWeight * keyCost
+                    if cost > bestRough + roughMargin { return }
+                    if cost < bestRough { bestRough = cost }
                     ids.append(id); letterCounts.append(letters); lms.append(0); rares.append(extra); lengths.append(length)
-                    rough.append(fixed - lmWeight * unigram + extra + letterCost * Float(letters)
-                                 + locationWeight * packed.squares / Float(count) + networkWeight * keyCost)
+                    rough.append(cost)
                     for j in 0..<count { sequence.append(seq[j]) }
                     offsets.append(sequence.count)
                 }
@@ -404,20 +419,7 @@ final class SwipeDecoder: @unchecked Sendable {
             lms[c] = -model.contextLogProb(prev2ID: prev2ID, prev1ID: prev1ID, atSentenceStart: contextStart,
                                             wordID: ids[c])
         }
-        // The network's cost of each word in the pool, over every way to spread its keys along the swipe.
         var networkCosts = [Float](repeating: 0, count: reading == nil ? 0 : ids.count)
-        if let reading {
-            let states = UnsafeMutablePointer<Double>.allocate(capacity: 2 * 48 + 1)
-            defer { states.deallocate() }
-            reading.probabilities.withUnsafeBufferPointer { probabilities in
-                sequence.withUnsafeBufferPointer { keys in
-                    for c in pool {
-                        networkCosts[c] = p.networkWeight * SwipeNetwork.Reading.cost(
-                            probabilities.baseAddress!, keys: keys.baseAddress! + offsets[c], count: offsets[c + 1] - offsets[c], scratch: states)
-                    }
-                }
-            }
-        }
         // Scratch for the template passes (raw buffers: these loops run ~50k times per swipe).
         let scratch = UnsafeMutablePointer<Float>.allocate(capacity: 6 * n + 96 + 2 * (n + 1))
         defer { scratch.deallocate() }
@@ -435,6 +437,30 @@ final class SwipeDecoder: @unchecked Sendable {
             p.geometryShare * (startCost[sequence[offsets[c]]] + endCost[sequence[offsets[c + 1] - 1]])
                 + lmWeight * lms[c] + rares[c] + p.letterCost * Float(letterCounts[c])
                 + (networkCosts.isEmpty ? 0 : networkCosts[c])
+        }
+        // The network's cost of each word in the pool, over every way to spread its keys along the swipe.
+        if let reading {
+            let states = UnsafeMutablePointer<Double>.allocate(capacity: 2 * 48 + 1)
+            defer { states.deallocate() }
+            var best = Float.infinity
+            reading.probabilities.withUnsafeBufferPointer { probabilities in
+                sequence.withUnsafeBufferPointer { keys in
+                    // The best by rough cost first: the others are then measured against a good word from the start.
+                    if let first = pool.indices.min(by: { rough[pool[$0]] < rough[pool[$1]] }) { pool.swapAt(0, first) }
+                    for c in pool {
+                        let others = fixedCost(c)
+                        let most = p.networkWeight > 0 ? (best + p.networkMargin - others) / p.networkWeight : .infinity
+                        let cost = p.networkWeight * SwipeNetwork.Reading.cost(
+                            probabilities.baseAddress!, keys: keys.baseAddress! + offsets[c], count: offsets[c + 1] - offsets[c], scratch: states,
+                            most: most)
+                        networkCosts[c] = cost
+                        best = min(best, others + cost)
+                    }
+                }
+            }
+            if pool.count > p.networkPrefilter {
+                pool = Self.bestIndices(pool.map { fixedCost($0) }, count: p.networkPrefilter).map { pool[$0] }
+            }
         }
         var quick: [(c: Int, cost: Float)] = []
         quick.reserveCapacity(pool.count)
