@@ -401,6 +401,8 @@
 		AB304D57ECC1819276C91597 /* KeyboardHapticsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB3098507FE3C6825BE6AEF4 /* KeyboardHapticsUITests.swift */; };
 		AB206602DF82FB964BCD1A78 /* KeyboardGeometryUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB20642DD96B50A2D1533223 /* KeyboardGeometryUITests.swift */; };
 		AB20840FB487A893B70B0BBE /* AppleKeyboardGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB206B7E7A34AB60DCA455A2 /* AppleKeyboardGeometryTests.swift */; };
+		5B1DD714F5E9C7E14676196E /* SwipePlane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B1DB3B0B38A43B5EFEF0908 /* SwipePlane.swift */; };
+		5B1DCFE529EEDE12A4A6A72B /* SwipePlane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B1DB3B0B38A43B5EFEF0908 /* SwipePlane.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -691,6 +693,7 @@
 		AB3098507FE3C6825BE6AEF4 /* KeyboardHapticsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardHapticsUITests.swift; sourceTree = "<group>"; };
 		AB20642DD96B50A2D1533223 /* KeyboardGeometryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardGeometryUITests.swift; sourceTree = "<group>"; };
 		AB206B7E7A34AB60DCA455A2 /* AppleKeyboardGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleKeyboardGeometryTests.swift; sourceTree = "<group>"; };
+		5B1DB3B0B38A43B5EFEF0908 /* SwipePlane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipePlane.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -916,6 +919,7 @@
 				AA207F078B63916926AD330A /* emoji_meaning.txt */,
 				AA7047A3B197EC9A2D88D627 /* KeyboardViewModel+FieldWords.swift */,
 				AB103BFA504B167F3AF9F7AC /* KeyboardPresentationTracker.swift */,
+				5B1DB3B0B38A43B5EFEF0908 /* SwipePlane.swift */,
 			);
 			path = AereKeyboard;
 			sourceTree = "<group>";
@@ -1383,6 +1387,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5B1DD714F5E9C7E14676196E /* SwipePlane.swift in Sources */,
 				AB103B0286FD33F4E2F6241F /* KeyboardPresentationTracker.swift in Sources */,
 				AA70C22F60F48230968FD341 /* KeyboardViewModel+FieldWords.swift in Sources */,
 				AA109879CE952BC60BA0C805 /* KeyboardViewController+HeldDictation.swift in Sources */,
@@ -1478,6 +1483,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5B1DCFE529EEDE12A4A6A72B /* SwipePlane.swift in Sources */,
 				AB101057FDCA942F2D635FA0 /* KeyboardPresentationTrackerTests.swift in Sources */,
 				AB101190FB38D029392D72E0 /* KeyboardPresentationTracker.swift in Sources */,
 				AB305DEFBE1C0DE066892E73 /* KeyboardHapticsTests.swift in Sources */,
