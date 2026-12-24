@@ -410,6 +410,7 @@
 		5B1D9679DC7A7ECCE4FDE4BE /* swipe-tiny.json in Resources */ = {isa = PBXBuildFile; fileRef = 5B1D6482DC604C2D0CD8D2B9 /* swipe-tiny.json */; };
 		5B1D5591898B9D497B338733 /* SwipeComparisonUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B1DBAC9D30984E8B44FC2B1 /* SwipeComparisonUITests.swift */; };
 		5B1D7F4474E7FB67A5C0E04F /* swipe-golden.json in Resources */ = {isa = PBXBuildFile; fileRef = 5B1D6C520B2310F3D197B8AE /* swipe-golden.json */; };
+		AA71F3D53AB527BD5DB58C62 /* KeyboardLayoutMatrix.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA719A9A7A6E8ACEC26AAEF9 /* KeyboardLayoutMatrix.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -707,6 +708,7 @@
 		5B1D6482DC604C2D0CD8D2B9 /* swipe-tiny.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Fixtures/swipe-tiny.json; sourceTree = "<group>"; };
 		5B1DBAC9D30984E8B44FC2B1 /* SwipeComparisonUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeComparisonUITests.swift; sourceTree = "<group>"; };
 		5B1D6C520B2310F3D197B8AE /* swipe-golden.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Fixtures/swipe-golden.json; sourceTree = "<group>"; };
+		AA719A9A7A6E8ACEC26AAEF9 /* KeyboardLayoutMatrix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLayoutMatrix.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1003,6 +1005,7 @@
 				5B1D8C8D176A623D81941B8F /* swipe-tiny.kbswipe */,
 				5B1D6482DC604C2D0CD8D2B9 /* swipe-tiny.json */,
 				5B1D6C520B2310F3D197B8AE /* swipe-golden.json */,
+				AA719A9A7A6E8ACEC26AAEF9 /* KeyboardLayoutMatrix.swift */,
 			);
 			path = AereKeyboardTests;
 			sourceTree = "<group>";
@@ -1509,6 +1512,7 @@
 				5B1D508BB6E39C1E0C3B6061 /* SwipeNetworkTests.swift in Sources */,
 				5B1D10D9200A182D3AB9BAB9 /* SwipeNetwork.swift in Sources */,
 				5B1DCFE529EEDE12A4A6A72B /* SwipePlane.swift in Sources */,
+				AA71F3D53AB527BD5DB58C62 /* KeyboardLayoutMatrix.swift in Sources */,
 				AB101057FDCA942F2D635FA0 /* KeyboardPresentationTrackerTests.swift in Sources */,
 				AB101190FB38D029392D72E0 /* KeyboardPresentationTracker.swift in Sources */,
 				AB305DEFBE1C0DE066892E73 /* KeyboardHapticsTests.swift in Sources */,
