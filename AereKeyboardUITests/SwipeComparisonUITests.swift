@@ -171,16 +171,27 @@ final class SwipeComparisonUITests: XCTestCase {
         app.textViews["liveTestField"].exists ? app.textViews["liveTestField"] : app.textFields["liveTestField"]
     }
 
+    /// Which kind of element the field is, and what it says when empty: asked once a launch, as every question takes 30 ms.
+    private var found: (field: XCUIElement, placeholder: String?)?
+
     private func text(_ app: XCUIApplication) -> String {
-        let field = field(app)
-        let value = (field.value as? String) ?? ""
-        return value == field.placeholderValue ? "" : value
+        if found == nil { found = (field(app), field(app).placeholderValue) }
+        let value = (found!.field.value as? String) ?? ""
+        return value == found!.placeholder ? "" : value
     }
 
     /// Empties the field, so that every sentence starts like the first. False if that needs a new launch.
     private func clear(_ app: XCUIApplication) -> Bool {
         if text(app).isEmpty { return true }
         let button = app.buttons["Clear Text"]
+        // It may lie under the keyboard: move the page up, along its margin. It stays there for the next sentences.
+        let page = app.scrollViews.containing(.any, identifier: "liveTestField").firstMatch
+        for _ in 0..<2 where page.exists && !(button.exists && button.isHittable) {
+            page.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.45))
+                .press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.25)),
+                       withVelocity: .default, thenHoldForDuration: 0.1)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
         guard button.exists, button.isHittable else { return false }
         button.tap()
         let deadline = Date().addingTimeInterval(1)
@@ -189,6 +200,7 @@ final class SwipeComparisonUITests: XCTestCase {
     }
 
     private func launch(_ keyboard: String) throws -> (XCUIApplication, Board) {
+        found = nil
         let app: XCUIApplication
         var letters: [Character: CGPoint] = [:]
         let space: CGPoint
@@ -279,9 +291,29 @@ private enum RecordedTouch {
         return orientation
     }
 
+    /// The same path at the same speed, in even steps no closer than a display frame: points closer together get lost on the
+    /// way to the app, and with them most of the swipe (some phones recorded every 8 ms).
+    static func spaced(_ points: [CGPoint], _ times: [TimeInterval]) -> ([CGPoint], [TimeInterval]) {
+        let length = times.last! - times[0]
+        let steps = max(1, Int(length / 0.017))
+        var out: [CGPoint] = [], at: [TimeInterval] = []
+        var i = 0
+        for step in 0...steps {
+            let now = length * Double(step) / Double(steps)
+            while i + 2 < times.count, times[i + 1] - times[0] < now { i += 1 }
+            let from = times[i] - times[0], to = times[i + 1] - times[0]
+            let share = to > from ? CGFloat(min(1, max(0, (now - from) / (to - from)))) : 1
+            out.append(CGPoint(x: points[i].x + (points[i + 1].x - points[i].x) * share,
+                               y: points[i].y + (points[i + 1].y - points[i].y) * share))
+            at.append(now)
+        }
+        return (out, at)
+    }
+
     /// Blocks until the finger has lifted.
-    static func play(points: [CGPoint], times: [TimeInterval]) throws {
-        guard points.count >= 2, points.count == times.count else { return }
+    static func play(points recorded: [CGPoint], times recordedTimes: [TimeInterval]) throws {
+        guard recorded.count >= 2, recorded.count == recordedTimes.count else { return }
+        let (points, times) = spaced(recorded, recordedTimes)
         // An init takes over what alloc returned and hands back an owned object.
         let blankPath = try allocate("XCPointerEventPath")
         let (initTouch, initTouchName) = try method(blankPath, "initForTouchAtPoint:offset:", as: InitTouch.self)
