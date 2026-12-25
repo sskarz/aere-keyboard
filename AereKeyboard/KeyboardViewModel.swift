@@ -44,6 +44,7 @@ struct FieldTraits: Equatable {
     var enablesReturnKeyAutomatically: Bool = false
     var hasText: Bool = false
     var textContentType: UITextContentType?
+    var keyboardAppearance: UIKeyboardAppearance = .default
 
     var role: FieldRole {
         FieldRole.classify(contentType: isMessageBoxLabelledAsCode ? nil : textContentType,

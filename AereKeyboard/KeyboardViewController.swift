@@ -1547,7 +1547,8 @@ final class KeyboardViewController: UIInputViewController {
             isSecureTextEntry: proxy.isSecureTextEntry ?? false,
             enablesReturnKeyAutomatically: proxy.enablesReturnKeyAutomatically ?? false,
             hasText: proxy.hasText,
-            textContentType: proxy.textContentType ?? nil
+            textContentType: proxy.textContentType ?? nil,
+            keyboardAppearance: proxy.keyboardAppearance ?? .default
         )
     }
 }
