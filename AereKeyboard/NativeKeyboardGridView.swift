@@ -147,6 +147,9 @@ final class NativeKeyboardGridView: UIView {
     /// Like `onSwipeCompleted`, with each point's `UITouch.timestamp` (pauses on keys help the decoder).
     /// Used instead of `onSwipeCompleted` when set.
     var onTimedSwipeCompleted: (([CGPoint], [TimeInterval], [Character: [CGPoint]], CGFloat) -> Void)?
+    /// Puts in the word of a swipe still being worked out, which can change shift: before a touch is read, and before a letter gets
+    /// its case (its touch may have begun during the swipe). Normally a few ms, and nothing without a pending swipe.
+    var onFlushPendingSwipe: (() -> Void)?
     private var lastTapCommitTime: TimeInterval = 0
     private lazy var swipeTrailLayer: CAShapeLayer = {
         let trail = CAShapeLayer()
@@ -1970,6 +1973,7 @@ final class NativeKeyboardGridView: UIView {
     /// Commits a letter, first reporting where the tap landed so autocorrect can use the real touch position. A tap the
     /// keyboard moved under teaches nothing (`learns` false): where it lies on its key now is a guess.
     private func commitLetter(raw: String, startPoint: CGPoint, learns: Bool = true) {
+        onFlushPendingSwipe?()
         characterCommitCount &+= 1
         if let report = onLetterTapGeometry, raw.count == 1, raw.first?.isLetter == true {
             report(letterLogLikelihoods(at: startPoint))
@@ -2122,6 +2126,7 @@ final class NativeKeyboardGridView: UIView {
     // MARK: - True Multi-Touch Rollover Handling
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        onFlushPendingSwipe?()
         pruneCancelledOrDeadTouches()
 
         let ordered = touches.sorted { $0.timestamp < $1.timestamp }

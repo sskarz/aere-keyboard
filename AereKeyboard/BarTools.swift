@@ -514,6 +514,7 @@ extension KeyboardViewModel {
     /// Replaces `target` (the sentence before the cursor, or the selection) with `text`, if the field still has it.
     @discardableResult
     func applyRewrite(_ target: RewriteTarget, with text: String, notice: String) -> Bool {
+        flushPendingSwipe() // the model's answer can come at any time
         switch target.source {
         case .sentence:
             guard barContextBefore.hasSuffix(target.text + target.trailing) else {

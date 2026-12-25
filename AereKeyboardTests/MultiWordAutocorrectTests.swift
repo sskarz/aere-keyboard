@@ -50,6 +50,10 @@ final class LaggingDocument: MockDocument {
         if keystrokeLag > 0 { return keystrokeStates[max(0, keystrokeStates.count - 1 - keystrokeLag)] }
         return self.before
     }
+
+    /// Most apps say nil, not "", when nothing is before the cursor.
+    var saysNilWhenEmpty = false
+    var reportedBefore: String? { saysNilWhenEmpty && hostBefore.isEmpty ? nil : hostBefore }
 }
 
 /// Several typos in a row, fixed together the way Apple's keyboard does, with a host that keeps up and one that
@@ -458,7 +462,14 @@ final class MultiWordAutocorrectTests: XCTestCase {
     /// A `textDidChange` that only reports the keyboard's own edit, arriving after the 120 ms echo window, keeps
     /// the look-back window and the backspace revert.
     func testLateEchoOfOurOwnEditKeepsTheWindow() {
+        checkLateEchoKeepsTheWindow(identifier: nil)
+        checkLateEchoKeepsTheWindow(identifier: UUID())
+    }
+
+    /// The field's identifier can also be there only after the keyboard appeared, as here.
+    private func checkLateEchoKeepsTheWindow(identifier: UUID?) {
         start()
+        vm.voice.documentIdentifier = { identifier }
         type("jb ")
         RunLoop.main.run(until: Date().addingTimeInterval(0.16))
         vm.handleTextDidChange(traits: FieldTraits(autocapitalizationType: .none))
