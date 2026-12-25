@@ -1046,6 +1046,21 @@ enum SpaceAim: String {
     case nearestHalf = "nearest"
 }
 
+/// A tap of `replayLive` and what the grid made of it.
+struct ReplayedTap {
+    /// The letter, "." or " " the thumb went for.
+    let aimedAt: Character
+    let point: CGPoint
+    /// The key it resolved to; nil where there is none, or outside the keys' band.
+    let kind: NativeKeyKind?
+    /// The emoji keyboard was already up, so the tap never reached the keys.
+    let derailed: Bool
+}
+
+/// Where a simulated thumb comes down for a key: the key (" " for space), its faces (two for g, v and space on a split
+/// keyboard) and the tap before it. Has to draw the same number of randoms for every tap, so runs stay comparable.
+typealias TapPlacement = (_ key: Character, _ faces: [CGRect], _ last: CGPoint?, _ rng: inout SeededRandom) -> CGPoint
+
 extension TypingReplayTests {
     /// Realistic live mode: the keyboard the live harness (benchmarks/, AereBench `testTyping`) taps on the closed
     /// iPhone Duo, with the same rules for taps that miss the letters. The default `replay` stays as it was (its gates
@@ -1071,8 +1086,11 @@ extension TypingReplayTests {
     /// `layout`: any other keyboard of the matrix. The split ones have no "." key, so their sentences need to be letters.
     /// `spaceAim`: which half of a split space bar the thumbs go for (`SpaceAim`). It changes no random draw, so runs with
     /// either aim have the same scatter on every tap.
+    /// `placeTap` replaces `thumb`'s and `spaceAim`'s idea of where letters and spaces land (`SplitTypingBenchmark`); `onTap`
+    /// sees every tap with the key it resolved to.
     func replayLive(_ sentences: [String], seed: UInt64, thumb: ThumbModel = ThumbModel(), set: String = "",
                     layout: KeyboardTestLayout = .duoClosed, spaceAim: SpaceAim = .leftHalf, hostLag: Int = 0, records: (([String: Any]) -> Void)? = nil,
+                    placeTap: TapPlacement? = nil, onTap: ((ReplayedTap) -> Void)? = nil,
                     wordHook: ((_ sentence: Int, _ word: Int, _ typed: String, _ taps: [[Character: Double]]) -> Void)? = nil) throws -> Result {
         let savedLearned = AppGroupConfig.learnedWords
         let savedLearn = AppGroupConfig.learnTouchOffsetsEnabled
@@ -1091,6 +1109,10 @@ extension TypingReplayTests {
         var spaceHalves: [(face: CGRect, touch: CGRect)] = []
         for (drawn, touch) in zip(grid.renderedKeyFrames, grid.renderedHitFrames) {
             if case .space = drawn.kind { spaceHalves.append((drawn.visualFrame, touch.hitFrame)) }
+        }
+        var letterFaces: [Character: [CGRect]] = [:]
+        for key in grid.renderedKeyFrames {
+            if let letter = key.kind.letter { letterFaces[letter, default: []].append(key.visualFrame) }
         }
         /// The space the thumb goes for after a tap at `last`.
         func spaceTarget(after last: CGPoint?) -> CGRect {
@@ -1163,12 +1185,17 @@ extension TypingReplayTests {
                 grid.activeWordPrefix = vm.activeWordPrefix
             }
             /// One tap at `p`, as the live keyboard would take it.
-            func tap(_ p: CGPoint) {
+            func tap(_ p: CGPoint, for key: Character) {
                 defer { tapCount += 1; lastTap = p }
                 sync()
-                guard !derailed, band.contains(p.y) else { stats.lostTaps += 1; lost.append(tapCount); return }
+                guard !derailed, band.contains(p.y) else {
+                    onTap?(ReplayedTap(aimedAt: key, point: p, kind: nil, derailed: derailed))
+                    stats.lostTaps += 1; lost.append(tapCount); return
+                }
                 if trace { print("TRACE-LIVE prefix=\(vm.activeWordPrefix) kind=\(String(describing: grid.resolvedKeyKind(at: p))) at=(\(Int(p.x)),\(Int(p.y))) doc=\(doc.text.debugDescription)") }
-                switch grid.resolvedKeyKind(at: p) {
+                let kind = grid.resolvedKeyKind(at: p)
+                onTap?(ReplayedTap(aimedAt: key, point: p, kind: kind, derailed: false))
+                switch kind {
                 case .character(let raw, _)?:
                     if grid.page == .letters, raw.count == 1, let letter = raw.lowercased().first, letter.isLetter {
                         let geometry = grid.letterLogLikelihoods(at: p)
@@ -1207,13 +1234,14 @@ extension TypingReplayTests {
                     if ch.isLetter, let frame = frames.letters[Character(ch.lowercased())] {
                         // Back to the letters (an exact ABC tap) after digits or symbols inside a word ("1st").
                         if vm.page != .letters && !derailed { vm.toggleNumberPage() }
-                        let p = aimed(at: frame)
+                        let letter = Character(ch.lowercased())
+                        let p = placeTap?(letter, letterFaces[letter] ?? [frame], lastTap, &rng) ?? aimed(at: frame)
                         rawTyped.append(nearestLetter(p, frames.letters))
-                        tap(p)
+                        tap(p, for: letter)
                     } else if ch == ".", vm.page == .letters, let period {
                         capture(wi)
                         rawTyped.append(".")
-                        tap(aimed(at: period))
+                        tap(aimed(at: period), for: ".")
                     } else if ch == "'" || ch == "\u{2019}" {
                         continue
                     } else {
@@ -1237,15 +1265,20 @@ extension TypingReplayTests {
                 if isLast, let mark = token.last, ".,!?".contains(mark) { continue }
                 if !isLast && rng.uniform() < thumb.missedSpace { continue }
                 let target = spaceTarget(after: lastTap)
-                let sideways = rng.gaussian() * (thumb.sigmaX == 0 ? 0 : 0.25) * thumb.spaceScatter
-                let p = CGPoint(x: target.midX + CGFloat(sideways * Double(pitchX)) * 2,
+                let p: CGPoint
+                if let placeTap {
+                    p = placeTap(" ", spaceHalves.map(\.face), lastTap, &rng)
+                } else {
+                    let sideways = rng.gaussian() * (thumb.sigmaX == 0 ? 0 : 0.25) * thumb.spaceScatter
+                    p = CGPoint(x: target.midX + CGFloat(sideways * Double(pitchX)) * 2,
                                 y: target.midY + CGFloat(rng.gaussian() * thumb.sigmaY * thumb.spaceScatter * Double(pitchY)))
+                }
                 capture(wi)
                 result.spaceTaps += 1
                 if target.midX > midX { result.rightSpaceTaps += 1 }
                 if !spaceHalves.contains(where: { $0.touch.contains(p) }) { result.spaceTapsOutside += 1 }
                 let start = DispatchTime.now().uptimeNanoseconds
-                tap(p)
+                tap(p, for: " ")
                 result.spaceDecodeMs.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
                 boundaryPause(doc.text)
             }

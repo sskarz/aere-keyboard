@@ -405,6 +405,7 @@
 		AA72DA25A27BC72A7E5BB61B /* SyntheticFingers.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA729ADE407ECCD4AD38E8E4 /* SyntheticFingers.swift */; };
 		AA725E64E76B6BDF1072C851 /* DuoTypingSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA7270FADEB09FFB43E8F6CC /* DuoTypingSessionTests.swift */; };
 		AA7391AE4120AD852A97F957 /* TouchStormTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA737F623F6A701ECC48630F /* TouchStormTests.swift */; };
+		5B17DD16A6307D1DEC823241 /* SplitTypingBenchmarkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B179E53A4379FDD825C3688 /* SplitTypingBenchmarkTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -699,6 +700,7 @@
 		AA729ADE407ECCD4AD38E8E4 /* SyntheticFingers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyntheticFingers.swift; sourceTree = "<group>"; };
 		AA7270FADEB09FFB43E8F6CC /* DuoTypingSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoTypingSessionTests.swift; sourceTree = "<group>"; };
 		AA737F623F6A701ECC48630F /* TouchStormTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchStormTests.swift; sourceTree = "<group>"; };
+		5B179E53A4379FDD825C3688 /* SplitTypingBenchmarkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitTypingBenchmarkTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -991,6 +993,7 @@
 				AB206B7E7A34AB60DCA455A2 /* AppleKeyboardGeometryTests.swift */,
 				AA719A9A7A6E8ACEC26AAEF9 /* KeyboardLayoutMatrix.swift */,
 				AA737F623F6A701ECC48630F /* TouchStormTests.swift */,
+				5B179E53A4379FDD825C3688 /* SplitTypingBenchmarkTests.swift */,
 			);
 			path = AereKeyboardTests;
 			sourceTree = "<group>";
@@ -1490,6 +1493,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5B17DD16A6307D1DEC823241 /* SplitTypingBenchmarkTests.swift in Sources */,
 				AA7391AE4120AD852A97F957 /* TouchStormTests.swift in Sources */,
 				AA71F3D53AB527BD5DB58C62 /* KeyboardLayoutMatrix.swift in Sources */,
 				AB101057FDCA942F2D635FA0 /* KeyboardPresentationTrackerTests.swift in Sources */,
