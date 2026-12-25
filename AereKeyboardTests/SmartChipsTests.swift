@@ -201,7 +201,7 @@ final class SmartChipsViewModelTests: XCTestCase {
         var reads = 0
         vm.readClipboardHandler = { reads += 1; return "Your Keyfold code is 482913" }
         vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: true,
-                        traits: FieldTraits(textContentType: .oneTimeCode))
+                        traits: FieldTraits(keyboardType: .numberPad, textContentType: .oneTimeCode))
         vm.setClipboardOffer(ClipboardOffer(kind: .code, changeCount: 7, detectedAt: Date()))
         XCTAssertEqual(reads, 0, "detecting a code never reads the clipboard")
         let chip = try XCTUnwrap(vm.autoFillCompanionChip, "Paste Code sits beside 🔑 in code fields")

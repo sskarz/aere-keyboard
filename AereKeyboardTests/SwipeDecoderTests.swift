@@ -23,32 +23,6 @@ final class SwipeDecoderTests: XCTestCase {
         return grid
     }
 
-    /// Straight-line path through the key centres of `word` (8 samples per segment), optionally jittered.
-    private func syntheticPath(_ word: String, centers: [Character: CGPoint], jitter: CGFloat = 0) -> [CGPoint] {
-        var anchors: [CGPoint] = []
-        for ch in word {
-            guard let p = centers[ch] else { continue }
-            if anchors.last != p { anchors.append(p) }
-        }
-        guard let lastAnchor = anchors.last else { return [] }
-        var path: [CGPoint] = []
-        var seed: UInt64 = word.unicodeScalars.reduce(UInt64(7)) { $0 &* 31 &+ UInt64($1.value) }
-        func noise() -> CGFloat {
-            seed = seed &* 6364136223846793005 &+ 1442695040888963407
-            return (CGFloat(Double(seed >> 33) / Double(1 << 31)) - 0.5) * 2 * jitter
-        }
-        for i in 0..<max(anchors.count - 1, 0) {
-            for s in 0..<8 {
-                let t = CGFloat(s) / 8
-                path.append(CGPoint(x: anchors[i].x + (anchors[i + 1].x - anchors[i].x) * t + noise(),
-                                    y: anchors[i].y + (anchors[i + 1].y - anchors[i].y) * t + noise()))
-            }
-        }
-        path.append(lastAnchor)
-        if path.count < 2 { path.append(lastAnchor) }
-        return path
-    }
-
     func testGridExposesLetterCentresAndPitch() throws {
         let grid = makeGrid()
         let centers = grid.letterKeyCenters
@@ -444,4 +418,30 @@ final class SwipeDecoderTests: XCTestCase {
         override var majorRadius: CGFloat { 20 }
         override func location(in view: UIView?) -> CGPoint { fakePoint }
     }
+}
+
+/// Straight-line path through the key centres of `word` (8 samples per segment), optionally jittered.
+func syntheticPath(_ word: String, centers: [Character: CGPoint], jitter: CGFloat = 0) -> [CGPoint] {
+    var anchors: [CGPoint] = []
+    for ch in word {
+        guard let p = centers[ch] else { continue }
+        if anchors.last != p { anchors.append(p) }
+    }
+    guard let lastAnchor = anchors.last else { return [] }
+    var path: [CGPoint] = []
+    var seed: UInt64 = word.unicodeScalars.reduce(UInt64(7)) { $0 &* 31 &+ UInt64($1.value) }
+    func noise() -> CGFloat {
+        seed = seed &* 6364136223846793005 &+ 1442695040888963407
+        return (CGFloat(Double(seed >> 33) / Double(1 << 31)) - 0.5) * 2 * jitter
+    }
+    for i in 0..<max(anchors.count - 1, 0) {
+        for s in 0..<8 {
+            let t = CGFloat(s) / 8
+            path.append(CGPoint(x: anchors[i].x + (anchors[i + 1].x - anchors[i].x) * t + noise(),
+                                y: anchors[i].y + (anchors[i + 1].y - anchors[i].y) * t + noise()))
+        }
+    }
+    path.append(lastAnchor)
+    if path.count < 2 { path.append(lastAnchor) }
+    return path
 }

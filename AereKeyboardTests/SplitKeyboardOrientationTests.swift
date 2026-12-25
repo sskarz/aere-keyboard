@@ -40,16 +40,12 @@ final class SplitKeyboardOrientationTests: XCTestCase {
     // MARK: - Stored preferences and migration
 
     func testResolvedPreferenceUsesStoredThenLegacyThenFull() {
-        func resolved(_ stored: Bool?, _ legacy: Bool?, _ orientation: WideKeyboardOrientation) -> Bool {
-            AppGroupConfig.resolvedSplitPreference(stored: stored, legacy: legacy, orientation: orientation)
-        }
-        for orientation in WideKeyboardOrientation.allCases {
-            XCTAssertFalse(resolved(nil, nil, orientation), "new install: full, as Apple's keyboard opens")
-            XCTAssertFalse(resolved(nil, false, orientation), "turned off before: stays off")
-            XCTAssertTrue(resolved(nil, true, orientation), "turned on before: stays on")
-            XCTAssertFalse(resolved(false, true, orientation), "its own value wins")
-            XCTAssertTrue(resolved(true, false, orientation))
-        }
+        func resolved(_ stored: Bool?, _ legacy: Bool?) -> Bool { AppGroupConfig.resolvedSplitPreference(stored: stored, legacy: legacy) }
+        XCTAssertFalse(resolved(nil, nil), "new install: full, as Apple's keyboard opens")
+        XCTAssertFalse(resolved(nil, false), "turned off before: stays off")
+        XCTAssertTrue(resolved(nil, true), "turned on before: stays on")
+        XCTAssertFalse(resolved(false, true), "its own value wins")
+        XCTAssertTrue(resolved(true, false))
     }
 
     func testNeverSetDefaultsToFullInBothOrientations() {

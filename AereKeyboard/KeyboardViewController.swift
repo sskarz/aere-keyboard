@@ -197,7 +197,7 @@ final class KeyboardViewController: UIInputViewController {
         // 3. UIKit tap layer over the SwiftUI suggestion bar (see `SuggestionTapLayer`).
         let tapLayer = SuggestionTapLayer(viewModel: viewModel)
         tapLayer.inputModeListHandler = { [weak self] view, event in
-            self?.viewModel.flushPendingReturn()
+            self?.viewModel.flushPendingEdits()
             self?.handleInputModeList(from: view, with: event)
         }
         tapLayer.barView = hosting.view
@@ -375,7 +375,7 @@ final class KeyboardViewController: UIInputViewController {
         DispatchQueue.main.async { [weak self] in self?.refreshClipboardOffer() }
         // Here, not in viewDidAppear: on the iPhone Duo that can arrive late or not at all.
         startClipboardPolling()
-        AppGroupConfig.appendLog("KeyboardExt", "Keyboard appeared (fullAccess=\(hasFullAccess), needsSwitch=\(needsInputModeSwitchKey), field=\(viewModel.fieldRole), contentType=\(textDocumentProxy.textContentType.flatMap { $0?.rawValue } ?? "nil"))")
+        AppGroupConfig.appendLog("KeyboardExt", "Keyboard appeared (fullAccess=\(hasFullAccess), needsSwitch=\(needsInputModeSwitchKey), field=\(viewModel.fieldRole), contentType=\(textDocumentProxy.textContentType.flatMap { $0?.rawValue } ?? "nil"), \(viewModel.fieldTraits.logSummary))")
         // Setup detection for the app: the heartbeat only lands with Full Access (shared container); the
         // Darwin notification reaches the app either way and says which.
         AppGroupConfig.recordKeyboardHeartbeat(hasFullAccess: hasFullAccess)
@@ -785,14 +785,12 @@ final class KeyboardViewController: UIInputViewController {
                 NeuralPredictor.shared.unload()
             }
             // The swipe network last: small, and without it swipes are still read by geometry.
-            if self.viewModel.keys.swipeTypingEnabled {
-                SwipeDecoder.queue.async { SwipeNetwork.shared.prewarm() }
-            }
+            self.viewModel.keys.prepareSwipeNetwork()
         }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
-        viewModel.flushPendingReturn() // while the host is still connected
+        viewModel.flushPendingEdits() // while the host is still connected
         super.viewWillDisappear(animated)
         trace("willDisappear")
         isShownOrAppearing = false
@@ -990,6 +988,7 @@ final class KeyboardViewController: UIInputViewController {
         // Only while the keyboard is (being) shown: after viewWillDisappear the host may already have torn the text
         // proxy down, and reading it crashed (EXC_BAD_ACCESS in documentContextAfterInput, from a suggestion
         // refresh that was still pending; seen on the unfolded iPhone Duo).
+        viewModel.canReadHost = { [weak self] in self?.isShownOrAppearing ?? false }
         viewModel.documentContextBeforeInputProvider = { [weak self] in
             guard let self, self.isShownOrAppearing else { return nil }
             return self.textDocumentProxy.documentContextBeforeInput
@@ -1044,14 +1043,17 @@ final class KeyboardViewController: UIInputViewController {
                 self.viewModel.handleCharacterTap(text, fromLongPress: fromLongPress)
             }
         }
+        gridView.onFlushPendingSwipe = { [weak self] in self?.viewModel.flushPendingSwipe() }
         gridView.onTimedSwipeCompleted = { [weak self] path, times, keyPositions, keyWidth in
             // The whole swipe as it arrived (Debug builds, trace switched on): x,y in points and ms since the finger came down.
             if TouchTelemetry.shared.isEnabled, let first = times.first, let last = times.last {
                 let points = zip(path, times).map { String(format: "%.1f,%.1f,%.1f", $0.x, $0.y, ($1 - first) * 1000) }
                 TouchTelemetry.shared.record("SW path key=\(String(format: "%.2f", keyWidth)) late=\(TouchTelemetry.ms(CACurrentMediaTime() - last)) \(points.joined(separator: ";"))")
             }
-            self?.viewModel.handleSwipe(path: path, times: times.isEmpty ? nil : times,
-                                        keyPositions: keyPositions, keyWidth: keyWidth)
+            // Emoji search has its own field, and no swiping: a word here would go into the message.
+            guard let self, self.emojiPanel != .search else { return }
+            self.viewModel.handleSwipe(path: path, times: times.isEmpty ? nil : times,
+                                       keyPositions: keyPositions, keyWidth: keyWidth)
         }
         gridView.letterPriorProvider = { [weak self] prefix in
             // Passwords aren't words: no language bias on taps in privacy mode (taps land exactly where hit).
@@ -1167,7 +1169,7 @@ final class KeyboardViewController: UIInputViewController {
     /// The globe key handed to iOS (tap = next keyboard, hold = the input-mode list).
     private lazy var systemGlobeHandler: (UIView, UIEvent) -> Void = { [weak self] view, event in
         self?.noteGlobeSwitch()
-        self?.viewModel.flushPendingReturn()
+        self?.viewModel.flushPendingEdits()
         self?.handleInputModeList(from: view, with: event)
     }
 
@@ -1200,6 +1202,7 @@ final class KeyboardViewController: UIInputViewController {
             gridView.shiftState = .lowercase
             gridView.activeWordPrefix = ""
             gridView.returnKeyAppearance = ReturnKeyAppearance(label: nil, systemImage: "checkmark", isHighlighted: true, isDisabledAppearance: false)
+            gridView.swipeTypingEnabled = false
         }
     }
 
@@ -1232,7 +1235,7 @@ final class KeyboardViewController: UIInputViewController {
 
         emoji.onInsert = { [weak self] text in
             guard let self else { return }
-            self.viewModel.flushPendingReturn()
+            self.viewModel.flushPendingEdits()
             if self.emojiPanel == .search {
                 self.emojiSearchWatch?.noteInsert(text, at: CACurrentMediaTime())
             }
@@ -1274,6 +1277,7 @@ final class KeyboardViewController: UIInputViewController {
         let token = KeyboardSignpost.begin(.emojiOpen)
         defer { KeyboardSignpost.end(.emojiOpen, token) }
         guard let emoji = ensureEmojiView() else { return }
+        viewModel.flushPendingEdits()
         viewModel.closeBarPanel()
         let wasHidden = emojiPanel == .hidden
         endEmojiSearchDelete()
@@ -1741,6 +1745,8 @@ final class SuggestionTapLayer: UIView {
     }
 
     private func perform(_ down: Zone) {
+        // A swiped word still on its way goes in first. `applySuggestion` does it itself, after noting which suggestion was tapped.
+        if case .slot = down {} else { viewModel.flushPendingEdits() }
         switch down {
         case .slot(let index):
             if let suggestion = KeyboardView.slotSuggestions(viewModel.suggestions)[index] {

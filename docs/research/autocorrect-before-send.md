@@ -1,6 +1,6 @@
 # Autocorrect before a message is sent (2026-12-23)
 
-Code: `insertCorrection`, `insertCorrectionThenReturn` and `flushPendingReturn` in `AereKeyboard/KeyboardViewModel.swift`,
+Code: `insertCorrection`, `sendReturnNextTurn` and `flushPendingReturn` in `AereKeyboard/KeyboardViewModel.swift`,
 `FieldTraits.mayBeWebField`. Tests: `CorrectedReturnTests` (in `AutocorrectBehaviorTests.swift`), `PauseCommitTests`.
 
 **Question:** can a misspelled last word be fixed as the message is sent, without the keyboard changing text on its own

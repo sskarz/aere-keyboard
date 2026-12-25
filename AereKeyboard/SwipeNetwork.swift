@@ -136,7 +136,6 @@ final class SwipeNetwork: @unchecked Sendable {
         self.url = Self.isTurnedOff ? nil : url
     }
 
-    var isAvailable: Bool { url != nil }
     var loadState: LoadState { lock.withLock { state } }
 
     static func availableMemory() -> Int {

@@ -49,7 +49,8 @@ The file imported above has the original architecture notes (the hidden WKWebVie
 **Slide to Type** (`SwipeDecoder.swift`, `SwipePlane.swift`, `SwipeNetwork.swift`, `docs/research/swipe-typing.md`): on by default, a toggle on the Layout page, never in private fields.
 - **`SwipePlane`** turns a split keyboard's swipe into the same swipe over a one-piece one; the decoder sees one centre per letter.
 - **`SwipeNetwork`** (`Swipe.kbswipe`, 1.14 MB) reads which keys the finger aims at, for English's letter layout only (English, Portuguese). The decoder adds the language model. Without it swipes are read by geometry, as before.
-  - **Memory:** it loads after the keyboard appears and only with 40 MB free, never while dictating, and goes at a memory warning until the keyboard next appears.
+  - **Memory:** it loads after the keyboard appears and only with 40 MB free, never while dictating, and goes at a memory warning until the keyboard next appears. It isn't loaded with Slide to Type off, or when no typing language has English's letter layout (`KeysFeatures.prepareSwipeNetwork`).
+  - **Order:** a swipe's word is worked out off the main thread. Anything new that reads or edits the text, or leaves the field, calls `flushPendingSwipe()` (or `flushPendingEdits()`) first.
   - Trained by us on FUTO's MIT recordings (`tools/train_swipe/`). Never use FUTO's own weights, outputs or code. The recordings stay out of the repo.
 - **Accuracy numbers for real swipes** come from the recorded test slice (`testFutoRealHumanSwipes`, `tools/train_swipe/bench.sh`), not from the synthetic finger, and can't be set beside the December 2026 Hex comparison: another sample.
 
@@ -171,6 +172,7 @@ The file imported above has the original architecture notes (the hidden WKWebVie
 ## Gotchas
 
 - **Unit tests write words into the simulator-wide keyboard dictionary.** Don't write tests that depend on whether a word is learned.
+- **A `.oneTimeCode` field may be a chat's message box** (apps use the label to hide AutoFill). `FieldTraits.isMessageBoxLabelledAsCode` tells them apart; a test that wants a real code field gives it `.numberPad` too.
 - **`CODE_SIGNING_ALLOWED=NO` drops the App Group entitlement.** The app and the keyboard then share nothing, so tests that need both need a signed simulator build.
 - **Apple's speech models don't run in the simulator** ("Model not available"). Use the Debug-only hooks instead: the `diagnostics.*` App Group keys (`injectAudioClip`, `parakeetAllowCPU`, `simulatedNetwork`, …) and `debug.syntheticCaption`.
 - **`DictationStreakTests.testRenderLargeStreakBesideReference` can hang** after a simulator GPU error (`IOSurfaceClientSetSurfaceNotify failed`). Skip it with `-skip-testing:` and rerun it alone on a fresh simulator.

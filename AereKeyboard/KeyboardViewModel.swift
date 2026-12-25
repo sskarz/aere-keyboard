@@ -46,7 +46,8 @@ struct FieldTraits: Equatable {
     var textContentType: UITextContentType?
 
     var role: FieldRole {
-        FieldRole.classify(contentType: textContentType, isSecureTextEntry: isSecureTextEntry, keyboardType: keyboardType)
+        FieldRole.classify(contentType: isMessageBoxLabelledAsCode ? nil : textContentType,
+                           isSecureTextEntry: isSecureTextEntry, keyboardType: keyboardType)
     }
 
     /// WebKit sets autocorrection to yes or no on every field, where other apps leave the default. In a page, a return
@@ -135,7 +136,7 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     func useAutoFillKeyboard() {
-        flushPendingReturn()
+        flushPendingEdits()
         feedback.playModifierTap()
         advanceToNextInputModeHandler?()
     }
@@ -383,6 +384,8 @@ final class KeyboardViewModel: ObservableObject {
     var lastInternalMutationTime: CFTimeInterval = 0
     private var lastInsertionAppendedAutoSpace: Bool = false
     private var shiftWasManuallyTapped: Bool = false
+    /// The caps lock on now came from a field that asks for all capitals, not from a double tap.
+    private var capsLockIsTheFields = false
     private var deleteDidRepeat: Bool = false
     private var deleteRevertedAutocorrect: Bool = false
     private var suggestionRequestGeneration: UInt64 = 0
@@ -431,6 +434,18 @@ final class KeyboardViewModel: ObservableObject {
     /// What the text before the cursor will be once the host has applied every edit the keyboard sent. Lets a
     /// commit go ahead (and edit correctly) while a slow host's `documentContextBeforeInput` is still behind.
     private var hostShadow = HostTextShadow()
+    /// Whether the host's text can be read: only while the keyboard is shown (set by the controller).
+    var canReadHost: () -> Bool = { true }
+    /// Whether this field has shown any text (some apps never do).
+    private var hostHasShownText = false
+    /// The field the shadow is about, as far as iOS has said.
+    private var fieldDocument: UUID?
+
+    /// Restarts the shadow from the host's text. Apps say nil, not "", for an empty field; from a keyboard that isn't shown, nil
+    /// says nothing.
+    private func resetHostShadow(before host: String?, after: String?) {
+        hostShadow.reset(before: host ?? (canReadHost() ? "" : nil), after: after)
+    }
 
     /// Every edit goes through these, so the shadow sees them in the order the host will apply them.
     func proxyInsert(_ text: String) {
@@ -452,9 +467,9 @@ final class KeyboardViewModel: ObservableObject {
         adjustTextPositionHandler?(offset)
     }
 
-    /// The return that committed a correction, on its way to the host.
+    /// A return on its way to the host, after a word that went in with it.
     private struct PendingReturn {
-        /// The corrected word it goes in after.
+        /// The word it goes in after.
         let word: String
         let document: UUID?
         /// Whether the host showed any text when return was pressed (some never do).
@@ -466,12 +481,12 @@ final class KeyboardViewModel: ObservableObject {
     /// Runs the block on the next main-loop turn (tests hold it back).
     var nextTurn: (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
 
-    /// Inserts a corrected word, then the return that committed it one main-loop turn later. iOS gives the host all of
+    /// Sends a return one main-loop turn after the word it follows, which went in just now. iOS gives the host all of
     /// a keyboard's edits from one turn as a single change, and hosts that send or submit on return look for a change
     /// that is exactly a line break: "morning\n" put a new line in the message instead of sending it.
     /// The shadow has the return at once, so everything the keyboard decides from the text already counts it.
-    private func insertCorrectionThenReturn(_ word: String) {
-        proxyInsert(word)
+    /// Nothing before it can be undone afterwards (`insertCorrection`).
+    private func sendReturnNextTurn(after word: String) {
         pendingReturn = PendingReturn(word: word, document: voice.documentIdentifier?(),
                                       hostShowedText: !(documentContextBeforeInputProvider?() ?? "").isEmpty)
         hostShadow.didInsert("\n", at: CACurrentMediaTime())
@@ -481,6 +496,7 @@ final class KeyboardViewModel: ObservableObject {
             guard let self, self.pendingReturnID == id else { return }
             self.flushPendingReturn()
         }
+        predictionEngine.clearAllAutocorrectHistory()
     }
 
     /// Sends the pending return now, ahead of whatever comes next: every edit, and anything that leaves the text
@@ -497,7 +513,7 @@ final class KeyboardViewModel: ObservableObject {
         let changed = hostShadow.locate(host: shown, after: nil, now: CACurrentMediaTime()) == .diverged
             && !shown.hasSuffix(pending.word)
         guard !otherField, !emptied, !changed else {
-            hostShadow.reset(before: host, after: documentContextAfterInputProvider?())
+            resetHostShadow(before: host, after: documentContextAfterInputProvider?())
             return
         }
         insertTextHandler?("\n")
@@ -513,6 +529,7 @@ final class KeyboardViewModel: ObservableObject {
     /// those edits land, so a commit neither skips its correction nor deletes against stale text. Otherwise it is the
     /// host's text, and the shadow restarts from it.
     private func resolveContextBefore(_ host: String?, after: String?) -> (text: String, match: HostTextShadow.Match) {
+        if host?.isEmpty == false { hostHasShownText = true }
         let match = hostShadow.locate(host: host ?? "", after: after, now: CACurrentMediaTime())
         switch match {
         case .caughtUp:
@@ -521,8 +538,9 @@ final class KeyboardViewModel: ObservableObject {
         case .behind:
             return (hostShadow.expectedText, match)
         case .unknown, .diverged:
-            hostShadow.reset(before: host, after: after)
-            return (host ?? "", match)
+            resetHostShadow(before: host, after: after)
+            // An app that never shows its text hasn't shown that it changed either.
+            return (host ?? "", host == nil && !hostHasShownText ? .unknown : match)
         }
     }
 
@@ -707,6 +725,9 @@ final class KeyboardViewModel: ObservableObject {
 
     func refreshState(hasFullAccess: Bool, needsInputModeSwitchKey: Bool, traits: FieldTraits) {
         flushPendingReturn() // before the shadow restarts from this field's text
+        // A swipe belongs to the field it was made in (`viewWillDisappear` put in a word still on its way).
+        dropPendingSwipe()
+        lastSwipedWord = nil
         self.hasFullAccess = hasFullAccess
         // Like Apple's keyboard, draw a globe exactly when the system is not already showing one (Face ID
         // iPhones put the system globe in the chin below the keyboard). Never hidden when iOS needs it
@@ -745,8 +766,11 @@ final class KeyboardViewModel: ObservableObject {
         if heldChip != nil { heldChip = nil }
         if heldMenuChip != nil { heldMenuChip = nil }
         voice.ledger.reset() // voice: undo never reaches into another field
+        lastShiftTapTime = 0 // a shift tapped in the last field
+        fieldDocument = voice.documentIdentifier?()
         let initialContext = documentContextBeforeInputProvider?()
-        hostShadow.reset(before: initialContext, after: documentContextAfterInputProvider?())
+        hostHasShownText = initialContext?.isEmpty == false
+        resetHostShadow(before: initialContext, after: documentContextAfterInputProvider?())
         resetTapGeometry()
         self.activeWordPrefix = predictionEngine.currentWord(before: initialContext)
         predictionEngine.reloadLearnedWords()
@@ -762,44 +786,62 @@ final class KeyboardViewModel: ObservableObject {
 
     func handleTextDidChange(traits: FieldTraits) {
         flushPendingReturn()
+        // Another field is never an echo of our edits, however alike the texts are: two empty fields, or an empty one right after
+        // a word was typed. Without identifiers a change of capitals gives it away.
+        let capitalsChanged = traits.autocapitalizationType != fieldTraits.autocapitalizationType
+        let document = voice.documentIdentifier?()
+        var isOtherField = capitalsChanged
+        if let document, let fieldDocument { isOtherField = document != fieldDocument }
+        if isOtherField || document != nil { fieldDocument = document }
         self.fieldTraits = traits
         applyFieldRole(traits)
         wordsObserveTextChange(traits: traits) // words: follows a dictation for the user's fixes
         // Skip duplicate synchronous work right after our own keystroke already updated state
         // (host-app XPC echoes commonly arrive 30–120ms after insertText/deleteBackward).
         let now = CACurrentMediaTime()
-        if now - lastInternalMutationTime < 0.120 {
+        if now - lastInternalMutationTime < 0.120, !isOtherField, !capitalsChanged {
             updateReturnKeyAppearance(hasText: traits.hasText)
             onGridStateChanged?()
             return
         }
         let contextBefore = documentContextBeforeInputProvider?()
+        if isOtherField { hostHasShownText = false }
+        if contextBefore?.isEmpty == false { hostHasShownText = true }
         // A late echo of the keyboard's own edits (the host's text is what we sent, or an earlier state of it while
         // the rest is in flight) is not an external edit: keep the look-back window, the revert record and the taps.
         let after = documentContextAfterInputProvider?()
-        let match = hostShadow.locate(host: contextBefore ?? "", after: after, now: now)
+        let match = isOtherField ? .diverged : hostShadow.locate(host: contextBefore ?? "", after: after, now: now)
         switch match {
         case .caughtUp, .behind:
             if match == .caughtUp { hostShadow.hostCaughtUp() }
             AutocorrectLagStats.shared.update { $0.lateEchoesKept += 1 }
+            if capitalsChanged { updateAutoCapitalization(contextBefore: hostShadow.expectedText) }
             updateReturnKeyAppearance(hasText: traits.hasText)
             onGridStateChanged?()
             scheduleSuggestionRefresh()
             return
         case .unknown, .diverged:
-            hostShadow.reset(before: contextBefore, after: after)
+            resetHostShadow(before: contextBefore, after: after)
         }
         // External text edit or cursor jump: resync shadow prefix & clear transient state
         AutocorrectLagStats.shared.update { $0.lateResets += 1 }
         if !isTrackpadActive { clearTextSelection() }
         // The cursor moved or the text changed from outside: the swiped word belonged to the old position.
         lastSwipedWord = nil
+        // So does one still being worked out, unless the host says this is the same field.
+        if let pending = pendingSwipe, pending.document == nil || pending.document != voice.documentIdentifier?() { dropPendingSwipe() }
         lastInsertionAppendedAutoSpace = false
         shiftWasManuallyTapped = false
+        if isOtherField {
+            voice.ledger.reset()
+            // The last key and shift were for the other field, and this field's next notice is no echo of them.
+            lastShiftTapTime = 0
+            lastInternalMutationTime = 0
+        }
         predictionEngine.clearLastAutocorrect()
         predictionEngine.clearCommittedWords()
         // A late echo of the cleaned insertion keeps "Undo Cleanup"; a real edit or cursor move ends it.
-        if let undo = cleanupUndo, !Self.contextStillEnds(contextBefore ?? "", with: undo.inserted) {
+        if let undo = cleanupUndo, isOtherField || !Self.contextStillEnds(contextBefore ?? "", with: undo.inserted) {
             dismissCleanupUndo()
         }
         resetTapGeometry()
@@ -865,6 +907,7 @@ final class KeyboardViewModel: ObservableObject {
     var shiftClock: () -> CFTimeInterval = { CACurrentMediaTime() }
 
     func handleShiftTap() {
+        flushPendingSwipe() // shift is for what comes next, not for the swiped word
         let now = shiftClock()
         let isDoubleTap = lastShiftTapTime > 0
             && now - lastShiftTapTime < Self.shiftDoubleTapWindow
@@ -877,6 +920,7 @@ final class KeyboardViewModel: ObservableObject {
         case .lowercase, .shifted:
             if isDoubleTap {
                 shiftState = .capsLock
+                capsLockIsTheFields = false
                 shiftWasManuallyTapped = false
                 lastShiftTapTime = 0
             } else {
@@ -916,7 +960,7 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     func handleGlobeTap() {
-        flushPendingReturn()
+        flushPendingEdits()
         // Several typing languages: the globe goes through them first, like Apple's list of keyboards. Where iOS
         // draws its own globe (Face ID iPhones) ours is only the language key, so it starts the list over.
         if cyclesTypingLanguages {
@@ -938,6 +982,7 @@ final class KeyboardViewModel: ObservableObject {
     // MARK: - Ultra-Fast Character Input & Apple-Exact Autocorrect Triggers
 
     func handleCharacterTap(_ rawText: String, fromLongPress: Bool = false) {
+        flushPendingSwipe()
         // French AZERTY's apostrophe key: ’ right after a letter, ´ elsewhere (`FrenchApostropheKey`).
         let text = rawText == FrenchApostropheKey.key && typingLayout.language == .french && !fromLongPress
             ? FrenchApostropheKey.typed(after: activeWordPrefix.isEmpty ? nil : activeWordPrefix)
@@ -1074,6 +1119,7 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     func handleSpaceTap() {
+        flushPendingSwipe()
         dismissCleanupUndo()
         let spaceGeometry = pendingSpaceGeometry
         pendingSpaceGeometry = nil
@@ -1126,14 +1172,8 @@ final class KeyboardViewModel: ObservableObject {
         // 2. Autocorrect on Space (current word, or a joint fix with the previous word) — only applied when the
         //    host's text is what the keyboard typed, or an earlier state of it (a slow host), so asynchronous XPC lag
         //    can never delete the wrong characters from a fast burst.
-        let commit = commitActiveWord(trigger: " ", contextBefore: contextBefore, hostMatch: hostMatch, contextAfter: contextAfter)
-        let corrected = commit.insertedTrigger
-        let committedWord = commit.typed
-        if !committedWord.isEmpty, !isPrivacyMode {
-            onWordCommitted?(committedWord, !corrected && predictionEngine.isKnownWord(committedWord))
-            predictionEngine.notePersonalPair(contextBefore: corrected ? readContextBefore() : contextBefore)
-            predictionEngine.noteSpaceTapAfterLastWord(spaceGeometry)
-        }
+        let (corrected, committedWord) = commitTypedWord(contextBefore: contextBefore, hostMatch: hostMatch, contextAfter: contextAfter)
+        if !committedWord.isEmpty, !isPrivacyMode { predictionEngine.noteSpaceTapAfterLastWord(spaceGeometry) }
         if corrected {
             activeWordPrefix = ""
             lastSpaceTapTime = now
@@ -1159,6 +1199,17 @@ final class KeyboardViewModel: ObservableObject {
         refreshSuggestionsAfterCommit()
     }
 
+    /// Commits the word before the cursor ahead of a space (the space bar, or a swiped word), and learns from it.
+    private func commitTypedWord(contextBefore: String, hostMatch: HostTextShadow.Match,
+                                 contextAfter: String?) -> (insertedTrigger: Bool, typed: String) {
+        let commit = commitActiveWord(trigger: " ", contextBefore: contextBefore, hostMatch: hostMatch, contextAfter: contextAfter)
+        if !commit.typed.isEmpty, !isPrivacyMode {
+            onWordCommitted?(commit.typed, !commit.insertedTrigger && predictionEngine.isKnownWord(commit.typed))
+            predictionEngine.notePersonalPair(contextBefore: commit.insertedTrigger ? readContextBefore() : contextBefore)
+        }
+        return commit
+    }
+
     /// After a space committed a word: next-word suggestions, and the off-main search the next space's
     /// retroactive check needs (one context read for both).
     private func refreshSuggestionsAfterCommit() {
@@ -1169,6 +1220,8 @@ final class KeyboardViewModel: ObservableObject {
 
     func handleReturnTap() {
         flushPendingReturn()
+        let swiped = flushPendingSwipe() ? lastSwipedWord : nil
+        lastSwipedWord = nil
         dismissCleanupUndo()
         lastInternalMutationTime = CACurrentMediaTime()
         lastSpaceTapTime = 0
@@ -1179,7 +1232,11 @@ final class KeyboardViewModel: ObservableObject {
         let (contextBefore, hostMatch) = resolveContextBefore(documentContextBeforeInputProvider?(), after: contextAfter)
         if !commitActiveWord(trigger: "\n", contextBefore: contextBefore, hostMatch: hostMatch, contextAfter: contextAfter).insertedTrigger {
             predictionEngine.clearLastAutocorrect()
-            proxyInsert("\n")
+            if let swiped, !fieldTraits.mayBeWebField {
+                sendReturnNextTurn(after: swiped) // the word went in just now
+            } else {
+                proxyInsert("\n")
+            }
         }
         activeWordPrefix = ""
         if page != .letters { page = .letters }
@@ -1279,8 +1336,8 @@ final class KeyboardViewModel: ObservableObject {
     /// word, so none is kept.
     private func insertCorrection(of original: String, _ replacement: String, trigger: String) {
         if trigger == "\n", !fieldTraits.mayBeWebField {
-            insertCorrectionThenReturn(replacement)
-            predictionEngine.clearAllAutocorrectHistory()
+            proxyInsert(replacement)
+            sendReturnNextTurn(after: replacement)
         } else {
             proxyInsert(replacement + trigger)
             predictionEngine.recordAutocorrect(original: original, corrected: replacement, triggerText: trigger)
@@ -1291,6 +1348,8 @@ final class KeyboardViewModel: ObservableObject {
 
     func applySuggestion(_ suggestion: TextSuggestion) {
         flushPendingReturn()
+        // Tapped before the swiped word was in: it belonged to the text before that word, and would now replace it.
+        if flushPendingSwipe(), !suggestions.contains(suggestion) { return }
         dismissCleanupUndo()
         feedback.playKeyTap()
         lastSwipedWord = nil
@@ -1386,14 +1445,38 @@ final class KeyboardViewModel: ObservableObject {
 
     /// The word most recently inserted by a swipe (as typed, no separators), cleared by any other input.
     private(set) var lastSwipedWord: String?
-    private var swipeGeneration: UInt64 = 0
+
+    /// Filled in on `SwipeDecoder.queue`, read on the main thread once the work is done.
+    private final class SwipeResult { var words: [String] = [] }
+    /// A finished swipe whose word is still being worked out.
+    private struct PendingSwipe {
+        let result: SwipeResult
+        let work: DispatchWorkItem
+        /// The field it was made in.
+        let document: UUID?
+        let perfToken: KeyboardSignpost.Token
+    }
+    private var pendingSwipe: PendingSwipe?
+    /// The longest a key waits for the swipe before it. A word takes a few ms; one that takes longer than this is dropped, not
+    /// put in behind the key.
+    static let swipeWaitSeconds: TimeInterval = 0.5
 
     /// Decodes a finished swipe off the main thread and commits the best word. `keyPositions`: every centre of each
     /// letter key (the split keyboard draws two of them twice).
     func handleSwipe(path rawPath: [CGPoint], times rawTimes: [TimeInterval]? = nil, keyPositions: [Character: [CGPoint]],
                      keyWidth: CGFloat) {
         flushPendingReturn()
-        let contextBefore = documentContextBeforeInputProvider?() ?? ""
+        flushPendingSwipe()
+        let contextAfter = documentContextAfterInputProvider?()
+        let resolved = resolveContextBefore(documentContextBeforeInputProvider?(), after: contextAfter)
+        var (contextBefore, endsTypedWord) = textBeforeSwipe(resolved.text, hostMatch: resolved.match, contextAfter: contextAfter)
+        // The word being typed goes in corrected ahead of the swiped one (`commitSwipe`): read the swipe after that word, not the typo.
+        if endsTypedWord,
+           let fix = predictionEngine.pendingAutocorrect(forContextBeforeInput: contextBefore, contextAfterInput: contextAfter,
+                                                         enabled: isAutocorrectActive, isCapsLock: shiftState == .capsLock),
+           contextBefore.hasSuffix(fix.original) {
+            contextBefore = String(contextBefore.dropLast(fix.original.count)) + fix.replacement
+        }
         // English alone: the English decoder, as before. Other languages: theirs (bilingual: both, the sentence's
         // language weighted up), over the layout's plain letters (an accented key counts for its base letter).
         let decoders = predictionEngine.swipeDecoders(contextBefore: contextBefore)
@@ -1409,16 +1492,14 @@ final class KeyboardViewModel: ObservableObject {
             }
         }
         let context = Self.swipeContext(before: contextBefore)
-        swipeGeneration &+= 1
-        let generation = swipeGeneration
         let perfToken = KeyboardSignpost.begin(.swipeDecode)
         let keyCentersForDecode = centers
-        SwipeDecoder.queue.async { [weak self] in
-            let words: [String]
+        let result = SwipeResult()
+        let work = DispatchWorkItem { [weak self] in
             if decoders.count == 1 {
-                words = decoders[0].decoder.decode(path: path, times: times, keyCenters: keyCentersForDecode, keyWidth: keyWidth,
-                                                   prev2: context.prev2, prev1: context.prev1,
-                                                   atSentenceStart: context.atSentenceStart, limit: 3).map(\.word)
+                result.words = decoders[0].decoder.decode(path: path, times: times, keyCenters: keyCentersForDecode, keyWidth: keyWidth,
+                                                          prev2: context.prev2, prev1: context.prev1,
+                                                          atSentenceStart: context.atSentenceStart, limit: 3).map(\.word)
             } else {
                 // Both vocabularies: each candidate's score plus its language's weight (ln), best first.
                 // The network reads the swipe once, for both: scores with and without it can't be compared.
@@ -1432,46 +1513,112 @@ final class KeyboardViewModel: ObservableObject {
                     }
                 }
                 var seen = Set<String>()
-                words = pool.sorted { $0.score > $1.score }.map(\.word).filter { seen.insert($0.lowercased()).inserted }
+                result.words = pool.sorted { $0.score > $1.score }.map(\.word).filter { seen.insert($0.lowercased()).inserted }
             }
             DispatchQueue.main.async {
-                KeyboardSignpost.end(.swipeDecode, perfToken)
-                guard let self, self.swipeGeneration == generation else { return }
-                self.commitSwipe(words: words)
+                guard let self, self.pendingSwipe?.result === result else { return } // a key was faster, or the field is gone
+                self.flushPendingSwipe()
             }
         }
+        pendingSwipe = PendingSwipe(result: result, work: work, document: voice.documentIdentifier?(), perfToken: perfToken)
+        SwipeDecoder.queue.async(execute: work)
+    }
+
+    /// Puts in the word of a swipe still being worked out, ahead of whatever comes next: every key, suggestion and cursor move,
+    /// and anything that leaves the text (`flushPendingEdits`), calls this before it reads the text. It waits for the decoder,
+    /// which never waits for the main thread. Drops the word when the field is no longer the one it was swiped in.
+    /// Returns whether a word went in.
+    @discardableResult
+    func flushPendingSwipe() -> Bool {
+        guard let pending = pendingSwipe else { return false }
+        pendingSwipe = nil
+        let isDone = pending.work.wait(timeout: .now() + Self.swipeWaitSeconds) == .success
+        if !isDone { AppGroupConfig.appendLog("Keyboard", "[Swipe] word dropped: not ready after \(Self.swipeWaitSeconds) s") }
+        defer { KeyboardSignpost.end(.swipeDecode, pending.perfToken) }
+        let document = voice.documentIdentifier?()
+        let otherField = pending.document != nil && document != nil && pending.document != document
+        guard isDone, !otherField, !pending.result.words.isEmpty else { return false }
+        commitSwipe(words: pending.result.words)
+        return true
+    }
+
+    /// The field the swipe was made in is gone.
+    private func dropPendingSwipe() {
+        guard let pending = pendingSwipe else { return }
+        pendingSwipe = nil
+        KeyboardSignpost.end(.swipeDecode, pending.perfToken)
+    }
+
+    /// Everything the keyboard still owes the host. A key handles one before it starts the other, so they are never both waiting.
+    func flushPendingEdits() {
+        flushPendingReturn()
+        flushPendingSwipe()
     }
 
     /// Inserts the best swiped word (leading space when needed, no trailing space so the next swipe adds
-    /// one), applies shift/caps, and shows the next two alternatives in the suggestion bar.
+    /// one), applies shift/caps, and shows the next two alternatives in the suggestion bar. A word being typed is committed
+    /// first, as a space would.
     func commitSwipe(words: [String]) {
         flushPendingReturn()
         guard !words.isEmpty else { return }
         dismissCleanupUndo()
+        let tappedShift = lastShiftTapTime > 0 && shiftTapMutationMark == lastInternalMutationTime // since the last edit
         lastInternalMutationTime = CACurrentMediaTime()
         lastSpaceTapTime = 0
-        predictionEngine.clearLastAutocorrect()
-        let contextBefore = documentContextBeforeInputProvider?() ?? ""
+        let contextAfter = documentContextAfterInputProvider?()
+        let (contextBefore, hostMatch) = resolveContextBefore(documentContextBeforeInputProvider?(), after: contextAfter)
+        var (before, endsTypedWord) = textBeforeSwipe(contextBefore, hostMatch: hostMatch, contextAfter: contextAfter)
+        let startsNewWord = swipeNeedsSpace(after: before)
+        var space = startsNewWord ? " " : ""
+        if endsTypedWord {
+            if commitTypedWord(contextBefore: contextBefore, hostMatch: hostMatch, contextAfter: contextAfter).insertedTrigger {
+                space = "" // it came with the correction
+            }
+            before = readContextBefore()
+        }
+        // The space can start a sentence ("hello." + "there"), or a word where each has a capital. A shift the person tapped stays.
+        if startsNewWord, !tappedShift { updateAutoCapitalization(contextBefore: before + space) }
         let caseApplied = words.map { applySwipeCase($0) }
         let word = caseApplied[0]
-        let needsLeadingSpace: Bool = {
-            guard let last = contextBefore.last else { return false }
-            return !(last.isWhitespace || "([{\"'“‘/".contains(last))
-        }()
-        proxyInsert(needsLeadingSpace ? " " + word : word)
+        proxyInsert(space + word)
+        // Backspace now takes back the swiped word, not a correction before it.
+        predictionEngine.clearLastAutocorrect()
+        predictionEngine.clearCommittedWords()
         KeyboardEventChannel.post(.swipeTyped) // onboarding: lesson event
         lastSwipedWord = word
         lastInsertionAppendedAutoSpace = false
         shiftWasManuallyTapped = false
         activeWordPrefix = ""
         if shiftState == .shifted { shiftState = .lowercase }
-        updateAutoCapitalization()
+        updateAutoCapitalization(contextBefore: readContextBefore())
         updateReturnKeyAppearance(hasText: true)
         onGridStateChanged?()
         suggestionDebounceTask?.cancel()
         suggestionRequestGeneration &+= 1
         let alternatives = caseApplied.dropFirst().prefix(2).map { TextSuggestion(text: $0, kind: .prediction) }
         if suggestions != alternatives { suggestions = Array(alternatives) }
+    }
+
+    /// Whether a swiped word after `context` needs a space before it.
+    private func swipeNeedsSpace(after context: String) -> Bool {
+        func opens(_ ch: Character) -> Bool { ch.isWhitespace || "([{“‘".contains(ch) }
+        guard let last = context.last, !opens(last), last != "/" else { return false }
+        // A straight quote opens only where a word can start.
+        if last == "\"" || last == "'", context.dropLast().last.map(opens) ?? true { return false }
+        // French "l'" stays against the next word.
+        let typed = String(context.reversed().prefix { $0.isLetter || $0 == "'" || $0 == "’" }.reversed())
+        return !predictionEngine.isElisionBoundary(typed)
+    }
+
+    /// The text a swipe goes in after, with the tapped letters the app doesn't show yet, and whether the swipe ends a word being
+    /// typed. Only a word whose every letter was tapped: one read back from the host may be the last swipe's, which is never corrected.
+    private func textBeforeSwipe(_ context: String, hostMatch: HostTextShadow.Match, contextAfter: String?) -> (text: String, endsTypedWord: Bool) {
+        guard !activeWordPrefix.isEmpty, activeWordTaps.count == activeWordPrefix.count,
+              !predictionEngine.isCursorMidWord(after: contextAfter) else { return (context, false) }
+        var text = context
+        let shown = predictionEngine.currentWord(before: context)
+        if hostMatch != .diverged, activeWordPrefix.hasPrefix(shown) { text = String(context.dropLast(shown.count)) + activeWordPrefix }
+        return (text, swipeNeedsSpace(after: text))
     }
 
     private func applySwipeCase(_ word: String) -> String {
@@ -1503,7 +1650,7 @@ final class KeyboardViewModel: ObservableObject {
     // MARK: - Backspace & Accelerated Hold-to-Delete
 
     func beginDeletePress() {
-        flushPendingReturn()
+        flushPendingEdits()
         dismissCleanupUndo()
         feedback.playModifierTap()
         lastInternalMutationTime = CACurrentMediaTime()
@@ -1519,12 +1666,11 @@ final class KeyboardViewModel: ObservableObject {
         // Delete Slide-to-Type by Word: one backspace right after a swipe removes the whole swiped word.
         if let swiped = lastSwipedWord {
             lastSwipedWord = nil
-            let contextBefore = documentContextBeforeInputProvider?() ?? ""
-            if contextBefore.hasSuffix(swiped) {
+            if readContextBefore().hasSuffix(swiped) {
                 for _ in 0..<swiped.count { proxyDeleteBackward() }
                 deleteRevertedAutocorrect = true
                 activeWordPrefix = ""
-                updateAutoCapitalization()
+                updateAutoCapitalization(contextBefore: readContextBefore())
                 onGridStateChanged?()
                 refreshSuggestionsImmediate()
                 return
@@ -1669,6 +1815,7 @@ final class KeyboardViewModel: ObservableObject {
 
     func beginTrackpadMode() {
         guard !isTrackpadActive else { return }
+        flushPendingSwipe()
         dismissCleanupUndo()
         isTrackpadActive = true
         lastInsertionAppendedAutoSpace = false
@@ -1686,6 +1833,7 @@ final class KeyboardViewModel: ObservableObject {
 
     func moveCursor(by offset: Int) {
         guard offset != 0 else { return }
+        flushPendingSwipe()
         if var selection = textSelection, selection.phase == .selecting {
             // Extend the selection, but only as far as the text the host showed us (we must know what's selected).
             let target = min(max(selection.offset + offset, -selection.before.count), selection.after.count)
@@ -2275,6 +2423,8 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     private func updateAutoCapitalization(contextBefore preFetchedBefore: String? = nil) {
+        // A field's own caps lock ends with the field; the rule below puts it back where it is still asked for.
+        if capsLockIsTheFields, shiftState == .capsLock { shiftState = .lowercase }
         guard autoCapitalizationEnabled else { return }
         guard shiftState != .capsLock else { return }
 
@@ -2292,6 +2442,7 @@ final class KeyboardViewModel: ObservableObject {
             return
         case .allCharacters:
             shiftState = .capsLock
+            capsLockIsTheFields = true
             return
         case .words:
             let context = preFetchedBefore ?? documentContextBeforeInputProvider?() ?? ""
@@ -2376,7 +2527,7 @@ final class KeyboardViewModel: ObservableObject {
     func startDictation() {
         // Never dictate into a password / code / card field (the mic is hidden there too).
         guard !isPrivacyMode else { return }
-        flushPendingReturn()
+        flushPendingEdits()
         // The microphone first: WebKit opens it while the rest of the start runs on the main thread (the field's words,
         // the recognizer, the recording bar), so the first words are kept sooner (docs/performance.md, "Dictation start").
         #if DEBUG
@@ -2467,6 +2618,7 @@ final class KeyboardViewModel: ObservableObject {
     /// `DictationPostProcessor` (Apple Intelligence cleanup) under `cleanupTimeout`, then inserts the result. A
     /// failure or timeout inserts the processor's fallback instead; ✕ during cleanup (`cancelDictation`) inserts nothing.
     func finishDictation(with transcript: String) {
+        flushPendingSwipe()
         heldRecovery.transcriptInFlight = transcript // kept if the keyboard is stopped during cleanup
         // "comma", "new line", … become symbols before cleanup, so the model and Undo both see them.
         let spoken = DictationTextFormatter.applySpokenCommands(transcript.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -2647,6 +2799,7 @@ final class KeyboardViewModel: ObservableObject {
     @discardableResult
     func insertDictatedTranscript(_ transcript: String, framing: DictationFraming = .init(),
                                           capitalizes: Bool = true) -> (inserted: String, context: String)? {
+        flushPendingSwipe() // a cleanup ends long after `finishDictation`
         // voice: while words are marked in the field, they go after the text that was there before them.
         let context = voiceInsertionContext() ?? documentContextBeforeInputProvider?() ?? ""
         // words: your spellings again, after any cleanup.
@@ -3067,10 +3220,12 @@ extension KeyboardViewModel {
 
     /// Inserts text from a bar tool (a clip, scanned lines).
     func barInsert(_ text: String) {
+        flushPendingSwipe()
         barReplace(deleting: 0, with: text)
     }
 
-    /// Deletes `count` characters before the cursor, then inserts `text`, and brings the keyboard's state (word
+    /// Deletes `count` characters before the cursor (counted after `flushPendingSwipe`, or they would be the wrong ones), then
+    /// inserts `text`, and brings the keyboard's state (word
     /// shadow, shift, return key, suggestions) up to date, like a chip tap.
     func barReplace(deleting count: Int, with text: String) {
         dismissCleanupUndo()

@@ -137,6 +137,62 @@ final class KeyboardLifecycleTests: XCTestCase {
         XCTAssertFalse(controller.viewHealth().emojiPanelShown)
     }
 
+    /// Emoji search has its own field: a swipe there used to type into the message.
+    func testThereIsNoSwipingInEmojiSearch() throws {
+        let controller = try presentKeyboard()
+        let grid = controller.gridViewForTesting
+        var typed = ""
+        controller.viewModelForTesting.insertTextHandler = { typed += $0 }
+        XCTAssertTrue(grid.swipeTypingEnabled)
+        grid.onEmojiKeyTap?()
+        guard let emoji = controller.view.subviews.compactMap({ $0 as? EmojiKeyboardView }).first else {
+            throw XCTSkip("Emoji catalog unavailable in this environment")
+        }
+        func swipe() {
+            let path = syntheticPath("people", centers: grid.letterKeyCenters)
+            grid.onTimedSwipeCompleted?(path, path.indices.map { Double($0) * 0.012 }, grid.letterKeyPositions, grid.letterKeyWidth)
+            settle()
+        }
+        emoji.onSearchTap?()
+        XCTAssertFalse(grid.swipeTypingEnabled)
+        swipe()
+        XCTAssertEqual(typed, "", "nor one already under way")
+
+        emoji.onABC?()
+        XCTAssertTrue(grid.swipeTypingEnabled)
+        swipe()
+        XCTAssertEqual(typed.lowercased(), "people")
+    }
+
+    /// The swiped word uses up the sentence's capital, also for a letter whose key goes down (or went down) before the word is in.
+    func testALetterRightAfterASwipeAtASentenceStartIsLowercase() throws {
+        for startsBeforeTheSwipeEnds in [false, true] {
+            let controller = try presentKeyboard()
+            let grid = controller.gridViewForTesting, vm = controller.viewModelForTesting
+            let doc = MockDocument()
+            vm.insertTextHandler = { doc.insert($0) }
+            vm.deleteBackwardHandler = { doc.deleteBackward() }
+            vm.documentContextBeforeInputProvider = { doc.before }
+            vm.documentContextAfterInputProvider = { doc.after }
+            vm.hasTextProvider = { !doc.fullText.isEmpty }
+            vm.refreshState(hasFullAccess: false, needsInputModeSwitchKey: false, traits: FieldTraits(autocapitalizationType: .sentences))
+            XCTAssertTrue(grid.shiftState.isUppercased)
+
+            let key = HapticTestTouch(try XCTUnwrap(grid.letterKeyCenters["a"]), at: 10)
+            if startsBeforeTheSwipeEnds { grid.touchesBegan([key], with: nil) }
+            let path = syntheticPath("people", centers: grid.letterKeyCenters)
+            grid.onTimedSwipeCompleted?(path, path.indices.map { Double($0) * 0.012 }, grid.letterKeyPositions, grid.letterKeyWidth)
+            if !startsBeforeTheSwipeEnds {
+                grid.touchesBegan([key], with: nil)
+                XCTAssertFalse(grid.shiftState.isUppercased, "the key already shows the small letter")
+            }
+            key.fakePhase = .ended
+            key.time = 10.06
+            grid.touchesEnded([key], with: nil)
+            XCTAssertEqual(doc.before, "People a", "finger down before the swipe ended: \(startsBeforeTheSwipeEnds)")
+        }
+    }
+
     func testStaleHiddenOrFadedContentIsRestoredOnAppear() throws {
         let controller = try presentKeyboard()
         // Simulate an interrupted cross-fade / outro that left the content invisible while the keyboard was away.
