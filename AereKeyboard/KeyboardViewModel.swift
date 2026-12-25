@@ -510,8 +510,8 @@ final class KeyboardViewModel: ObservableObject {
         let document = voice.documentIdentifier?()
         let otherField = pending.document != nil && document != nil && pending.document != document
         let emptied = pending.hostShowedText && shown.isEmpty
-        let changed = !shown.isEmpty && !shown.hasSuffix(pending.word)
-            && hostShadow.locate(host: shown, after: nil, now: CACurrentMediaTime()) == .diverged
+        let changed = hostShadow.locate(host: shown, after: nil, now: CACurrentMediaTime()) == .diverged
+            && !shown.hasSuffix(pending.word)
         guard !otherField, !emptied, !changed else {
             resetHostShadow(before: host, after: documentContextAfterInputProvider?())
             return
@@ -1833,7 +1833,6 @@ final class KeyboardViewModel: ObservableObject {
     /// host showed when the selection began.
     func moveCursorVertically(byLines lines: Int) {
         guard lines != 0, isTrackpadActive else { return }
-        flushPendingSwipe()
         KeyboardEventChannel.noteTrackpadStep(vertical: true) // onboarding: lesson event
         if var selection = textSelection, selection.phase == .selecting {
             let target = selection.verticalOffset(lines: lines, wrapColumns: trackpadWrapColumns)

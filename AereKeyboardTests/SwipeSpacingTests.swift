@@ -156,12 +156,15 @@ final class SwipeSpacingTests: XCTestCase {
         XCTAssertEqual(doc.before, "the cat x")
     }
 
-    /// With the swipe read by the decoder too, which gets "the" as its context.
+    /// With the swipe read by the decoder too, which gets "the" as its context: after "teh" it reads the second one as "to".
     func testAMistypedWordBeforeADecodedSwipeIsCorrected() async {
-        typeLetters("teh")
-        swipe("people")
-        await settle()
-        XCTAssertEqual(doc.before, "the people")
+        for word in ["people", "top"] {
+            start()
+            typeLetters("teh")
+            swipe(word)
+            await settle()
+            XCTAssertEqual(doc.before, "the " + word)
+        }
     }
 
     func testBackspaceAfterACorrectionAndASwipeTakesBackTheSwipe() {
@@ -390,6 +393,15 @@ final class SwipeSpacingTests: XCTestCase {
         vm.handleShiftTap()
         await settle()
         XCTAssertEqual(vm.shiftState, .shifted, "for the next letter")
+
+        // These only read the text or leave the field, so the word has to be in at once.
+        let readers: [(KeyboardViewModel) -> Void] = [{ $0.beginTrackpadMode() }, { $0.useAutoFillKeyboard() }]
+        for (i, read) in readers.enumerated() {
+            start()
+            swipe("people")
+            read(vm)
+            XCTAssertEqual(doc.before, "people", "reader \(i)")
+        }
     }
 
     /// Return on its own turn, as after a correction: apps that send on return look for a change that is only a line break.
@@ -409,7 +421,7 @@ final class SwipeSpacingTests: XCTestCase {
         XCTAssertEqual(doc.before, "people\n")
     }
 
-    /// A clip, a finished dictation or a rewrite that lands while the word is being worked out.
+    /// A clip, a finished dictation, a spoken command or a rewrite that lands while the word is being worked out.
     func testALateResultComesAfterTheSwipedWord() async {
         swipe("people")
         vm.barInsert(" clip")
@@ -421,6 +433,12 @@ final class SwipeSpacingTests: XCTestCase {
         vm.insertDictatedTranscript("would")
         await settle()
         XCTAssertEqual(doc.before, "people would")
+
+        start()
+        swipe("people")
+        vm.finishDictation(with: "Delete that.")
+        await settle()
+        XCTAssertEqual(doc.before, "", "the command is about the swiped word")
 
         start()
         doc.reset(before: "teh sentence")
@@ -560,12 +578,15 @@ final class SwipeSpacingTests: XCTestCase {
         await settle()
         XCTAssertEqual(doc.before, "")
 
-        startInAField(.sentences)
-        typeLetters("hello")
-        vm.handleShiftTap()
-        moveToAnotherField("hello.")
-        vm.commitSwipe(words: ["there"])
-        XCTAssertEqual(doc.before, "hello. There", "shift was tapped off or on for the other field")
+        // Shift was tapped for the other field: with and without typing there, and also when the keyboard appears again.
+        for (typed, appears) in [("hello", false), ("", false), ("", true)] {
+            startInAField(.sentences)
+            typeLetters(typed)
+            vm.handleShiftTap()
+            if appears { doc.reset(before: "hello."); appear(autocapitalization: .sentences) } else { moveToAnotherField("hello.") }
+            vm.commitSwipe(words: ["there"])
+            XCTAssertEqual(doc.before, "hello. There", "typed: \(typed), appears: \(appears)")
+        }
     }
 
     /// A late echo in the same field changes nothing. Only new capitals count, also where web fields share an identifier.

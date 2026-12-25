@@ -182,7 +182,10 @@ final class KeyboardLifecycleTests: XCTestCase {
             if startsBeforeTheSwipeEnds { grid.touchesBegan([key], with: nil) }
             let path = syntheticPath("people", centers: grid.letterKeyCenters)
             grid.onTimedSwipeCompleted?(path, path.indices.map { Double($0) * 0.012 }, grid.letterKeyPositions, grid.letterKeyWidth)
-            if !startsBeforeTheSwipeEnds { grid.touchesBegan([key], with: nil) }
+            if !startsBeforeTheSwipeEnds {
+                grid.touchesBegan([key], with: nil)
+                XCTAssertFalse(grid.shiftState.isUppercased, "the key already shows the small letter")
+            }
             key.fakePhase = .ended
             key.time = 10.06
             grid.touchesEnded([key], with: nil)
