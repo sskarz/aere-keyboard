@@ -391,6 +391,7 @@ final class KeyboardViewController: UIInputViewController {
             self.launchToken = nil
         }
         configureTouchDeliveryChain(reason: "viewDidAppear")
+        viewModel.shareDictationState() // before the warm-up, which loads nothing while dictating
         scheduleDeferredWarmup()
         checkViewHealthAfterAppearance()
         #if DEBUG
@@ -783,6 +784,10 @@ final class KeyboardViewController: UIInputViewController {
             } else if NeuralPredictor.shared.loadState == .loaded {
                 NeuralPredictor.shared.unload()
             }
+            // The swipe network last: small, and without it swipes are still read by geometry.
+            if self.viewModel.keys.swipeTypingEnabled {
+                SwipeDecoder.queue.async { SwipeNetwork.shared.prewarm() }
+            }
         }
     }
 
@@ -800,7 +805,7 @@ final class KeyboardViewController: UIInputViewController {
         gridView.discardPendingTaps()
         let perf = KeyboardPerfStats.shared.report()
         AppGroupConfig.appendLog("Perf", (perf.isEmpty ? "" : perf + "; ") + EmojiMemoryProbe.summary() + "; " +
-                                 NeuralPredictor.shared.summary())
+                                 NeuralPredictor.shared.summary() + "; " + SwipeNetwork.shared.summary())
         // Host lag at word commits (multi-word autocorrect, Stage 1); counts since the last hide.
         let lag = AutocorrectLagStats.shared.report()
         if !lag.isEmpty {
@@ -1039,9 +1044,14 @@ final class KeyboardViewController: UIInputViewController {
                 self.viewModel.handleCharacterTap(text, fromLongPress: fromLongPress)
             }
         }
-        gridView.onTimedSwipeCompleted = { [weak self] path, times, keyCenters, keyWidth in
+        gridView.onTimedSwipeCompleted = { [weak self] path, times, keyPositions, keyWidth in
+            // The whole swipe as it arrived (Debug builds, trace switched on): x,y in points and ms since the finger came down.
+            if TouchTelemetry.shared.isEnabled, let first = times.first, let last = times.last {
+                let points = zip(path, times).map { String(format: "%.1f,%.1f,%.1f", $0.x, $0.y, ($1 - first) * 1000) }
+                TouchTelemetry.shared.record("SW path key=\(String(format: "%.2f", keyWidth)) late=\(TouchTelemetry.ms(CACurrentMediaTime() - last)) \(points.joined(separator: ";"))")
+            }
             self?.viewModel.handleSwipe(path: path, times: times.isEmpty ? nil : times,
-                                        keyCenters: keyCenters, keyWidth: keyWidth)
+                                        keyPositions: keyPositions, keyWidth: keyWidth)
         }
         gridView.letterPriorProvider = { [weak self] prefix in
             // Passwords aren't words: no language bias on taps in privacy mode (taps land exactly where hit).
@@ -1178,8 +1188,8 @@ final class KeyboardViewController: UIInputViewController {
         gridView.needsInputModeSwitchKey = needsInputModeSwitchKey
         gridView.bottomRowLayout = viewModel.bottomRowLayout // cached by the view model; Equatable, rebuilds on change
         gridView.keysConfig = viewModel.keys.gridConfiguration(emojiSearch: emojiPanel == .search) // keys
-        // Privacy mode: no swipe typing (its decoder is a dictionary) in password / code / card fields.
-        gridView.swipeTypingEnabled = !viewModel.isPrivacyMode
+        // The Slide to Type setting; never in password / code / card fields.
+        gridView.swipeTypingEnabled = viewModel.keys.swipeTypingEnabled
         if emojiPanel == .search {
             // The letters type into the emoji search field: lowercase, blue checkmark return key (as iOS).
             gridView.shiftState = .lowercase
@@ -1378,6 +1388,7 @@ final class KeyboardViewController: UIInputViewController {
         releaseHiddenEmojiView()
         viewModel.webViewEngine.releaseRecognizer()
         KeyboardParakeet.shared.handleMemoryWarning()
+        SwipeDecoder.queue.async { SwipeNetwork.shared.unload(backOff: true) } // back when the keyboard next appears
         AppGroupConfig.appendLog("KeyboardExt", "Memory warning: purged caches")
     }
 

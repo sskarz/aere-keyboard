@@ -6,6 +6,22 @@ import XCTest
 /// (`TEST_RUNNER_KEYLOOK_DIR=<folder>`) so they can be compared byte for byte with a build from before a change.
 @MainActor
 final class KeyLookRenderTests: XCTestCase {
+    /// The first pop-up of a keyboard faded in from black: its colour was set outside the transaction that turns animations off.
+    func testTheFirstKeyPopupHasItsColorAtOnce() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let popup = KeyPopupView()
+        window.addSubview(popup)
+        popup.isHidden = false
+        CATransaction.flush() // on screen, as in a keyboard that has been up for a moment
+        popup.showSingle(text: "H", above: CGRect(x: 100, y: 100, width: 40, height: 44), containerWidth: 400, minY: 0,
+                         fontSize: 32, keyRadius: 8, isDarkMode: false)
+        let shape = try XCTUnwrap(popup.layer.sublayers?.compactMap { $0 as? CAShapeLayer }.first)
+        XCTAssertEqual(shape.animationKeys() ?? [], [])
+    }
+
     // MARK: Default renders (byte-compared before/after)
 
     /// The Default keys on every posture, light and dark: letters, shifted, numbers, a pressed key with its callout,

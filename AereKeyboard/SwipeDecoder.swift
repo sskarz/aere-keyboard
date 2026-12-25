@@ -24,6 +24,10 @@ import Foundation
 ///    explained by a key of the word near it, in order. A straight stroke runs over the letters between its
 ///    ends, so this is what tells "tired" from "tied"; with times, a pause on r can too.
 ///
+/// With `SwipeNetwork` (trained on people's real swipes) the same search runs with wider limits (`Parameters.withNetwork`),
+/// and each word also costs -ln P(its keys | swipe) by the network. The geometry above stays in as a smaller share. Without
+/// the network (not bundled, little memory, dictating) decoding is exactly the four steps above.
+///
 /// Costs are in nats. Nothing is precomputed or cached between swipes; the mapped model is read in place.
 /// Thread-safety: immutable apart from call-local scratch buffers, so `decode` can run on any queue.
 final class SwipeDecoder: @unchecked Sendable {
@@ -68,6 +72,11 @@ final class SwipeDecoder: @unchecked Sendable {
         /// Words given the quick pass (the best by start / end, language model and key nearness), and of
         /// those the words re-scored with alignment and evidence.
         var prefilter = 400
+        /// With the network, words this many nats behind the best so far are dropped: by the rough cost, and then while the
+        /// network's cost adds up. Of the rest, so many get the quick pass, by everything but their shape.
+        var roughMargin: Float = .infinity
+        var networkMargin: Float = .infinity
+        var networkPrefilter = 200
         var shortlist = 48
         /// Dynamic time warping band, as a share of the samples.
         var band: Float = 0.15
@@ -102,6 +111,34 @@ final class SwipeDecoder: @unchecked Sendable {
         var cornerKeyCost: Float = 1
         var straightAngle: Float = 20
 
+        /// Share of the geometry's costs (start / end keys, location, shape, evidence) in the total, and the weight of the
+        /// network's cost, when there is a network.
+        var geometryShare: Float = 1
+        var networkWeight: Float = 0
+
+        /// For decoding with the network: a wider search, since the network tells the extra words apart. Tuned on the recorded
+        /// swipes' dev split (`tools/train_swipe/bench.sh --try`), but for `rareCasedCost`: those sentences are full of names,
+        /// and dev would have it at 1. Limits: the word is among the candidates for 99.6% of the dev swipes whose word we have.
+        static let withNetwork: Parameters = {
+            var p = Parameters()
+            p.startRadius = 3
+            p.endRadius = 3.4
+            p.maxStartKeys = 10
+            p.maxEndKeys = 15
+            p.nearRadius = 2.4
+            p.minLengthRatio = 0.3
+            p.maxLengthRatio = 2.4
+            p.prefilter = 3000
+            p.roughMargin = 20
+            p.networkMargin = 20
+            p.lmWeight = 0.95
+            p.letterCost = -0.6
+            p.rareCasedCost = 2
+            p.geometryShare = 0.3
+            p.networkWeight = 1
+            return p
+        }()
+
         /// -ln of a point landing `squared` (pitches²) from a key centre under the two-spread mixture; 0 at
         /// the centre.
         func cost(_ squared: Float, sigma: Float, straySigma: Float) -> Float {
@@ -117,14 +154,20 @@ final class SwipeDecoder: @unchecked Sendable {
 
     let model: LanguageModel
     let parameters: Parameters
+    /// Reads the swipe when it can; `networkParameters` then replace `parameters`.
+    let network: SwipeNetwork?
+    let networkParameters: Parameters
 
-    init(model: LanguageModel, parameters: Parameters = Parameters()) {
+    init(model: LanguageModel, parameters: Parameters = Parameters(), network: SwipeNetwork? = nil,
+         networkParameters: Parameters = .withNetwork) {
         self.model = model
         self.parameters = parameters
+        self.network = network
+        self.networkParameters = networkParameters
     }
 
     /// Lazily-created decoder backed by the bundled language model.
-    static let shared: SwipeDecoder? = LanguageModel.shared.map { SwipeDecoder(model: $0) }
+    static let shared: SwipeDecoder? = LanguageModel.shared.map { SwipeDecoder(model: $0, network: .shared) }
 
     // MARK: - Tap vs swipe classification
 
@@ -155,22 +198,36 @@ final class SwipeDecoder: @unchecked Sendable {
 
     // MARK: - Decode
 
-    /// - Parameters:
-    ///   - path: raw touch points in view coordinates.
-    ///   - times: optional `UITouch.timestamp` of each point; pauses then count as evidence.
-    ///   - keyCenters: centres of letter keys (lowercase a-z) in the same coordinates.
-    ///   - keyWidth: letter key pitch in points (the horizontal unit; the row pitch is read from the centres).
-    func decode(path rawPath: [CGPoint], times: [TimeInterval]? = nil, keyCenters: [Character: CGPoint],
-                keyWidth: CGFloat, prev2: String? = nil, prev1: String? = nil, atSentenceStart: Bool = false,
-                limit: Int = 3) -> [Candidate] {
-        let p = parameters
-        guard rawPath.count >= 2, keyWidth > 0, limit > 0, p.samples >= 4 else { return [] }
-        let n = p.samples
-        let unitX = Float(keyWidth)
-        let unitY: Float = {
-            if let q = keyCenters["q"], let a = keyCenters["a"], a.y - q.y > keyWidth * 0.5 { return Float(a.y - q.y) }
-            return unitX
+    /// Where `decode` gets the network's reading: from its own network, or from `read` for several decoders at once.
+    enum ReadingSource {
+        case own
+        case given(SwipeNetwork.Reading?)
+    }
+
+    /// A swipe and its keyboard in pitches: one key across, one row down.
+    private struct Gesture {
+        var x: [Float] = [], y: [Float] = []
+        /// Empty without times.
+        var times: [Double] = []
+        var length: Float = 0
+        /// a...z, NaN for a letter without a key.
+        var keyX: [Float], keyY: [Float]
+
+        var isTimed: Bool { times.count == x.count && (times.last ?? 0) - (times.first ?? 0) > 0.02 }
+    }
+
+    private static func gesture(path rawPath: [CGPoint], times: [TimeInterval]?, keyCenters: [Character: CGPoint], keyWidth: CGFloat) -> Gesture {
+        // One key across and one row down. With q, w and a where QWERTY and QWERTZ have them, a's distance below q is the row
+        // pitch and `keyWidth` (q to w) the key's; elsewhere both are measured from neighbouring keys. Elsewhere is AZERTY, and
+        // any layout with rows under half a key apart: the landscape iPhone's at key height S (rows 36 pt, half a key 36.1),
+        // where a row used to count as a whole key.
+        let units: CGSize = {
+            if let q = keyCenters["q"], let w = keyCenters["w"], let a = keyCenters["a"], abs(w.y - q.y) < 4, a.y - q.y > keyWidth * 0.5 {
+                return CGSize(width: keyWidth, height: a.y - q.y)
+            }
+            return SwipePlane.pitches(of: keyCenters) ?? CGSize(width: keyWidth, height: keyWidth)
         }()
+        let unitX = Float(units.width), unitY = Float(units.height)
 
         // Key centres in pitches, indexed a=0...z=25.
         var kx = [Float](repeating: .nan, count: 26), ky = [Float](repeating: .nan, count: 26)
@@ -195,12 +252,45 @@ final class SwipeDecoder: @unchecked Sendable {
             gx.append(x); gy.append(y)
             if let useTimes { gt.append(max(useTimes[i], gt.last ?? useTimes[i])) }
         }
+        return Gesture(x: gx, y: gy, times: gt, length: gestureLength, keyX: kx, keyY: ky)
+    }
+
+    private static func read(_ gesture: Gesture, with network: SwipeNetwork?) -> SwipeNetwork.Reading? {
+        network?.read(x: gesture.x, y: gesture.y, times: gesture.isTimed ? gesture.times : nil, keyX: gesture.keyX, keyY: gesture.keyY)
+    }
+
+    /// The network's reading of a swipe, nil without one. Two decoders whose scores are compared must both get this one
+    /// (`ReadingSource.given`): with and without the network the scores are on different scales.
+    func read(path: [CGPoint], times: [TimeInterval]? = nil, keyCenters: [Character: CGPoint], keyWidth: CGFloat) -> SwipeNetwork.Reading? {
+        guard network != nil, path.count >= 2, keyWidth > 0 else { return nil }
+        return Self.read(Self.gesture(path: path, times: times, keyCenters: keyCenters, keyWidth: keyWidth), with: network)
+    }
+
+    /// - Parameters:
+    ///   - path: raw touch points in view coordinates.
+    ///   - times: optional `UITouch.timestamp` of each point; pauses then count as evidence.
+    ///   - keyCenters: centres of letter keys (lowercase a-z) in the same coordinates.
+    ///   - keyWidth: letter key pitch in points, from q to w (measured from the centres where a layout has them in different rows).
+    func decode(path rawPath: [CGPoint], times: [TimeInterval]? = nil, keyCenters: [Character: CGPoint],
+                keyWidth: CGFloat, prev2: String? = nil, prev1: String? = nil, atSentenceStart: Bool = false,
+                limit: Int = 3, reading source: ReadingSource = .own) -> [Candidate] {
+        var p = parameters
+        guard rawPath.count >= 2, keyWidth > 0, limit > 0, p.samples >= 4 else { return [] }
+        let n = p.samples
+        let gesture = Self.gesture(path: rawPath, times: times, keyCenters: keyCenters, keyWidth: keyWidth)
+        let kx = gesture.keyX, ky = gesture.keyY, gx = gesture.x, gy = gesture.y, gt = gesture.times, gestureLength = gesture.length
         guard gx.count >= 2, gestureLength >= p.minimumLength else { return [] }
+        let timed = gesture.isTimed
+        let reading: SwipeNetwork.Reading?
+        switch source {
+        case .own: reading = Self.read(gesture, with: network)
+        case .given(let given): reading = given
+        }
+        if reading != nil { p = networkParameters }
         var sx = [Float](repeating: 0, count: n), sy = [Float](repeating: 0, count: n)
         Self.resample(gx, gy, count: gx.count, length: gestureLength, into: &sx, &sy)
         var shx = sx, shy = sy
         Self.normaliseShape(&shx, &shy)
-        let timed = gt.count == gx.count && (gt.last ?? 0) - (gt.first ?? 0) > 0.02
         let evidence = p.evidenceEnabled
             ? Self.evidence(gx, gy, times: timed ? gt : nil, length: gestureLength, parameters: p) : []
 
@@ -236,19 +326,27 @@ final class SwipeDecoder: @unchecked Sendable {
         let minLen = p.minLengthRatio * gestureLength, maxLen = p.maxLengthRatio * gestureLength
         let rareCasedCost = p.rareCasedCost, rareCasedLogProb = p.rareCasedLogProb, lmWeight = p.lmWeight
         let unicode = model.keysAreUnicode
-        let nearRadius = p.nearRadius, letterCost = p.letterCost, locationWeight = p.locationWeight
+        let nearRadius = p.nearRadius, letterCost = p.letterCost
+        // The geometry's share is folded into its weights, and the network's terms are added last as zeros without one: the
+        // sums then round exactly as they did before there was a network.
+        let geometryShare = p.geometryShare, networkWeight = p.networkWeight
+        let locationWeight = geometryShare * p.locationWeight, shapeWeight = geometryShare * p.shapeWeight
         // Hot loop over thousands of words: raw buffers and scalar captures keep it cheap even unoptimised.
         let seq = UnsafeMutablePointer<Int>.allocate(capacity: 48)
         let nearP = UnsafeMutablePointer<Float>.allocate(capacity: 26)
         let kxP = UnsafeMutablePointer<Float>.allocate(capacity: 26), kyP = UnsafeMutablePointer<Float>.allocate(capacity: 26)
-        defer { seq.deallocate(); nearP.deallocate(); kxP.deallocate(); kyP.deallocate() }
-        for k in 0..<26 { nearP[k] = near[k]; kxP[k] = kx[k]; kyP[k] = ky[k] }
+        // The network's cost of each key at the step that fits it best (0 without a network).
+        let bestP = UnsafeMutablePointer<Float>.allocate(capacity: 26)
+        defer { seq.deallocate(); nearP.deallocate(); kxP.deallocate(); kyP.deallocate(); bestP.deallocate() }
+        for k in 0..<26 { nearP[k] = near[k]; kxP[k] = kx[k]; kyP[k] = ky[k]; bestP[k] = reading?.keyCosts[k] ?? 0 }
 
+        var bestRough = Float.infinity
+        let roughMargin = reading == nil ? .infinity : p.roughMargin
         for (f, _) in starts {
             let fc = Character(UnicodeScalar(UInt8(97 + f)))
             for (l, _) in ends {
                 let lc = Character(UnicodeScalar(UInt8(97 + l)))
-                let fixed = startCost[f] + endCost[l]
+                let fixed = geometryShare * (startCost[f] + endCost[l])
                 model.forEachCandidate(first: fc, last: lc, lengthRange: 1...40) { id, letters in
                     // Keys of the word, repeats collapsed; every key near the path.
                     let packed: (count: Int, squares: Float) = model.withKeyBytes(of: id) { bytes in
@@ -280,10 +378,12 @@ final class SwipeDecoder: @unchecked Sendable {
                     let count = packed.count
                     guard count >= 1 else { return }
                     var length: Float = 0
+                    var keyCost = bestP[seq[0]]
                     var i = 1
                     while i < count {
                         let dx = kxP[seq[i]] - kxP[seq[i - 1]], dy = kyP[seq[i]] - kyP[seq[i - 1]]
                         length += (dx * dx + dy * dy).squareRoot()
+                        keyCost += bestP[seq[i]]
                         i += 1
                     }
                     if count >= 2 && (length < minLen || length > maxLen) { return }
@@ -294,9 +394,12 @@ final class SwipeDecoder: @unchecked Sendable {
                     if rareCasedCost > 0, unigram < rareCasedLogProb, model.hasCasedDisplayForm(id: id) {
                         extra = rareCasedCost
                     }
+                    let cost = fixed - lmWeight * unigram + extra + letterCost * Float(letters)
+                        + locationWeight * packed.squares / Float(count) + networkWeight * keyCost
+                    if cost > bestRough + roughMargin { return }
+                    if cost < bestRough { bestRough = cost }
                     ids.append(id); letterCounts.append(letters); lms.append(0); rares.append(extra); lengths.append(length)
-                    rough.append(fixed - lmWeight * unigram + extra + letterCost * Float(letters)
-                                 + locationWeight * packed.squares / Float(count))
+                    rough.append(cost)
                     for j in 0..<count { sequence.append(seq[j]) }
                     offsets.append(sequence.count)
                 }
@@ -316,6 +419,7 @@ final class SwipeDecoder: @unchecked Sendable {
             lms[c] = -model.contextLogProb(prev2ID: prev2ID, prev1ID: prev1ID, atSentenceStart: contextStart,
                                             wordID: ids[c])
         }
+        var networkCosts = [Float](repeating: 0, count: reading == nil ? 0 : ids.count)
         // Scratch for the template passes (raw buffers: these loops run ~50k times per swipe).
         let scratch = UnsafeMutablePointer<Float>.allocate(capacity: 6 * n + 96 + 2 * (n + 1))
         defer { scratch.deallocate() }
@@ -330,15 +434,40 @@ final class SwipeDecoder: @unchecked Sendable {
             return to - from
         }
         func fixedCost(_ c: Int) -> Float {
-            startCost[sequence[offsets[c]]] + endCost[sequence[offsets[c + 1] - 1]]
+            p.geometryShare * (startCost[sequence[offsets[c]]] + endCost[sequence[offsets[c + 1] - 1]])
                 + lmWeight * lms[c] + rares[c] + p.letterCost * Float(letterCounts[c])
+                + (networkCosts.isEmpty ? 0 : networkCosts[c])
+        }
+        // The network's cost of each word in the pool, over every way to spread its keys along the swipe.
+        if let reading {
+            let states = UnsafeMutablePointer<Double>.allocate(capacity: 2 * 48 + 1)
+            defer { states.deallocate() }
+            var best = Float.infinity
+            reading.probabilities.withUnsafeBufferPointer { probabilities in
+                sequence.withUnsafeBufferPointer { keys in
+                    // The best by rough cost first: the others are then measured against a good word from the start.
+                    if let first = pool.indices.min(by: { rough[pool[$0]] < rough[pool[$1]] }) { pool.swapAt(0, first) }
+                    for c in pool {
+                        let others = fixedCost(c)
+                        let most = p.networkWeight > 0 ? (best + p.networkMargin - others) / p.networkWeight : .infinity
+                        let cost = p.networkWeight * SwipeNetwork.Reading.cost(
+                            probabilities.baseAddress!, keys: keys.baseAddress! + offsets[c], count: offsets[c + 1] - offsets[c], scratch: states,
+                            most: most)
+                        networkCosts[c] = cost
+                        best = min(best, others + cost)
+                    }
+                }
+            }
+            if pool.count > p.networkPrefilter {
+                pool = Self.bestIndices(pool.map { fixedCost($0) }, count: p.networkPrefilter).map { pool[$0] }
+            }
         }
         var quick: [(c: Int, cost: Float)] = []
         quick.reserveCapacity(pool.count)
         for c in pool {
             _ = template(c)
             let loc = Self.meanSquaredDistance(ixP, iyP, sxP, syP, n)
-            quick.append((c, fixedCost(c) + p.locationWeight * loc + p.shapeWeight * Self.shapeDistance(shxP, shyP, ixP, iyP, n)))
+            quick.append((c, fixedCost(c) + locationWeight * loc + shapeWeight * Self.shapeDistance(shxP, shyP, ixP, iyP, n)))
         }
         quick.sort { $0.cost < $1.cost || ($0.cost == $1.cost && $0.c < $1.c) }
 
@@ -356,7 +485,7 @@ final class SwipeDecoder: @unchecked Sendable {
                 ev = Self.evidenceCost(vxP, vyP, count: m, evidence: evidence, timed: timed, parameters: p,
                                        rowA: &evA, rowB: &evB)
             }
-            final.append((ids[c], fixedCost(c) + p.locationWeight * loc + p.shapeWeight * shape + ev))
+            final.append((ids[c], fixedCost(c) + locationWeight * loc + shapeWeight * shape + geometryShare * ev))
         }
         final.sort { $0.cost < $1.cost || ($0.cost == $1.cost && $0.id < $1.id) }
 

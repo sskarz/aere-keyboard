@@ -66,11 +66,14 @@ final class KeyboardViewModel: ObservableObject {
             if state != .recording, dictationTray != .none { dictationTray = .none }
             // The neural next-word model neither loads nor runs while dictating (memory and the Neural Engine
             // go to speech).
-            if oldValue != state { NeuralPredictor.shared.isDictating = state != .idle }
+            if oldValue != state { shareDictationState() }
             // The mic starting or stopping can stop iOS's haptic engine: start from fresh generators.
             if (oldValue == .recording) != (state == .recording) { feedback.rearm(.dictation) }
         }
     }
+    /// The models' flag lives as long as the process, this keyboard may not: one closed while it showed an error left the flag
+    /// on, and no model came back. So an appearing keyboard says it again.
+    func shareDictationState() { NeuralPredictor.shared.isDictating = state != .idle }
     @Published var waveformBars: [CGFloat] = Array(repeating: 0.14, count: 28)
     @Published var partialText: String = ""
     @Published var hasFullAccess: Bool = false
@@ -1356,17 +1359,22 @@ final class KeyboardViewModel: ObservableObject {
     private(set) var lastSwipedWord: String?
     private var swipeGeneration: UInt64 = 0
 
-    /// Decodes a finished swipe off the main thread and commits the best word.
-    func handleSwipe(path: [CGPoint], times: [TimeInterval]? = nil, keyCenters: [Character: CGPoint], keyWidth: CGFloat) {
+    /// Decodes a finished swipe off the main thread and commits the best word. `keyPositions`: every centre of each
+    /// letter key (the split keyboard draws two of them twice).
+    func handleSwipe(path rawPath: [CGPoint], times rawTimes: [TimeInterval]? = nil, keyPositions: [Character: [CGPoint]],
+                     keyWidth: CGFloat) {
         flushPendingReturn()
         let contextBefore = documentContextBeforeInputProvider?() ?? ""
         // English alone: the English decoder, as before. Other languages: theirs (bilingual: both, the sentence's
         // language weighted up), over the layout's plain letters (an accented key counts for its base letter).
         let decoders = predictionEngine.swipeDecoders(contextBefore: contextBefore)
         guard !decoders.isEmpty else { return }
-        var centers = keyCenters
+        // A split keyboard's swipe is read as the same swipe over a one-piece one.
+        let swipe = SwipePlane.flatten(path: rawPath, times: rawTimes, positions: keyPositions)
+        let path = swipe.path, times = swipe.times
+        var centers = swipe.centers
         if !typingLayout.isEnglish {
-            for (key, point) in keyCenters {
+            for (key, point) in swipe.centers {
                 guard let base = FoldedText.baseLetter(of: String(key)).flatMap(\.first), centers[base] == nil else { continue }
                 centers[base] = point
             }
@@ -1384,11 +1392,13 @@ final class KeyboardViewModel: ObservableObject {
                                                    atSentenceStart: context.atSentenceStart, limit: 3).map(\.word)
             } else {
                 // Both vocabularies: each candidate's score plus its language's weight (ln), best first.
+                // The network reads the swipe once, for both: scores with and without it can't be compared.
+                let reading = decoders[0].decoder.read(path: path, times: times, keyCenters: keyCentersForDecode, keyWidth: keyWidth)
                 var pool: [(word: String, score: Float)] = []
                 for (decoder, weight) in decoders {
                     for c in decoder.decode(path: path, times: times, keyCenters: keyCentersForDecode, keyWidth: keyWidth,
                                             prev2: context.prev2, prev1: context.prev1,
-                                            atSentenceStart: context.atSentenceStart, limit: 3) {
+                                            atSentenceStart: context.atSentenceStart, limit: 3, reading: .given(reading)) {
                         pool.append((c.word, c.score + Float(log(max(weight, 1e-3)))))
                     }
                 }

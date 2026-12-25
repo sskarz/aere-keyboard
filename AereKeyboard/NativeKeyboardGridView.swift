@@ -141,11 +141,12 @@ final class NativeKeyboardGridView: UIView {
 
     /// Slide to Type: a touch that starts on a letter key and travels ≥ 1 key width quickly becomes a swipe.
     var swipeTypingEnabled: Bool = true
-    /// Called on lift with the swipe path, letter key centres and letter key width (all in view points).
-    var onSwipeCompleted: (([CGPoint], [Character: CGPoint], CGFloat) -> Void)?
+    /// Called on lift with the swipe path, every centre of each letter key (`letterKeyPositions`) and the letter key
+    /// width (all in view points).
+    var onSwipeCompleted: (([CGPoint], [Character: [CGPoint]], CGFloat) -> Void)?
     /// Like `onSwipeCompleted`, with each point's `UITouch.timestamp` (pauses on keys help the decoder).
     /// Used instead of `onSwipeCompleted` when set.
-    var onTimedSwipeCompleted: (([CGPoint], [TimeInterval], [Character: CGPoint], CGFloat) -> Void)?
+    var onTimedSwipeCompleted: (([CGPoint], [TimeInterval], [Character: [CGPoint]], CGFloat) -> Void)?
     private var lastTapCommitTime: TimeInterval = 0
     private lazy var swipeTrailLayer: CAShapeLayer = {
         let trail = CAShapeLayer()
@@ -158,7 +159,18 @@ final class NativeKeyboardGridView: UIView {
         return trail
     }()
 
-    /// Centres of the rendered letter keys (lowercase), for the swipe decoder.
+    /// Every centre of each rendered letter key (lowercase), left to right: the split keyboard draws G and V in both
+    /// halves. What a swipe reports; `SwipePlane` makes one keyboard of them for the decoder.
+    var letterKeyPositions: [Character: [CGPoint]] {
+        var positions: [Character: [CGPoint]] = [:]
+        for item in keyItems {
+            guard let letter = item.kind.letter else { continue }
+            positions[letter, default: []].append(CGPoint(x: item.visualFrame.midX, y: item.visualFrame.midY))
+        }
+        return positions
+    }
+
+    /// One centre per letter key (lowercase; of a letter drawn twice, the right half's).
     var letterKeyCenters: [Character: CGPoint] {
         var centers: [Character: CGPoint] = [:]
         for item in keyItems {
@@ -2415,9 +2427,9 @@ final class NativeKeyboardGridView: UIView {
                 }
                 if duration >= 0.1, width > 0 {
                     if let timed = onTimedSwipeCompleted {
-                        timed(points, times.count == points.count ? times : [], letterKeyCenters, width)
+                        timed(points, times.count == points.count ? times : [], letterKeyPositions, width)
                     } else {
-                        onSwipeCompleted?(points, letterKeyCenters, width)
+                        onSwipeCompleted?(points, letterKeyPositions, width)
                     }
                     continue
                 }

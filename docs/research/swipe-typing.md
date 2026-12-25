@@ -117,13 +117,135 @@ Performance budget (`docs/performance.md`):
 - `testPerfSwipeDecode` (8 long words on exact key-centre paths): p50 2.2 → 4.5 ms, p95 10.6 → 6.6 ms. Its median rose because more start/end keys and more words are scored.
 - Memory: only per-swipe arrays (a few thousand entries) and nothing resident. The model is still read in place from the mapped file.
 
+## The setting
+
+Swipe typing can be turned off: Layout › Typing Tools › **Slide to Type** (`AppGroupConfig.slideToTypeEnabled`, on by
+default). The keyboard re-reads it each time it appears. Off, or in a password, code or card field, the grid never starts
+a swipe: there is no trail and no decode, and a slide is a tap that moved. It types the letter the finger came down on,
+or nothing once the finger is more than 48 pt outside that key. Key flicks, sliding off shift or 123 onto a key, and
+Slide to Delete Words don't depend on it. The "Slide to type" lesson shows only while it is on.
+
+## The split keyboard (unfolded iPhone Duo)
+
+The split keyboard draws G and V in both halves and leaves a gap of about three to four keys between them. Until
+2026-12-24 the decoder got one centre per letter (the right half's) and the raw path, so a swipe over the left G or V was
+measured against the wrong key, and every word whose path crossed the gap was too long for its own template.
+
+`SwipePlane` (`AereKeyboard/SwipePlane.swift`) now turns the path, its times and the key centres into the same swipe over
+a one-piece keyboard before the decoder sees them:
+
+- **The map** comes from the key centres, so it holds for QWERTY, AZERTY, QWERTZ and Spanish. The right half slides left
+  as one piece until the copies of a letter coincide or, without copies, the inner keys of the tightest row are one
+  pitch apart. For English that gives plain QWERTY exactly.
+- **In the gap** x runs evenly between the two inner keys, and time shrinks with the distance, so that crossing it isn't
+  read as a pause.
+- **A slanted stroke** across the gap is kept straight. Without that, only its width would shrink, and the steeper piece
+  in the middle would look like two corners.
+- **One-piece keyboards** are detected (no wide step in every row) and passed through untouched, bit for bit
+  (`testOnePieceKeyboardsAreLeftAlone`).
+
+`testSwipeReplayOnEveryLayout` replays the held-out sentences on nine layouts (`KeyboardTestLayout.all`): two iPhones
+upright and one sideways, the closed Duo both ways, and the unfolded Duo at 655 and 801 pt, full and split. All are held to the closed Duo's budgets. The synthetic
+finger aims at the nearer copy of a letter drawn twice. How people really cross the gap isn't in any dataset we know of.
+
+## The swipe network
+
+*Trained, tuned and bundled 2026-12-24 (`Swipe.kbswipe`). Not yet timed or tried on an iPhone.*
+
+**Why.** On 5,000 swipes by real people the geometric decoder got 85.96% right at first, Hex 90.84%
+(`docs/benchmarks/2026-12-13-typing-on-real-input.md`). Its costs were tuned on our own synthetic finger, and real thumbs cut
+corners and overshoot in ways it doesn't model. A small network can learn them from recordings.
+
+**What it does.** `SwipeNetwork` (`AereKeyboard/SwipeNetwork.swift`, trained by `tools/train_swipe/`) sees 64 points of the path
+(where, which way, how sharp the turn, how slow, how far along) and answers 32 times along it how likely the finger is aiming
+at each key, or at none. A word costs -ln P(its keys | path), summed over every way to spread its keys over the 32 steps (CTC).
+
+- **No keyboard is built in.** Each step draws a smooth pattern over the plane around the finger, and a key's score is the
+  pattern at the key's centre. Path and keys are in key pitches and row pitches, after `SwipePlane` has closed a split. Training
+  bends path and keys together (stretch, turn, shift, rows sliding against each other, mirroring), so that it learns the finger
+  and not QWERTY. How far that carries is unmeasured.
+- **Only where the letters are English's, for now** (`SwipeNetwork.knows`): English and Portuguese, and any bilingual pair on
+  that layout. French, German and Spanish have their rows elsewhere, which training almost never shows it, and keep today's
+  geometry until the network is measured on them. In bilingual typing it reads a swipe once and both decoders get that reading,
+  or neither does.
+- **0.57 million weights:** 1.14 MB as 16-bit floats, about 2.3 MB in memory, run with Accelerate on the decoder's own queue.
+- **Memory** follows `NeuralPredictor`'s rules: it loads after the keyboard appears and only with 40 MB free, never while
+  dictating, and goes at a memory warning.
+
+**In the decoder.** The candidate search is the same, with wider limits (`Parameters.withNetwork`). A candidate costs the
+network's cost, plus our language model's with two words of context, plus a small share of today's geometry. Without the network
+the decoder is meant to run as before, to the bit, on QWERTY and QWERTZ (`swipe-golden.json` holds words and scores recorded
+from the decoder before it). Two exceptions, where key and row pitch are now measured from neighbouring keys
+(`SwipePlane.pitches`): AZERTY, whose q, w and a are in other rows, and the landscape iPhone at key height S, whose rows are
+36 pt apart, just under half a key (36.1), and used to be taken for a whole key apart.
+
+**What holds the two sides together.** `export.py` writes made-up swipes with the features, probabilities and word costs
+computed in Python, and `SwipeNetworkTests` checks that Swift gets the same.
+
+**Budgets:** decode p95 under 16 ms in Release on an iPhone (not measured there yet; 1.4 ms optimised on an M5 Pro Mac), under
+5 MB more memory, the file under 1.5 MB (1.14), and at least 99.5% of the words in the dictionary among the candidates (99.54% on
+test).
+
+**Against Apple's keyboard.** `SwipeComparisonUITests` plays whole recorded sentences, with their real curves and timing, through
+Apple's keyboard and ours on the same device, and `score_replay.py` compares them with confidence intervals. XCUITest can only
+draw straight lines, so the test calls the private event classes beneath it (UI test target only). **There is no
+result yet.** Until 2026-12-24 the swipes played at half speed (points 17 ms apart took two display frames each). With points
+33 ms apart Aere's touch trace shows 40 of 40 arriving as recorded, within 5% or 20 ms, on the iPhone and on the Duo closed
+and unfolded. The runs before that don't count.
+
+**The data's limits.** Everyone in the recordings swiped English on a one-piece QWERTY phone keyboard. The unfolded Duo is tested
+with the same paths laid over its size, and with our synthetic finger. French, German, Spanish and Portuguese have only the
+synthetic finger and today's decoder (`testSwipeReplayInOtherLanguages`). Results are reported
+on 5,000 swipes drawn from the test split with our own seed and no word list (`make_replay.py slice`), over all of them and over
+those whose word is in our dictionary. That is a different test from the December report's, so the numbers can't be compared.
+
+**Training and tuning.** 881,837 swipes of 10,889 sessions, 30 epochs in 42 minutes on the Mac mini's GPU. Sentences that also occur
+in dev or test were left out, and no session is in two splits. The epoch and the weights were chosen on all 51,607 dev swipes
+(85.5% → 91.1% right at once). One weight isn't dev's choice: rare names cost 2 nats where dev would have 1, because its sentences
+are full of names. Then test was scored:
+
+| 5,000 recorded test swipes | right at once | among the first three |
+|---|---|---|
+| geometry only, all | 85.16% | 90.30% |
+| **with the network, all** | **91.04%** | **94.28%** |
+| geometry only, the 4,760 whose word is in our dictionary | 89.33% | 94.66% |
+| **with the network, the same** | **95.29%** | **98.66%** |
+
+It put 330 swipes right and 36 wrong. The other 240 words aren't in our dictionary, so nearly all
+of them are out of reach without more words. A few are only written without their apostrophe ("companys") and can still count
+as right, since the test compares letters.
+
+**Speed.** Three thousand candidates go to the network's cost instead of 400. To pay for that, a word is dropped once it is 20 nats
+behind the best so far, in the scan and while its network cost adds up, and only the best 200 get the geometry pass. On dev that
+changes no percentage and takes p95 from 2.3 to 1.7 ms (optimised, this Mac).
+
+**The synthetic finger does a little worse with the network** (812 swipes each, right at once, typical / sloppy finger): one-piece
+layouts 98.52% / 91.13% → 97.66% / 90.15%, split upright 98.28% / 90.15% → 98.40% / 92.00%, split sideways 96.80% / 91.38% → 97.41% /
+90.76%. Its misses start or end about half a key off ("kids" as "kiss"), which the network weighs as people's swipes do and this
+finger's don't. We tune on people.
+
+**Before the network** (2026-12-23, geometry only).
+The four one-piece layouts (iPhone, Duo closed, Duo unfolded upright and sideways) give the same count of right words. With the
+synthetic finger and touch times (812 swipes each, right at once, typical / sloppy finger): one-piece layouts 98.52% / 91.13%,
+split upright 98.28% / 90.15%, split sideways 96.80% / 91.38%. On an iPhone, typical finger, their own sentences: French 96.81%,
+German 96.37%, Spanish 98.86%, Portuguese 98.41%.
+
+**Words we don't have.** On the dev split (51,607 swipes) 5.0% are of a word that isn't in our dictionary. 0.3 points of that are
+words we do have, written without their apostrophe in the prompts ("companys"). Of the other 2,406, about 60% are names or other
+capitalised words, 9% have a hyphen, 6% are two words we have written as one, 3% are endings or prefixes on a word we have, and
+22% are anything else, mostly rare words and, at the start of a sentence, names that can't be told from their capital. Nearly all
+are seen once.
+
+**The split keyboard, sideways.** With three seeds (2,436 swipes) geometry alone reads 97.33% there against 98.77% on the full
+keyboard. 50 of the 65 misses are swipes across the gap, and the right word is mostly second or third ("there" as "the", "traffic"
+as "tragic"). Touch times help there too (96.76% without them). Part of it is the finger: it cuts corners by the length of the
+stroke, and strokes across the gap are longer. With the network the two are about even: 97.58% split, 97.78% full
+(`testSplitSwipesInDetail`).
+
 ## 4. What's left
 
-- **Touch timestamps (pause evidence): measured, not shipped.** The decoder accepts `times:` and already has the pause logic. On dev it adds +0.9 (typical, 95.66 → 96.54) and +2.2 (sloppy, 84.04 → 86.26) top-1.
-  - That gain is optimistic: our generator slows into keys by construction.
-  - Shipping it needs `NativeKeyboardGridView` to record `touch.timestamp` beside `swipePoints` (including coalesced touches) and pass it through `onSwipeCompleted`, plus the matching change in `KeyboardViewController` and `KeyboardViewModel.handleSwipe`.
-  - That's outside this change because the grid is being edited for the bottom-row layout.
-- **Real swipes.** Convert FUTO or How We Swipe data (Hex's `convert.py`), replay it through `SwipeReplayTests.replay`, and re-tune the finger-free parameters (location, shape, LM, evidence) on real data. The synthetic finger can't settle how much real thumbs cut corners.
+- **Touch timestamps: shipped.** The grid hands on each point's time (`onTimedSwipeCompleted`), and both the network and the geometry's pause evidence use them. With the synthetic finger and geometry alone they added 0.9 points (typical, 95.66 → 96.54) and 2.2 (sloppy, 84.04 → 86.26) on dev, which is optimistic: that finger slows into keys by construction.
+- **Real swipes:** see "The swipe network".
 - **Adjacent-key two-letter words** ("we", "as", "re") need more than one key of travel to count as a swipe. Unless the finger overshoots, they stay taps. Hex has the same threshold.
 - **Strip and UX parity with Hex.** Several Hex behaviours are absent:
   - a live preview while swiping (decoded every 70 ms);
