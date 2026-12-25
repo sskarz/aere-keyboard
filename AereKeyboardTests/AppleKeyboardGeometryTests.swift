@@ -127,7 +127,7 @@ final class AppleKeyboardGeometryTests: XCTestCase {
         XCTAssertEqual(m.topToFirstRow, 50, accuracy: 0.01)
     }
 
-    /// The split layouts, the closed Duo and portrait iPhones keep their numbers.
+    /// The landscape split, the closed Duo and portrait iPhones keep their numbers.
     func testOtherLayoutsUnchanged() {
         let split = Metrics.resolve(width: 801, showNumberRow: false, splitEnabled: true)
         XCTAssertEqual(split.widthClass, .wideSplit)
@@ -138,8 +138,15 @@ final class AppleKeyboardGeometryTests: XCTestCase {
         XCTAssertEqual(split.totalHeight, 236.01, accuracy: 0.05)
         let splitPortrait = Metrics.resolve(width: 655, showNumberRow: false, splitEnabled: true)
         XCTAssertEqual(splitPortrait.widthClass, .wideSplit)
-        XCTAssertEqual(splitPortrait.keyHeight, 38.67, accuracy: 0.01)
-        XCTAssertEqual(splitPortrait.totalHeight, 236.01, accuracy: 0.05)
+        // Portrait, where Apple never splits: exactly as tall as the full keyboard there, row for row.
+        for numberRow in [false, true] {
+            let ours = Metrics.resolve(width: 655, showNumberRow: numberRow, splitEnabled: true)
+            let full = Metrics.resolve(width: 655, showNumberRow: numberRow, splitEnabled: false)
+            XCTAssertEqual(ours.keyHeight, full.keyHeight, accuracy: 0.01)
+            XCTAssertEqual(ours.rowPitch, full.rowPitch, accuracy: 0.01)
+            XCTAssertEqual(ours.topToFirstRow, full.topToFirstRow, accuracy: 0.01)
+            XCTAssertEqual(ours.totalHeight, full.totalHeight, accuracy: 0.01)
+        }
 
         let closed = Metrics.resolve(width: 452, showNumberRow: false, splitEnabled: true)
         XCTAssertEqual(closed.widthClass, .foldClosed)
@@ -304,14 +311,15 @@ final class AppleKeyboardGeometryTests: XCTestCase {
     }
 
     /// Split stays the user's choice on the unfolded Duo, in both orientations.
-    func testUnfoldedSplitUnchanged() {
-        // Landscape: Apple's split (47pt keys); portrait: the same keys narrowed to keep the centre channel.
-        for (width, keyWidth) in [(CGFloat(801), CGFloat(47)), (655, 41.3)] {
-            let g = grid(width: width, height: 236, split: true)
+    func testUnfoldedSplitKeys() {
+        // Landscape: Apple's split (47pt keys); portrait: narrower keys, to keep a centre channel, on taller rows.
+        for (width, keyWidth, keyHeight) in [(CGFloat(801), CGFloat(47), CGFloat(38.67)), (655, 43.8, 45.67)] {
+            let height = Metrics.resolve(width: width, showNumberRow: false, splitEnabled: true).totalHeight
+            let g = grid(width: width, height: height, split: true)
             XCTAssertTrue(g.isWideLayout)
             XCTAssertEqual(g.renderedKeyFrames.filter { $0.kind == letter("g") }.count, 2, "duplicated G at \(width)")
             XCTAssertEqual(face(g, letter("q")).width, keyWidth, accuracy: 0.05)
-            XCTAssertEqual(face(g, letter("q")).height, 38.67, accuracy: 0.01)
+            XCTAssertEqual(face(g, letter("q")).height, keyHeight, accuracy: 0.01)
         }
     }
 

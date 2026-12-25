@@ -205,6 +205,78 @@ final class SplitTypingHarnessTests: XCTestCase {
         }
     }
 
+    /// Mid-word, a tap on the inner end of the key beside a space half is a space, the further in the surer the word is
+    /// over. The rest of that key is itself, and so is all of it with no word in progress.
+    func testASpaceThatFellOnTheKeyBesideIt() throws {
+        // A row of the user's own with keys beside both halves.
+        let ownRow = BottomRowLayout(keys: [.init(kind: .pageToggle, units: 1.5), .init(kind: .space, units: 5),
+                                            .init(kind: .globe, units: 1), .init(kind: .returnKey, units: 2.5)])
+        for layout in [KeyboardTestLayout.duoOpenLandscapeSplit, .duoOpenPortraitSplit] {
+            for (key, isRightHalf, row) in [(NativeKeyKind.emoji, false, nil), (.pageToggle, false, ownRow), (.globe, true, ownRow)] {
+                let grid = layout.makeGrid {
+                    $0.bottomRowLayout = row
+                    $0.showEmojiKey = true
+                    $0.needsInputModeSwitchKey = true
+                }
+                var endProbability = 0.9
+                grid.wordEndProbabilityProvider = { _ in endProbability }
+                let face = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind == key }?.visualFrame, "\(layout) \(key)")
+                func tap(_ share: CGFloat) -> NativeKeyKind? {
+                    grid.resolvedKeyKind(at: CGPoint(x: isRightHalf ? face.minX + share * face.width : face.maxX - share * face.width, y: face.midY))
+                }
+                let space = NativeKeyKind.space(isRightHalf: isRightHalf)
+                let context = "\(layout) \(key)"
+                XCTAssertEqual(tap(0.05), key, "\(context): nothing typed yet")
+                grid.activeWordPrefix = "great"
+                XCTAssertEqual(tap(0.05), space, context)
+                XCTAssertEqual(tap(0.15), space, context)
+                XCTAssertEqual(tap(0.22), key, context)
+                XCTAssertEqual(tap(0.5), key, context)
+                grid.activeWordPrefix = "th"
+                endProbability = 0
+                XCTAssertEqual(tap(0.02), space, "\(context): even an unlikely end")
+                XCTAssertEqual(tap(0.1), key, context)
+            }
+        }
+        // Not split: the keys beside the one space bar keep all of themselves.
+        for layout in KeyboardTestLayout.all where !layout.isSplit {
+            let grid = layout.makeGrid { $0.showEmojiKey = true }
+            guard let emoji = grid.renderedKeyFrames.first(where: { $0.kind == .emoji })?.visualFrame else { continue }
+            grid.wordEndProbabilityProvider = { _ in 0.9 }
+            grid.activeWordPrefix = "great"
+            for x in [emoji.minX + 1, emoji.maxX - 1] {
+                XCTAssertEqual(grid.resolvedKeyKind(at: CGPoint(x: x, y: emoji.midY)), .emoji, layout.name)
+            }
+        }
+    }
+
+    /// Shift's top edge types the "a" above it inside a word; at a word's start, where a capital belongs, it is shift.
+    func testALowAOnTheSplitShiftKey() throws {
+        for layout in [KeyboardTestLayout.duoOpenLandscapeSplit, .duoOpenPortraitSplit] {
+            let grid = layout.makeGrid()
+            let shift = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind == .shift }?.visualFrame)
+            let a = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind.letter == "a" }?.visualFrame)
+            let edge = CGPoint(x: min(a.midX, shift.maxX - 2), y: shift.minY + 2)
+            XCTAssertEqual(grid.resolvedKeyKind(at: edge), .shift, layout.name)
+            grid.activeWordPrefix = "th"
+            grid.letterPriorProvider = { _ in ["a": 0.5, "e": 0.5] }
+            XCTAssertEqual(grid.resolvedKeyKind(at: edge)?.letter, "a", layout.name)
+            XCTAssertEqual(grid.resolvedKeyKind(at: CGPoint(x: edge.x, y: shift.midY)), .shift, layout.name)
+        }
+    }
+
+    /// The split's own rules leave the letters' correction alone: a tap on the edge of an unlikely letter still types the
+    /// likely one next to it (a rule that returned early once turned this off, and only the replay showed it).
+    func testUnlikelyLettersAreStillCorrectedOnSplit() throws {
+        for layout in KeyboardTestLayout.all {
+            let grid = layout.makeGrid()
+            let f = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind.letter == "f" }?.visualFrame)
+            grid.activeWordPrefix = "testin"
+            grid.letterPriorProvider = { _ in ["g": 0.99] }
+            XCTAssertEqual(grid.resolvedKeyKind(at: CGPoint(x: f.maxX - 2, y: f.midY))?.letter, "g", layout.name)
+        }
+    }
+
     /// The benchmark asks the grid which key a point is (`resolvedKeyKind`). A real touch there must do the same.
     func testATouchDoesWhatTheGridSays() {
         for layout in [KeyboardTestLayout.duoOpenLandscapeSplit, .duoOpenPortraitSplit] {

@@ -619,19 +619,24 @@ struct KeyboardLayoutMetrics: Equatable {
                                        keyHeightOffset: keyHeightOffset)
 
         case .wideSplit:
-            // iPhone Duo unfolded (951 screen / 800 view): keys 47x38.67, gap 10, pitch 57, row pitch
+            // Landscape, as Apple's (951 screen / 801 view): keys 47x38.67, gap 10, pitch 57, row pitch
             // 51.78, side margin 85 on screen (9.5 in the view), 50pt top->row 1, last row 4pt above
             // the view bottom. Shift/delete 64, 123/return 67.7, globe/mic 41.7 wide.
+            // Portrait is ours (Apple never splits there): the rows of its full keyboard in that orientation, since
+            // landscape's shorter ones gave twice the wrong words, and a narrower channel for wider keys
+            // (docs/research/split-typing.md).
+            let portrait = WideKeyboardOrientation.classify(keyboardWidth: width, screenSize: nil) == .portrait
             let margin: CGFloat = 9.5
             let nativePitch: CGFloat = 57
             let nativeGap: CGFloat = 10
-            // Keep an ergonomic centre channel; narrower unfolded widths shrink the keys instead.
-            let minChannel = max(56, (width * 0.16).rounded())
+            // Keep a centre channel between the thumbs; narrower unfolded widths shrink the keys instead.
+            let minChannel = max(56, (width * (portrait ? 0.11 : 0.16)).rounded())
             let clusterSpan = (width - 2 * margin - minChannel) / 2
             let pitch = max(min(nativePitch, (clusterSpan + nativeGap) / 5.5), 30)
             let scale = pitch / nativePitch
             let gap = nativeGap * scale
             let topInset: CGFloat = 4
+            let topToRow: CGFloat = portrait ? 52 : 50
             return KeyboardLayoutMetrics(
                 widthClass: widthClass,
                 width: width,
@@ -639,16 +644,16 @@ struct KeyboardLayoutMetrics: Equatable {
                 sideMargin: margin,
                 keyGap: gap,
                 keyPitch: pitch,
-                keyHeight: 38.67 + keyHeightOffset,
-                rowGap: 13.11,
-                numberRowKeyHeight: 30,
+                keyHeight: (portrait ? 45.67 : 38.67) + keyHeightOffset,
+                rowGap: portrait ? 14.11 : 13.11,
+                numberRowKeyHeight: portrait ? 35 : 30,
                 shiftWidth: 64 * scale,
                 splitPageKeyWidth: 67.67 * scale,
                 splitUtilityKeyWidth: 41.67 * scale,
-                suggestionBarHeight: 50 - max(0, 12 - platterShortfall) - topInset,
+                suggestionBarHeight: topToRow - max(0, 12 - platterShortfall) - topInset,
                 platterTopPadding: max(0, 12 - platterShortfall),
                 gridTopInset: topInset,
-                gridBottomInset: 4,
+                gridBottomInset: portrait ? 3 : 4,
                 keyCornerRadius: 9.5,
                 letterFontSize: 20,
                 lowercaseFontSize: 22.2,

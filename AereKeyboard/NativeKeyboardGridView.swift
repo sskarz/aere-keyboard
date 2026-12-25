@@ -1481,13 +1481,21 @@ final class NativeKeyboardGridView: UIView {
                 return resolveBottomRightEdgeTap(keyIndex: idx, at: scored, band: Self.returnEdgeBand,
                                                  endScale: Self.returnEdgeEndScale, emptyPrefixEnd: Self.returnEdgeEmptyPrefixEnd)
             }
+            if page == .letters, isSplitActive, !activeWordPrefix.isEmpty {
+                if case .shift = keyItems[idx].kind {
+                    return resolveBottomRightEdgeTap(keyIndex: idx, at: scored, band: Self.shiftEdgeBand, endScale: 1,
+                                                     emptyPrefixEnd: 0, endProvider: { _ in Self.shiftMidWordProbability })
+                }
+                if let space = splitSpaceBesideKey(idx, at: scored) { return space }
+            }
             return applyPrefixSeamBiasIfApplicable(directIndex: idx, at: point, scored: scored)
         }
 
         // In standard mode, every tap inside the keyboard grid resolves to its nearest key (zero dead zones).
-        // In split mode, keep a tight 4pt margin so the empty center channel never triggers ghost touches.
+        // In split mode a thumb that reaches past the inner keys still types them; the rest of the empty centre channel
+        // stays dead, so a resting thumb types nothing.
         var bestIdx: Int?
-        var bestDistSq: CGFloat = isSplitActive ? (4 * 4) : .greatestFiniteMagnitude
+        var bestDistSq: CGFloat = isSplitActive ? Self.splitChannelReach * Self.splitChannelReach : .greatestFiniteMagnitude
         for (idx, item) in keyItems.enumerated() {
             // The channel's margin is the same on both sides, though a key's area reaches further right than left.
             let area = isSplitActive ? item.visualFrame.insetBy(dx: -metrics.keyGap / 2, dy: -metrics.rowGap / 2) : item.hitFrame
@@ -1712,7 +1720,7 @@ final class NativeKeyboardGridView: UIView {
         let endProb = endScale * (activeWordPrefix.isEmpty
             ? 0.05
             : min(0.9, max(floor, wordEndProbabilityProvider?(activeWordPrefix) ?? 0.5)))
-        let sigmaY = rowPitch * Self.tapSigmaY
+        let sigmaY = rowPitch * tapSpreadY
         let dySpace = Double(point.y - space.visualFrame.midY) / sigmaY
         let spaceScore = -0.5 * dySpace * dySpace + log(endProb)
 
@@ -1751,7 +1759,7 @@ final class NativeKeyboardGridView: UIView {
             ? emptyPrefixEnd
             : min(0.9, (endProvider ?? wordEndProbabilityProvider)?(activeWordPrefix) ?? 0.5))
         guard endProb > 0, endProb < 1 else { return keyIndex }
-        let sigmaY = rowPitch * Self.tapSigmaY
+        let sigmaY = rowPitch * tapSpreadY
         let dyKey = Double(point.y - key.visualFrame.midY) / sigmaY
         let keyScore = -0.5 * dyKey * dyKey + log(endProb)
         let prior = activeWordPrefix.isEmpty ? [:] : (letterPriorProvider?(activeWordPrefix) ?? [:])
@@ -1769,6 +1777,39 @@ final class NativeKeyboardGridView: UIView {
         guard let best, letterMass > 0 else { return keyIndex }
         return log(letterMass) + log(1 - endProb) > keyScore ? best.idx : keyIndex
     }
+
+    /// Split keyboard, a word in progress: the space half that a tap on the inner end of the emoji, globe or 123 key
+    /// beside it meant, or nil. Each half of the space bar is a third of a whole one, so thumbs miss it onto these keys,
+    /// and one of them opening mid-sentence costs the rest of it, where a space nobody meant costs one tap. The likelier
+    /// the word is over, the further in the space reaches. The rest of the key is always itself, and with no word in
+    /// progress (after a space, in an empty field) all of it is. docs/research/split-typing.md.
+    private func splitSpaceBesideKey(_ index: Int, at point: CGPoint) -> Int? {
+        let key = keyItems[index].visualFrame
+        switch keyItems[index].kind {
+        case .emoji, .globe, .pageToggle: break
+        default: return nil
+        }
+        let floor = activeWordPrefix.count >= 3 ? Self.spaceEdgeFloorLong : Self.spaceEdgeFloorShort
+        let endProb = min(0.95, max(floor, wordEndProbabilityProvider?(activeWordPrefix) ?? 0.5))
+        let reach = key.width * Self.splitSpaceReach * CGFloat(endProb)
+        return keyItems.firstIndex { item in
+            guard case .space = item.kind else { return false }
+            let space = item.visualFrame
+            if abs(space.minX - key.maxX - metrics.keyGap) < 1 { return point.x > key.maxX - reach }
+            if abs(key.minX - space.maxX - metrics.keyGap) < 1 { return point.x < key.minX + reach }
+            return false
+        }
+    }
+
+    /// How far into the key beside it a split space half reaches when the word is surely over (share of that key's width).
+    /// Kept short of the middle: a tap on the emoji itself is always an emoji.
+    nonisolated(unsafe) static var splitSpaceReach: CGFloat = 0.2
+    /// How far into the empty channel between the halves a tap still types the nearest key (points).
+    nonisolated(unsafe) static var splitChannelReach: CGFloat = 16
+    /// Top band of the split keyboard's shift key (row pitches) that competes with "a" above it mid-word; 0 turns it off.
+    nonisolated(unsafe) static var shiftEdgeBand = 0.12
+    /// How often a tap there really is for shift: hardly anyone changes case inside a word.
+    nonisolated(unsafe) static var shiftMidWordProbability = 0.05
 
     /// How likely a "." is where a word ends (scales the word-end probability); 0 = the older space-style rule
     /// (`periodEdgeEndScale`, with its word-end floor).
@@ -1799,6 +1840,11 @@ final class NativeKeyboardGridView: UIView {
     /// Spread of a tap around its key centre, in key pitch / row pitch (tuned on the replay benchmark).
     nonisolated(unsafe) static var tapSigmaX = 0.40
     nonisolated(unsafe) static var tapSigmaY = 0.38
+    /// The split keyboard's vertical spread, in points: a thumb is no more exact because the rows are shorter
+    /// (docs/research/split-typing.md).
+    nonisolated(unsafe) static var splitTapSpreadY = 26.0
+    /// Vertical spread in row pitches on the keyboard showing now.
+    private var tapSpreadY: Double { isSplitActive ? Self.splitTapSpreadY / Double(metrics.rowPitch) : Self.tapSigmaY }
 
     /// Learned per-key tap offsets ("Learn How I Type"); tests inject an in-memory store.
     var touchModel: TouchModelStore = .shared
@@ -1907,11 +1953,11 @@ final class NativeKeyboardGridView: UIView {
         guard case .character(let raw, _) = item.kind, raw.count == 1, raw.first?.isLetter == true else { return nil }
         let pitch = letterPitch(for: item)
         let sigmaX = Double(pitch.width) * Self.tapSigmaX
-        let sigmaY = Double(pitch.height) * Self.tapSigmaY
+        let sigmaY = Double(pitch.height) * tapSpreadY
         let center = learnedCenter(for: item)
         let dx = Double(point.x - center.x) / sigmaX
         let dy = Double(point.y - center.y) / sigmaY
-        guard abs(dx) < 3.6 * 0.40 / Self.tapSigmaX, abs(dy) < 3.0 * 0.38 / Self.tapSigmaY else { return nil }
+        guard abs(dx) < 3.6 * 0.40 / Self.tapSigmaX, abs(dy) < 3.0 * 0.38 / tapSpreadY else { return nil }
         return -0.5 * (dx * dx + dy * dy)
     }
 
@@ -1949,7 +1995,7 @@ final class NativeKeyboardGridView: UIView {
         var space = -Double.greatestFiniteMagnitude
         for item in keyItems {
             guard case .space = item.kind else { continue }
-            space = max(space, spaceLogLikelihood(item, at: point, sigmaY: Self.tapSigmaY))
+            space = max(space, spaceLogLikelihood(item, at: point, sigmaY: tapSpreadY))
         }
         if space > -18 { out[" "] = space - logSum }
         return out
