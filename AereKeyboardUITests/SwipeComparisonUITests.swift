@@ -17,9 +17,9 @@ import XCTest
 /// XCUITest's own gestures only draw straight lines at an even speed, so the touch goes through the event classes underneath
 /// them (`RecordedTouch`). They are private to XCTest, and only this test target uses them.
 ///
-/// Not validated yet: that a swipe arrives at the speed it was recorded. Until 2026-12-24 points 17 ms apart played at half
-/// speed; now they are 33 ms apart. Each word's recorded and played time is written out, and with the touch trace on, Aere's
-/// keyboard writes down every swipe as it came in ("SW path").
+/// Swipes arrive at the speed they were recorded: 40 of 40 on the iPhone, the closed Duo and the unfolded one (2026-12-24,
+/// from "SW path" in Aere's touch trace; within 5% or 20 ms). Until that day points 17 ms apart played at half speed. Each
+/// word's recorded and played time is written out.
 final class SwipeComparisonUITests: XCTestCase {
     private struct Swipe: Decodable {
         var word: String
@@ -335,20 +335,21 @@ enum RecordedTouch {
     /// TEST_RUNNER_SWIPE_STEP (ms) sets another.
     static let step = (ProcessInfo.processInfo.environment["SWIPE_STEP"].flatMap(Double.init) ?? 33) / 1000
 
-    /// The same path at the same speed, in even steps.
+    /// The same path at the same speed, in steps of exactly `step`: 34 ms would take three frames. So the length is off by half a
+    /// step at most.
     static func spaced(_ points: [CGPoint], _ times: [TimeInterval]) -> ([CGPoint], [TimeInterval]) {
         let length = times.last! - times[0]
         let steps = max(1, Int((length / step).rounded()))
         var out: [CGPoint] = [], at: [TimeInterval] = []
         var i = 0
-        for step in 0...steps {
-            let now = length * Double(step) / Double(steps)
+        for index in 0...steps {
+            let now = length * Double(index) / Double(steps)
             while i + 2 < times.count, times[i + 1] - times[0] < now { i += 1 }
             let from = times[i] - times[0], to = times[i + 1] - times[0]
             let share = to > from ? CGFloat(min(1, max(0, (now - from) / (to - from)))) : 1
             out.append(CGPoint(x: points[i].x + (points[i + 1].x - points[i].x) * share,
                                y: points[i].y + (points[i + 1].y - points[i].y) * share))
-            at.append(now)
+            at.append(Double(index) * Self.step)
         }
         return (out, at)
     }

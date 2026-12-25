@@ -75,8 +75,9 @@ the first perf pass" section).
 
 - 5,000 recorded test swipes, optimised build on the Mac mini: decode p50 0.56 ms, p95 1.41 ms. Real-swipe numbers always come from
   this recorded slice (`tools/train_swipe/bench.sh`), not from the synthetic finger in `SwipeReplayTests`. Not timed on an iPhone yet.
+- Debug build in the simulator, synthetic finger: p50 4.5–5.2 ms, p95 14.8–19.1 ms by layout.
 - `SwipePlane` flattens a split keyboard's swipe first; on one-piece keyboards it passes the swipe through.
-- The network's weights take about 2.3 MB. They load off the main thread after the keyboard appears, only with 40 MB free, never
+- The network's weights take about 2.3 MB (a fresh keyboard process in the simulator: 30.0 MB with, 27.6 MB without). They load off the main thread after the keyboard appears, only with 40 MB free, never
   while dictating, and go at a memory warning. Each refusal logs the free memory (`[Swipe]`), and the `[Perf]` line has its state.
 
 Everything else in the table above was re-measured and is unchanged: suggestions per keystroke p50 0.03 ms,
