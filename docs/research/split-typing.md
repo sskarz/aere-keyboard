@@ -101,7 +101,7 @@ row left is every key to the left of space with "." right beside it (3.78 / 3.04
 - None of the split's rules for missed spaces run in passwords, web and mail addresses or number fields (`fieldTakesWords`).
 
 On the full keyboard every other row types as well as the built-in one, either way up. Closed and on iPhones, rows with a
-comma got better (iPhone, all seven keys, left thumb: 9.52% to 3.78%) and nothing else changed. There, "." beside a narrow
+comma got better (iPhone, all seven keys, left thumb: 9.52% to 4.24%) and nothing else changed. There, "." beside a narrow
 space bar still takes about 2% of the right thumb's spaces, as before.
 
 Every row is checked for its frames (`testEveryRowTheEditorAllowsHasASpaceBarToHit`), and 15 of them on all nine layouts with
