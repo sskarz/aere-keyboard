@@ -375,7 +375,7 @@ final class KeyboardViewController: UIInputViewController {
         DispatchQueue.main.async { [weak self] in self?.refreshClipboardOffer() }
         // Here, not in viewDidAppear: on the iPhone Duo that can arrive late or not at all.
         startClipboardPolling()
-        AppGroupConfig.appendLog("KeyboardExt", "Keyboard appeared (fullAccess=\(hasFullAccess), needsSwitch=\(needsInputModeSwitchKey), field=\(viewModel.fieldRole), contentType=\(textDocumentProxy.textContentType.flatMap { $0?.rawValue } ?? "nil"))")
+        AppGroupConfig.appendLog("KeyboardExt", "Keyboard appeared (fullAccess=\(hasFullAccess), needsSwitch=\(needsInputModeSwitchKey), field=\(viewModel.fieldRole), contentType=\(textDocumentProxy.textContentType.flatMap { $0?.rawValue } ?? "nil"), \(viewModel.fieldTraits.logSummary))")
         // Setup detection for the app: the heartbeat only lands with Full Access (shared container); the
         // Darwin notification reaches the app either way and says which.
         AppGroupConfig.recordKeyboardHeartbeat(hasFullAccess: hasFullAccess)

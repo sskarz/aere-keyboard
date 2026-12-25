@@ -46,7 +46,8 @@ struct FieldTraits: Equatable {
     var textContentType: UITextContentType?
 
     var role: FieldRole {
-        FieldRole.classify(contentType: textContentType, isSecureTextEntry: isSecureTextEntry, keyboardType: keyboardType)
+        FieldRole.classify(contentType: isMessageBoxLabelledAsCode ? nil : textContentType,
+                           isSecureTextEntry: isSecureTextEntry, keyboardType: keyboardType)
     }
 
     /// WebKit sets autocorrection to yes or no on every field, where other apps leave the default. In a page, a return
