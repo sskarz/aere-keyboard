@@ -277,6 +277,62 @@ final class SplitTypingHarnessTests: XCTestCase {
         }
     }
 
+    /// Past the inner letters, and past the end of a space half, a tap still types them; beside the space bar it never
+    /// types a letter instead. The middle types nothing.
+    func testReachingIntoTheMiddle() throws {
+        for layout in [KeyboardTestLayout.duoOpenLandscapeSplit, .duoOpenPortraitSplit] {
+            let grid = layout.makeGrid()
+            let keys = grid.renderedKeyFrames.map { (kind: $0.kind, face: $0.visualFrame) }
+            let v = keys.filter { $0.kind.letter == "v" }.map(\.face).sorted { $0.minX < $1.minX }
+            let space = try XCTUnwrap(keys.first { $0.kind == .space(isRightHalf: false) }?.face)
+            for (x, right) in [(v[0].maxX + 14, false), (v[1].minX - 14, true)] {
+                XCTAssertEqual(grid.resolvedKeyKind(at: CGPoint(x: x, y: v[0].midY))?.letter, "v", layout.name)
+                for y in [space.minY + 1, space.midY, space.maxY] {
+                    XCTAssertEqual(grid.resolvedKeyKind(at: CGPoint(x: x, y: y)), .space(isRightHalf: right), "\(layout) y \(y)")
+                }
+            }
+            for y in [v[0].midY, space.midY] {
+                XCTAssertNil(grid.resolvedKeyKind(at: CGPoint(x: layout.width / 2, y: y)), layout.name)
+            }
+        }
+    }
+
+    /// A finger that came down on ABC or shift and moved a hair stays there: the split's rules are for taps that missed.
+    func testATapOnABCOrShiftDoesNotSlideOff() throws {
+        for layout in [KeyboardTestLayout.duoOpenLandscapeSplit, .duoOpenPortraitSplit] {
+            for key in [NativeKeyKind.pageToggle, .shift] {
+                let grid = layout.makeGrid {
+                    $0.showEmojiKey = false
+                    $0.showGlobeKey = false // 123 right beside the space bar
+                    $0.needsInputModeSwitchKey = false
+                }
+                grid.activeWordPrefix = "great"
+                grid.wordEndProbabilityProvider = { _ in 0.9 }
+                grid.letterPriorProvider = { _ in ["a": 0.5, "e": 0.5] }
+                var did: [String] = []
+                grid.onCharacterCommit = { text, _ in did.append(text) }
+                grid.onSpaceTap = { did.append("space") }
+                grid.onToggleNumberPage = { [unowned grid] in
+                    did.append("page")
+                    grid.page = grid.page == .letters ? .numbers : .letters
+                }
+                grid.onShiftTap = { did.append("shift") }
+                if key == .pageToggle { grid.page = .numbers }
+                grid.layoutIfNeeded()
+                let face = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind == key }?.visualFrame)
+                let band = grid.metrics.rowPitch * CGFloat(NativeKeyboardGridView.shiftEdgeBand)
+                let start = key == .shift ? CGPoint(x: face.maxX - 4, y: face.minY + band + 1) : CGPoint(x: face.maxX - 2, y: face.midY)
+                let finger = StillTouch(at: start)
+                grid.touchesBegan([finger], with: nil)
+                finger.point.y -= key == .shift ? 1.5 : 0.5
+                grid.touchesMoved([finger], with: nil)
+                finger.lifted = true
+                grid.touchesEnded([finger], with: nil)
+                XCTAssertEqual(did, [key == .shift ? "shift" : "page"], "\(layout) \(key)")
+            }
+        }
+    }
+
     /// The benchmark asks the grid which key a point is (`resolvedKeyKind`). A real touch there must do the same.
     func testATouchDoesWhatTheGridSays() {
         for layout in [KeyboardTestLayout.duoOpenLandscapeSplit, .duoOpenPortraitSplit] {
@@ -320,7 +376,7 @@ final class SplitTypingHarnessTests: XCTestCase {
 }
 
 private final class StillTouch: UITouch {
-    private let point: CGPoint
+    var point: CGPoint
     private let start = CACurrentMediaTime()
     var lifted = false
 

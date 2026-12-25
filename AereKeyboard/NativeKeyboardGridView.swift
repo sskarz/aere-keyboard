@@ -1440,7 +1440,9 @@ final class NativeKeyboardGridView: UIView {
 
     // MARK: - Spatial Hit Testing (Apple-Style Prefix-Biased Seam Targeting, Zero Dead Zones)
 
-    private func hitTestKeyIndex(at rawPoint: CGPoint) -> Int? {
+    /// `sliding`: the finger came down on 123, ABC or shift and is picking a key. It is where it is, so the split
+    /// keyboard's rules for taps that missed stay out of it (ABC's own edge must not turn into a space).
+    private func hitTestKeyIndex(at rawPoint: CGPoint, sliding: Bool = false) -> Int? {
         guard bounds.insetBy(dx: -4, dy: -4).contains(rawPoint) else { return nil }
         let point = learnedHitPoint(rawPoint)
         // `point` has the learned offset taken off, to find the key. The scores below measure from each letter's learned
@@ -1481,7 +1483,7 @@ final class NativeKeyboardGridView: UIView {
                 return resolveBottomRightEdgeTap(keyIndex: idx, at: scored, band: Self.returnEdgeBand,
                                                  endScale: Self.returnEdgeEndScale, emptyPrefixEnd: Self.returnEdgeEmptyPrefixEnd)
             }
-            if page == .letters, isSplitActive, !activeWordPrefix.isEmpty {
+            if page == .letters, isSplitActive, !sliding, !activeWordPrefix.isEmpty {
                 if case .shift = keyItems[idx].kind {
                     return resolveBottomRightEdgeTap(keyIndex: idx, at: scored, band: Self.shiftEdgeBand, endScale: 1,
                                                      emptyPrefixEnd: 0, endProvider: { _ in Self.shiftMidWordProbability })
@@ -1492,13 +1494,15 @@ final class NativeKeyboardGridView: UIView {
         }
 
         // In standard mode, every tap inside the keyboard grid resolves to its nearest key (zero dead zones).
-        // In split mode a thumb that reaches past the inner keys still types them; the rest of the empty centre channel
+        // In split mode a thumb that reaches past the inner letters or a space half still types them; the rest of the empty centre channel
         // stays dead, so a resting thumb types nothing.
         var bestIdx: Int?
         var bestDistSq: CGFloat = isSplitActive ? Self.splitChannelReach * Self.splitChannelReach : .greatestFiniteMagnitude
         for (idx, item) in keyItems.enumerated() {
             // The channel's margin is the same on both sides, though a key's area reaches further right than left.
-            let area = isSplitActive ? item.visualFrame.insetBy(dx: -metrics.keyGap / 2, dy: -metrics.rowGap / 2) : item.hitFrame
+            // The space halves' areas reach on under g and v, so theirs is where a space aimed too far in is measured from.
+            var area = isSplitActive ? item.visualFrame.insetBy(dx: -metrics.keyGap / 2, dy: -metrics.rowGap / 2) : item.hitFrame
+            if isSplitActive, case .space = item.kind { area = item.hitFrame.insetBy(dx: -metrics.keyGap / 2, dy: 0) }
             let clampedX = min(max(point.x, area.minX), area.maxX)
             let clampedY = min(max(point.y, area.minY), area.maxY)
             let dx = point.x - clampedX
@@ -2370,7 +2374,7 @@ final class NativeKeyboardGridView: UIView {
                     activeTouches[touchID] = state
                     continue
                 }
-                if let idx = hitTestKeyIndex(at: point), idx < keyItems.count, idx != state.keyIndex {
+                if let idx = hitTestKeyIndex(at: point, sliding: true), idx < keyItems.count, idx != state.keyIndex {
                     retargetSlide(&state, touchID: touchID, to: idx)
                 }
                 continue

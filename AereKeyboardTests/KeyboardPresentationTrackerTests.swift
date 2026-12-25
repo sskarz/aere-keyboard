@@ -124,30 +124,32 @@ final class KeyboardPresentationTrackerTests: XCTestCase {
     /// doing so on re-shows and rotations; a new host session (the default frame) starts full again.
     /// E2E on 76e5347 (unfolded Duo, portrait): switching split <-> full from ••• with the keyboard up, then dismiss
     /// + re-show. The host first lays the view out at the OTHER layout's height, which isn't one of ours for the new
-    /// setting; that was taken for a fold, and every later re-show was 5pt taller.
+    /// setting; that was taken for a fold, and every later re-show was 5pt taller. Split and full are equally tall there
+    /// since 2026-12-24, so the number row stands in for the switch.
     func testALayoutSwitchDoesNotMakeTheNextReshowTaller() {
         let screen = CGSize(width: 669, height: 951)
-        func height(split: Bool, _ presentation: Presentation) -> CGFloat {
-            KeyboardLayoutMetrics.resolve(width: 655, showNumberRow: false, splitEnabled: split,
+        func height(numberRow: Bool, _ presentation: Presentation) -> CGFloat {
+            KeyboardLayoutMetrics.resolve(width: 655, showNumberRow: numberRow, splitEnabled: true,
                                           hostPresentation: presentation).totalHeight
         }
         var tracker = KeyboardPresentationTracker()
-        func appear(arrival: CGFloat, split: Bool, globeBack: Bool = false) -> Presentation {
+        func appear(arrival: CGFloat, numberRow: Bool, globeBack: Bool = false) -> Presentation {
             let presentation = tracker.classifyAppearance(
-                viewSize: CGSize(width: 655, height: arrival), screenSize: screen, showNumberRow: false,
-                splitEnabled: split, keyHeightOffset: 0, returningToSameDocument: globeBack)
-            _ = tracker.noteShown(viewHeight: height(split: split, presentation), screenSize: screen, presentation: presentation)
+                viewSize: CGSize(width: 655, height: arrival), screenSize: screen, showNumberRow: numberRow,
+                splitEnabled: true, keyHeightOffset: 0, returningToSameDocument: globeBack)
+            _ = tracker.noteShown(viewHeight: height(numberRow: numberRow, presentation), screenSize: screen, presentation: presentation)
             return presentation
         }
-        XCTAssertEqual(appear(arrival: 239, split: true), .fresh)
-        // Full chosen while shown: the view grows in place.
-        _ = tracker.noteShown(viewHeight: height(split: false, .fresh), screenSize: screen, presentation: .fresh)
-        XCTAssertEqual(appear(arrival: height(split: true, .fresh), split: false), .fresh, "arrives at split's height")
-        XCTAssertEqual(appear(arrival: height(split: false, .fresh), split: false), .fresh)
-        // And back to split.
-        XCTAssertEqual(appear(arrival: height(split: false, .fresh), split: true), .fresh, "arrives at full's height")
+        XCTAssertGreaterThan(abs(height(numberRow: true, .fresh) - height(numberRow: false, .fresh)), 1, "or nothing is tested")
+        XCTAssertEqual(appear(arrival: 239, numberRow: false), .fresh)
+        // The number row turned on while shown: the view grows in place.
+        _ = tracker.noteShown(viewHeight: height(numberRow: true, .fresh), screenSize: screen, presentation: .fresh)
+        XCTAssertEqual(appear(arrival: height(numberRow: false, .fresh), numberRow: true), .fresh, "arrives at the height without it")
+        XCTAssertEqual(appear(arrival: height(numberRow: true, .fresh), numberRow: true), .fresh)
+        // And off again.
+        XCTAssertEqual(appear(arrival: height(numberRow: true, .fresh), numberRow: false), .fresh, "arrives at the height with it")
         // Back from another keyboard at an unfamiliar height: the short strip.
-        XCTAssertEqual(appear(arrival: height(split: false, .fresh), split: true, globeBack: true), .cachedHeight)
+        XCTAssertEqual(appear(arrival: height(numberRow: true, .fresh), numberRow: false, globeBack: true), .cachedHeight)
     }
 
     /// Unfolded portrait leaves 7pt of strip out after another keyboard, landscape 5 (E2E on 76e5347).

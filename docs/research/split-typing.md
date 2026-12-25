@@ -33,7 +33,7 @@ The first two rows are `testRealisticLiveEveryLayout`, seeds 23–30 (6,976 word
 | Change | Where | Rule |
 |---|---|---|
 | Space beside a small key | `splitSpaceBesideKey` | Mid-word, a tap on the inner end of the emoji, globe or 123 key beside a space half is a space. Up to 0.2 of the key's width, times how likely the word is over. |
-| Into the channel | `splitChannelReach` | A letter reaches 16 pt past its area (was 4). The middle still types nothing. |
+| Into the channel | `splitChannelReach` | Letters and the space halves reach 16 pt past their area (was 4). The middle still types nothing. |
 | Shift's top edge | `shiftEdgeBand` | Mid-word, the top 0.12 rows are weighed against the letter above. |
 | Vertical spread | `splitTapSpreadY` | 26 pt in both orientations (was 0.38 rows: 19.7 and 22.7 pt). |
 | Portrait rows | `KeyboardLayoutMetrics`, `.wideSplit` | The full portrait keyboard's row heights, so the two are equally tall (about 32 pt taller than before), and a 72 pt channel (was 105), so keys are 43.8 pt wide (was 41.3). |
@@ -65,6 +65,9 @@ points of the simulator.
 scatters spaces by half a key, 28.5 pt on the split keyboard against about 12 pt in published studies of unsplit phones,
 so it makes the space problem look bigger than it is. `real` follows those studies. Nobody has published space taps on a
 split keyboard, so how far short a left thumb lands is a guess: hence 10 and 30 pt.
+
+These rules are for a finger coming down. A finger already on 123, ABC or shift that moves is picking a key by sliding, so
+`hitTestKeyIndex(sliding:)` leaves them out: otherwise a tap on ABC's inner edge became a space half a point later.
 
 A rule in the hit test must fall through to the letters' own correction when it doesn't apply. A first version returned
 early and made landscape worse than before (5.4%); `testUnlikelyLettersAreStillCorrectedOnSplit` now catches that.

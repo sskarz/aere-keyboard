@@ -133,7 +133,9 @@ final class TypingLanguagesTests: XCTestCase {
     // MARK: - Grid geometry for the new layouts
 
     private func grid(width: CGFloat, layout: TypingLanguageLayout, split: Bool = true) -> NativeKeyboardGridView {
-        let grid = NativeKeyboardGridView(frame: CGRect(x: 0, y: 0, width: width, height: 220))
+        // At least the height it always had here; the portrait split, as tall as the full portrait keyboard, needs more.
+        let height = max(220, KeyboardLayoutMetrics.resolve(width: width, showNumberRow: false, splitEnabled: split).gridHeight)
+        let grid = NativeKeyboardGridView(frame: CGRect(x: 0, y: 0, width: width, height: height))
         grid.splitKeyboardEnabled = split
         grid.letterLayout = layout
         grid.page = .letters
