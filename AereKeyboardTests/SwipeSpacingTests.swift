@@ -9,6 +9,7 @@ import XCTest
 final class SwipeSpacingTests: XCTestCase {
     private var doc: LaggingDocument!
     private var vm: KeyboardViewModel!
+    private var field: UUID?
 
     override func setUp() async throws {
         try await super.setUp()
@@ -478,6 +479,111 @@ final class SwipeSpacingTests: XCTestCase {
         vm.handleCharacterTap("a")
         await settle()
         XCTAssertEqual(doc.before, "a")
+    }
+
+    // MARK: Moving to another field with the keyboard open
+
+    /// The keyboard is open in one field; the host moves to another, which iOS reports as a text change.
+    private func startInAField(_ autocapitalization: UITextAutocapitalizationType, saysNilWhenEmpty: Bool = false, hasIdentifier: Bool = true) {
+        start(autocapitalization: autocapitalization, saysNilWhenEmpty: saysNilWhenEmpty)
+        field = hasIdentifier ? UUID() : nil
+        vm.voice.documentIdentifier = { [unowned self] in self.field }
+        appear(autocapitalization: autocapitalization)
+    }
+
+    private func moveToAnotherField(_ text: String = "", _ autocapitalization: UITextAutocapitalizationType = .sentences) {
+        if field != nil { field = UUID() }
+        doc.reset(before: text)
+        vm.handleTextDidChange(traits: FieldTraits(autocapitalizationType: autocapitalization))
+    }
+
+    func testAnotherEmptyFieldStartsWithItsCapital() {
+        for saysNil in [false, true] {
+            for hasIdentifier in [false, true] {
+                startInAField(.none, saysNilWhenEmpty: saysNil, hasIdentifier: hasIdentifier)
+                moveToAnotherField()
+                XCTAssertEqual(vm.shiftState, .shifted, "a tapped letter; nil: \(saysNil), identifier: \(hasIdentifier)")
+                vm.commitSwipe(words: ["hello"])
+                XCTAssertEqual(doc.before, "Hello", "nil: \(saysNil), identifier: \(hasIdentifier)")
+                XCTAssertEqual(vm.shiftState, .lowercase)
+                typeLetters("a")
+                XCTAssertEqual(doc.before, "Hello a")
+            }
+        }
+    }
+
+    /// An empty field looks like the one before it did a few letters ago: right after the last key, and once its echo is due.
+    func testAnEmptyFieldRightAfterTypingInAnother() async throws {
+        for saysNil in [false, true] {
+            for wait: UInt64 in [0, 160] {
+                startInAField(.sentences, saysNilWhenEmpty: saysNil)
+                typeLetters("teh")
+                XCTAssertEqual(vm.shiftState, .lowercase)
+                try await Task.sleep(nanoseconds: wait * 1_000_000)
+                moveToAnotherField()
+                XCTAssertEqual(vm.shiftState, .shifted, "nil: \(saysNil), after \(wait) ms")
+                vm.commitSwipe(words: ["cat"])
+                XCTAssertEqual(doc.before, "Cat", "nil: \(saysNil), after \(wait) ms")
+            }
+        }
+    }
+
+    /// iOS can name the new field before it shows its text.
+    func testTheNewFieldsTextComesLate() {
+        startInAField(.sentences)
+        typeLetters("hello")
+        moveToAnotherField("hello")
+        doc.reset()
+        vm.handleTextDidChange(traits: FieldTraits(autocapitalizationType: .sentences))
+        XCTAssertEqual(vm.shiftState, .shifted)
+    }
+
+    func testNothingCarriesOverToAFieldWithTheSameText() async {
+        startInAField(.none)
+        typeLetters("teh")
+        vm.handleSpaceTap()
+        XCTAssertEqual(doc.before, "the ")
+        moveToAnotherField("the ", .none)
+        vm.beginDeletePress(); vm.endDeletePress()
+        XCTAssertEqual(doc.before, "the", "the correction was made in the other field")
+
+        startInAField(.none)
+        vm.commitSwipe(words: ["hello"])
+        moveToAnotherField("hello", .none)
+        XCTAssertNil(vm.lastSwipedWord)
+        vm.beginDeletePress(); vm.endDeletePress()
+        XCTAssertEqual(doc.before, "hell")
+
+        startInAField(.none, hasIdentifier: false)
+        swipe("people")
+        moveToAnotherField()
+        await settle()
+        XCTAssertEqual(doc.before, "")
+
+        startInAField(.sentences)
+        typeLetters("hello")
+        vm.handleShiftTap()
+        moveToAnotherField("hello.")
+        vm.commitSwipe(words: ["there"])
+        XCTAssertEqual(doc.before, "hello. There", "shift was tapped off or on for the other field")
+    }
+
+    /// A late echo in the same field changes nothing. Only new capitals count, also where web fields share an identifier.
+    func testALateEchoInTheSameFieldKeepsTheTappedShift() async throws {
+        for hasIdentifier in [false, true] {
+            startInAField(.sentences, hasIdentifier: hasIdentifier)
+            vm.commitSwipe(words: ["hello"])
+            vm.handleShiftTap()
+            try await Task.sleep(nanoseconds: 160_000_000)
+            vm.handleTextDidChange(traits: FieldTraits(autocapitalizationType: .sentences))
+            XCTAssertNotNil(vm.lastSwipedWord)
+            vm.commitSwipe(words: ["there"])
+            XCTAssertEqual(doc.before, "Hello There")
+        }
+
+        startInAField(.none)
+        vm.handleTextDidChange(traits: FieldTraits(autocapitalizationType: .sentences))
+        XCTAssertEqual(vm.shiftState, .shifted)
     }
 
     // MARK: After the word

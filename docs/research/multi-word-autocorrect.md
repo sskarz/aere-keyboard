@@ -423,7 +423,9 @@ The Gboard-style post-correction window, adapted to Aere's per-word candidates.
     fix it once the text checks out.
 - **Late notices** (`handleTextDidChange`, :413): a `textDidChange` more than 120 ms after our last edit is checked
   against the shadow (:428). If it is only our own edit arriving late, the look-back window, the revert record and
-  the taps are kept. Only a real external edit resets them.
+  the taps are kept. Only a real external edit resets them. Another field (its `documentIdentifier`, or its
+  capitalisation where iOS gives none) is always external, also within the 120 ms: an empty field looks like our own
+  text of a few letters ago.
 - **Counters** (`AutocorrectLagStats`, `KeyboardSignpost.swift:136`): commits, old-guard misses, commits made while
   the host lagged, diverged skips, late echoes kept, late resets, words fixed and earlier words fixed. Written as an
   `[Autocorrect]` line next to `[Perf]` each time the keyboard hides (`KeyboardViewController.swift:432`).

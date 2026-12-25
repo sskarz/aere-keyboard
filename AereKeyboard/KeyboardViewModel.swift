@@ -435,6 +435,8 @@ final class KeyboardViewModel: ObservableObject {
     var canReadHost: () -> Bool = { true }
     /// Whether this field has shown any text (some apps never do).
     private var hostHasShownText = false
+    /// The field the shadow is about, as far as iOS has said.
+    private var fieldDocument: UUID?
 
     /// Restarts the shadow from the host's text. Apps say nil, not "", for an empty field; from a keyboard that isn't shown, nil
     /// says nothing.
@@ -734,6 +736,8 @@ final class KeyboardViewModel: ObservableObject {
         if heldChip != nil { heldChip = nil }
         if heldMenuChip != nil { heldMenuChip = nil }
         voice.ledger.reset() // voice: undo never reaches into another field
+        lastShiftTapTime = 0 // a shift tapped in the last field
+        fieldDocument = voice.documentIdentifier?()
         let initialContext = documentContextBeforeInputProvider?()
         hostHasShownText = initialContext?.isEmpty == false
         resetHostShadow(before: initialContext, after: documentContextAfterInputProvider?())
@@ -752,27 +756,36 @@ final class KeyboardViewModel: ObservableObject {
 
     func handleTextDidChange(traits: FieldTraits) {
         flushPendingReturn()
+        // Another field is never an echo of our edits, however alike the texts are: two empty fields, or an empty one right after
+        // a word was typed. Without identifiers a change of capitals gives it away.
+        let capitalsChanged = traits.autocapitalizationType != fieldTraits.autocapitalizationType
+        let document = voice.documentIdentifier?()
+        var isOtherField = capitalsChanged
+        if let document, let fieldDocument { isOtherField = document != fieldDocument }
+        if isOtherField || document != nil { fieldDocument = document }
         self.fieldTraits = traits
         applyFieldRole(traits)
         wordsObserveTextChange(traits: traits) // words: follows a dictation for the user's fixes
         // Skip duplicate synchronous work right after our own keystroke already updated state
         // (host-app XPC echoes commonly arrive 30–120ms after insertText/deleteBackward).
         let now = CACurrentMediaTime()
-        if now - lastInternalMutationTime < 0.120 {
+        if now - lastInternalMutationTime < 0.120, !isOtherField, !capitalsChanged {
             updateReturnKeyAppearance(hasText: traits.hasText)
             onGridStateChanged?()
             return
         }
         let contextBefore = documentContextBeforeInputProvider?()
+        if isOtherField { hostHasShownText = false }
         if contextBefore?.isEmpty == false { hostHasShownText = true }
         // A late echo of the keyboard's own edits (the host's text is what we sent, or an earlier state of it while
         // the rest is in flight) is not an external edit: keep the look-back window, the revert record and the taps.
         let after = documentContextAfterInputProvider?()
-        let match = hostShadow.locate(host: contextBefore ?? "", after: after, now: now)
+        let match = isOtherField ? .diverged : hostShadow.locate(host: contextBefore ?? "", after: after, now: now)
         switch match {
         case .caughtUp, .behind:
             if match == .caughtUp { hostShadow.hostCaughtUp() }
             AutocorrectLagStats.shared.update { $0.lateEchoesKept += 1 }
+            if capitalsChanged { updateAutoCapitalization(contextBefore: hostShadow.expectedText) }
             updateReturnKeyAppearance(hasText: traits.hasText)
             onGridStateChanged?()
             scheduleSuggestionRefresh()
@@ -789,10 +802,16 @@ final class KeyboardViewModel: ObservableObject {
         if let pending = pendingSwipe, pending.document == nil || pending.document != voice.documentIdentifier?() { dropPendingSwipe() }
         lastInsertionAppendedAutoSpace = false
         shiftWasManuallyTapped = false
+        if isOtherField {
+            voice.ledger.reset()
+            // The last key and shift were for the other field, and this field's next notice is no echo of them.
+            lastShiftTapTime = 0
+            lastInternalMutationTime = 0
+        }
         predictionEngine.clearLastAutocorrect()
         predictionEngine.clearCommittedWords()
         // A late echo of the cleaned insertion keeps "Undo Cleanup"; a real edit or cursor move ends it.
-        if let undo = cleanupUndo, !Self.contextStillEnds(contextBefore ?? "", with: undo.inserted) {
+        if let undo = cleanupUndo, isOtherField || !Self.contextStillEnds(contextBefore ?? "", with: undo.inserted) {
             dismissCleanupUndo()
         }
         resetTapGeometry()
