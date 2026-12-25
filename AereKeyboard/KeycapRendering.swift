@@ -604,6 +604,9 @@ final class KeyPopupView: UIView {
     }
 
     private func applyShapeColors(isDarkMode: Bool, asTile: Bool = false) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true) // the first pop-up faded in from black
+        defer { CATransaction.commit() }
         if let c = keyColors?.colors(dark: isDarkMode) {
             shapeLayer.fillColor = c.calloutColor.cgColor
             shapeLayer.strokeColor = c.outlineColor.cgColor
