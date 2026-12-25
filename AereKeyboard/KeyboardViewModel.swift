@@ -384,6 +384,8 @@ final class KeyboardViewModel: ObservableObject {
     var lastInternalMutationTime: CFTimeInterval = 0
     private var lastInsertionAppendedAutoSpace: Bool = false
     private var shiftWasManuallyTapped: Bool = false
+    /// The caps lock on now came from a field that asks for all capitals, not from a double tap.
+    private var capsLockIsTheFields = false
     private var deleteDidRepeat: Bool = false
     private var deleteRevertedAutocorrect: Bool = false
     private var suggestionRequestGeneration: UInt64 = 0
@@ -891,6 +893,7 @@ final class KeyboardViewModel: ObservableObject {
         case .lowercase, .shifted:
             if isDoubleTap {
                 shiftState = .capsLock
+                capsLockIsTheFields = false
                 shiftWasManuallyTapped = false
                 lastShiftTapTime = 0
             } else {
@@ -2390,6 +2393,8 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     private func updateAutoCapitalization(contextBefore preFetchedBefore: String? = nil) {
+        // A field's own caps lock ends with the field; the rule below puts it back where it is still asked for.
+        if capsLockIsTheFields, shiftState == .capsLock { shiftState = .lowercase }
         guard autoCapitalizationEnabled else { return }
         guard shiftState != .capsLock else { return }
 
@@ -2407,6 +2412,7 @@ final class KeyboardViewModel: ObservableObject {
             return
         case .allCharacters:
             shiftState = .capsLock
+            capsLockIsTheFields = true
             return
         case .words:
             let context = preFetchedBefore ?? documentContextBeforeInputProvider?() ?? ""

@@ -586,6 +586,38 @@ final class SwipeSpacingTests: XCTestCase {
         XCTAssertEqual(vm.shiftState, .shifted)
     }
 
+    func testAFieldsOwnCapsLockEndsWithTheField() {
+        for hasIdentifier in [false, true] {
+            startInAField(.allCharacters, hasIdentifier: hasIdentifier)
+            XCTAssertEqual(vm.shiftState, .capsLock)
+            vm.commitSwipe(words: ["hello"])
+            XCTAssertEqual(doc.before, "HELLO")
+            XCTAssertEqual(vm.shiftState, .capsLock, "it stays on in its field")
+            moveToAnotherField()
+            XCTAssertEqual(vm.shiftState, .shifted)
+            vm.commitSwipe(words: ["hello"])
+            XCTAssertEqual(doc.before, "Hello")
+        }
+        startInAField(.allCharacters)
+        moveToAnotherField("", .allCharacters)
+        XCTAssertEqual(vm.shiftState, .capsLock, "the next field asks for it too")
+        appear(autocapitalization: .none)
+        XCTAssertEqual(vm.shiftState, .lowercase, "the keyboard appears for another field")
+    }
+
+    func testATappedCapsLockStaysInTheNextField() {
+        // Also in a field with all capitals, where the first tap turns the field's own off.
+        for (field, taps) in [(UITextAutocapitalizationType.sentences, 2), (.allCharacters, 3)] {
+            startInAField(field)
+            for _ in 0..<taps { vm.handleShiftTap() }
+            XCTAssertEqual(vm.shiftState, .capsLock)
+            moveToAnotherField("", .none)
+            XCTAssertEqual(vm.shiftState, .capsLock)
+            appear()
+            XCTAssertEqual(vm.shiftState, .capsLock)
+        }
+    }
+
     // MARK: After the word
 
     func testReturnAndAnotherFieldForgetTheSwipedWord() {
