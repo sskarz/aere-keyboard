@@ -417,6 +417,7 @@
 		5B1D1F92851FC346BD837A8D /* Swipe.kbswipe in Resources */ = {isa = PBXBuildFile; fileRef = 5B1D25DC8AFCBA9947089933 /* Swipe.kbswipe */; };
 		5B1D767E39F168BC2AAE14BF /* Swipe.kbswipe in Resources */ = {isa = PBXBuildFile; fileRef = 5B1D25DC8AFCBA9947089933 /* Swipe.kbswipe */; };
 		5B1DA4A7D2B4E7E68051DBAD /* swipe-parity.json in Resources */ = {isa = PBXBuildFile; fileRef = 5B1DDAEC531BEA462A8F9FE4 /* swipe-parity.json */; };
+		5B1D9A10460C33115975F227 /* SwipeLiveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B1D9E61DE93DD251371A81E /* SwipeLiveUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -720,6 +721,7 @@
 		AA737F623F6A701ECC48630F /* TouchStormTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchStormTests.swift; sourceTree = "<group>"; };
 		5B1D25DC8AFCBA9947089933 /* Swipe.kbswipe */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/Swipe.kbswipe; sourceTree = "<group>"; };
 		5B1DDAEC531BEA462A8F9FE4 /* swipe-parity.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Fixtures/swipe-parity.json; sourceTree = "<group>"; };
+		5B1D9E61DE93DD251371A81E /* SwipeLiveUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeLiveUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1047,6 +1049,7 @@
 				5B1DBAC9D30984E8B44FC2B1 /* SwipeComparisonUITests.swift */,
 				AA729ADE407ECCD4AD38E8E4 /* SyntheticFingers.swift */,
 				AA7270FADEB09FFB43E8F6CC /* DuoTypingSessionTests.swift */,
+				5B1D9E61DE93DD251371A81E /* SwipeLiveUITests.swift */,
 			);
 			path = AereKeyboardUITests;
 			sourceTree = "<group>";
@@ -1689,6 +1692,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5B1D9A10460C33115975F227 /* SwipeLiveUITests.swift in Sources */,
 				5B1D5591898B9D497B338733 /* SwipeComparisonUITests.swift in Sources */,
 				AA725E64E76B6BDF1072C851 /* DuoTypingSessionTests.swift in Sources */,
 				AA72DA25A27BC72A7E5BB61B /* SyntheticFingers.swift in Sources */,
