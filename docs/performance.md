@@ -71,6 +71,15 @@ the first perf pass" section).
 | Swipe decode, `SwipeReplayTests` held-out swipes (Hex-style decoder, see docs/research/swipe-typing.md) | p95 < 40 ms (gate) | p50 1.69 ms, p95 12.7 ms; top-1 87.5% | p50 1.71 ms, **p95 5.6 ms**; **top-1 95.1%**, top-3 99.2% |
 | Swipe decode, `testPerfSwipeDecode` (8 long words on exact key-centre paths) | 40 ms | p50 2.2 ms, p95 10.6 ms | p50 4.5 ms, **p95 6.6 ms** (more candidate keys and words per swipe; transient arrays only, no resident memory) |
 
+**Slide to Type since 2026-12-24** (`SwipePlane`, `SwipeNetwork`; design and accuracy in `docs/research/swipe-typing.md`):
+
+- 5,000 recorded test swipes, optimised build on the Mac mini: decode p50 0.56 ms, p95 1.41 ms. Real-swipe numbers always come from
+  this recorded slice (`tools/train_swipe/bench.sh`), not from the synthetic finger in `SwipeReplayTests`. Not timed on an iPhone yet.
+- Debug build in the simulator, synthetic finger: p50 4.5–5.2 ms, p95 14.8–19.1 ms by layout.
+- `SwipePlane` flattens a split keyboard's swipe first; on one-piece keyboards it passes the swipe through.
+- The network's weights take about 2.3 MB (a fresh keyboard process in the simulator: 30.0 MB with, 27.6 MB without). They load off the main thread after the keyboard appears, only with 40 MB free, never
+  while dictating, and go at a memory warning. Each refusal logs the free memory (`[Swipe]`), and the `[Perf]` line has its state.
+
 Everything else in the table above was re-measured and is unchanged: suggestions per keystroke p50 0.03 ms,
 p95 ~1 ms; swipe decode p50 2.0 ms, p95 9.8 ms; autocorrect decision 0.02 ms; page switch 2.1 ms; emoji
 catalog parse 15 ms off main; LM open 0.03 ms.
@@ -423,6 +432,6 @@ the joint decision, the n-gram next-word ranking. The cold space tap got 7× fas
 
 - **Single drawing view for all keys** (as Hex does) instead of one view per key. This would mostly matter
   for the 2 ms page-switch rebuild.
-- **Replay of real recorded typing and swipe sessions** as an accuracy and latency regression test.
+- **Replay of real recorded typing sessions** (swipes have one: `testFutoRealHumanSwipes`) as an accuracy and latency regression test.
 - **A CADisplayLink frame-hitch probe** in a host-app test scene.
 - **TestFlight device numbers:** collect the `[Perf]` lines from real devices.

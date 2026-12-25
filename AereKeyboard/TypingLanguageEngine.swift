@@ -91,7 +91,7 @@ final class TypingLanguageResources: @unchecked Sendable {
     let language: KeyboardLanguage
     let model: LanguageModel
     let accents: AccentVariants
-    private(set) lazy var swipeDecoder: SwipeDecoder = SwipeDecoder(model: model)
+    private(set) lazy var swipeDecoder: SwipeDecoder = SwipeDecoder(model: model, network: .shared)
 
     init(language: KeyboardLanguage, model: LanguageModel, accents: AccentVariants) {
         self.language = language

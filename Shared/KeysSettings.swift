@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - keys: settings for the keyboard-side touches (delete-swipe, symbols on letters, :emoji shortcodes,
+// MARK: - keys: settings for the keyboard-side touches (slide to type, delete-swipe, symbols on letters, :emoji shortcodes,
 // one-handed mode, incognito). Kept in their own extension so other agents' AppGroupConfig edits don't collide.
 
 /// One-handed mode: the keys narrow towards one side (iPhone and the closed iPhone Duo; not when unfolded, where the
@@ -21,12 +21,20 @@ public enum OneHandedSide: String, CaseIterable, Equatable {
 
 extension AppGroupConfig {
     private enum KeysKeys {
+        static let slideToTypeEnabled = "keyboard.slideToTypeEnabled"
         static let deleteSwipeEnabled = "keyboard.deleteSwipeEnabled"
         static let symbolHintsEnabled = "keyboard.symbolHintsEnabled"
         static let emojiShortcodesEnabled = "keyboard.emojiShortcodesEnabled"
         static let oneHandedSide = "keyboard.oneHandedSide"
         static let incognitoOn = "keyboard.incognito.on"
         static let incognitoLastSeenAt = "keyboard.incognito.lastSeenAt"
+    }
+
+    /// Slide from letter to letter without lifting to type a word (swipe typing). On by default. Off: a slide is a tap
+    /// that moved, as in a password field. The keyboard re-reads it each time it appears (`KeysController`).
+    public static var slideToTypeEnabled: Bool {
+        get { defaults.object(forKey: KeysKeys.slideToTypeEnabled) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: KeysKeys.slideToTypeEnabled) }
     }
 
     /// Hold delete and slide left to delete whole words (with a preview and Restore). On by default.

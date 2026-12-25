@@ -549,6 +549,7 @@ final class KeysController: KeysGridActions {
 
     private(set) var oneHandedSide: OneHandedSide
     private(set) var isIncognito: Bool
+    private var slideToTypeEnabled = AppGroupConfig.slideToTypeEnabled
     private var deleteSwipeEnabled = AppGroupConfig.deleteSwipeEnabled
     private var symbolHintsEnabled = AppGroupConfig.symbolHintsEnabled
     private var shortcodesEnabled = AppGroupConfig.emojiShortcodesEnabled
@@ -557,6 +558,7 @@ final class KeysController: KeysGridActions {
 
     /// The keyboard appeared: re-read the settings; Incognito ends after a long absence.
     func refreshOnAppear() {
+        slideToTypeEnabled = AppGroupConfig.slideToTypeEnabled
         deleteSwipeEnabled = AppGroupConfig.deleteSwipeEnabled
         symbolHintsEnabled = AppGroupConfig.symbolHintsEnabled
         shortcodesEnabled = AppGroupConfig.emojiShortcodesEnabled
@@ -575,6 +577,10 @@ final class KeysController: KeysGridActions {
         closeEditingPanel(notify: false)
         clearBar()
     }
+
+    /// Whether a slide across the letters types a word: the Slide to Type setting, and never in a password, code or
+    /// card field (the decoder is a dictionary).
+    var swipeTypingEnabled: Bool { slideToTypeEnabled && !viewModel.isPrivacyMode }
 
     func gridConfiguration(emojiSearch: Bool) -> KeysGridConfiguration {
         let isWide = viewModel.layoutMetrics.isWide

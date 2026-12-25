@@ -23,3 +23,6 @@ xcuserdata/
 # Raw third-party downloads for tools/ generators (never committed)
 # Language-data downloads (raw, untrusted; see tools/build_language_model.py)
 tools/.cache/
+
+# Python
+__pycache__/

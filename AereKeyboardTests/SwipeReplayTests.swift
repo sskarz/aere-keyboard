@@ -57,11 +57,17 @@ final class SwipeReplayTests: XCTestCase {
         }
     }
 
+    /// The keyboards the swipes are drawn on. `duoClosed` is the one every number before 2026-12-24 was measured on (at 220 pt
+    /// of height; the decoder counts in keys and rows, so the height makes no difference to it).
+    typealias Layout = KeyboardTestLayout
+
     struct Result: CustomStringConvertible {
         var swipes = 0
         var top1 = 0
         var top3 = 0
         var recognised = 0
+        /// Swipes from one half of a split keyboard to the other.
+        var crossed = 0
         var decodeMs: [Double] = []
         /// Length bucket -> (swipes, top-1 right).
         var byLength: [Int: (n: Int, right: Int)] = [:]
@@ -75,7 +81,7 @@ final class SwipeReplayTests: XCTestCase {
         }
         static func bucket(_ letters: Int) -> Int { min(letters, 8) }
         mutating func add(_ other: Result) {
-            swipes += other.swipes; top1 += other.top1; top3 += other.top3; recognised += other.recognised
+            swipes += other.swipes; top1 += other.top1; top3 += other.top3; recognised += other.recognised; crossed += other.crossed
             decodeMs += other.decodeMs
             for (k, v) in other.byLength {
                 let cur = byLength[k] ?? (0, 0)
@@ -131,6 +137,59 @@ final class SwipeReplayTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(result.top1Rate, Self.sloppyTop1Budget, "sloppy-finger top-1 regressed: \(result)")
     }
 
+    /// The same sentences on every layout people swipe on (`KeyboardTestLayout`): iPhones, the closed Duo, and the unfolded Duo,
+    /// full and split, in both orientations. With each touch's time, as the live grid sends them. Every layout is held to the
+    /// closed Duo's budgets, so none can fall behind unseen.
+    func testSwipeReplayOnEveryLayout() throws {
+        for layout in Layout.all {
+            var typical = Result(), sloppy = Result()
+            typical.add(try replay(TypingReplayCorpus.test, seed: 23, passTimes: true, layout: layout))
+            assertNetworkLoaded(layout.name) // the budgets hold on geometry alone too
+            sloppy.add(try replay(TypingReplayCorpus.test, seed: 23, finger: .sloppy, passTimes: true, layout: layout))
+            print("SWIPE-REPLAY set=test layout=\(layout.name) finger=typical network=\(SwipeNetwork.shared.loadState) \(typical)")
+            print("SWIPE-REPLAY set=test layout=\(layout.name) finger=sloppy network=\(SwipeNetwork.shared.loadState) \(sloppy)")
+            XCTAssertGreaterThanOrEqual(typical.top1Rate, Self.testTop1Budget, "\(layout.name): \(typical)")
+            XCTAssertGreaterThanOrEqual(typical.top3Rate, Self.testTop3Budget, "\(layout.name): \(typical)")
+            XCTAssertGreaterThanOrEqual(sloppy.top1Rate, Self.sloppyTop1Budget, "\(layout.name): \(sloppy)")
+            XCTAssertGreaterThanOrEqual(Double(typical.recognised) / Double(max(1, typical.swipes)), 0.97, "\(layout.name): \(typical)")
+        }
+    }
+
+    /// Why a split keyboard scores as it does: three seeds each, with and without touch times, and every miss with whether its
+    /// swipe crossed the gap. `SWIPE_VERBOSE=1`; reported only.
+    func testSplitSwipesInDetail() throws {
+        guard ProcessInfo.processInfo.environment["SWIPE_VERBOSE"] != nil else { throw XCTSkip("set SWIPE_VERBOSE") }
+        for layout in [Layout.duoOpenPortraitFull, .duoOpenPortraitSplit, .duoOpenLandscapeFull, .duoOpenLandscapeSplit] {
+            for times in [true, false] {
+                var result = Result()
+                for seed: UInt64 in [23, 24, 25] {
+                    result.add(try replay(TypingReplayCorpus.test, seed: seed, passTimes: times, layout: layout))
+                }
+                let crossed = result.misses.filter { $0.hasSuffix(Self.crossed) }.count
+                print("SWIPE-SPLIT layout=\(layout) times=\(times) crossed=\(result.crossed) missed-of-those=\(crossed) \(result)")
+                for miss in result.misses { print("SWIPE-MISS layout=\(layout) times=\(times) \(miss)") }
+            }
+        }
+    }
+
+    /// The other typing languages on their own layouts, regular iPhone and unfolded Duo, by their own decoder. Reported, not yet
+    /// gated: there was no number for them before. The finger swipes the plain letters, ones with a key of their own (ö, ñ)
+    /// included, which is how the decoder reads them; a French clitic (j', l') is typed, not swiped.
+    func testSwipeReplayInOtherLanguages() throws {
+        for language in [KeyboardLanguage.french, .german, .spanish, .portuguese] {
+            let decoder = try XCTUnwrap(TypingLanguageResources.load(language)?.swipeDecoder, "\(language)")
+            for layout in [Layout.phone, .duoOpenPortraitFull] {
+                var result = Result()
+                for seed: UInt64 in [23, 24, 25] {
+                    result.add(try replay(LanguageTypingSets.sentences(language), seed: seed, decoder: decoder, passTimes: true,
+                                          layout: layout, language: language))
+                }
+                print("SWIPE-REPLAY language=\(language.rawValue) layout=\(layout.name) finger=typical \(result)")
+                XCTAssertGreaterThan(result.swipes, 100, "\(language): hardly anything was swiped")
+            }
+        }
+    }
+
     /// Head-to-head with Hex: writes this suite's synthetic swipes (held-out set, typical finger, seeds 23-25) as the
     /// unit-grid recording Hex's `TypingReplayTests` reads (`HEX_SWIPE_REPLAY`, schema in that file's header), and
     /// scores Aere on the very same gestures, so both keyboards read one recording. Single-letter words are left
@@ -157,7 +216,8 @@ final class SwipeReplayTests: XCTestCase {
                 for word in sentence.split(separator: " ").map(String.init) {
                     let letters = word.lowercased().filter { $0 >= "a" && $0 <= "z" }
                     guard letters.count >= 2 else { continue }
-                    let stroke = Self.synthesize(letters, centers: centers, pitch: pitch, finger: .typical, rng: &rng)
+                    let stroke = Self.synthesize(Self.route(letters, positions: grid.letterKeyPositions), pitch: pitch,
+                                                 finger: .typical, rng: &rng)
                     let t0 = stroke.times[0]
                     words.append(letters)
                     gestures.append(["x": stroke.points.map { unitX($0.x) }, "y": stroke.points.map { unitY($0.y) },
@@ -180,6 +240,55 @@ final class SwipeReplayTests: XCTestCase {
         let data = try JSONSerialization.data(withJSONObject: ["sentences": sentencesJSON])
         try data.write(to: URL(fileURLWithPath: path))
         print("SWIPE-COMMON aere swipes=\(result.swipes) top1=\(result.top1) (\(String(format: "%.2f", result.top1Rate * 100))%) top3=\(result.top3) (\(String(format: "%.2f", result.top3Rate * 100))%) decode_p50_ms=\(String(format: "%.3f", result.percentile(0.5))) p95_ms=\(String(format: "%.3f", result.percentile(0.95)))")
+    }
+
+    /// Real-human swipes: scores Aere on a prepared slice of the MIT futo-org/swipe.futo.org dataset
+    /// (`FUTO_SWIPE_PATH=<json>`): the one Hex's `SwipeHumanEvalTests` reads, made by Hex's `ios/scripts/eval-futo-swipes.py
+    /// fetch`, or one from `tools/train_swipe/make_replay.py`,
+    /// with the same unit-grid mapping (x 0...1 over ten columns, y 0...1 over three rows, from q's centre). The previous word
+    /// is the context, and the one before it where the file has it (Hex's doesn't). Two results: every swipe, and those whose
+    /// word our dictionary has. Opt-in. Scored on every one-piece
+    /// layout: people drew these swipes on one, so there is no telling how they would cross a split.
+    func testFutoRealHumanSwipes() throws {
+        guard let path = ProcessInfo.processInfo.environment["FUTO_SWIPE_PATH"] else { throw XCTSkip("set FUTO_SWIPE_PATH") }
+        struct Swipe: Decodable { var word: String; var previous: String?; var previous2: String?; var startsSentence: Bool; var x: [Double]; var y: [Double]; var t: [Double] }
+        struct File: Decodable { var swipes: [Swipe] }
+        let corpus = try JSONDecoder().decode(File.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
+        let decoder = try XCTUnwrap(SwipeDecoder.shared)
+        func letters(_ w: String) -> String { String(w.lowercased().filter { $0 >= "a" && $0 <= "z" }) }
+        for layout in Layout.all where !layout.isSplit {
+            let grid = makeGrid(layout)
+            let centers = grid.letterKeyCenters, width = grid.letterKeyWidth
+            let q = centers["q"]!, pKey = centers["p"]!, z = centers["z"]!
+            let colPitch = (pKey.x - q.x) / 9, rowPitch = (z.y - q.y) / 2
+            _ = decoder.decode(path: [centers["t"]!, centers["h"]!, centers["e"]!], keyCenters: centers, keyWidth: width)
+            assertNetworkLoaded(layout.name)
+            var result = Result()
+            var empty = 0, known = 0, knownRight = 0, knownInThree = 0
+            for item in corpus.swipes {
+                let n = min(item.x.count, item.y.count, item.t.count)
+                guard n >= 3 else { continue }
+                let points = (0..<n).map { CGPoint(x: q.x + (CGFloat(item.x[$0]) * 10 - 0.5) * colPitch, y: q.y + (CGFloat(item.y[$0]) * 3 - 0.5) * rowPitch) }
+                let times = (0..<n).map { item.t[$0] / 1000.0 }
+                let t0 = DispatchTime.now().uptimeNanoseconds
+                let candidates = decoder.decode(path: points, times: times, keyCenters: centers, keyWidth: width,
+                                                prev2: item.previous2, prev1: item.previous, atSentenceStart: item.startsSentence, limit: 3)
+                result.decodeMs.append(Double(DispatchTime.now().uptimeNanoseconds - t0) / 1_000_000)
+                let target = letters(item.word)
+                let readings = candidates.map { letters($0.word) }
+                if candidates.isEmpty { empty += 1 }
+                result.swipes += 1
+                if readings.first == target { result.top1 += 1 }
+                if readings.prefix(3).contains(target) { result.top3 += 1 }
+                if decoder.model.contains(target) || decoder.model.contains(item.word.lowercased()) {
+                    known += 1
+                    if readings.first == target { knownRight += 1 }
+                    if readings.prefix(3).contains(target) { knownInThree += 1 }
+                }
+            }
+            print("AERE-FUTO-SUMMARY layout=\(layout.name) in-dictionary=\(known) top1=\(knownRight) (\(String(format: "%.2f", 100 * Double(knownRight) / Double(max(1, known))))%) top3=\(knownInThree) (\(String(format: "%.2f", 100 * Double(knownInThree) / Double(max(1, known))))%)")
+            print("AERE-FUTO-SUMMARY layout=\(layout.name) network=\(SwipeNetwork.shared.loadState) total=\(result.swipes) top1=\(result.top1) (\(String(format: "%.2f", result.top1Rate * 100))%) top3=\(result.top3) (\(String(format: "%.2f", result.top3Rate * 100))%) empty=\(empty) p50_ms=\(String(format: "%.3f", result.percentile(0.5))) p95_ms=\(String(format: "%.3f", result.percentile(0.95)))")
+        }
     }
 
     /// Fast taps with the small slide a real fingertip makes while down: how many would the live rule
@@ -229,21 +338,36 @@ final class SwipeReplayTests: XCTestCase {
 
     // MARK: Harness
 
-    private func makeGrid() -> NativeKeyboardGridView {
-        let grid = NativeKeyboardGridView(frame: CGRect(x: 0, y: 0, width: 452, height: 220))
-        grid.showNumberRow = false
-        grid.page = .letters
-        grid.layoutIfNeeded()
-        return grid
+    private static let crossed = " [across the gap]"
+
+    /// After a first decode. Unless the run turned the network off itself (`SWIPE_NETWORK=0`, for geometry's numbers).
+    private func assertNetworkLoaded(_ context: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard ProcessInfo.processInfo.environment["SWIPE_NETWORK"] != "0" else { return }
+        XCTAssertEqual(SwipeNetwork.shared.loadState, .loaded, "\(context): read by geometry alone", file: file, line: line)
+    }
+
+    private func makeGrid(_ layout: Layout = .duoClosed, language: KeyboardLanguage = .english) -> NativeKeyboardGridView {
+        layout.makeGrid { grid in
+            grid.showNumberRow = false
+            if language != .english { grid.letterLayout = .forLanguage(language) }
+        }
     }
 
     func replay(_ sentences: [String], seed: UInt64, finger: Finger = .typical,
-                decoder customDecoder: SwipeDecoder? = nil, passTimes: Bool = false) throws -> Result {
+                decoder customDecoder: SwipeDecoder? = nil, passTimes: Bool = false,
+                layout: Layout = .duoClosed, language: KeyboardLanguage = .english) throws -> Result {
         let decoder = try customDecoder ?? XCTUnwrap(SwipeDecoder.shared, "bundled language model must load")
-        let grid = makeGrid()
+        let grid = makeGrid(layout, language: language)
         let centers = grid.letterKeyCenters
-        let width = grid.letterKeyWidth
-        let pitch = (x: Double(width), y: Double(centers["a"]!.y - centers["q"]!.y))
+        let positions = grid.letterKeyPositions
+        var width = grid.letterKeyWidth
+        var pitch = (x: Double(width), y: Double(centers["a"]!.y - centers["q"]!.y))
+        if language != .english { // q, w and a are elsewhere on AZERTY
+            let pitches = try XCTUnwrap(SwipePlane.pitches(of: centers))
+            width = pitches.width
+            pitch = (Double(pitches.width), Double(pitches.height))
+        }
+        func plain(_ word: String) -> String { FoldedText.fold(word: word).lowercased().filter { $0 >= "a" && $0 <= "z" } }
         var rng = SeededRandom(seed: seed)
         var result = Result()
         // Warm the mapped model pages so the first decode isn't an outlier.
@@ -254,24 +378,33 @@ final class SwipeReplayTests: XCTestCase {
             var typed = ""
             for word in words {
                 defer { typed += (typed.isEmpty ? "" : " ") + word }
-                let letters = word.lowercased().filter { $0 >= "a" && $0 <= "z" }
+                let clitic = language == .french ? word.lastIndex { $0 == "'" || $0 == "\u{2019}" } : nil
+                let swiped = clitic.map { String(word[word.index(after: $0)...]) } ?? word
+                let letters = plain(swiped)
                 guard letters.count >= 2 else { continue } // one-letter words are tapped
-                let stroke = Self.synthesize(letters, centers: centers, pitch: pitch, finger: finger, rng: &rng)
+                let route = Self.route(letters, positions: positions)
+                let stroke = Self.synthesize(route, pitch: pitch, finger: finger, rng: &rng)
+                let halves = Set(route.map { $0.x > layout.width / 2 })
+                let crosses = layout.isSplit && halves.count == 2
+                if crosses { result.crossed += 1 }
                 if Self.recognisedAsSwipe(stroke, keyWidth: width) { result.recognised += 1 } else {
                     result.misses.append("NOT-RECOGNISED \(word) dur=\(String(format: "%.3f", stroke.times.last! - stroke.times.first!))")
                 }
-                let context = KeyboardViewModel.swipeContext(before: typed)
+                let before = clitic.map { typed + (typed.isEmpty ? "" : " ") + word[...$0] } ?? typed
+                let context = KeyboardViewModel.swipeContext(before: before)
                 let t0 = DispatchTime.now().uptimeNanoseconds
-                let candidates = decoder.decode(path: stroke.points, times: passTimes ? stroke.times : nil,
-                                                keyCenters: centers, keyWidth: width,
+                // As `KeyboardViewModel.handleSwipe`: a split keyboard's swipe is flattened first.
+                let swipe = SwipePlane.flatten(path: stroke.points, times: passTimes ? stroke.times : nil, positions: positions)
+                let candidates = decoder.decode(path: swipe.path, times: swipe.times,
+                                                keyCenters: swipe.centers, keyWidth: width,
                                                 prev2: context.prev2, prev1: context.prev1,
                                                 atSentenceStart: context.atSentenceStart, limit: 3)
                 result.decodeMs.append(Double(DispatchTime.now().uptimeNanoseconds - t0) / 1_000_000)
-                let readings = candidates.map { $0.word.lowercased().filter { $0 >= "a" && $0 <= "z" } }
+                let readings = candidates.map { plain($0.word) }
                 let right = readings.first == letters
                 result.swipes += 1
                 if right { result.top1 += 1 } else {
-                    result.misses.append("\(word) -> \(candidates.map(\.word)) after '\(context.prev1 ?? "<s>")'")
+                    result.misses.append("\(word) -> \(candidates.map(\.word)) after '\(context.prev1 ?? "<s>")'" + (crosses ? Self.crossed : ""))
                 }
                 if readings.prefix(3).contains(letters) { result.top3 += 1 }
                 let b = Result.bucket(letters.count)
@@ -300,15 +433,30 @@ final class SwipeReplayTests: XCTestCase {
         return false
     }
 
-    /// One synthetic thumb swipe of `letters` (see the type comment), in view points with touch timestamps.
-    static func synthesize(_ letters: String, centers: [Character: CGPoint], pitch: (x: Double, y: Double),
+    /// The keys a finger aims at for `letters`. A letter drawn in both halves of a split keyboard is the copy nearer
+    /// the key before it (the first letter: nearer the key after it).
+    static func route(_ letters: String, positions: [Character: [CGPoint]]) -> [CGPoint] {
+        let keys = letters.compactMap { positions[$0] }.filter { !$0.isEmpty }
+        func nearest(_ copies: [CGPoint], to p: CGPoint) -> CGPoint {
+            copies.min { hypot($0.x - p.x, $0.y - p.y) < hypot($1.x - p.x, $1.y - p.y) }!
+        }
+        guard let first = keys.first else { return [] }
+        // After the first letter, the first one drawn once tells which half the finger starts in.
+        let anchor = keys.dropFirst().first { $0.count == 1 }?[0] ?? first[0]
+        var route = [nearest(first, to: anchor)]
+        for copies in keys.dropFirst() { route.append(nearest(copies, to: route[route.count - 1])) }
+        return route
+    }
+
+    /// One synthetic thumb swipe over the key centres `route` (see the type comment), in view points with touch
+    /// timestamps.
+    static func synthesize(_ route: [CGPoint], pitch: (x: Double, y: Double),
                            finger: Finger, rng: inout SeededRandom) -> Stroke {
         typealias P = (x: Double, y: Double)
         func uniform(_ r: ClosedRange<Double>) -> Double { r.lowerBound + rng.uniform() * (r.upperBound - r.lowerBound) }
         // Key centres in pitches.
         var keys: [P] = []
-        for ch in letters {
-            guard let c = centers[ch] else { continue }
+        for c in route {
             let p = (Double(c.x) / pitch.x, Double(c.y) / pitch.y)
             if let last = keys.last, last == p { continue }
             keys.append(p)

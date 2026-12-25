@@ -46,6 +46,13 @@ The file imported above has the original architecture notes (the hidden WKWebVie
 - **Size budget:** the user allowed 18.5 MB for the neural model plus the LM together.
 - Write-ups: `docs/research/multi-word-autocorrect.md`, `neural-next-word.md`, `autocorrect-comparison.md`, plus those named above.
 
+**Slide to Type** (`SwipeDecoder.swift`, `SwipePlane.swift`, `SwipeNetwork.swift`, `docs/research/swipe-typing.md`): on by default, a toggle on the Layout page, never in private fields.
+- **`SwipePlane`** turns a split keyboard's swipe into the same swipe over a one-piece one; the decoder sees one centre per letter.
+- **`SwipeNetwork`** (`Swipe.kbswipe`, 1.14 MB) reads which keys the finger aims at, for English's letter layout only (English, Portuguese). The decoder adds the language model. Without it swipes are read by geometry, as before.
+  - **Memory:** it loads after the keyboard appears and only with 40 MB free, never while dictating, and goes at a memory warning until the keyboard next appears.
+  - Trained by us on FUTO's MIT recordings (`tools/train_swipe/`). Never use FUTO's own weights, outputs or code. The recordings stay out of the repo.
+- **Accuracy numbers for real swipes** come from the recorded test slice (`testFutoRealHumanSwipes`, `tools/train_swipe/bench.sh`), not from the synthetic finger, and can't be set beside the December 2026 Hex comparison: another sample.
+
 **Space-bar trackpad** (`AereKeyboard/TrackpadLineNavigator.swift`, `docs/research/vertical-trackpad.md`): hold space and drag to move the cursor, up and down as well as sideways, since 2026-11-25.
 - A keyboard can only move the cursor by an offset, so vertical steps are computed from the text around the cursor:
   - Lines ended with return are exact, with a sticky goal column.

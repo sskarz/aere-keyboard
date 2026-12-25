@@ -243,6 +243,44 @@ are redistributed; the bundled file holds only learned weights and a word list. 
   web sentences only; every sentence that matches or shares a 5-gram with the project's test corpora removed), and
   used to train the model's weights.
 
+## Swipe network (`AereKeyboard/Resources/Swipe.kbswipe`)
+
+The network that reads swipes was trained by this project, from scratch (`tools/train_swipe/`), on the recordings below. No
+recording and no text is redistributed: the bundled file holds only learned weights, what the network learned about the paths
+fingers take. Details: `tools/train_swipe/DATA_SOURCES.md`.
+
+- **swipe.futo.org** (futo-org/swipe.futo.org, collection `swipe-1`, https://huggingface.co/datasets/futo-org/swipe.futo.org),
+  words swiped by volunteers on https://swipe.futo.org. The sentences they were shown are Wikipedia sentences (from Mozilla
+  Common Voice's wiki files), collected and published with the swipes by FUTO under the MIT License:
+
+```
+MIT License
+
+Copyright (c) 2025 FUTO
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+- The idea of scoring keys by reading a learned pattern at their centres, trained with CTC, is from "FUTO Swipe:
+  Layout-Agnostic Neural Swipe Decoding" (Miller and Kostarevas, 2026, https://arxiv.org/abs/2606.25247). FUTO's models and
+  code are not used.
+
 ## NVIDIA Parakeet TDT 0.6B v2 (speech model, downloaded on demand)
 
 - Source: NVIDIA `nvidia/parakeet-tdt-0.6b-v2` (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), converted to

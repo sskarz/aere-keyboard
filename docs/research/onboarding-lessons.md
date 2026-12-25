@@ -32,7 +32,7 @@ a text field, with the Aere keyboard up. The app notices that it worked, celebra
   - First run leaves the dictation lessons out and says why. That covers no Full Access, or no microphone or speech
     permission.
   - Learn shows the card with the fix instead: Open Settings, Allow, or Turn On Cleanup.
-  - The typing lessons (swipe, trackpad) always run.
+  - The typing lessons (swipe, trackpad) always run; swipe only while the Slide to Type setting is on.
 - **Speech model:** nothing depends on Parakeet. Every engine's final text goes through
   `KeyboardViewModel.finishDictation`, and the checks accept both engines' output: digits or words, with or without
   commas (unit-tested). So skipping the download (Apple speech) works the same.

@@ -86,6 +86,7 @@ final class KeysFeaturesTests: XCTestCase {
         AppGroupConfig.setIncognito(false)
         AppGroupConfig.resetIncognitoProcessStateForTesting()
         AppGroupConfig.deleteSwipeEnabled = true
+        AppGroupConfig.slideToTypeEnabled = true
         host = FakeTextHost()
         vm = KeyboardViewModel()
         vm.usePersonalLanguage(PersonalLanguage(defaults: nil))
@@ -102,6 +103,7 @@ final class KeysFeaturesTests: XCTestCase {
         AppGroupConfig.setIncognito(false)
         AppGroupConfig.resetIncognitoProcessStateForTesting()
         AppGroupConfig.oneHandedSide = .off
+        AppGroupConfig.slideToTypeEnabled = true
         try await super.tearDown()
     }
 
@@ -242,6 +244,83 @@ final class KeysFeaturesTests: XCTestCase {
         place("plain words")
         XCTAssertTrue(vm.keys.gridConfiguration(emojiSearch: false).deleteSwipeEnabled)
         XCTAssertFalse(vm.keys.gridConfiguration(emojiSearch: true).deleteSwipeEnabled, "emoji search types into its own field")
+    }
+
+    // MARK: Slide to Type (the setting)
+
+    func testSlideToTypeIsOnByDefaultAndRoundTrips() {
+        let key = "keyboard.slideToTypeEnabled"
+        AppGroupConfig.defaults.removeObject(forKey: key)
+        XCTAssertTrue(AppGroupConfig.slideToTypeEnabled, "on until the user turns it off")
+        AppGroupConfig.slideToTypeEnabled = false
+        XCTAssertFalse(AppGroupConfig.slideToTypeEnabled)
+        XCTAssertEqual(AppGroupConfig.defaults.object(forKey: key) as? Bool, false)
+        AppGroupConfig.slideToTypeEnabled = true
+        XCTAssertTrue(AppGroupConfig.slideToTypeEnabled)
+    }
+
+    func testSlideToTypeIsReadWhenTheKeyboardAppearsAndNeverOnInPasswordFields() {
+        place("")
+        XCTAssertTrue(vm.keys.swipeTypingEnabled)
+
+        AppGroupConfig.slideToTypeEnabled = false
+        place("")
+        XCTAssertFalse(vm.keys.swipeTypingEnabled)
+
+        AppGroupConfig.slideToTypeEnabled = true
+        place("")
+        XCTAssertTrue(vm.keys.swipeTypingEnabled)
+        var traits = FieldTraits()
+        traits.isSecureTextEntry = true
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: traits)
+        XCTAssertFalse(vm.keys.swipeTypingEnabled, "a password field wins over the setting")
+    }
+
+    /// Off, a slide is a tap that moved: the letter the finger came down on, never a swipe. On, the same slide is one.
+    func testWithSlideToTypeOffASlideIsATap() throws {
+        for on in [true, false] {
+            let grid = NativeKeyboardGridView(frame: CGRect(x: 0, y: 0, width: 452, height: 220))
+            grid.showNumberRow = false
+            grid.page = .letters
+            grid.swipeTypingEnabled = on
+            grid.layoutIfNeeded()
+            var typed = "", swipes = 0
+            grid.onCharacterCommit = { text, _ in typed += text }
+            grid.onTimedSwipeCompleted = { _, _, _, _ in swipes += 1 }
+
+            // f to just past g: more than one key, so a swipe when the setting is on.
+            let start = try XCTUnwrap(grid.letterKeyCenters["f"])
+            let travel = grid.letterKeyWidth * 1.3
+            let touch = SlideTouch(start, at: 50)
+            grid.touchesBegan([touch], with: nil)
+            for i in 1...10 {
+                touch.move(to: CGPoint(x: start.x + travel * CGFloat(i) / 10, y: start.y), at: 50 + Double(i) * 0.015)
+                grid.touchesMoved([touch], with: nil)
+            }
+            touch.fakePhase = .ended
+            grid.touchesEnded([touch], with: nil)
+
+            XCTAssertEqual(swipes, on ? 1 : 0)
+            XCTAssertEqual(typed, on ? "" : "f")
+        }
+    }
+
+    func testSlideToTypeLessonFollowsTheSetting() {
+        XCTAssertTrue(LessonCatalog.available.contains { $0.id == "swipe" })
+        AppGroupConfig.slideToTypeEnabled = false
+        XCTAssertFalse(LessonCatalog.available.contains { $0.id == "swipe" })
+    }
+
+    private final class SlideTouch: UITouch {
+        private var point: CGPoint
+        private var time: TimeInterval
+        var fakePhase: UITouch.Phase = .began
+        init(_ point: CGPoint, at time: TimeInterval) { self.point = point; self.time = time; super.init() }
+        func move(to point: CGPoint, at time: TimeInterval) { self.point = point; self.time = time; fakePhase = .moved }
+        override var timestamp: TimeInterval { time }
+        override var phase: UITouch.Phase { fakePhase }
+        override var majorRadius: CGFloat { 20 }
+        override func location(in view: UIView?) -> CGPoint { point }
     }
 
     func testPlainDeleteTapStillDeletesOneCharacter() {
