@@ -42,6 +42,8 @@ Confidence tags used below:
 | Username/email field (`.username`, `.emailAddress`) that is *not* secure | Keyfold stays up. The QuickType AutoFill bar (key icon, suggested logins) does not appear above a third-party keyboard. Apple lists only the system, Control Center, Remote and Continuity keyboards. | [Doc] / [Community] |
 | Password field with "show password" (secure entry turned off but `textContentType = .password`) | Keyfold stays up, because the swap keys off `isSecureTextEntry`, not content type. **Keyfold must handle this case privately** (see section 4, P0). | Inference from [Doc] |
 
+**`.oneTimeCode` doesn't always mean a code field.** Apps also set it on ordinary boxes to hide iOS's password bar ([Apple forum 108085](https://developer.apple.com/forums/thread/108085)). A chat app's message box did (owner's report, 2026-12-25; its other traits were read off a screenshot, except autocorrect, which is assumed), and Aere kept it in privacy mode with only "AutoFill Code" in the bar. Since then `FieldTraits.isMessageBoxLabelledAsCode` treats the label as wrong when every other trait is a message box's: default keys, sentence capitals, autocorrect left alone, a default or Send return key, not secure. Web code fields stay private, because WebKit always sets autocorrect to yes or no. A real app field declared with nothing but `.oneTimeCode` looks the same to a keyboard, so it also types as an ordinary field; 🌐 still reaches Apple's keyboard and its codes.
+
 ### 1.2 API-by-API answer
 
 | API / idea | Can a keyboard use it for AutoFill? | Notes |

@@ -35,6 +35,35 @@ final class FieldRoleTests: XCTestCase {
         XCTAssertEqual(FieldRole.oneTimeCode.autoFillChipTitle, "AutoFill Code")
         XCTAssertEqual(FieldRole.password.autoFillChipTitle, "Passwords")
     }
+
+    /// Chat apps label their message box as a code field to hide iOS's password bar.
+    func testAMessageBoxLabelledAsACodeFieldIsAnOrdinaryField() {
+        XCTAssertEqual(FieldTraits(textContentType: .oneTimeCode).role, .standard)
+        XCTAssertEqual(FieldTraits(returnKeyType: .send, textContentType: .oneTimeCode).role, .standard)
+    }
+
+    func testRealCodeFieldsStayCodeFields() {
+        for keyboard in [UIKeyboardType.numberPad, .asciiCapableNumberPad, .decimalPad, .numbersAndPunctuation, .asciiCapable] {
+            XCTAssertEqual(FieldTraits(keyboardType: keyboard, textContentType: .oneTimeCode).role, .oneTimeCode, "keys \(keyboard.rawValue)")
+        }
+        for caps in [UITextAutocapitalizationType.none, .allCharacters, .words] {
+            XCTAssertEqual(FieldTraits(autocapitalizationType: caps, textContentType: .oneTimeCode).role, .oneTimeCode, "caps \(caps.rawValue)")
+        }
+        for key in [UIReturnKeyType.done, .next, .continue, .go] {
+            XCTAssertEqual(FieldTraits(returnKeyType: key, textContentType: .oneTimeCode).role, .oneTimeCode, "return \(key.rawValue)")
+        }
+        for autocorrect in [UITextAutocorrectionType.no, .yes] { // a page's field always has one of these
+            XCTAssertEqual(FieldTraits(autocorrectionType: autocorrect, textContentType: .oneTimeCode).role, .oneTimeCode)
+        }
+        XCTAssertEqual(FieldTraits(isSecureTextEntry: true, textContentType: .oneTimeCode).role, .oneTimeCode)
+    }
+
+    /// Only the code label is doubted: a shown password looks like a message box too, and stays private.
+    func testOtherPrivateLabelsAreAlwaysBelieved() {
+        XCTAssertEqual(FieldTraits(textContentType: .password).role, .password)
+        XCTAssertEqual(FieldTraits(textContentType: .newPassword).role, .newPassword)
+        XCTAssertEqual(FieldTraits(textContentType: .creditCardNumber).role, .creditCard)
+    }
 }
 
 @MainActor
@@ -67,9 +96,9 @@ final class PrivacyModeTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private func enter(_ type: UITextContentType?, secure: Bool = false) {
+    private func enter(_ type: UITextContentType?, secure: Bool = false, keyboard: UIKeyboardType = .default) {
         vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: true,
-                        traits: FieldTraits(isSecureTextEntry: secure, textContentType: type))
+                        traits: FieldTraits(keyboardType: keyboard, isSecureTextEntry: secure, textContentType: type))
     }
 
     private func type(_ s: String) {
@@ -92,8 +121,26 @@ final class PrivacyModeTests: XCTestCase {
         XCTAssertEqual(text, "the ")
     }
 
+    func testAMessageBoxLabelledAsACodeFieldTypesLikeAnyOther() {
+        AppGroupConfig.slideToTypeEnabled = true
+        enter(.oneTimeCode, keyboard: .numberPad)
+        XCTAssertTrue(vm.showsAutoFillChip)
+        XCTAssertFalse(vm.keys.swipeTypingEnabled)
+
+        // Moving on to the chat's box, without the keyboard reappearing.
+        vm.handleTextDidChange(traits: FieldTraits(textContentType: .oneTimeCode))
+        XCTAssertFalse(vm.isPrivacyMode)
+        XCTAssertFalse(vm.showsAutoFillChip, "no AutoFill Code button over the suggestions")
+        XCTAssertTrue(vm.keys.swipeTypingEnabled)
+        type("teh")
+        vm.refreshSuggestionsImmediate()
+        XCTAssertFalse(vm.suggestions.isEmpty)
+        type(" ")
+        XCTAssertEqual(text.lowercased(), "the ")
+    }
+
     func testNoDictationOrRecoveryChipInPrivacyMode() {
-        enter(.oneTimeCode)
+        enter(.oneTimeCode, keyboard: .numberPad)
         vm.hasFullAccess = true
         vm.startDictation()
         XCTAssertEqual(vm.state, .idle, "dictation never starts in a code field")
