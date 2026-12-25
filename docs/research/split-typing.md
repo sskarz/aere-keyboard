@@ -21,7 +21,7 @@ The first two rows are `testRealisticLiveEveryLayout`, seeds 23–30 (6,976 word
 ## 1. Where the wrong words came from
 
 1. **Spaces that opened the emoji keyboard.** The left half of the space bar starts right beside the emoji key and is a
-   third of a whole space bar. A thumb landing short opened emoji and the rest of the sentence was gone: 83 times in 872
+   third of a whole space bar. A thumb landing short opened emoji and the rest of the sentence was gone: 83 times in 1,040
    sentences, about half of all wrong words.
 2. **Portrait used landscape's short rows.** Its rows were 51.8 pt apart where the full portrait keyboard's are 59.8.
    Apple never splits in portrait, so there was no layout of Apple's to match; ours was the landscape one, narrowed.
