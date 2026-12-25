@@ -77,11 +77,11 @@ wider. Putting keys in made it as narrow as one letter key, with a comma, "." or
 |---|---|---|
 | Landscape: 123, emoji, space, return | 1.89 / 2.12% | the same |
 | Landscape: 123, emoji, comma, space, period, return | 1.83 / 4.87% | 1.83 / **2.12%** |
-| Landscape: all seven keys | 1.78 / 39.2% | 1.78 / **2.47%** |
+| Landscape: all seven keys | 1.78 / 39.2% | 1.78 / **2.69%** |
 | Portrait: 123, emoji, comma, space, period, return | 0.86 / 7.80% | 0.86 / **1.09%** |
-| Portrait: all seven keys | 0.86 / 48.2% | 0.86 / **1.43%** |
-| Mean of 15 rows, landscape | 1.90 / 9.95% | 1.78 / **2.06%** |
-| Mean of 15 rows, portrait | 1.07 / 10.4% | 0.87 / **1.12%** |
+| Portrait: all seven keys | 0.86 / 48.2% | 0.86 / **1.66%** |
+| Mean of 15 rows, landscape | 1.90 / 9.95% | 1.78 / **2.07%** |
+| Mean of 15 rows, portrait | 1.07 / 10.4% | 0.87 / **1.14%** |
 
 `testBottomRows`, `set=test`, seeds 23–24 (1,744 words a cell). The right thumb falling short gives the same picture. The worst
 row left is every key to the left of space with "." right beside it (3.78 / 3.04%).
@@ -89,13 +89,16 @@ row left is every key to the left of space with "." right beside it (3.78 / 3.04
 - **A half is at least 100 pt wide** (`splitSpaceMinWidth`): on a crowded side it goes on into the channel, past T or Y.
   Where the two halves meet they share the room, and both still get 100.
 - **A comma that was a space** (`commaMayBeSpace`, `turnStrayCommaIntoSpace`, every layout): a comma typed mid-word on the
-  space bar's side of its key, and then a letter within a second, becomes a space ("great,how" → "great how"). Giving
-  space a share of the comma key instead, as with emoji, cost 12 of 100 commas typed on purpose. This costs none that a
-  space follows. Only the user's own row has a comma, and fields without autocorrect keep what was typed.
+  space bar's side of its key (0.4 of it), and then a letter within a second, becomes a space ("great,how" → "great how"). Giving
+  space a share of the comma key instead, as with emoji, cost 12 of 100 commas typed on purpose. This costs one only
+  when a letter follows it straight away ("a,b,c"). Only the user's own row has a comma, and fields without autocorrect
+  keep what was typed.
 - **"." and return** beside a half narrower than 110 pt give up their inner end like emoji (`splitNarrowSpace`). "." can't be
   mended like the comma: "aere.dev".
 - **Space at the end of the row**, under shift or delete: unfolded, split and full, the lower half of the gap between them is
-  a space mid-word (`spaceUnderKey`). Full, landscape: 9.06% to 2.98%.
+  a space mid-word (`spaceUnderKey`), but not right after a delete, since people delete several letters in a row. Full,
+  landscape: 9.06% to 2.98%. A delete mid-word on such a row becomes a space about 2 times in 100.
+- None of the split's rules for missed spaces run in passwords, web and mail addresses or number fields (`fieldTakesWords`).
 
 On the full keyboard every other row types as well as the built-in one, either way up. Closed and on iPhones, rows with a
 comma got better (iPhone, all seven keys, left thumb: 9.52% to 3.78%) and nothing else changed. There, "." beside a narrow

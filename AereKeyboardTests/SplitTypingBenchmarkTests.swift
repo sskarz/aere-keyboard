@@ -374,6 +374,30 @@ final class SplitTypingHarnessTests: XCTestCase {
                 grid.activeWordPrefix = "great"
                 if case .space? = tap(0.7) {} else { XCTFail("\(layout) \(name)") }
                 XCTAssertEqual(tap(0.3), upper, "\(layout) \(name)")
+                grid.fieldTakesWords = false
+                XCTAssertEqual(tap(0.7), upper, "\(layout) \(name): a password")
+                grid.fieldTakesWords = true
+                guard upper == .delete else { continue }
+                // Several letters deleted in a row.
+                let finger = StillTouch(at: CGPoint(x: face.midX, y: face.midY))
+                grid.touchesBegan([finger], with: nil)
+                finger.lifted = true
+                grid.touchesEnded([finger], with: nil)
+                XCTAssertEqual(tap(0.7), upper, "\(layout) \(name): after a delete")
+            }
+            // On the built-in row space is beside what is under delete and shift, not under them.
+            let grid = layout.makeGrid()
+            grid.activeWordPrefix = "great"
+            for upper in [NativeKeyKind.delete, .shift] {
+                let face = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind == upper }?.visualFrame)
+                for x in stride(from: face.minX - 10, through: face.maxX + 10, by: 2) {
+                    let space = grid.renderedKeyFrames.contains {
+                        guard case .space = $0.kind else { return false }
+                        return $0.visualFrame.minX <= x && x <= $0.visualFrame.maxX
+                    }
+                    let point = CGPoint(x: x, y: face.maxY + 0.7 * grid.metrics.rowGap)
+                    if !space, case .space? = grid.resolvedKeyKind(at: point) { XCTFail("\(layout) \(upper) at \(point)") }
+                }
             }
         }
     }
@@ -427,6 +451,9 @@ final class SplitTypingHarnessTests: XCTestCase {
         XCTAssertEqual(typed { comma($0); $0.handleCharacterTap("5") }, "great,5")
         XCTAssertEqual(typed { comma($0); $0.beginDeletePress(); $0.endDeletePress(); $0.handleCharacterTap("h") }, "greath")
         XCTAssertEqual(typed { comma($0); $0.handleCharacterTap("h"); $0.handleCharacterTap("i") }, "great hi")
+        var names = FieldTraits()
+        names.autocapitalizationType = .words
+        XCTAssertEqual(typed(names) { comma($0); $0.handleCharacterTap("h"); $0.handleCharacterTap("i") }, "great Hi")
         var email = FieldTraits()
         email.keyboardType = .emailAddress
         XCTAssertEqual(typed(email) { comma($0); $0.handleCharacterTap("h") }, "great,h", "a list of addresses")

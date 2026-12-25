@@ -1184,6 +1184,7 @@ final class KeyboardViewController: UIInputViewController {
         gridView.keysConfig = viewModel.keys.gridConfiguration(emojiSearch: emojiPanel == .search) // keys
         // Privacy mode: no swipe typing (its decoder is a dictionary) in password / code / card fields.
         gridView.swipeTypingEnabled = !viewModel.isPrivacyMode
+        gridView.fieldTakesWords = viewModel.fieldTakesWords
         if emojiPanel == .search {
             // The letters type into the emoji search field: lowercase, blue checkmark return key (as iOS).
             gridView.shiftState = .lowercase
