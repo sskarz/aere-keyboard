@@ -36,6 +36,11 @@ final class SwipeComparisonUITests: XCTestCase {
         var intended: [String]
         /// 1 for a swipe, 0 for a one-letter word, which is tapped.
         var swiped: [Int]
+        /// Each word's length as recorded and as played, in seconds (0 for a tapped one).
+        var recorded: [Double]? = []
+        var played: [Double]? = []
+        /// When its first swipe began, for finding what else ran then.
+        var began: Date? = Date()
         /// The field after each word, so that a word changed later still shows as it first came.
         var after: [String]
         var final: String
@@ -132,7 +137,8 @@ final class SwipeComparisonUITests: XCTestCase {
             if Set(letters).count > 1 {
                 let count = min(swipe.x.count, swipe.y.count, swipe.t.count)
                 let points = (0..<count).map { board.point(swipe.x[$0], swipe.y[$0]) }
-                try RecordedTouch.play(points: points, times: swipe.t.prefix(count).map { $0 / 1000 })
+                typed.played?.append(try RecordedTouch.play(points: points, times: swipe.t.prefix(count).map { $0 / 1000 }))
+                typed.recorded?.append((swipe.t[count - 1] - swipe.t[0]) / 1000)
                 typed.swiped.append(1)
             } else {
                 // Two spaces in a row would type a full stop.
@@ -140,6 +146,8 @@ final class SwipeComparisonUITests: XCTestCase {
                 taps += letters.compactMap { board.letters[$0] } + [board.space]
                 for tap in taps { try RecordedTouch.play(points: [tap, tap], times: [0, 0.06]) }
                 typed.swiped.append(0)
+                typed.played?.append(0)
+                typed.recorded?.append(0)
                 tapped = true
             }
             before = settledText(app, changedFrom: before, untilSpace: tapped)
@@ -186,7 +194,7 @@ final class SwipeComparisonUITests: XCTestCase {
         let button = app.buttons["Clear Text"]
         // It may lie under the keyboard: move the page up, along its margin. It stays there for the next sentences.
         let page = app.scrollViews.containing(.any, identifier: "liveTestField").firstMatch
-        for _ in 0..<2 where page.exists && !(button.exists && button.isHittable) {
+        for _ in 0..<2 where page.exists && page.isHittable && !(button.exists && button.isHittable) {
             page.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.45))
                 .press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.25)),
                        withVelocity: .default, thenHoldForDuration: 0.1)
@@ -245,6 +253,12 @@ final class SwipeComparisonUITests: XCTestCase {
                           z: CGPoint(x: letters["w"]!.x + pitch / 2, y: letters["z"]!.y), space: space, letters: letters)
         print("SWIPE-COMPARE keys: pitch \(pitch), row \(row), q \(board.q) (its frame's middle \(letters["q"]!)), p \(board.p) (\(letters["p"]!))")
         RecordedTouch.orientation = try RecordedTouch.orientation(of: app)
+        // The unfolded Duo takes points as if its display were higher than wide, whatever the orientation says (seen on film).
+        let window = app.windows.firstMatch.frame
+        RecordedTouch.turnedWidth = KeyboardTestConfiguration.current == .duoUnfolded && window.width > window.height ? window.width : nil
+        XCTAssertTrue(RecordedTouch.turnedWidth == nil || RecordedTouch.orientation == .landscapeLeft, "the other way round")
+        RecordedTouch.display = try RecordedTouch.display(of: app)
+        print("SWIPE-COMPARE display \(RecordedTouch.display), orientation \(RecordedTouch.orientation.rawValue), window \(app.windows.firstMatch.frame)")
         return (app, board)
     }
 }
@@ -254,7 +268,7 @@ private enum RecordedTouch {
     private typealias InitTouch = @convention(c) (AnyObject, Selector, CGPoint, TimeInterval) -> Unmanaged<NSObject>?
     private typealias Move = @convention(c) (AnyObject, Selector, CGPoint, TimeInterval) -> Void
     private typealias Lift = @convention(c) (AnyObject, Selector, TimeInterval) -> Void
-    private typealias InitRecord = @convention(c) (AnyObject, Selector, NSString, Int) -> Unmanaged<NSObject>?
+    private typealias InitRecord = @convention(c) (AnyObject, Selector, NSString, Int, Int) -> Unmanaged<NSObject>?
     private typealias Add = @convention(c) (AnyObject, Selector, AnyObject) -> Void
     private typealias Synthesize = @convention(c) (AnyObject, Selector, AutoreleasingUnsafeMutablePointer<NSError?>) -> Bool
 
@@ -281,6 +295,19 @@ private enum RecordedTouch {
     /// The app's, which the points are measured in.
     static var orientation = UIInterfaceOrientation.portrait
 
+    /// The window's width where points must be turned by a quarter first.
+    static var turnedWidth: CGFloat?
+
+    /// The display the app is on: the unfolded Duo has two, and a touch that names none goes to the closed one's.
+    static var display = 0
+
+    static func display(of app: XCUIApplication) throws -> Int {
+        typealias Get = @convention(c) (AnyObject, Selector) -> Int
+        guard let window = try app.windows.firstMatch.snapshot() as? NSObject else { throw Unavailable(description: "no snapshot") }
+        let (get, name) = try method(window, "displayID", as: Get.self)
+        return get(window, name)
+    }
+
     /// Which way up the app is drawn: XCUITest knows, but doesn't say so publicly.
     static func orientation(of app: XCUIApplication) throws -> UIInterfaceOrientation {
         typealias Get = @convention(c) (AnyObject, Selector) -> Int
@@ -291,11 +318,14 @@ private enum RecordedTouch {
         return orientation
     }
 
-    /// The same path at the same speed, in even steps no closer than a display frame: points closer together get lost on the
-    /// way to the app, and with them most of the swipe (some phones recorded every 8 ms).
+    /// Seconds from one point to the next. 8 ms lost most of a swipe on the way to the app. 17 ms, a little over a display
+    /// frame, took two frames a point, so that everything played at half speed: `played` shows it. TEST_RUNNER_SWIPE_STEP (ms).
+    static let step = (ProcessInfo.processInfo.environment["SWIPE_STEP"].flatMap(Double.init) ?? 16.5) / 1000
+
+    /// The same path at the same speed, in even steps.
     static func spaced(_ points: [CGPoint], _ times: [TimeInterval]) -> ([CGPoint], [TimeInterval]) {
         let length = times.last! - times[0]
-        let steps = max(1, Int(length / 0.017))
+        let steps = max(1, Int((length / step).rounded()))
         var out: [CGPoint] = [], at: [TimeInterval] = []
         var i = 0
         for step in 0...steps {
@@ -310,10 +340,13 @@ private enum RecordedTouch {
         return (out, at)
     }
 
-    /// Blocks until the finger has lifted.
-    static func play(points recorded: [CGPoint], times recordedTimes: [TimeInterval]) throws {
-        guard recorded.count >= 2, recorded.count == recordedTimes.count else { return }
-        let (points, times) = spaced(recorded, recordedTimes)
+    /// Blocks until the finger has lifted, and says how long that took: the recording's length and a fixed quarter of a second
+    /// or so, if it played at its speed.
+    @discardableResult
+    static func play(points recorded: [CGPoint], times recordedTimes: [TimeInterval]) throws -> TimeInterval {
+        guard recorded.count >= 2, recorded.count == recordedTimes.count else { return 0 }
+        var (points, times) = spaced(recorded, recordedTimes)
+        if let width = turnedWidth { points = points.map { CGPoint(x: $0.y, y: width - $0.x) } }
         // An init takes over what alloc returned and hands back an owned object.
         let blankPath = try allocate("XCPointerEventPath")
         let (initTouch, initTouchName) = try method(blankPath, "initForTouchAtPoint:offset:", as: InitTouch.self)
@@ -330,16 +363,18 @@ private enum RecordedTouch {
         lift(path, liftName, now + 0.008)
 
         let blankRecord = try allocate("XCSynthesizedEventRecord")
-        let (initRecord, initRecordName) = try method(blankRecord, "initWithName:interfaceOrientation:", as: InitRecord.self)
-        guard let record = initRecord(blankRecord, initRecordName, "Recorded swipe", orientation.rawValue)?.takeRetainedValue() else {
+        let (initRecord, initRecordName) = try method(blankRecord, "initWithName:displayID:interfaceOrientation:", as: InitRecord.self)
+        guard let record = initRecord(blankRecord, initRecordName, "Recorded swipe", display, orientation.rawValue)?.takeRetainedValue() else {
             throw Unavailable(description: "no event record")
         }
         let (add, addName) = try method(record, "addPointerEventPath:", as: Add.self)
         add(record, addName, path)
         let (synthesize, synthesizeName) = try method(record, "synthesizeWithError:", as: Synthesize.self)
         var error: NSError?
+        let began = Date()
         guard synthesize(record, synthesizeName, &error) else {
             throw error ?? NSError(domain: "RecordedTouch", code: 1, userInfo: [NSLocalizedDescriptionKey: "the touch wasn't sent"])
         }
+        return Date().timeIntervalSince(began)
     }
 }

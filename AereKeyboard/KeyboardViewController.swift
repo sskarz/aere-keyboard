@@ -1044,6 +1044,11 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         gridView.onTimedSwipeCompleted = { [weak self] path, times, keyPositions, keyWidth in
+            // The whole swipe as it arrived (Debug builds, trace switched on): x,y in points and ms since the finger came down.
+            if TouchTelemetry.shared.isEnabled, let first = times.first, let last = times.last {
+                let points = zip(path, times).map { String(format: "%.1f,%.1f,%.1f", $0.x, $0.y, ($1 - first) * 1000) }
+                TouchTelemetry.shared.record("SW path key=\(String(format: "%.2f", keyWidth)) late=\(TouchTelemetry.ms(CACurrentMediaTime() - last)) \(points.joined(separator: ";"))")
+            }
             self?.viewModel.handleSwipe(path: path, times: times.isEmpty ? nil : times,
                                         keyPositions: keyPositions, keyWidth: keyWidth)
         }
