@@ -40,6 +40,9 @@ final class FieldRoleTests: XCTestCase {
     func testAMessageBoxLabelledAsACodeFieldIsAnOrdinaryField() {
         XCTAssertEqual(FieldTraits(textContentType: .oneTimeCode).role, .standard)
         XCTAssertEqual(FieldTraits(returnKeyType: .send, textContentType: .oneTimeCode).role, .standard)
+        for appearance in [UIKeyboardAppearance.light, .dark] { // an app that turns autocorrect on itself
+            XCTAssertEqual(FieldTraits(autocorrectionType: .yes, textContentType: .oneTimeCode, keyboardAppearance: appearance).role, .standard)
+        }
     }
 
     func testRealCodeFieldsStayCodeFields() {
@@ -52,9 +55,10 @@ final class FieldRoleTests: XCTestCase {
         for key in [UIReturnKeyType.done, .next, .continue, .go] {
             XCTAssertEqual(FieldTraits(returnKeyType: key, textContentType: .oneTimeCode).role, .oneTimeCode, "return \(key.rawValue)")
         }
-        for autocorrect in [UITextAutocorrectionType.no, .yes] { // a page's field always has one of these
+        for autocorrect in [UITextAutocorrectionType.no, .yes] { // a web page's: one of these, and no light or dark keyboard
             XCTAssertEqual(FieldTraits(autocorrectionType: autocorrect, textContentType: .oneTimeCode).role, .oneTimeCode)
         }
+        XCTAssertEqual(FieldTraits(autocorrectionType: .no, textContentType: .oneTimeCode, keyboardAppearance: .light).role, .oneTimeCode)
         XCTAssertEqual(FieldTraits(isSecureTextEntry: true, textContentType: .oneTimeCode).role, .oneTimeCode)
     }
 
