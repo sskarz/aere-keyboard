@@ -190,7 +190,7 @@ test).
 Apple's keyboard and ours on the same device, and `score_replay.py` compares them with confidence intervals. XCUITest can only
 draw straight lines, so the test calls the private event classes beneath it (UI test target only). **Not validated yet, so there
 is no result:** on 2026-12-24 the swipes turned out to play at half speed (points 17 ms apart took two display frames each).
-Points are now 16.5 ms apart. A run counts once Aere's touch trace shows that swipes arrive as long as they were recorded.
+Points are now 33 ms apart. A run counts once Aere's touch trace shows that swipes arrive as long as they were recorded.
 
 **The data's limits.** Everyone in the recordings swiped English on a one-piece QWERTY phone keyboard. The unfolded Duo is tested
 with the same paths laid over its size, and with our synthetic finger. French, German, Spanish and Portuguese have only the

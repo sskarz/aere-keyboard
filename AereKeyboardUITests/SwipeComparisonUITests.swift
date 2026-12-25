@@ -18,7 +18,7 @@ import XCTest
 /// them (`RecordedTouch`). They are private to XCTest, and only this test target uses them.
 ///
 /// Not validated yet: that a swipe arrives at the speed it was recorded. Until 2026-12-24 points 17 ms apart played at half
-/// speed; now they are 16.5 ms apart. Each word's recorded and played time is written out, and with the touch trace on, Aere's
+/// speed; now they are 33 ms apart. Each word's recorded and played time is written out, and with the touch trace on, Aere's
 /// keyboard writes down every swipe as it came in ("SW path").
 final class SwipeComparisonUITests: XCTestCase {
     private struct Swipe: Decodable {
@@ -330,9 +330,10 @@ enum RecordedTouch {
         return orientation
     }
 
-    /// Seconds from one point to the next. 8 ms lost most of a swipe on the way to the app. 17 ms, a little over a display
-    /// frame, took two frames a point, so that everything played at half speed: `played` shows it. TEST_RUNNER_SWIPE_STEP (ms).
-    static let step = (ProcessInfo.processInfo.environment["SWIPE_STEP"].flatMap(Double.init) ?? 16.5) / 1000
+    /// Seconds from one point to the next: just under two display frames, which iOS fills in. A step takes whole frames, rounded
+    /// up, so 17 ms played at half speed; one of a single frame or less (8, 16.5 ms) loses the points in between.
+    /// TEST_RUNNER_SWIPE_STEP (ms) sets another.
+    static let step = (ProcessInfo.processInfo.environment["SWIPE_STEP"].flatMap(Double.init) ?? 33) / 1000
 
     /// The same path at the same speed, in even steps.
     static func spaced(_ points: [CGPoint], _ times: [TimeInterval]) -> ([CGPoint], [TimeInterval]) {
