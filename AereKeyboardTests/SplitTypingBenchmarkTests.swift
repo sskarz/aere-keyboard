@@ -12,6 +12,8 @@ import XCTest
 /// Every row starts with `SPLIT `. Switches, each with `TEST_RUNNER_` in front:
 /// - `SPLIT_SEEDS=23,24,25` (default 23), `SPLIT_DEV=100` (how many dev400 sentences), `SPLIT_LAYOUTS=duo-open-landscape`
 ///   and `SPLIT_THUMBS=real` (name prefixes, separated by commas).
+/// - `SPLIT_TYPES_ON=1`: thumbs that never pause, so an emoji tap that was a space is always caught (`emojiWait`). Without
+///   it none is. Real typing lies between.
 /// - `SPLIT_KEY_SET=test`: the deliberate taps after held-out sentences instead of dev400's.
 /// - `SPLIT_SAVE=<file>` stores every sentence's wrong words. `SPLIT_BASE=<file>` compares with a stored run, sentence by
 ///   sentence: the same thumbs come down at the same points in both, so the difference is known far better than either
@@ -67,6 +69,8 @@ final class SplitTypingBenchmark: XCTestCase {
     // MARK: - Wrong words, spaces and lost taps
 
     private var seeds: [UInt64] { (environment["SPLIT_SEEDS"] ?? "23").split(separator: ",").compactMap { UInt64($0) } }
+
+    private var typesOn: Bool { environment["SPLIT_TYPES_ON"] != nil }
 
     private func requireOptIn() throws {
         guard environment["SPLIT_BENCH"] != nil else { throw XCTSkip("set TEST_RUNNER_SPLIT_BENCH=1") }
@@ -124,8 +128,8 @@ final class SplitTypingBenchmark: XCTestCase {
                 let typed = TypingReplayTests.words(record["out"] as? String ?? "")
                 out.append((reference.count, TypingReplayTests.editDistance(typed, reference), derailed))
                 derailed = false
-            }, placeTap: thumb.placement(on: layout, person: person, seed: seed), onTap: { tap in
-                if tap.kind == .emoji { derailed = true }
+            }, placeTap: thumb.placement(on: layout, person: person, seed: seed), typesOn: typesOn, onTap: { tap in
+                if tap.derailed { derailed = true }
                 tally.add(tap, channel: channel)
             })
         }
@@ -333,8 +337,63 @@ final class SplitTypingHarnessTests: XCTestCase {
         }
     }
 
+    /// Split, mid-word: emoji waits a moment. Typing that goes on makes the tap the space it was meant to be, whether the
+    /// thumb had lifted or not; a pause or a second tap opens emoji; a correction drops it.
+    func testAnEmojiTapMidWordWaitsForTypingToGoOn() async throws {
+        for layout in [KeyboardTestLayout.duoOpenLandscapeSplit, .duoOpenPortraitSplit, .duoOpenLandscapeFull, .duoClosed] {
+            let grid = layout.makeGrid { $0.showEmojiKey = true }
+            var did: [String] = []
+            grid.onCharacterCommit = { text, _ in did.append(text.lowercased()) }
+            grid.onSpaceTap = { did.append("space") }
+            grid.onDeletePressBegan = { did.append("delete") }
+            grid.onEmojiKeyTap = { did.append("emoji") }
+            func middle(_ kind: NativeKeyKind) throws -> CGPoint {
+                let face = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind == kind }?.visualFrame, "\(layout) \(kind)")
+                return CGPoint(x: face.midX, y: face.midY)
+            }
+            let emoji = try middle(.emoji), delete = try middle(.delete)
+            let h = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind.letter == "h" }?.visualFrame)
+            func tap(_ point: CGPoint) {
+                let finger = StillTouch(at: point)
+                grid.touchesBegan([finger], with: nil)
+                finger.lifted = true
+                grid.touchesEnded([finger], with: nil)
+            }
+            func result(_ body: () -> Void) -> [String] { did = []; body(); return did }
+            let letter = CGPoint(x: h.midX, y: h.midY)
+
+            XCTAssertEqual(result { tap(emoji) }, ["emoji"], "\(layout): nothing typed yet")
+            grid.activeWordPrefix = "great"
+            guard layout.isSplit else {
+                XCTAssertEqual(result { tap(emoji) }, ["emoji"], "\(layout): only split waits")
+                continue
+            }
+            XCTAssertEqual(result { tap(emoji); tap(letter) }, ["space", "h"], layout.name)
+            XCTAssertEqual(result {
+                let thumb = StillTouch(at: emoji), other = StillTouch(at: letter)
+                grid.touchesBegan([thumb], with: nil)
+                grid.touchesBegan([other], with: nil)
+                thumb.lifted = true
+                other.lifted = true
+                grid.touchesEnded([thumb], with: nil)
+                grid.touchesEnded([other], with: nil)
+            }, ["space", "h"], "\(layout): both down at once")
+            XCTAssertEqual(result { tap(emoji); tap(emoji) }, ["emoji"], layout.name)
+            XCTAssertEqual(result { tap(emoji); tap(delete) }, ["delete"], layout.name)
+            XCTAssertEqual(result { tap(emoji); grid.cancelAllTouches() }, [], layout.name)
+            tap(emoji)
+            XCTAssertEqual(did, [], layout.name)
+            try await Task.sleep(for: .seconds(NativeKeyboardGridView.emojiWait + 0.3))
+            XCTAssertEqual(did, ["emoji"], "\(layout): a pause opens emoji, once")
+        }
+    }
+
     /// The benchmark asks the grid which key a point is (`resolvedKeyKind`). A real touch there must do the same.
     func testATouchDoesWhatTheGridSays() {
+        // An emoji tap that waits for typing to go on has its own test below.
+        let wait = NativeKeyboardGridView.emojiWait
+        NativeKeyboardGridView.emojiWait = 0
+        defer { NativeKeyboardGridView.emojiWait = wait }
         for layout in [KeyboardTestLayout.duoOpenLandscapeSplit, .duoOpenPortraitSplit] {
             let bench = DeliberateTaps(layout, sentences: SplitCorpus.dev(100), contexts: 8)
             for state in DeliberateTaps.State.allCases {

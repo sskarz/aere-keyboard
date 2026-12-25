@@ -33,6 +33,7 @@ The first two rows are `testRealisticLiveEveryLayout`, seeds 23–30 (6,976 word
 | Change | Where | Rule |
 |---|---|---|
 | Space beside a small key | `splitSpaceBesideKey` | Mid-word, a tap on the inner end of the emoji, globe or 123 key beside a space half is a space. Up to 0.2 of the key's width, times how likely the word is over. |
+| Emoji waits a beat | `emojiMayBeSpace`, `emojiWait` | Mid-word, a quick tap on the emoji key beside a space half opens emoji 0.3 s after the lift. If a letter, shift or 123 is hit before that, or while the thumb is still down, it was a space. A second tap on emoji opens it at once; space, delete or return drops it. |
 | Into the channel | `splitChannelReach` | Letters and the space halves reach 16 pt past their area (was 4). The middle still types nothing. |
 | Shift's top edge | `shiftEdgeBand` | Mid-word, the top 0.12 rows are weighed against the letter above. |
 | Vertical spread | `splitTapSpreadY` | 26 pt in both orientations (was 0.38 rows: 19.7 and 22.7 pt). |
@@ -46,6 +47,25 @@ needs a word in progress. After a space, or in an empty field, emoji is as befor
 91%. Taps in the middle of any key are always that key (`testATapInTheMiddleOfAKeyIsAlwaysThatKey`).
 
 A reach of 0.3 saved little more (landscape, 30 pt short: 2.52% against 2.66%) and took emoji after a word down to 73%.
+
+### Either thumb
+
+It must not matter which thumb types the spaces (owner, 24 Dec 2026). The left one lands beside the emoji key, so it was
+the weak one, and after the first round of changes all that was left of the difference was sentences lost to emoji. That
+is what the wait is for. Held-out sentences, `real` thumbs:
+
+| Wrong words | Right | Left, 10 pt short | Left, 30 pt short |
+|---|---|---|---|
+| Landscape, typing always goes on within the wait | 1.75% | 1.74% | 1.79% |
+| Landscape, never | 1.75% | 1.99% | 2.66% |
+| Portrait, always | 0.99% | 0.96% | 1.06% |
+| Portrait, never | 0.99% | 1.19% | 2.94% |
+
+Real typing lies between the two (`SPLIT_TYPES_ON=1` and without it); how often people go on within 0.3 s of lifting the
+thumb hasn't been measured here. The tables in §0 are the "never" rows. The price is that emoji opens 0.3 s later when it is
+tapped right after a letter; after a space it opens at once.
+
+This is not the timer `autocorrect-before-send.md` rules out: text only ever changes on a key tap.
 
 ## 3. Tried and left out
 
@@ -74,4 +94,4 @@ early and made landscape worse than before (5.4%); `testUnlikelyLettersAreStillC
 
 ## 5. Not checked
 
-A real iPhone Duo; which thumb people use for space on it; the languages other than English, which share the rules.
+A real iPhone Duo; how fast people go on after a space on it; the languages other than English, which share the rules.

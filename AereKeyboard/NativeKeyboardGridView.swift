@@ -456,7 +456,18 @@ final class NativeKeyboardGridView: UIView {
         }
     }
 
+    /// A quick tap on the split keyboard's emoji key, mid-word, that hasn't opened emoji yet.
+    private struct WaitingEmoji {
+        let startPoint: CGPoint
+        let keyIndex: Int
+        let open: DispatchWorkItem
+    }
+    private var waitingEmoji: WaitingEmoji?
+    /// How long it waits for typing to go on (seconds from the lift). docs/research/split-typing.md.
+    nonisolated(unsafe) static var emojiWait: TimeInterval = 0.3
+
     func cancelAllTouches() {
+        forgetWaitingEmoji()
         let existing = activeTouches
         activeTouches.removeAll()
         popupOwnerTouch = nil
@@ -1798,11 +1809,19 @@ final class NativeKeyboardGridView: UIView {
         let reach = key.width * Self.splitSpaceReach * CGFloat(endProb)
         return keyItems.firstIndex { item in
             guard case .space = item.kind else { return false }
-            let space = item.visualFrame
-            if abs(space.minX - key.maxX - metrics.keyGap) < 1 { return point.x > key.maxX - reach }
-            if abs(key.minX - space.maxX - metrics.keyGap) < 1 { return point.x < key.minX + reach }
-            return false
+            switch splitGap(from: key, to: item.visualFrame) {
+            case .maxXEdge: return point.x > key.maxX - reach
+            case .minXEdge: return point.x < key.minX + reach
+            default: return false
+            }
         }
+    }
+
+    /// The side of `key` that `space` stands right beside, if it does.
+    private func splitGap(from key: CGRect, to space: CGRect) -> CGRectEdge? {
+        if abs(space.minX - key.maxX - metrics.keyGap) < 1 { return .maxXEdge }
+        if abs(key.minX - space.maxX - metrics.keyGap) < 1 { return .minXEdge }
+        return nil
     }
 
     /// How far into the key beside it a split space half reaches when the word is surely over (share of that key's width).
@@ -2167,6 +2186,8 @@ final class NativeKeyboardGridView: UIView {
             let point = touch.location(in: self)
             let touchID = ObjectIdentifier(touch)
 
+            if waitingEmoji != nil, settleWaitingEmoji(before: point) { return }
+
             // 1. ROLLOVER: commit every earlier uncommitted touch (strict chronological order) BEFORE
             //    hit-testing this one. Otherwise the seam bias below runs against a word prefix that is
             //    missing the still-held previous letter, i.e. it biases against the wrong prefix.
@@ -2510,7 +2531,11 @@ final class NativeKeyboardGridView: UIView {
                 if liftTypesKey(state, at: point) { onMicTap?() }
 
             case .emoji: // EMOJI
-                onEmojiKeyTap?()
+                if touch.timestamp - state.beganTimestamp < Self.emojiWait, emojiMayBeSpace(state.keyIndex) {
+                    waitToOpenEmoji(state)
+                } else {
+                    onEmojiKeyTap?()
+                }
 
             case .space:
                 if state.isTrackpadActive {
@@ -2858,10 +2883,76 @@ final class NativeKeyboardGridView: UIView {
                 }
                 commitSpace(startPoint: otherState.startPoint)
 
+            case .emoji where emojiMayBeSpace(otherState.keyIndex):
+                // Still down as the next key is hit: nobody opens emoji that way (see `waitingEmoji`).
+                otherState.hasCommitted = true
+                activeTouches[otherID] = otherState
+                if otherState.keyIndex < keyViews.count {
+                    keyViews[otherState.keyIndex].setPressed(false)
+                }
+                commitSpace(startPoint: otherState.startPoint)
+
             default:
                 break
             }
         }
+    }
+
+    // MARK: Split: an emoji tap that was a space
+
+    /// Whether a quick tap on the emoji key at `index` waits a moment before it opens: split, a word in progress, and the
+    /// key right beside a space half.
+    private func emojiMayBeSpace(_ index: Int) -> Bool {
+        guard isSplitActive, page == .letters, !activeWordPrefix.isEmpty, index < keyItems.count,
+              case .emoji = keyItems[index].kind else { return false }
+        return keyItems.contains { item in
+            guard case .space = item.kind else { return false }
+            return splitGap(from: keyItems[index].visualFrame, to: item.visualFrame) != nil
+        }
+    }
+
+    /// The same for a tap at `point` (the typing replay asks).
+    func emojiMayBeSpace(at point: CGPoint) -> Bool {
+        hitTestKeyIndex(at: point).map { emojiMayBeSpace($0) } ?? false
+    }
+
+    /// Holds a quick emoji tap back for `emojiWait`: a thumb that missed the space bar goes straight on typing.
+    private func waitToOpenEmoji(_ state: ActiveTouch) {
+        let index = state.keyIndex
+        let open = DispatchWorkItem { [weak self] in
+            guard let self, self.forgetWaitingEmoji() != nil else { return }
+            self.onEmojiKeyTap?()
+        }
+        waitingEmoji = WaitingEmoji(startPoint: state.startPoint, keyIndex: index, open: open)
+        if index < keyViews.count { keyViews[index].setPressed(true) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.emojiWait, execute: open)
+    }
+
+    /// The next finger came down at `point` while an emoji tap waits. Going on with a letter (or shift or 123 before
+    /// one) makes it the space it was meant to be; space, delete or return, a correction, drops it; the emoji key again
+    /// opens emoji, and then that touch is used up (true).
+    private func settleWaitingEmoji(before point: CGPoint) -> Bool {
+        guard let index = hitTestKeyIndex(at: point), index < keyItems.count,
+              let waiting = forgetWaitingEmoji() else { return false }
+        switch keyItems[index].kind {
+        case .character, .shift, .pageToggle:
+            commitSpace(startPoint: waiting.startPoint)
+        case .emoji:
+            onEmojiKeyTap?()
+            return true
+        default:
+            break
+        }
+        return false
+    }
+
+    @discardableResult
+    private func forgetWaitingEmoji() -> WaitingEmoji? {
+        guard let waiting = waitingEmoji else { return nil }
+        waitingEmoji = nil
+        waiting.open.cancel()
+        if waiting.keyIndex < keyViews.count { keyViews[waiting.keyIndex].setPressed(false) }
+        return waiting
     }
 
     private func beginTrackpadVisuals(activeSpaceIndex: Int) {

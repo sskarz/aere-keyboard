@@ -1086,11 +1086,13 @@ extension TypingReplayTests {
     /// `layout`: any other keyboard of the matrix. The split ones have no "." key, so their sentences need to be letters.
     /// `spaceAim`: which half of a split space bar the thumbs go for (`SpaceAim`). It changes no random draw, so runs with
     /// either aim have the same scatter on every tap.
+    /// `typesOn`: the next tap always comes within `NativeKeyboardGridView.emojiWait`, so an emoji key that waits becomes
+    /// a space. Without it every pause is longer than that. Real typing lies between.
     /// `placeTap` replaces `thumb`'s and `spaceAim`'s idea of where letters and spaces land (`SplitTypingBenchmark`); `onTap`
     /// sees every tap with the key it resolved to.
     func replayLive(_ sentences: [String], seed: UInt64, thumb: ThumbModel = ThumbModel(), set: String = "",
                     layout: KeyboardTestLayout = .duoClosed, spaceAim: SpaceAim = .leftHalf, hostLag: Int = 0, records: (([String: Any]) -> Void)? = nil,
-                    placeTap: TapPlacement? = nil, onTap: ((ReplayedTap) -> Void)? = nil,
+                    placeTap: TapPlacement? = nil, typesOn: Bool = false, onTap: ((ReplayedTap) -> Void)? = nil,
                     wordHook: ((_ sentence: Int, _ word: Int, _ typed: String, _ taps: [[Character: Double]]) -> Void)? = nil) throws -> Result {
         let savedLearned = AppGroupConfig.learnedWords
         let savedLearn = AppGroupConfig.learnTouchOffsetsEnabled
@@ -1215,6 +1217,9 @@ extension TypingReplayTests {
                 case .shift?: vm.handleShiftTap(); stats.shifts += 1
                 case .pageToggle?: vm.toggleNumberPage(); stats.pageSwitches += 1
                 case .symbolToggle?: vm.toggleSymbolPage(); stats.pageSwitches += 1
+                case .emoji? where typesOn && grid.emojiMayBeSpace(at: p):
+                    vm.recordSpaceTapGeometry(grid.letterLogLikelihoods(at: p))
+                    vm.handleSpaceTap(); wordTaps.removeAll()
                 case .emoji?: derailed = true; stats.derails += 1; lost.append(tapCount)
                 default: stats.lostTaps += 1; lost.append(tapCount) // globe, mic, or nothing there
                 }
