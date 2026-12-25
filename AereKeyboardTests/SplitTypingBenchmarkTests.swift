@@ -373,7 +373,7 @@ struct SplitThumb {
     @MainActor
     func placement(on layout: KeyboardTestLayout, person: Int = 0, seed: UInt64 = 0) -> TapPlacement {
         let pitch = Double(layout.metrics.keyPitch), middle = layout.width / 2
-        let shiftRow = TypingReplayTests.makeLiveGrid(layout).renderedKeyFrames.first { $0.kind == .shift }?.visualFrame.midY ?? 0
+        let shiftRow = reaches ? TypingReplayTests.makeLiveGrid(layout).renderedKeyFrames.first { $0.kind == .shift }?.visualFrame.midY ?? 0 : 0
         var own = SeededRandom(seed: (seed &+ 1) &* 7919 &+ UInt64(person))
         let ownX = own.gaussian() * hand.people, ownY = own.gaussian() * hand.people
         return { [self] key, faces, last, rng in
