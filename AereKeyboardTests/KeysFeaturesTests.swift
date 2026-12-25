@@ -287,6 +287,7 @@ final class KeysFeaturesTests: XCTestCase {
             AppGroupConfig.keyboardLanguages = KeyboardLanguageSettings(enabled: enabled)
             AppGroupConfig.slideToTypeEnabled = slideToType
             place("")
+            vm.shareDictationState() // a test before this one may have left it on, and then nothing loads
             vm.keys.prepareSwipeNetwork()
             SwipeDecoder.queue.sync {}
             return SwipeNetwork.shared.loadState == .loaded

@@ -19,21 +19,24 @@ final class SwipeSpacingTests: XCTestCase {
     }
 
     /// A fresh field and keyboard.
-    private func start(_ existing: KeyboardViewModel? = nil, autocapitalization: UITextAutocapitalizationType = .none) {
+    private func start(_ existing: KeyboardViewModel? = nil, autocapitalization: UITextAutocapitalizationType = .none,
+                       autocorrection: UITextAutocorrectionType = .default, saysNilWhenEmpty: Bool = false) {
         doc = LaggingDocument()
+        doc.saysNilWhenEmpty = saysNilWhenEmpty
         vm = existing ?? KeyboardViewModel()
         vm.usePersonalLanguage(PersonalLanguage(defaults: nil))
         vm.insertTextHandler = { [weak doc] in doc?.insert($0) }
         vm.deleteBackwardHandler = { [weak doc] in doc?.deleteBackward() }
         vm.adjustTextPositionHandler = { [weak doc] in doc?.adjustCursor(by: $0) }
-        vm.documentContextBeforeInputProvider = { [weak doc] in doc?.hostBefore }
+        vm.documentContextBeforeInputProvider = { [weak doc] in doc?.reportedBefore }
         vm.documentContextAfterInputProvider = { [weak doc] in doc?.after }
         vm.hasTextProvider = { [weak doc] in !(doc?.fullText.isEmpty ?? true) }
-        appear(autocapitalization: autocapitalization)
+        appear(autocapitalization: autocapitalization, autocorrection: autocorrection)
     }
 
-    private func appear(autocapitalization: UITextAutocapitalizationType = .none) {
-        vm.refreshState(hasFullAccess: false, needsInputModeSwitchKey: false, traits: FieldTraits(autocapitalizationType: autocapitalization))
+    private func appear(autocapitalization: UITextAutocapitalizationType = .none, autocorrection: UITextAutocorrectionType = .default) {
+        vm.refreshState(hasFullAccess: false, needsInputModeSwitchKey: false,
+                        traits: FieldTraits(autocorrectionType: autocorrection, autocapitalizationType: autocapitalization))
     }
 
     override func tearDown() async throws {
@@ -207,6 +210,65 @@ final class SwipeSpacingTests: XCTestCase {
         }
     }
 
+    /// Straight quotes open and close: only where a word can start is it an opening one.
+    func testAClosingQuoteBeforeASwipeGetsASpace() {
+        for quote in ["\"", "'"] {
+            for (before, text) in [("say \(quote)hello\(quote)", "say \(quote)hello\(quote) cat"), ("say \(quote)", "say \(quote)cat"),
+                                   ("(\(quote)", "(\(quote)cat")] {
+                start()
+                doc.reset(before: before)
+                appear()
+                vm.commitSwipe(words: ["cat"])
+                XCTAssertEqual(doc.before, text)
+            }
+        }
+    }
+
+    func testWithTwoLanguagesATypedWordIsCorrectedToo() {
+        let languages = AppGroupConfig.keyboardLanguages
+        defer { AppGroupConfig.keyboardLanguages = languages }
+        AppGroupConfig.keyboardLanguages = KeyboardLanguageSettings(enabled: [.english, .spanish], bilingualTyping: true)
+        start()
+        typeLetters("teh")
+        vm.commitSwipe(words: ["cat"])
+        XCTAssertEqual(doc.before, "the cat")
+    }
+
+    /// French "l'" is not a closing quote.
+    func testAFrenchElisionStaysAgainstTheSwipedWord() {
+        let languages = AppGroupConfig.keyboardLanguages
+        defer { AppGroupConfig.keyboardLanguages = languages }
+        AppGroupConfig.keyboardLanguages = KeyboardLanguageSettings(enabled: [.french])
+        for apostrophe in ["'", "’"] {
+            start()
+            typeLetters("l" + apostrophe)
+            vm.commitSwipe(words: ["homme"])
+            XCTAssertEqual(doc.before, "l" + apostrophe + "homme")
+        }
+    }
+
+    // MARK: Capitals
+
+    /// The space a swipe adds can start a sentence, or a word in a field where each has a capital.
+    func testTheCapitalComesWithTheSpaceTheSwipeAdds() {
+        var now: CFTimeInterval = 100
+        func text(_ typed: String, _ field: UITextAutocapitalizationType, shiftTaps: Int = 0, word: String) -> String {
+            start(autocapitalization: field)
+            vm.shiftClock = { now }
+            typeLetters(typed)
+            for _ in 0..<shiftTaps { now += 1; vm.handleShiftTap() }
+            vm.commitSwipe(words: [word])
+            return doc.before
+        }
+        XCTAssertEqual(text("hello.", .sentences, word: "there"), "hello. There")
+        XCTAssertEqual(text("New", .words, word: "york"), "New York")
+        XCTAssertEqual(text("teh", .words, word: "cat"), "the Cat", "after a correction too")
+        XCTAssertEqual(text("hello", .sentences, word: "there"), "hello there")
+        XCTAssertEqual(text("hello", .sentences, shiftTaps: 1, word: "there"), "hello There", "a tapped shift stays")
+        XCTAssertEqual(text("hello.", .sentences, shiftTaps: 2, word: "there"), "hello. there", "also when it was tapped off")
+        XCTAssertEqual(text("hello.", .none, word: "there"), "hello. there")
+    }
+
     func testASwipeInsideAWordCorrectsNothing() {
         typeLetters("teh")
         doc.adjustCursor(by: -1)
@@ -231,7 +293,11 @@ final class SwipeSpacingTests: XCTestCase {
     // MARK: An app that shows the text late
 
     func testSpacingAndBackspaceWhenTheAppIsBehind() {
-        start(autocapitalization: .sentences)
+        for saysNil in [false, true] { checkSpacingAndBackspaceWhenTheAppIsBehind(saysNilWhenEmpty: saysNil) }
+    }
+
+    private func checkSpacingAndBackspaceWhenTheAppIsBehind(saysNilWhenEmpty: Bool) {
+        start(autocapitalization: .sentences, saysNilWhenEmpty: saysNilWhenEmpty)
         doc.keystrokeLag = 1
         vm.commitSwipe(words: ["hello"])
         XCTAssertEqual(vm.shiftState, .lowercase, "the field isn't empty any more, whatever the app shows")
@@ -246,11 +312,50 @@ final class SwipeSpacingTests: XCTestCase {
     }
 
     func testAMistypedWordIsCorrectedWhenTheAppIsBehind() {
-        doc.keystrokeLag = 1
-        for ch in "teh" { typeLetters(String(ch)); doc.keystrokeDone() }
-        XCTAssertEqual(doc.hostBefore, "te")
+        for (lag, shown) in [(1, "te"), (5, "")] {
+            start(saysNilWhenEmpty: true)
+            doc.keystrokeLag = lag
+            for ch in "teh" { typeLetters(String(ch)); doc.keystrokeDone() }
+            XCTAssertEqual(doc.hostBefore, shown)
+            vm.commitSwipe(words: ["cat"])
+            XCTAssertEqual(doc.before, "the cat")
+        }
+    }
+
+    /// Right after the cursor moved nothing is known but what the app shows, and the tapped letters.
+    func testLettersTheAppDoesntShowYetAfterACursorMove() {
+        doc.reset(before: "hello ")
+        appear()
+        vm.moveCursor(by: -1)
+        vm.moveCursor(by: 1)
+        doc.opLag = 3
+        typeLetters("teh")
+        XCTAssertEqual(doc.hostBefore, "hello ")
         vm.commitSwipe(words: ["cat"])
-        XCTAssertEqual(doc.before, "the cat")
+        XCTAssertEqual(doc.before, "hello the cat")
+    }
+
+    /// Some apps never show their text. After a pause the word still being typed is not taken for an edit made there.
+    func testAnAppThatNeverShowsItsText() async throws {
+        start(saysNilWhenEmpty: true)
+        vm.documentContextBeforeInputProvider = { nil }
+        typeLetters("teh")
+        try await Task.sleep(nanoseconds: UInt64((HostTextShadow.maxLagSeconds + 0.1) * 1_000_000_000))
+        vm.handleSpaceTap()
+        XCTAssertEqual(doc.before, "the ")
+        vm.commitSwipe(words: ["cat"])
+        vm.commitSwipe(words: ["sat"])
+        XCTAssertEqual(doc.before, "the cat sat")
+    }
+
+    /// Nil from a keyboard that isn't shown says nothing about the field.
+    func testNothingIsKnownOfAFieldThatCantBeRead() {
+        vm.commitSwipe(words: ["hello"])
+        vm.documentContextBeforeInputProvider = { nil }
+        vm.canReadHost = { false }
+        appear()
+        vm.keysInsert("x")
+        XCTAssertEqual(vm.barContextBefore, "")
     }
 
     // MARK: Before the word is in
@@ -293,6 +398,36 @@ final class SwipeSpacingTests: XCTestCase {
         XCTAssertEqual(doc.before, "people")
         await settle()
         XCTAssertEqual(doc.before, "people\n")
+    }
+
+    /// A web page would handle a return on its own turn before the word.
+    func testReturnRightAfterASwipeStaysWithTheWordInAWebField() {
+        start(autocorrection: .yes)
+        swipe("people")
+        vm.handleReturnTap()
+        XCTAssertEqual(doc.before, "people\n")
+    }
+
+    /// A clip, a finished dictation or a rewrite that lands while the word is being worked out.
+    func testALateResultComesAfterTheSwipedWord() async {
+        swipe("people")
+        vm.barInsert(" clip")
+        await settle()
+        XCTAssertEqual(doc.before, "people clip")
+
+        start()
+        swipe("people")
+        vm.insertDictatedTranscript("would")
+        await settle()
+        XCTAssertEqual(doc.before, "people would")
+
+        start()
+        doc.reset(before: "teh sentence")
+        appear()
+        swipe("people")
+        XCTAssertFalse(vm.applyRewrite(RewriteTarget(text: "teh sentence", source: .sentence), with: "the sentence", notice: ""))
+        await settle()
+        XCTAssertEqual(doc.before, "teh sentence people", "the text changed, so nothing is replaced")
     }
 
     func testTheWordIsInBeforeTheKeyboardLeavesTheText() async {

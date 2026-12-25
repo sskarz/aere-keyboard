@@ -50,6 +50,10 @@ final class LaggingDocument: MockDocument {
         if keystrokeLag > 0 { return keystrokeStates[max(0, keystrokeStates.count - 1 - keystrokeLag)] }
         return self.before
     }
+
+    /// Most apps say nil, not "", when nothing is before the cursor.
+    var saysNilWhenEmpty = false
+    var reportedBefore: String? { saysNilWhenEmpty && hostBefore.isEmpty ? nil : hostBefore }
 }
 
 /// Several typos in a row, fixed together the way Apple's keyboard does, with a host that keeps up and one that

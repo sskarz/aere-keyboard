@@ -988,6 +988,7 @@ final class KeyboardViewController: UIInputViewController {
         // Only while the keyboard is (being) shown: after viewWillDisappear the host may already have torn the text
         // proxy down, and reading it crashed (EXC_BAD_ACCESS in documentContextAfterInput, from a suggestion
         // refresh that was still pending; seen on the unfolded iPhone Duo).
+        viewModel.canReadHost = { [weak self] in self?.isShownOrAppearing ?? false }
         viewModel.documentContextBeforeInputProvider = { [weak self] in
             guard let self, self.isShownOrAppearing else { return nil }
             return self.textDocumentProxy.documentContextBeforeInput
@@ -1042,6 +1043,7 @@ final class KeyboardViewController: UIInputViewController {
                 self.viewModel.handleCharacterTap(text, fromLongPress: fromLongPress)
             }
         }
+        gridView.onFlushPendingSwipe = { [weak self] in self?.viewModel.flushPendingSwipe() }
         gridView.onTimedSwipeCompleted = { [weak self] path, times, keyPositions, keyWidth in
             // The whole swipe as it arrived (Debug builds, trace switched on): x,y in points and ms since the finger came down.
             if TouchTelemetry.shared.isEnabled, let first = times.first, let last = times.last {
