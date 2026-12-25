@@ -57,6 +57,13 @@ struct DeveloperView: View {
                 fieldTypeRow("Password (shown)", type: .password, id: "devField.password")
                 fieldTypeRow("Verification Code", type: .oneTimeCode, id: "devField.code")
                 fieldTypeRow("Note", type: nil, id: "devField.note")
+                // A chat's box labelled as a code field to hide AutoFill: it must type like Note.
+                TextField("Message Labeled as Code", text: devFieldBinding("devField.messageAsCode"))
+                    .textContentType(.oneTimeCode)
+                    .font(.body)
+                    .foregroundStyle(.ink)
+                    .rowPadding()
+                    .accessibilityIdentifier("devField.messageAsCode")
             }
 
             StyledSection(title: "Diagnostic Log", footer: "Last 50 events from the app and the keyboard.") {
@@ -149,9 +156,13 @@ struct DeveloperView: View {
 
     @State private var devFieldText: [String: String] = [:]
 
+    private func devFieldBinding(_ id: String) -> Binding<String> {
+        Binding(get: { devFieldText[id] ?? "" }, set: { devFieldText[id] = $0 })
+    }
+
     private func fieldTypeRow(_ title: String, type: UITextContentType?, id: String,
                               keyboard: UIKeyboardType = .default) -> some View {
-        TextField(title, text: Binding(get: { devFieldText[id] ?? "" }, set: { devFieldText[id] = $0 }))
+        TextField(title, text: devFieldBinding(id))
             .textContentType(type)
             .keyboardType(keyboard)
             .textInputAutocapitalization(.never)

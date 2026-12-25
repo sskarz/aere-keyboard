@@ -75,3 +75,22 @@ enum FieldRole: Equatable, Sendable {
         self == .oneTimeCode ? "AutoFill Code" : "Passwords"
     }
 }
+
+extension FieldTraits {
+    /// A chat's message box that calls itself a verification-code field. Apps set `.oneTimeCode` on ordinary boxes
+    /// because it hides iOS's password bar; taken at its word, the box lost swipes, suggestions and dictation for good.
+    /// A code field gives itself away by something else too: digit or ASCII keys, hidden text, no capitals, no
+    /// autocorrect, or a return key such as Done or Continue. Only a box with none of those counts as a message box.
+    /// Autocorrection must be untouched, not just on: WebKit sets yes or no on every field (`mayBeWebField`), and a
+    /// page's code box can have no other sign.
+    var isMessageBoxLabelledAsCode: Bool {
+        textContentType == .oneTimeCode && !isSecureTextEntry && keyboardType == .default
+            && autocapitalizationType == .sentences && autocorrectionType == .default
+            && (returnKeyType == .default || returnKeyType == .send)
+    }
+
+    /// The traits the role is decided from, for the Debug log.
+    var logSummary: String {
+        "keys=\(keyboardType.rawValue), caps=\(autocapitalizationType.rawValue), autocorrect=\(autocorrectionType.rawValue), return=\(returnKeyType.rawValue)"
+    }
+}
