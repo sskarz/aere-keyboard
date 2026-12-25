@@ -170,7 +170,8 @@ at each key, or at none. A word costs -ln P(its keys | path), summed over every 
   or neither does.
 - **0.57 million weights:** 1.14 MB as 16-bit floats, about 2.3 MB in memory, run with Accelerate on the decoder's own queue.
 - **Memory** follows `NeuralPredictor`'s rules: it loads after the keyboard appears and only with 40 MB free, never while
-  dictating, and goes at a memory warning.
+  dictating, and goes at a memory warning. Nor does it load with Slide to Type off, or when no typing language has English's
+  letter layout.
 
 **In the decoder.** The candidate search is the same, with wider limits (`Parameters.withNetwork`). A candidate costs the
 network's cost, plus our language model's with two words of context, plus a small share of today's geometry. Without the network

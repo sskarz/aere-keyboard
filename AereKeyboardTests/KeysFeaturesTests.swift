@@ -276,6 +276,28 @@ final class KeysFeaturesTests: XCTestCase {
         XCTAssertFalse(vm.keys.swipeTypingEnabled, "a password field wins over the setting")
     }
 
+    /// The network's weights are only in memory while something can use them.
+    func testTheSwipeNetworkIsLoadedOnlyWhereItIsUsed() {
+        let languages = AppGroupConfig.keyboardLanguages
+        defer {
+            AppGroupConfig.keyboardLanguages = languages
+            AppGroupConfig.slideToTypeEnabled = true
+        }
+        func isLoaded(_ enabled: [KeyboardLanguage], slideToType: Bool = true) -> Bool {
+            AppGroupConfig.keyboardLanguages = KeyboardLanguageSettings(enabled: enabled)
+            AppGroupConfig.slideToTypeEnabled = slideToType
+            place("")
+            vm.keys.prepareSwipeNetwork()
+            SwipeDecoder.queue.sync {}
+            return SwipeNetwork.shared.loadState == .loaded
+        }
+        XCTAssertTrue(isLoaded([.english]))
+        XCTAssertFalse(isLoaded([.english], slideToType: false), "gone once Slide to Type is off")
+        XCTAssertTrue(isLoaded([.spanish, .portuguese]))
+        XCTAssertFalse(isLoaded([.spanish, .french, .german]), "gone once no language uses it")
+        XCTAssertTrue(isLoaded([.german, .english]))
+    }
+
     /// Off, a slide is a tap that moved: the letter the finger came down on, never a swipe. On, the same slide is one.
     func testWithSlideToTypeOffASlideIsATap() throws {
         for on in [true, false] {

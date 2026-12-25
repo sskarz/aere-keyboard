@@ -137,6 +137,33 @@ final class KeyboardLifecycleTests: XCTestCase {
         XCTAssertFalse(controller.viewHealth().emojiPanelShown)
     }
 
+    /// Emoji search has its own field: a swipe there used to type into the message.
+    func testThereIsNoSwipingInEmojiSearch() throws {
+        let controller = try presentKeyboard()
+        let grid = controller.gridViewForTesting
+        var typed = ""
+        controller.viewModelForTesting.insertTextHandler = { typed += $0 }
+        XCTAssertTrue(grid.swipeTypingEnabled)
+        grid.onEmojiKeyTap?()
+        guard let emoji = controller.view.subviews.compactMap({ $0 as? EmojiKeyboardView }).first else {
+            throw XCTSkip("Emoji catalog unavailable in this environment")
+        }
+        func swipe() {
+            let path = syntheticPath("people", centers: grid.letterKeyCenters)
+            grid.onTimedSwipeCompleted?(path, path.indices.map { Double($0) * 0.012 }, grid.letterKeyPositions, grid.letterKeyWidth)
+            settle()
+        }
+        emoji.onSearchTap?()
+        XCTAssertFalse(grid.swipeTypingEnabled)
+        swipe()
+        XCTAssertEqual(typed, "", "nor one already under way")
+
+        emoji.onABC?()
+        XCTAssertTrue(grid.swipeTypingEnabled)
+        swipe()
+        XCTAssertEqual(typed.lowercased(), "people")
+    }
+
     func testStaleHiddenOrFadedContentIsRestoredOnAppear() throws {
         let controller = try presentKeyboard()
         // Simulate an interrupted cross-fade / outro that left the content invisible while the keyboard was away.

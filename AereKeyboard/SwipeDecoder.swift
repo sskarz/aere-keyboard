@@ -671,17 +671,6 @@ final class SwipeDecoder: @unchecked Sendable {
         return best.squareRoot()
     }
 
-    static func polylineLength(_ xs: [Float], _ ys: [Float]) -> Float {
-        var total: Float = 0
-        var i = 1
-        while i < xs.count {
-            let dx = xs[i] - xs[i - 1], dy = ys[i] - ys[i - 1]
-            total += (dx * dx + dy * dy).squareRoot()
-            i += 1
-        }
-        return total
-    }
-
     /// Resamples the first `count` points of a polyline (`length` long) into `samples` points equally spaced
     /// along it, first and last included.
     static func resample(_ xs: UnsafePointer<Float>, _ ys: UnsafePointer<Float>, count: Int, length: Float,
@@ -723,11 +712,6 @@ final class SwipeDecoder: @unchecked Sendable {
                 resample(xs, ys, count: count, length: length, into: ox.baseAddress!, oy.baseAddress!, samples: samples)
             }
         }
-    }
-
-    /// Resamples a whole polyline (kept for callers and tests).
-    static func resample(_ xs: [Float], _ ys: [Float], into outX: inout [Float], _ outY: inout [Float]) {
-        resample(xs, ys, count: xs.count, length: polylineLength(xs, ys), into: &outX, &outY)
     }
 
     /// Centres on the centroid and scales so the bounding box's longest side is 1.

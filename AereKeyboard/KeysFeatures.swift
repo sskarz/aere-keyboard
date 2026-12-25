@@ -582,6 +582,18 @@ final class KeysController: KeysGridActions {
     /// card field (the decoder is a dictionary).
     var swipeTypingEnabled: Bool { slideToTypeEnabled && !viewModel.isPrivacyMode }
 
+    /// Each appearance: loads the swipe network ahead of the first swipe, or drops it when nothing can use it (Slide to Type is
+    /// off, or no typing language has English's letter layout, the only one it reads).
+    func prepareSwipeNetwork() {
+        let languages = viewModel.languageSettings.enabled.filter(TypingLanguageSupport.hasLayout)
+        let isRead = languages.isEmpty || languages.contains { TypingLanguageLayout.forLanguage($0).letterRows == TypingLanguageLayout.english.letterRows }
+        if !slideToTypeEnabled || !isRead {
+            SwipeDecoder.queue.async { SwipeNetwork.shared.unload() }
+        } else if swipeTypingEnabled {
+            SwipeDecoder.queue.async { SwipeNetwork.shared.prewarm() }
+        }
+    }
+
     func gridConfiguration(emojiSearch: Bool) -> KeysGridConfiguration {
         let isWide = viewModel.layoutMetrics.isWide
         return KeysGridConfiguration(
