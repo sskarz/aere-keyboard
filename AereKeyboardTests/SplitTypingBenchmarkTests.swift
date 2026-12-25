@@ -344,8 +344,14 @@ final class SplitTypingHarnessTests: XCTestCase {
             let grid = layout.makeGrid { $0.showEmojiKey = true }
             var did: [String] = []
             grid.onCharacterCommit = { text, _ in did.append(text.lowercased()) }
-            grid.onSpaceTap = { did.append("space") }
+            grid.onSpaceTap = { [unowned grid] in
+                did.append("space")
+                grid.activeWordPrefix = ""
+            }
             grid.onDeletePressBegan = { did.append("delete") }
+            grid.onReturnTap = { did.append("return") }
+            grid.onShiftTap = { did.append("shift") }
+            grid.wordEndProbabilityProvider = { _ in 0.95 }
             grid.onEmojiKeyTap = { did.append("emoji") }
             func middle(_ kind: NativeKeyKind) throws -> CGPoint {
                 let face = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind == kind }?.visualFrame, "\(layout) \(kind)")
@@ -359,31 +365,52 @@ final class SplitTypingHarnessTests: XCTestCase {
                 finger.lifted = true
                 grid.touchesEnded([finger], with: nil)
             }
-            func result(_ body: () -> Void) -> [String] { did = []; body(); return did }
-            let letter = CGPoint(x: h.midX, y: h.midY)
-
-            XCTAssertEqual(result { tap(emoji) }, ["emoji"], "\(layout): nothing typed yet")
-            grid.activeWordPrefix = "great"
-            guard layout.isSplit else {
-                XCTAssertEqual(result { tap(emoji) }, ["emoji"], "\(layout): only split waits")
-                continue
-            }
-            XCTAssertEqual(result { tap(emoji); tap(letter) }, ["space", "h"], layout.name)
-            XCTAssertEqual(result {
-                let thumb = StillTouch(at: emoji), other = StillTouch(at: letter)
+            func roll(_ first: CGPoint, _ second: CGPoint) {
+                let thumb = StillTouch(at: first), other = StillTouch(at: second)
                 grid.touchesBegan([thumb], with: nil)
                 grid.touchesBegan([other], with: nil)
                 thumb.lifted = true
                 other.lifted = true
                 grid.touchesEnded([thumb], with: nil)
                 grid.touchesEnded([other], with: nil)
-            }, ["space", "h"], "\(layout): both down at once")
+            }
+            func result(_ body: () -> Void) -> [String] {
+                did = []
+                grid.activeWordPrefix = "great"
+                body()
+                return did
+            }
+            let letter = CGPoint(x: h.midX, y: h.midY)
+
+            tap(emoji)
+            XCTAssertEqual(did, ["emoji"], "\(layout): nothing typed yet")
+            guard layout.isSplit else {
+                XCTAssertEqual(result { tap(emoji) }, ["emoji"], "\(layout): only split waits")
+                continue
+            }
+            // Low under "c": the space itself while "great" is the word, "c" once it is typed.
+            let c = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind.letter == "c" }?.visualFrame)
+            let goesOn = [(letter, "h"), (CGPoint(x: c.midX, y: c.maxY + 3), "c"), (try middle(.shift), "shift")]
+            let corrects = [(try middle(.space(isRightHalf: true)), "space"), (try middle(.returnKey), "return"), (delete, "delete")]
+            for (point, name) in goesOn {
+                XCTAssertEqual(result { tap(emoji); tap(point) }, ["space", name], layout.name)
+                XCTAssertEqual(result { roll(emoji, point) }, ["space", name], "\(layout): both down at once")
+            }
+            for (point, name) in corrects {
+                XCTAssertEqual(result { tap(emoji); tap(point) }, [name], layout.name)
+                XCTAssertEqual(result { roll(emoji, point) }, [name], "\(layout): both down at once")
+            }
             XCTAssertEqual(result { tap(emoji); tap(emoji) }, ["emoji"], layout.name)
-            XCTAssertEqual(result { tap(emoji); tap(delete) }, ["delete"], layout.name)
-            XCTAssertEqual(result { tap(emoji); grid.cancelAllTouches() }, [], layout.name)
+            let after = NativeKeyboardGridView.emojiWait + 0.3
+            for ends in [{ grid.cancelAllTouches() }, { grid.activeWordPrefix = "" }] { // the keyboard goes, a suggestion goes in
+                XCTAssertEqual(result { tap(emoji); ends() }, [], layout.name)
+                try await Task.sleep(for: .seconds(after))
+                XCTAssertEqual(did, [], layout.name)
+            }
+            grid.activeWordPrefix = "great"
             tap(emoji)
             XCTAssertEqual(did, [], layout.name)
-            try await Task.sleep(for: .seconds(NativeKeyboardGridView.emojiWait + 0.3))
+            try await Task.sleep(for: .seconds(after))
             XCTAssertEqual(did, ["emoji"], "\(layout): a pause opens emoji, once")
         }
     }

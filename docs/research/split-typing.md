@@ -33,7 +33,7 @@ The first two rows are `testRealisticLiveEveryLayout`, seeds 23–30 (6,976 word
 | Change | Where | Rule |
 |---|---|---|
 | Space beside a small key | `splitSpaceBesideKey` | Mid-word, a tap on the inner end of the emoji, globe or 123 key beside a space half is a space. Up to 0.2 of the key's width, times how likely the word is over. |
-| Emoji waits a beat | `emojiMayBeSpace`, `emojiWait` | Mid-word, a quick tap on the emoji key beside a space half opens emoji 0.3 s after the lift. If a letter, shift or 123 is hit before that, or while the thumb is still down, it was a space. A second tap on emoji opens it at once; space, delete or return drops it. |
+| Emoji waits a beat | `emojiMayBeSpace`, `emojiWait` | Mid-word, a quick tap on the emoji key beside a space half opens emoji 0.3 s after the lift. If a letter, shift or 123 is hit before that, or while the thumb is still down, it was a space. A second tap on emoji opens it at once; any other key drops it. |
 | Into the channel | `splitChannelReach` | Letters and the space halves reach 16 pt past their area (was 4). The middle still types nothing. |
 | Shift's top edge | `shiftEdgeBand` | Mid-word, the top 0.12 rows are weighed against the letter above. |
 | Vertical spread | `splitTapSpreadY` | 26 pt in both orientations (was 0.38 rows: 19.7 and 22.7 pt). |

@@ -60,6 +60,9 @@ final class NativeKeyboardGridView: UIView {
     /// Current word prefix typed so far, used for subtle Apple-style seam hit-target biasing.
     var activeWordPrefix: String = "" {
         didSet {
+            guard !isAskingAsAWordStart else { return }
+            // The word is over without a key (a bar suggestion, a cleared field): so is waiting to see how it goes on.
+            if waitingEmoji != nil, activeWordPrefix.isEmpty { forgetWaitingEmoji() }
             // French AZERTY's apostrophe key shows ’ right after a letter and ´ elsewhere (`FrenchApostropheKey`).
             guard letterLayout.language == .french, (oldValue.last?.isLetter == true) != (activeWordPrefix.last?.isLetter == true)
             else { return }
@@ -463,6 +466,7 @@ final class NativeKeyboardGridView: UIView {
         let open: DispatchWorkItem
     }
     private var waitingEmoji: WaitingEmoji?
+    private var isAskingAsAWordStart = false
     /// How long it waits for typing to go on (seconds from the lift). docs/research/split-typing.md.
     nonisolated(unsafe) static var emojiWait: TimeInterval = 0.3
 
@@ -2885,12 +2889,14 @@ final class NativeKeyboardGridView: UIView {
 
             case .emoji where emojiMayBeSpace(otherState.keyIndex):
                 // Still down as the next key is hit: nobody opens emoji that way (see `waitingEmoji`).
+                guard let next = keyAfterMissedSpace(at: newTouch.location(in: self)) else { continue }
+                if case .emoji = next { continue }
                 otherState.hasCommitted = true
                 activeTouches[otherID] = otherState
                 if otherState.keyIndex < keyViews.count {
                     keyViews[otherState.keyIndex].setPressed(false)
                 }
-                commitSpace(startPoint: otherState.startPoint)
+                if Self.goesOnTyping(next) { commitSpace(startPoint: otherState.startPoint) }
 
             default:
                 break
@@ -2932,18 +2938,35 @@ final class NativeKeyboardGridView: UIView {
     /// one) makes it the space it was meant to be; space, delete or return, a correction, drops it; the emoji key again
     /// opens emoji, and then that touch is used up (true).
     private func settleWaitingEmoji(before point: CGPoint) -> Bool {
-        guard let index = hitTestKeyIndex(at: point), index < keyItems.count,
-              let waiting = forgetWaitingEmoji() else { return false }
-        switch keyItems[index].kind {
-        case .character, .shift, .pageToggle:
-            commitSpace(startPoint: waiting.startPoint)
-        case .emoji:
+        guard let next = keyAfterMissedSpace(at: point), let waiting = forgetWaitingEmoji() else { return false }
+        if case .emoji = next {
+            onKeyTouchDownHaptic?(true)
             onEmojiKeyTap?()
             return true
-        default:
-            break
         }
+        if Self.goesOnTyping(next) { commitSpace(startPoint: waiting.startPoint) }
         return false
+    }
+
+    /// Whether `key`, right after an emoji tap mid-word, says that tap was a space.
+    private static func goesOnTyping(_ key: NativeKeyKind) -> Bool {
+        switch key {
+        case .shift, .pageToggle: return true
+        default: return key.letter != nil
+        }
+    }
+
+    /// The key at `point` if the space was typed, so for the first letter of a new word: a tap low on "c" after "great"
+    /// would otherwise be read as the space itself, and the letter lost.
+    private func keyAfterMissedSpace(at point: CGPoint) -> NativeKeyKind? {
+        let word = activeWordPrefix
+        isAskingAsAWordStart = true
+        activeWordPrefix = ""
+        defer {
+            activeWordPrefix = word
+            isAskingAsAWordStart = false
+        }
+        return hitTestKeyIndex(at: point).map { keyItems[$0].kind }
     }
 
     @discardableResult
