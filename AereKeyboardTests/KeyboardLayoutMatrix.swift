@@ -20,6 +20,22 @@ struct KeyboardTestLayout: CustomStringConvertible {
     /// The Split Keyboard setting. Only the unfolded widths read it.
     let isSplit: Bool
     let widthClass: KeyboardWidthClass
+    /// The bottom row and key height made in the app's editor; nil is the built-in row with a globe and emoji.
+    var bottomRow: BottomRowLayout?
+    /// Whether iOS leaves the globe to the keyboard. Only an edited row reads it here.
+    var needsGlobe = true
+    var showsNumberRow = false
+
+    /// This layout with `row` as its bottom row, keys of `height`, and the number row or not.
+    func with(_ row: BottomRowCase, height: KeyHeightPreset = .medium, numberRow: Bool = false) -> KeyboardTestLayout {
+        let extras = (height == .medium ? "" : "-\(height.rawValue)") + (numberRow ? "-numbers" : "")
+        var copy = KeyboardTestLayout(name: "\(name)+\(row.name)\(extras)", width: width, isSplit: isSplit, widthClass: widthClass)
+        copy.bottomRow = row.layout
+        copy.bottomRow?.heightPreset = height
+        copy.needsGlobe = row.needsGlobe
+        copy.showsNumberRow = numberRow
+        return copy
+    }
 
     /// A regular iPhone held sideways: as wide as an unfolded Duo, so the keyboard is told which of the two it is.
     var isPhoneLandscape: Bool { widthClass == .phoneLandscape }
@@ -45,9 +61,10 @@ struct KeyboardTestLayout: CustomStringConvertible {
     static let duoUnfolded = [duoOpenLandscapeSplit, duoOpenLandscapeFull, duoOpenPortraitSplit, duoOpenPortraitFull]
     static let all = [phone, phoneLarge, phoneLandscape, duoClosed, duoClosedLandscape] + duoUnfolded
 
-    /// The layout's own geometry with the native key height and no number row.
+    /// The layout's own geometry.
     var metrics: KeyboardLayoutMetrics {
-        KeyboardLayoutMetrics.resolve(width: width, showNumberRow: false, splitEnabled: isSplit,
+        KeyboardLayoutMetrics.resolve(width: width, showNumberRow: showsNumberRow, splitEnabled: isSplit,
+                                      keyHeightOffset: CGFloat(bottomRow?.heightPreset.keyHeightOffset ?? 0),
                                       phoneLandscape: isPhoneLandscape)
     }
 
@@ -70,8 +87,52 @@ struct KeyboardTestLayout: CustomStringConvertible {
     func apply(to grid: NativeKeyboardGridView) {
         grid.phoneLandscapeOverride = isPhoneLandscape
         grid.splitKeyboardEnabled = isSplit
+        grid.showNumberRow = showsNumberRow
+        grid.bottomRowLayout = bottomRow
+        if bottomRow != nil { grid.needsInputModeSwitchKey = needsGlobe }
         grid.frame.size = gridSize
     }
+}
+
+/// Bottom rows people can make in the app's editor (Layout › Bottom Row): keys added, taken out, moved, and the space bar
+/// as narrow as it goes. Typing has to hold up on all of them, not only on the built-in one.
+struct BottomRowCase {
+    let name: String
+    let layout: BottomRowLayout
+    let needsGlobe: Bool
+
+    /// `keys` in order, each as wide as the editor makes it unless `units` says otherwise; space takes the rest.
+    init(_ name: String, _ keys: [BottomRowKey], units: [BottomRowKey: Double] = [:]) {
+        self.name = name
+        needsGlobe = keys.contains(.globe)
+        layout = BottomRowLayout(keys: keys.map { .init(kind: $0, units: units[$0] ?? ($0 == .returnKey ? 2.5 : $0.minimumUnits)) })
+            .validated(needsGlobe: needsGlobe)
+    }
+
+    /// The rows people are likely to have.
+    static let common = [
+        BottomRowCase("emoji", [.pageToggle, .emoji, .space, .returnKey]),
+        BottomRowCase("bare", [.pageToggle, .space, .returnKey]),
+        BottomRowCase("globe", [.pageToggle, .globe, .space, .returnKey]),
+        BottomRowCase("emoji-period", [.pageToggle, .emoji, .space, .period, .returnKey]),
+        BottomRowCase("comma-period", [.pageToggle, .comma, .space, .period, .returnKey]),
+        BottomRowCase("emoji-comma-period", [.pageToggle, .emoji, .comma, .space, .period, .returnKey]),
+        BottomRowCase("emoji-right", [.pageToggle, .space, .emoji, .returnKey]),
+    ]
+
+    /// The hardest ones: every key, everything on one side, return or 123 on the wrong one.
+    static let crowded = [
+        BottomRowCase("all", [.pageToggle, .globe, .emoji, .comma, .space, .period, .returnKey]),
+        BottomRowCase("all-left", [.pageToggle, .globe, .emoji, .comma, .period, .space, .returnKey]),
+        BottomRowCase("all-right", [.pageToggle, .space, .comma, .period, .emoji, .globe, .returnKey]),
+        BottomRowCase("space-first", [.space, .pageToggle, .globe, .emoji, .comma, .period, .returnKey]),
+        BottomRowCase("space-last", [.pageToggle, .globe, .emoji, .comma, .period, .returnKey, .space]),
+        BottomRowCase("return-left", [.pageToggle, .emoji, .returnKey, .space]),
+        BottomRowCase("return-by-space", [.pageToggle, .globe, .emoji, .returnKey, .space, .comma, .period]),
+        BottomRowCase("page-right", [.returnKey, .space, .pageToggle]),
+    ]
+
+    static let all = common + crowded
 }
 
 extension XCTestCase {

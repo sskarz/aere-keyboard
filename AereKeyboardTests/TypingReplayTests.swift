@@ -1206,6 +1206,7 @@ extension TypingReplayTests {
                         grid.noteLetterTap(letter, at: p)
                         vm.handleCharacterTap(vm.shiftState.isUppercased ? raw.uppercased() : raw.lowercased())
                     } else {
+                        if raw == ",", grid.commaMayBeSpace(at: p) { vm.recordCommaBesideSpace() }
                         vm.handleCharacterTap(raw)
                     }
                 case .space?:
@@ -1316,12 +1317,12 @@ extension TypingReplayTests {
     static func makeLiveGrid(_ layout: KeyboardTestLayout = .duoClosed) -> NativeKeyboardGridView {
         let grid = NativeKeyboardGridView(frame: CGRect(x: 0, y: 0, width: layout.width, height: 220))
         grid.phoneLandscapeOverride = layout.isPhoneLandscape
-        grid.showNumberRow = false
+        grid.showNumberRow = layout.showsNumberRow
         grid.showGlobeKey = true
         grid.showEmojiKey = true
-        grid.needsInputModeSwitchKey = true
+        grid.needsInputModeSwitchKey = layout.bottomRow == nil || layout.needsGlobe
         grid.splitKeyboardEnabled = layout.isSplit
-        grid.bottomRowLayout = nil
+        grid.bottomRowLayout = layout.bottomRow
         grid.page = .letters
         grid.layoutIfNeeded()
         grid.frame = CGRect(x: 0, y: 0, width: layout.width, height: grid.preferredGridHeight)

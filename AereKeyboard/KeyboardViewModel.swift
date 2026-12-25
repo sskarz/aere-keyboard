@@ -656,6 +656,30 @@ final class KeyboardViewModel: ObservableObject {
         pendingSpaceGeometry = geometry
     }
 
+    /// Called by the grid right before it commits a "," that may have been aimed at the space bar beside it.
+    func recordCommaBesideSpace() {
+        commaBesideSpace = isAutocorrectActive ? .next : nil
+    }
+
+    private enum CommaBesideSpace: Equatable {
+        /// The tap about to be handled.
+        case next
+        /// Typed; `lastInternalMutationTime` then, so anything the keyboard did since makes it a comma for good.
+        case typed(CFTimeInterval)
+    }
+    private var commaBesideSpace: CommaBesideSpace?
+
+    /// "great,how": a letter straight (within a second) after a comma typed on the space bar's side of its key. Nobody writes that on
+    /// purpose nearly as often as they miss the space bar, so the comma becomes the space it was meant to be.
+    private func turnStrayCommaIntoSpace(before text: String) {
+        guard case .typed(let time)? = commaBesideSpace else { return }
+        commaBesideSpace = nil
+        guard time == lastInternalMutationTime, CACurrentMediaTime() - time < 1, text.count == 1, text.first?.isLetter == true,
+              readContextBefore().hasSuffix(",") else { return }
+        proxyDeleteBackward()
+        proxyInsert(" ")
+    }
+
     private func syncTapGeometryToEngine() {
         let aligned = !activeWordTaps.isEmpty &&
             activeWordTaps.count == activeWordPrefix.count &&
@@ -914,7 +938,9 @@ final class KeyboardViewModel: ObservableObject {
         let perfToken = KeyboardSignpost.begin(.keystroke)
         defer { KeyboardSignpost.end(.keystroke, perfToken) }
         dismissCleanupUndo()
+        if !fromLongPress { turnStrayCommaIntoSpace(before: text) }
         lastInternalMutationTime = CACurrentMediaTime()
+        defer { commaBesideSpace = commaBesideSpace == .next ? .typed(lastInternalMutationTime) : nil }
         let swipedBefore = lastSwipedWord
         lastSwipedWord = nil
         lastSpaceTapTime = 0

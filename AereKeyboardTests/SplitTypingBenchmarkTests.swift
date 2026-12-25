@@ -7,7 +7,9 @@ import XCTest
 ///     TEST_RUNNER_SPLIT_BENCH=1 xcodebuild test-without-building ... -only-testing:AereKeyboardTests/SplitTypingBenchmark
 ///
 /// - `testSplitLayouts`, `testOtherLayouts`: wrong words, where taps meant for space went, and taps that typed nothing.
-/// - `testDeliberateKeyTaps`: taps that really were for emoji, globe, 123, return, shift and delete.
+/// - `testBottomRows`: the same on every row of `BottomRowCase`, on every keyboard, with the thumbs of `onRows`.
+/// - `testDeliberateKeyTaps`: taps that really were for emoji, globe, 123, return, shift, delete, "," and "." (on the rows
+///   of `SPLIT_ROWS`, or the built-in one).
 ///
 /// Every row starts with `SPLIT `. Switches, each with `TEST_RUNNER_` in front:
 /// - `SPLIT_SEEDS=23,24,25` (default 23), `SPLIT_DEV=100` (how many dev400 sentences), `SPLIT_LAYOUTS=duo-open-landscape`
@@ -45,15 +47,32 @@ final class SplitTypingBenchmark: XCTestCase {
         try compareThumbs(on: [.duoClosed, .duoOpenLandscapeFull, .duoOpenPortraitFull], thumbs: SplitThumb.onOneSpaceBar)
     }
 
+    /// `SPLIT_ROWS=all,bare` picks rows by name, `SPLIT_HEIGHT=S` (or L, XL) the key height, `SPLIT_NUMBER_ROW=1` adds the
+    /// number row. `stray` in the output: spaces that hit a key which stops the typing.
+    func testBottomRows() throws {
+        try requireOptIn()
+        let layouts = chosen(KeyboardTestLayout.all, by: "SPLIT_LAYOUTS", \.name)
+        for row in BottomRowCase.all where environment["SPLIT_ROWS"].map({ $0.split(separator: ",").contains(Substring(row.name)) }) ?? true {
+            for layout in layouts {
+                let height = environment["SPLIT_HEIGHT"].flatMap(KeyHeightPreset.init(rawValue:)) ?? .medium
+                try compareThumbs(on: [layout.with(row, height: height, numberRow: environment["SPLIT_NUMBER_ROW"] != nil)], thumbs: layout.isSplit ? SplitThumb.onRows : [.real, .realLeft])
+            }
+        }
+    }
+
     func testDeliberateKeyTaps() throws {
         try requireOptIn()
         let taps = 1000
         let sentences = environment["SPLIT_KEY_SET"] == "test" ? TypingReplayCorpus.test : SplitCorpus.dev(100)
-        for layout in chosen([KeyboardTestLayout.duoOpenLandscapeSplit, .duoOpenPortraitSplit, .duoClosed,
-                              .duoOpenLandscapeFull, .duoOpenPortraitFull], by: "SPLIT_LAYOUTS", \.name) {
+        let layouts = chosen([KeyboardTestLayout.duoOpenLandscapeSplit, .duoOpenPortraitSplit, .duoClosed,
+                              .duoOpenLandscapeFull, .duoOpenPortraitFull], by: "SPLIT_LAYOUTS", \.name)
+        let rows = environment["SPLIT_ROWS"].map { names in
+            BottomRowCase.all.filter { names.split(separator: ",").contains(Substring($0.name)) }
+        }
+        for layout in rows.map({ rows in layouts.flatMap { layout in rows.map { layout.with($0) } } }) ?? layouts {
             let bench = DeliberateTaps(layout, sentences: sentences)
             for thumb in chosen([SplitThumb.real, .sloppy, .todayInPoints], by: "SPLIT_THUMBS", \.name) {
-                for key in DeliberateTaps.Key.allCases {
+                for key in DeliberateTaps.Key.allCases where bench.has(key) {
                     let row = DeliberateTaps.State.allCases.map { state in
                         let r = bench.run(key, state, thumb: thumb, taps: taps, seed: seeds[0])
                         func share(_ n: Int) -> String { String(format: "%.1f", 100 * Double(n) / Double(taps)) }
@@ -254,6 +273,166 @@ final class SplitTypingHarnessTests: XCTestCase {
         }
     }
 
+    /// Every row the editor can make (8,742 of them), split in both orientations: in order, inside the view, touching without
+    /// overlap, and no half of the space bar so narrow that thumbs miss it.
+    func testEveryRowTheEditorAllowsHasASpaceBarToHit() {
+        func rows(_ keys: [BottomRowKey]) -> [[BottomRowKey]] {
+            keys.isEmpty ? [[]] : keys.flatMap { first in rows(keys.filter { $0 != first }).map { [first] + $0 } }
+        }
+        var count = 0, narrowest = CGFloat.greatestFiniteMagnitude
+        for needsGlobe in [true, false] {
+            for optional in [[], [.emoji], [.comma], [.period], [.emoji, .comma], [.emoji, .period], [.comma, .period],
+                             [.emoji, .comma, .period]] as [[BottomRowKey]] {
+                for kinds in rows([.pageToggle, .space, .returnKey] + (needsGlobe ? [.globe] : []) + optional) {
+                    count += 1
+                    let row = BottomRowLayout(keys: kinds.map { .init(kind: $0, units: $0.minimumUnits) }).validated(needsGlobe: needsGlobe)
+                    for layout in [KeyboardTestLayout.duoOpenLandscapeSplit, .duoOpenPortraitSplit] {
+                        let m = layout.metrics
+                        let frames = BottomRowSolver.split(row, metrics: m, width: layout.width, y: 100, bottomHit: 150)
+                        let inOrder = zip(frames, frames.dropFirst()).allSatisfy { a, b in
+                            // The channel is between the halves.
+                            let meets = b.isRightHalf ? a.hitFrame.maxX <= b.hitFrame.minX + 0.01 : abs(a.hitFrame.maxX - b.hitFrame.minX) < 0.01
+                            return meets && a.visualFrame.maxX < b.visualFrame.minX
+                        }
+                        let isInside = frames[0].visualFrame.minX >= m.sideMargin - 0.01
+                            && frames[frames.count - 1].visualFrame.maxX <= layout.width - m.sideMargin + 0.01
+                        narrowest = min(narrowest, frames.filter { $0.key == .space }.map(\.visualFrame.width).min() ?? 0)
+                        if !inOrder || !isInside || frames.count != kinds.count + 1 {
+                            return XCTFail("\(layout) \(kinds.map(\.rawValue)): \(frames)")
+                        }
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(count, 8742)
+        XCTAssertGreaterThanOrEqual(narrowest, 99.9)
+    }
+
+    /// The middle of every key is that key, a word in progress or not, on every layout with edited rows, every key height,
+    /// the number row and every typing language's letters.
+    func testTheMiddleOfEveryKeyIsThatKeyOnEditedRows() {
+        let languages: [TypingLanguageLayout] = [.english] + [.spanish, .french, .german, .portuguese].map(TypingLanguageLayout.forLanguage)
+        for row in BottomRowCase.all {
+            for (i, base) in KeyboardTestLayout.all.enumerated() {
+                for (j, height) in KeyHeightPreset.allCases.enumerated() {
+                    let layout = base.with(row, height: height, numberRow: (i + j) % 2 == 0)
+                    for letters in height == .medium ? languages : [.english] {
+                        let grid = layout.makeGrid { $0.letterLayout = letters }
+                        grid.wordEndProbabilityProvider = { _ in 0.95 }
+                        for word in ["", "great"] {
+                            grid.activeWordPrefix = word
+                            for key in grid.renderedKeyFrames {
+                                let middle = CGPoint(x: key.visualFrame.midX, y: key.visualFrame.midY)
+                                let hit = grid.resolvedKeyKind(at: middle)
+                                if hit != key.kind {
+                                    XCTFail("\(layout) \(letters.language) \"\(word)\": \(key.kind) typed \(String(describing: hit))")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// With many keys on one side the space half there is narrow: return and "." beside it give up their inner end too.
+    /// Beside a wide half they are whole.
+    func testReturnAndPeriodBesideANarrowSpaceHalf() throws {
+        let period = NativeKeyKind.character(raw: ".", isTopRowLetter: false)
+        let crowded: [BottomRowKey] = [.pageToggle, .globe, .emoji]
+        for layout in [KeyboardTestLayout.duoOpenLandscapeSplit, .duoOpenPortraitSplit] {
+            for (key, kind) in [(BottomRowKey.returnKey, NativeKeyKind.returnKey), (.period, period)] {
+                let other: BottomRowKey = key == .period ? .returnKey : .period
+                for (row, isNarrow) in [(BottomRowCase("narrow", crowded + [key, .space, other]), true),
+                                        (BottomRowCase("wide", [.pageToggle, .space, key] + (key == .period ? [.returnKey] : [])), false)] {
+                    let grid = layout.with(row).makeGrid()
+                    grid.wordEndProbabilityProvider = { _ in 0.9 }
+                    let face = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind == kind }?.visualFrame)
+                    let edge = CGPoint(x: isNarrow ? face.maxX - 3 : face.minX + 3, y: face.midY)
+                    let context = "\(layout) \(key) \(row.name)"
+                    XCTAssertEqual(grid.resolvedKeyKind(at: edge), kind, "\(context): nothing typed yet")
+                    grid.activeWordPrefix = "great"
+                    XCTAssertEqual(grid.resolvedKeyKind(at: edge), isNarrow ? .space(isRightHalf: false) : kind, context)
+                }
+            }
+        }
+    }
+
+    /// Space at the end of the row, under delete or shift: unfolded, where the gap is the upper key's, its lower half is a
+    /// space while a word is in progress.
+    func testASpaceThatLandedHighUnderDeleteOrShift() throws {
+        for layout in KeyboardTestLayout.duoUnfolded {
+            for (name, upper) in [("space-last", NativeKeyKind.delete), ("space-first", .shift)] {
+                let row = try XCTUnwrap(BottomRowCase.all.first { $0.name == name })
+                let grid = layout.with(row).makeGrid()
+                grid.wordEndProbabilityProvider = { _ in 0.9 }
+                let face = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind == upper }?.visualFrame)
+                func tap(_ share: CGFloat) -> NativeKeyKind? {
+                    grid.resolvedKeyKind(at: CGPoint(x: face.midX, y: face.maxY + share * grid.metrics.rowGap))
+                }
+                XCTAssertEqual(tap(0.7), upper, "\(layout) \(name): nothing typed yet")
+                grid.activeWordPrefix = "great"
+                if case .space? = tap(0.7) {} else { XCTFail("\(layout) \(name)") }
+                XCTAssertEqual(tap(0.3), upper, "\(layout) \(name)")
+            }
+        }
+    }
+
+    /// A comma on the space bar's side of its key and then a letter: it was a space. Any other comma stays.
+    func testACommaThatWasASpace() throws {
+        let row = try XCTUnwrap(BottomRowCase.all.first { $0.name == "all" })
+        for layout in KeyboardTestLayout.all {
+            let grid = layout.with(row).makeGrid()
+            let comma = try XCTUnwrap(grid.renderedKeyFrames.first { $0.kind == .character(raw: ",", isTopRowLetter: false) }?.visualFrame)
+            let near = CGPoint(x: comma.maxX - 4, y: comma.midY), far = CGPoint(x: comma.minX + 4, y: comma.midY)
+            XCTAssertFalse(grid.commaMayBeSpace(at: near), "\(layout): nothing typed yet")
+            grid.activeWordPrefix = "great"
+            XCTAssertTrue(grid.commaMayBeSpace(at: near), layout.name)
+            XCTAssertFalse(grid.commaMayBeSpace(at: far), layout.name)
+            var told: [String] = []
+            grid.onCommaBesideSpace = { told.append("beside") }
+            grid.onCharacterCommit = { text, _ in told.append(text) }
+            for point in [near, far] {
+                let finger = StillTouch(at: point)
+                grid.touchesBegan([finger], with: nil)
+                finger.lifted = true
+                grid.touchesEnded([finger], with: nil)
+            }
+            XCTAssertEqual(told, ["beside", ",", ","], layout.name)
+        }
+
+        func typed(_ traits: FieldTraits = FieldTraits(), _ steps: (KeyboardViewModel) -> Void) -> String {
+            var text = ""
+            let model = KeyboardViewModel()
+            model.nextTurn = { $0() }
+            model.insertTextHandler = { text.append($0) }
+            model.deleteBackwardHandler = { if !text.isEmpty { text.removeLast() } }
+            model.documentContextBeforeInputProvider = { text }
+            model.documentContextAfterInputProvider = { "" }
+            model.hasTextProvider = { !text.isEmpty }
+            model.postProcessorProvider = { nil }
+            model.usePersonalLanguage(PersonalLanguage(defaults: nil))
+            model.refreshState(hasFullAccess: true, needsInputModeSwitchKey: true, traits: traits)
+            for c in "great" { model.handleCharacterTap(String(c)) }
+            steps(model)
+            return text
+        }
+        func comma(_ model: KeyboardViewModel) {
+            model.recordCommaBesideSpace()
+            model.handleCharacterTap(",")
+        }
+        XCTAssertEqual(typed { comma($0); $0.handleCharacterTap("h") }, "great h")
+        XCTAssertEqual(typed { $0.handleCharacterTap(","); $0.handleCharacterTap("h") }, "great,h", "not beside the space bar")
+        XCTAssertEqual(typed { comma($0); $0.handleSpaceTap(); $0.handleCharacterTap("h") }, "great, h")
+        XCTAssertEqual(typed { comma($0); $0.handleCharacterTap("5") }, "great,5")
+        XCTAssertEqual(typed { comma($0); $0.beginDeletePress(); $0.endDeletePress(); $0.handleCharacterTap("h") }, "greath")
+        XCTAssertEqual(typed { comma($0); $0.handleCharacterTap("h"); $0.handleCharacterTap("i") }, "great hi")
+        var email = FieldTraits()
+        email.keyboardType = .emailAddress
+        XCTAssertEqual(typed(email) { comma($0); $0.handleCharacterTap("h") }, "great,h", "a list of addresses")
+        XCTAssertEqual(typed { comma($0); Thread.sleep(forTimeInterval: 1.1); $0.handleCharacterTap("h") }, "great,h", "after a pause")
+    }
+
     /// Shift's top edge types the "a" above it inside a word; at a word's start, where a capital belongs, it is shift.
     func testALowAOnTheSplitShiftKey() throws {
         for layout in [KeyboardTestLayout.duoOpenLandscapeSplit, .duoOpenPortraitSplit] {
@@ -340,7 +519,9 @@ final class SplitTypingHarnessTests: XCTestCase {
     /// Split, mid-word: emoji waits a moment. Typing that goes on makes the tap the space it was meant to be, whether the
     /// thumb had lifted or not; a pause or a second tap opens emoji; a correction drops it.
     func testAnEmojiTapMidWordWaitsForTypingToGoOn() async throws {
-        for layout in [KeyboardTestLayout.duoOpenLandscapeSplit, .duoOpenPortraitSplit, .duoOpenLandscapeFull, .duoClosed] {
+        let split = [KeyboardTestLayout.duoOpenLandscapeSplit, .duoOpenPortraitSplit]
+        let emojiOnTheRight = split.map { $0.with(BottomRowCase("emoji-right", [.pageToggle, .space, .emoji, .returnKey])) }
+        for layout in split + emojiOnTheRight + [.duoOpenLandscapeFull, .duoClosed] {
             let grid = layout.makeGrid { $0.showEmojiKey = true }
             var did: [String] = []
             grid.onCharacterCommit = { text, _ in did.append(text.lowercased()) }
@@ -550,6 +731,8 @@ struct SplitThumb {
     var aim = Aim.right
     /// The left thumb stops this far short of the middle of its half, on the emoji key's side.
     var leftFallsShort = 10.0
+    /// The same for the right thumb, on the side of return.
+    var rightFallsShort = 0.0
     /// All scatter, times this.
     var scatter = 1.0
     /// Spaces scatter half a key pitch across, however wide the keys are, as `replayLive` has always had it: 28.5 pt on
@@ -565,6 +748,7 @@ struct SplitThumb {
     static let real = SplitThumb(name: "real-right")
     static let realLeft = SplitThumb(name: "real-left-10short", aim: .left)
     static let realLeftShort = SplitThumb(name: "real-left-30short", aim: .left, leftFallsShort: 30)
+    static let realRightShort = SplitThumb(name: "real-right-30short", rightFallsShort: 30)
     static let realNearest = SplitThumb(name: "real-nearest", aim: .nearest)
     static let sloppy = SplitThumb(name: "sloppy-right", scatter: 1.25)
     static let careful = SplitThumb(name: "careful-right", scatter: 0.8)
@@ -576,6 +760,8 @@ struct SplitThumb {
     static let exact = SplitThumb(name: "exact", scatter: 0)
 
     static let onSplit = [real, realLeft, realLeftShort, realNearest, sloppy, careful, today, todayLeft, todayInPoints, todayReaching]
+    /// Both thumbs, stopping near the middle of their half and well short of it, for the runs over every bottom row.
+    static let onRows = [real, realRightShort, realLeft, realLeftShort]
     static let onOneSpaceBar = [real, sloppy, careful, today, todayInPoints, todayReaching]
 
     /// Scatter at the resting place and what each 100 pt of reach adds, as shares of the even thumb's; the share of the way
@@ -617,7 +803,7 @@ struct SplitThumb {
                 spreadY = hand.spaceY
                 y -= hand.spaceLift
                 if faces.count > 1 {
-                    if left { x -= leftFallsShort }
+                    x += left ? -leftFallsShort : rightFallsShort
                 } else if hand.people > 0 {
                     x = Double(face.minX + face.width * (left ? 0.23 : 0.77)) // the right thumb's place on a phone's bar
                 }
@@ -686,6 +872,9 @@ private struct Landings: CustomStringConvertible {
     /// Typed nothing: in the channel between the halves, or off the top or bottom of the keys.
     var channelLetters = 0, channelSpaces = 0, offTheEdge = 0
 
+    /// Spaces that hit a key which stops the typing: another page or keyboard, or a message sent.
+    var stray: Int { ["emoji", "globe", "pageToggle", "returnKey"].reduce(0) { $0 + (spaceOn[$1] ?? 0) } }
+
     mutating func add(_ tap: ReplayedTap, channel: ClosedRange<CGFloat>?) {
         guard !tap.derailed else { return }
         taps += 1
@@ -694,7 +883,7 @@ private struct Landings: CustomStringConvertible {
             spaces += 1
             let what = switch tap.kind {
             case .space?: "space"
-            case .character?: "letter"
+            case .character(let raw, _)?: raw.first?.isLetter == true ? "letter" : raw == "," ? "comma" : "period"
             case let kind?: "\(kind)"
             case nil: "nothing"
             }
@@ -715,7 +904,7 @@ private struct Landings: CustomStringConvertible {
         return "n=\(taps) lost-in-channel=\(share(channelLetters + channelSpaces, taps))% "
             + "(letters \(channelLetters), \(share(channelLetters, innerLetters))% of \(innerLetters) for inner letters; "
             + "spaces \(channelSpaces)) lost-off-edge=\(share(offTheEdge, taps))% | \(spaces) spaces: "
-            + spaceOn.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map { "\($0.key)=\(share($0.value, spaces))" }.joined(separator: " ")
+            + "stray=\(share(stray, spaces)) " + spaceOn.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map { "\($0.key)=\(share($0.value, spaces))" }.joined(separator: " ")
     }
 }
 
@@ -738,7 +927,7 @@ private extension KeyboardTestLayout {
 @MainActor
 private final class DeliberateTaps {
     enum Key: String, CaseIterable {
-        case emoji, globe, numbers = "123", returnKey = "return", shift, delete
+        case emoji, globe, numbers = "123", returnKey = "return", shift, delete, comma, period
 
         var kind: NativeKeyKind {
             switch self {
@@ -748,6 +937,8 @@ private final class DeliberateTaps {
             case .returnKey: .returnKey
             case .shift: .shift
             case .delete: .delete
+            case .comma: .character(raw: ",", isTopRowLetter: false)
+            case .period: .character(raw: ".", isTopRowLetter: false)
             }
         }
     }

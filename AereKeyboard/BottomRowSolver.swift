@@ -112,21 +112,23 @@ enum BottomRowSolver {
             rightFrames.insert(frame(kind, x: rx - w, w: w), at: 0)
             rx -= w + gap
         }
-        // Each half ends where the top row does (under T and Y), or one key further into the centre channel when the
-        // user put many keys on that side. Its touch area reaches on under G and V.
-        var leftSpaceMaxX = max(lx + m.keyWidth, m.splitLeftRow1MaxX)
+        // Each half ends where the top row does (under T and Y). When the user put many keys on that side it goes on into
+        // the centre channel, so that it never gets too narrow to hit. Its touch area reaches on under G and V.
+        var leftSpaceMaxX = max(lx + m.splitSpaceMinWidth, m.splitLeftRow1MaxX)
         let rightSpaceMaxX = right.isEmpty ? rightEdge : rx
-        var rightSpaceMinX = min(m.splitRightRow1MinX, rightSpaceMaxX - m.keyWidth)
+        var rightSpaceMinX = min(m.splitRightRow1MinX, rightSpaceMaxX - m.splitSpaceMinWidth)
         if leftSpaceMaxX + gap > rightSpaceMinX {
-            let mid = (leftSpaceMaxX + rightSpaceMinX) / 2
-            leftSpaceMaxX = mid - gap / 2
-            rightSpaceMinX = mid + gap / 2
+            // They meet: in between, but where both keep that width (seven keys always leave room for it).
+            leftSpaceMaxX = min(max((leftSpaceMaxX + rightSpaceMinX - gap) / 2, lx + m.splitSpaceMinWidth),
+                                rightSpaceMaxX - gap - m.splitSpaceMinWidth)
+            rightSpaceMinX = leftSpaceMaxX + gap
         }
         var leftSpace = frame(.space, x: lx, w: leftSpaceMaxX - lx)
-        leftSpace.hitFrame.size.width = max(leftSpaceMaxX, m.splitLeftRow2MaxX) + m.keyGapToKeyLeft - leftSpace.hitFrame.minX
+        let leftReach = max(leftSpaceMaxX, min(m.splitLeftRow2MaxX, rightSpaceMinX - gap)) // never onto the other half
+        leftSpace.hitFrame.size.width = leftReach + m.keyGapToKeyLeft - leftSpace.hitFrame.minX
         frames.append(leftSpace)
         var rightSpace = frame(.space, x: rightSpaceMinX, w: rightSpaceMaxX - rightSpaceMinX, rightHalf: true)
-        let reach = rightSpace.hitFrame.minX - (min(rightSpaceMinX, m.splitRightRow2MinX) - m.keyGapToKeyRight)
+        let reach = rightSpaceMinX - min(rightSpaceMinX, max(m.splitRightRow2MinX, leftSpaceMaxX + gap))
         rightSpace.hitFrame.origin.x -= reach
         rightSpace.hitFrame.size.width += reach
         frames.append(rightSpace)

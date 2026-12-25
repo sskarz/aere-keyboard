@@ -311,6 +311,8 @@ struct KeyboardLayoutMetrics: Equatable {
 
     // MARK: Split-cluster helpers (view coordinates)
 
+    /// The least width of one half of the space bar, unless the other half is in the way (docs/research/split-typing.md).
+    var splitSpaceMinWidth: CGFloat { 100 }
     /// Left edge of the right-hand cluster's top row (Y).
     var splitRightRow1MinX: CGFloat { width - sideMargin - (5 * keyPitch - keyGap) }
     /// Left edge of the right-hand cluster's home row (duplicated G).

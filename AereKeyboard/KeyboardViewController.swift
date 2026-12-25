@@ -1064,6 +1064,10 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, self.emojiPanel != .search, !self.viewModel.isPrivacyMode else { return }
             self.viewModel.recordSpaceTapGeometry(geometry)
         }
+        gridView.onCommaBesideSpace = { [weak self] in
+            guard let self, self.emojiPanel != .search else { return }
+            self.viewModel.recordCommaBesideSpace()
+        }
         gridView.onShiftTap = { [weak self] in
             guard let self, self.emojiPanel != .search else { return }
             self.viewModel.handleShiftTap()
