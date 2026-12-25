@@ -24,6 +24,10 @@ final class TypingReplayTests: XCTestCase {
         /// Extra systematic offset applied to every tap (for the learned-offsets experiment), in pitches.
         var userBiasX = 0.0
         var userBiasY = 0.0
+        /// For finding where errors come from (`testWhereErrorsComeFrom`): 0 makes every letter, or every space, land where
+        /// it was aimed. The random draws stay the same.
+        var letterScatter = 1.0
+        var spaceScatter = 1.0
         /// Edit noise on top of the substitution-only thumb (off by default, so the gated sets are unchanged).
         var edits = EditNoise()
     }
@@ -1191,8 +1195,8 @@ extension TypingReplayTests {
             }
             func aimed(at frame: CGRect) -> CGPoint {
                 let inward = (frame.midX < midX ? 1.0 : -1.0) * thumb.inward
-                return CGPoint(x: frame.midX + CGFloat((inward + thumb.userBiasX + rng.gaussian() * thumb.sigmaX) * Double(pitchX)),
-                               y: frame.midY + CGFloat((thumb.offsetY + thumb.userBiasY + rng.gaussian() * thumb.sigmaY) * Double(pitchY)))
+                return CGPoint(x: frame.midX + CGFloat((inward + thumb.userBiasX + rng.gaussian() * thumb.sigmaX * thumb.letterScatter) * Double(pitchX)),
+                               y: frame.midY + CGFloat((thumb.offsetY + thumb.userBiasY + rng.gaussian() * thumb.sigmaY * thumb.letterScatter) * Double(pitchY)))
             }
 
             let tokens = sentence.split(separator: " ").map(String.init)
@@ -1233,9 +1237,9 @@ extension TypingReplayTests {
                 if isLast, let mark = token.last, ".,!?".contains(mark) { continue }
                 if !isLast && rng.uniform() < thumb.missedSpace { continue }
                 let target = spaceTarget(after: lastTap)
-                let sideways = rng.gaussian() * (thumb.sigmaX == 0 ? 0 : 0.25)
+                let sideways = rng.gaussian() * (thumb.sigmaX == 0 ? 0 : 0.25) * thumb.spaceScatter
                 let p = CGPoint(x: target.midX + CGFloat(sideways * Double(pitchX)) * 2,
-                                y: target.midY + CGFloat(rng.gaussian() * thumb.sigmaY * Double(pitchY)))
+                                y: target.midY + CGFloat(rng.gaussian() * thumb.sigmaY * thumb.spaceScatter * Double(pitchY)))
                 capture(wi)
                 result.spaceTaps += 1
                 if target.midX > midX { result.rightSpaceTaps += 1 }
@@ -1380,6 +1384,38 @@ extension TypingReplayTests {
             XCTAssertGreaterThan(near.rightSpaceTaps, 0, "\(layout): some words end on the right half")
             XCTAssertLessThan(near.rightSpaceTaps, near.spaceTaps, "\(layout): and some on the left")
             XCTAssertLessThanOrEqual(near.wer, near.rawWER, "\(layout): autocorrect must not make typing worse")
+        }
+    }
+
+    /// Where a layout's wrong words come from: the same thumbs, then with exact spaces, exact letters, and the sentences
+    /// a tap on the emoji key cut short left out. `TEST_RUNNER_WHERE_ERRORS=<layout name prefix, or all>`.
+    func testWhereErrorsComeFrom() throws {
+        guard let names = ProcessInfo.processInfo.environment["WHERE_ERRORS"] else { throw XCTSkip("set WHERE_ERRORS") }
+        let closed = KeyboardTestLayout.duoClosed.metrics
+        for layout in KeyboardTestLayout.all where names == "all" || layout.name.hasPrefix(names) {
+            let m = layout.metrics
+            var thumb = ThumbModel()
+            thumb.sigmaX *= Double(closed.keyPitch / m.keyPitch)
+            thumb.sigmaY *= Double(closed.rowPitch / m.rowPitch)
+            thumb.offsetY *= Double(closed.rowPitch / m.rowPitch)
+            print(String(format: "WHERE %@ pitch=%.1f row=%.1f", layout.name, m.keyPitch, m.rowPitch))
+            for (what, letters, spaces) in [("as is", 1.0, 1.0), ("exact spaces", 1.0, 0.0), ("exact letters", 0.0, 1.0)] {
+                for aim in layout.isSplit ? [SpaceAim.leftHalf, .nearestHalf] : [.leftHalf] {
+                    var t = thumb
+                    t.letterScatter = letters; t.spaceScatter = spaces
+                    var kept = (words: 0, errors: 0), cut = (sentences: 0, words: 0, errors: 0)
+                    let r = try replayLive(TypingReplayCorpus.test, seed: 23, thumb: t, set: "test", layout: layout, spaceAim: aim,
+                                           records: { record in
+                        let ref = Self.words(record["ref"] as? String ?? ""), out = Self.words(record["out"] as? String ?? "")
+                        let e = Self.editDistance(out, ref)
+                        if (record["lost"] as? [Int] ?? []).count > 3 { cut.sentences += 1; cut.words += ref.count; cut.errors += e }
+                        else { kept.words += ref.count; kept.errors += e }
+                    })
+                    print(String(format: "WHERE %@ | %@ | %@ | wer=%.2f without-cut-sentences=%.2f cut: %d sentences, %d of %d words | ",
+                                 layout.name, aim.rawValue, what, r.wer * 100, 100 * Double(kept.errors) / Double(max(1, kept.words)),
+                                 cut.sentences, cut.errors, cut.words) + r.live.description)
+                }
+            }
         }
     }
 
