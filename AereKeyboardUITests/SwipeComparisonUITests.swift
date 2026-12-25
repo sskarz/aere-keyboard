@@ -8,6 +8,7 @@ import XCTest
 ///   TEST_RUNNER_SWIPE_COMPARE_OUT=<typed.json>
 ///   TEST_RUNNER_SWIPE_COMPARE_KEYBOARD=apple|aere    (apple: a simulator where Aere is not enabled)
 ///   [TEST_RUNNER_SWIPE_COMPARE_LIMIT=N] [TEST_RUNNER_SWIPE_COMPARE_SKIP=N] [TEST_RUNNER_DUO_POSTURE=open|closed]
+///   [TEST_RUNNER_SWIPE_COMPARE_HOLD=<file>]          (while it says "hold", no new sentence starts: the Mac is busy)
 ///   [TEST_RUNNER_SWIPE_COMPARE_SIDEWAYS=1]           (the display wider than high; without it, higher than wide)
 ///
 /// Run it with `-test-timeouts-enabled NO`. An output file that already holds sentences is continued, so a run can be cut
@@ -15,6 +16,10 @@ import XCTest
 ///
 /// XCUITest's own gestures only draw straight lines at an even speed, so the touch goes through the event classes underneath
 /// them (`RecordedTouch`). They are private to XCTest, and only this test target uses them.
+///
+/// Not validated yet: that a swipe arrives at the speed it was recorded. Until 2026-12-24 points 17 ms apart played at half
+/// speed; now they are 16.5 ms apart. Each word's recorded and played time is written out, and with the touch trace on, Aere's
+/// keyboard writes down every swipe as it came in ("SW path").
 final class SwipeComparisonUITests: XCTestCase {
     private struct Swipe: Decodable {
         var word: String
@@ -112,6 +117,9 @@ final class SwipeComparisonUITests: XCTestCase {
         }
         let done = Set(output.sentences.map(\.id))
         for (index, sentence) in sentences.enumerated() where !done.contains(sentence.id) {
+            if let hold = environment["SWIPE_COMPARE_HOLD"] {
+                while (try? String(contentsOfFile: hold, encoding: .utf8))?.hasPrefix("hold") == true { Thread.sleep(forTimeInterval: 5) }
+            }
             if !clear(app) { (app, board) = try launch(keyboard) }
             output.sentences.append(try type(sentence, on: board, in: app))
             try JSONEncoder().encode(output).write(to: outURL)

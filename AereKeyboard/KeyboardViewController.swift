@@ -391,6 +391,7 @@ final class KeyboardViewController: UIInputViewController {
             self.launchToken = nil
         }
         configureTouchDeliveryChain(reason: "viewDidAppear")
+        viewModel.shareDictationState() // before the warm-up, which loads nothing while dictating
         scheduleDeferredWarmup()
         checkViewHealthAfterAppearance()
         #if DEBUG

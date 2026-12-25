@@ -144,9 +144,10 @@ final class SwipeReplayTests: XCTestCase {
         for layout in Layout.all {
             var typical = Result(), sloppy = Result()
             typical.add(try replay(TypingReplayCorpus.test, seed: 23, passTimes: true, layout: layout))
+            assertNetworkLoaded(layout.name) // the budgets hold on geometry alone too
             sloppy.add(try replay(TypingReplayCorpus.test, seed: 23, finger: .sloppy, passTimes: true, layout: layout))
-            print("SWIPE-REPLAY set=test layout=\(layout.name) finger=typical \(typical)")
-            print("SWIPE-REPLAY set=test layout=\(layout.name) finger=sloppy \(sloppy)")
+            print("SWIPE-REPLAY set=test layout=\(layout.name) finger=typical network=\(SwipeNetwork.shared.loadState) \(typical)")
+            print("SWIPE-REPLAY set=test layout=\(layout.name) finger=sloppy network=\(SwipeNetwork.shared.loadState) \(sloppy)")
             XCTAssertGreaterThanOrEqual(typical.top1Rate, Self.testTop1Budget, "\(layout.name): \(typical)")
             XCTAssertGreaterThanOrEqual(typical.top3Rate, Self.testTop3Budget, "\(layout.name): \(typical)")
             XCTAssertGreaterThanOrEqual(sloppy.top1Rate, Self.sloppyTop1Budget, "\(layout.name): \(sloppy)")
@@ -261,6 +262,7 @@ final class SwipeReplayTests: XCTestCase {
             let q = centers["q"]!, pKey = centers["p"]!, z = centers["z"]!
             let colPitch = (pKey.x - q.x) / 9, rowPitch = (z.y - q.y) / 2
             _ = decoder.decode(path: [centers["t"]!, centers["h"]!, centers["e"]!], keyCenters: centers, keyWidth: width)
+            assertNetworkLoaded(layout.name)
             var result = Result()
             var empty = 0, known = 0, knownRight = 0, knownInThree = 0
             for item in corpus.swipes {
@@ -285,7 +287,7 @@ final class SwipeReplayTests: XCTestCase {
                 }
             }
             print("AERE-FUTO-SUMMARY layout=\(layout.name) in-dictionary=\(known) top1=\(knownRight) (\(String(format: "%.2f", 100 * Double(knownRight) / Double(max(1, known))))%) top3=\(knownInThree) (\(String(format: "%.2f", 100 * Double(knownInThree) / Double(max(1, known))))%)")
-            print("AERE-FUTO-SUMMARY layout=\(layout.name) total=\(result.swipes) top1=\(result.top1) (\(String(format: "%.2f", result.top1Rate * 100))%) top3=\(result.top3) (\(String(format: "%.2f", result.top3Rate * 100))%) empty=\(empty) p50_ms=\(String(format: "%.3f", result.percentile(0.5))) p95_ms=\(String(format: "%.3f", result.percentile(0.95)))")
+            print("AERE-FUTO-SUMMARY layout=\(layout.name) network=\(SwipeNetwork.shared.loadState) total=\(result.swipes) top1=\(result.top1) (\(String(format: "%.2f", result.top1Rate * 100))%) top3=\(result.top3) (\(String(format: "%.2f", result.top3Rate * 100))%) empty=\(empty) p50_ms=\(String(format: "%.3f", result.percentile(0.5))) p95_ms=\(String(format: "%.3f", result.percentile(0.95)))")
         }
     }
 
@@ -337,6 +339,12 @@ final class SwipeReplayTests: XCTestCase {
     // MARK: Harness
 
     private static let crossed = " [across the gap]"
+
+    /// After a first decode. Unless the run turned the network off itself (`SWIPE_NETWORK=0`, for geometry's numbers).
+    private func assertNetworkLoaded(_ context: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard ProcessInfo.processInfo.environment["SWIPE_NETWORK"] != "0" else { return }
+        XCTAssertEqual(SwipeNetwork.shared.loadState, .loaded, "\(context): read by geometry alone", file: file, line: line)
+    }
 
     private func makeGrid(_ layout: Layout = .duoClosed, language: KeyboardLanguage = .english) -> NativeKeyboardGridView {
         layout.makeGrid { grid in

@@ -38,7 +38,7 @@ final class SwipeNetwork: @unchecked Sendable {
     struct Reading {
         /// P(class | step), `steps` rows of `classes`; 0 for a letter the keyboard doesn't have.
         var probabilities: [Double]
-        /// Nats for each key at the step that fits it best: a quick bound on what a word with that key costs.
+        /// Nats for each key at the step that fits it best: a quick estimate of its share of a word's cost, not a bound.
         var keyCosts: [Float]
         /// The input, kept for the parity test.
         var features: [Float]
@@ -198,6 +198,8 @@ final class SwipeNetwork: @unchecked Sendable {
         guard let url, !dictating, state == .notLoaded else { return false }
         if available != 0, available < Self.loadHeadroom {
             state = .backedOff
+            AppGroupConfig.appendLog("Keyboard", String(format: "[Swipe] network not loaded: %.0f MB free (needs %.0f)",
+                                                       Double(available) / 1_048_576, Double(Self.loadHeadroom) / 1_048_576))
             return false
         }
         guard let data = try? Data(contentsOf: url, options: .alwaysMapped), let parsed = Self.parse(data) else {

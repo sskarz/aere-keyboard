@@ -144,8 +144,8 @@ a one-piece keyboard before the decoder sees them:
 - **One-piece keyboards** are detected (no wide step in every row) and passed through untouched, bit for bit
   (`testOnePieceKeyboardsAreLeftAlone`).
 
-`testSwipeReplayOnEveryLayout` replays the held-out sentences on six layouts: a regular iPhone (402 pt), the closed Duo
-(452 pt), and the unfolded Duo at 655 and 801 pt, full and split. All are held to the closed Duo's budgets. The synthetic
+`testSwipeReplayOnEveryLayout` replays the held-out sentences on nine layouts (`KeyboardTestLayout.all`): two iPhones
+upright and one sideways, the closed Duo both ways, and the unfolded Duo at 655 and 801 pt, full and split. All are held to the closed Duo's budgets. The synthetic
 finger aims at the nearer copy of a letter drawn twice. How people really cross the gap isn't in any dataset we know of.
 
 ## The swipe network
@@ -188,7 +188,9 @@ test).
 
 **Against Apple's keyboard.** `SwipeComparisonUITests` plays whole recorded sentences, with their real curves and timing, through
 Apple's keyboard and ours on the same device, and `score_replay.py` compares them with confidence intervals. XCUITest can only
-draw straight lines, so the test calls the private event classes beneath it (UI test target only).
+draw straight lines, so the test calls the private event classes beneath it (UI test target only). **Not validated yet, so there
+is no result:** on 2026-12-24 the swipes turned out to play at half speed (points 17 ms apart took two display frames each).
+Points are now 16.5 ms apart. A run counts once Aere's touch trace shows that swipes arrive as long as they were recorded.
 
 **The data's limits.** Everyone in the recordings swiped English on a one-piece QWERTY phone keyboard. The unfolded Duo is tested
 with the same paths laid over its size, and with our synthetic finger. French, German, Spanish and Portuguese have only the
@@ -208,7 +210,9 @@ are full of names. Then test was scored:
 | geometry only, the 4,760 whose word is in our dictionary | 89.33% | 94.66% |
 | **with the network, the same** | **95.29%** | **98.66%** |
 
-It put 330 swipes right and 36 wrong. No decoder can pass 95.2% on all of them without more words.
+It put 330 swipes right and 36 wrong. The other 240 words aren't in our dictionary, so nearly all
+of them are out of reach without more words. A few are only written without their apostrophe ("companys") and can still count
+as right, since the test compares letters.
 
 **Speed.** Three thousand candidates go to the network's cost instead of 400. To pay for that, a word is dropped once it is 20 nats
 behind the best so far, in the scan and while its network cost adds up, and only the best 200 get the geometry pass. On dev that
@@ -239,10 +243,7 @@ stroke, and strokes across the gap are longer. With the network the two are abou
 
 ## 4. What's left
 
-- **Touch timestamps (pause evidence): measured, not shipped.** The decoder accepts `times:` and already has the pause logic. On dev it adds +0.9 (typical, 95.66 → 96.54) and +2.2 (sloppy, 84.04 → 86.26) top-1.
-  - That gain is optimistic: our generator slows into keys by construction.
-  - Shipping it needs `NativeKeyboardGridView` to record `touch.timestamp` beside `swipePoints` (including coalesced touches) and pass it through `onSwipeCompleted`, plus the matching change in `KeyboardViewController` and `KeyboardViewModel.handleSwipe`.
-  - That's outside this change because the grid is being edited for the bottom-row layout.
+- **Touch timestamps: shipped.** The grid hands on each point's time (`onTimedSwipeCompleted`), and both the network and the geometry's pause evidence use them. With the synthetic finger and geometry alone they added 0.9 points (typical, 95.66 → 96.54) and 2.2 (sloppy, 84.04 → 86.26) on dev, which is optimistic: that finger slows into keys by construction.
 - **Real swipes:** see "The swipe network".
 - **Adjacent-key two-letter words** ("we", "as", "re") need more than one key of travel to count as a swipe. Unless the finger overshoots, they stay taps. Hex has the same threshold.
 - **Strip and UX parity with Hex.** Several Hex behaviours are absent:

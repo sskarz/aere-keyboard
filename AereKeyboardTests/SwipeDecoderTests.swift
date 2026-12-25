@@ -330,6 +330,70 @@ final class SwipeDecoderTests: XCTestCase {
         XCTAssertEqual(buffer, "hello three ", "tapping an alternative replaces the swiped word")
     }
 
+    /// The whole way from the finger to the text, as the keyboard passes a swipe on: flattened split, languages, network.
+    private func typeSwipes(_ words: [String], positions: [Character: [CGPoint]], copy: Int, keyWidth: CGFloat) async -> String {
+        let vm = KeyboardViewModel()
+        var buffer = ""
+        vm.insertTextHandler = { buffer.append($0) }
+        vm.deleteBackwardHandler = { if !buffer.isEmpty { buffer.removeLast() } }
+        vm.documentContextBeforeInputProvider = { buffer }
+        vm.documentContextAfterInputProvider = { "" }
+        vm.hasTextProvider = { !buffer.isEmpty }
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: FieldTraits(autocapitalizationType: .none))
+        let drawn = positions.mapValues { $0.count > copy ? $0[copy] : $0[0] }
+        for word in words {
+            let path = syntheticPath(word, centers: drawn), before = buffer
+            vm.handleSwipe(path: path, times: path.indices.map { Double($0) * 0.012 }, keyPositions: positions, keyWidth: keyWidth)
+            for _ in 0..<500 where buffer == before { try? await Task.sleep(nanoseconds: 10_000_000) }
+        }
+        return buffer
+    }
+
+    func testSwipesOnTheSplitKeyboardTypeTheirWordsWithEitherGAndV() async throws {
+        SwipeNetwork.shared.prewarm()
+        XCTAssertEqual(SwipeNetwork.shared.loadState, .loaded)
+        for layout in [KeyboardTestLayout.duoOpenLandscapeSplit, .duoOpenPortraitSplit] {
+            let grid = layout.makeGrid()
+            let positions = grid.letterKeyPositions
+            XCTAssertEqual(positions["g"]?.count, 2, layout.name)
+            for copy in [0, 1] {
+                let typed = await typeSwipes(["very", "good", "night"], positions: positions, copy: copy, keyWidth: grid.letterKeyWidth)
+                XCTAssertEqual(typed, "very good night", "\(layout) copy \(copy)")
+            }
+        }
+    }
+
+    func testSwipesInEnglishAndPortugueseTypeBothLanguages() async throws {
+        let before = AppGroupConfig.keyboardLanguages
+        defer { AppGroupConfig.keyboardLanguages = before }
+        AppGroupConfig.keyboardLanguages = KeyboardLanguageSettings(enabled: [.english, .portuguese], bilingualTyping: true)
+        SwipeNetwork.shared.prewarm()
+        let grid = KeyboardTestLayout.phone.makeGrid()
+        for words in [["people", "would", "think"], ["obrigado", "pela", "ajuda"]] {
+            let typed = await typeSwipes(words, positions: grid.letterKeyPositions, copy: 0, keyWidth: grid.letterKeyWidth)
+            XCTAssertEqual(typed, words.joined(separator: " "))
+        }
+    }
+
+    /// A keyboard closed while it showed a dictation error left the models thinking someone was dictating, for good.
+    func testAnAppearingKeyboardEndsAnotherOnesDictation() {
+        defer { NeuralPredictor.shared.isDictating = false }
+        var closed: KeyboardViewModel? = KeyboardViewModel()
+        closed?.state = .error("No microphone")
+        XCTAssertTrue(NeuralPredictor.shared.isDictating)
+        closed = nil
+        let vm = KeyboardViewModel()
+        XCTAssertTrue(NeuralPredictor.shared.isDictating, "a new view model alone says nothing")
+        vm.shareDictationState()
+        XCTAssertFalse(NeuralPredictor.shared.isDictating)
+        SwipeNetwork.shared.prewarm()
+        XCTAssertEqual(SwipeNetwork.shared.loadState, .loaded)
+        vm.state = .recording
+        vm.shareDictationState()
+        XCTAssertTrue(NeuralPredictor.shared.isDictating, "one that is dictating keeps it")
+        vm.state = .idle
+    }
+
     func testSwipeCommitAppliesShiftAndCapsLock() {
         var buffer = ""
         let vm = KeyboardViewModel()

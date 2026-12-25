@@ -66,11 +66,14 @@ final class KeyboardViewModel: ObservableObject {
             if state != .recording, dictationTray != .none { dictationTray = .none }
             // The neural next-word model neither loads nor runs while dictating (memory and the Neural Engine
             // go to speech).
-            if oldValue != state { NeuralPredictor.shared.isDictating = state != .idle }
+            if oldValue != state { shareDictationState() }
             // The mic starting or stopping can stop iOS's haptic engine: start from fresh generators.
             if (oldValue == .recording) != (state == .recording) { feedback.rearm(.dictation) }
         }
     }
+    /// The models' flag lives as long as the process, this keyboard may not: one closed while it showed an error left the flag
+    /// on, and no model came back. So an appearing keyboard says it again.
+    func shareDictationState() { NeuralPredictor.shared.isDictating = state != .idle }
     @Published var waveformBars: [CGFloat] = Array(repeating: 0.14, count: 28)
     @Published var partialText: String = ""
     @Published var hasFullAccess: Bool = false
