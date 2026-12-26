@@ -215,6 +215,18 @@ final class SwipeComparisonUITests: XCTestCase {
         return text(app).isEmpty
     }
 
+    /// From the middle of a key's frame to the middle of the key as it is drawn. The frames are touch areas, which lie lower and
+    /// further right than the keys, for Apple's keyboard on every layout and for ours only unfolded. People aim at what they see.
+    /// Measured in screenshots (iOS 27.3, 2026-12-26).
+    private static func drawnKeyOffset(_ keyboard: String) -> CGPoint {
+        switch (keyboard, KeyboardTestConfiguration.current) {
+        case ("apple", .duoUnfolded): return CGPoint(x: -3.0, y: -5.5)
+        case ("aere", .duoUnfolded): return CGPoint(x: -3.4, y: -5.6)
+        case ("apple", _): return CGPoint(x: -1.05, y: -4.5)
+        default: return .zero
+        }
+    }
+
     private func launch(_ keyboard: String) throws -> (XCUIApplication, Board) {
         found = nil
         let app: XCUIApplication
@@ -246,6 +258,8 @@ final class SwipeComparisonUITests: XCTestCase {
             space = try XCTUnwrap(key("space").map { CGPoint(x: $0.midX, y: $0.midY) }, "Apple's space bar")
         }
         XCTAssertEqual(letters.count, 26, "every letter key must be found")
+        let off = Self.drawnKeyOffset(keyboard)
+        letters = letters.mapValues { CGPoint(x: $0.x + off.x, y: $0.y + off.y) }
         func gap(_ a: Character, _ b: Character) -> CGFloat { letters[b]!.x - letters[a]!.x }
         // The edge keys' frames may reach to the keyboard's edge, so their middles aren't the keys': only w...o count across, and
         // rows two and three down.
