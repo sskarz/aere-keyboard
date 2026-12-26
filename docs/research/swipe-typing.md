@@ -189,10 +189,19 @@ test).
 
 **Against Apple's keyboard.** `SwipeComparisonUITests` plays whole recorded sentences, with their real curves and timing, through
 Apple's keyboard and ours on the same device, and `score_replay.py` compares them with confidence intervals. XCUITest can only
-draw straight lines, so the test calls the private event classes beneath it (UI test target only). **There is no
-result yet.** Until 2026-12-24 the swipes played at half speed (points 17 ms apart took two display frames each). With points
-33 ms apart Aere's touch trace shows 40 of 40 arriving as recorded, within 5% or 20 ms, on the iPhone and on the Duo closed
-and unfolded. The runs before that don't count.
+draw straight lines, so the test calls the private event classes beneath it (UI test target only).
+
+- **Speed:** points go out 33 ms apart. Closer ones took two display frames each, which played the swipes at half speed until
+  2026-12-24. Before a run, Aere's touch trace must show the proof swipes arriving as recorded, within 5% or 20 ms, on the
+  iPhone and on the Duo closed and unfolded.
+- **Aim:** a recording is laid over the keys as they are drawn. The key frames XCUITest gives are touch areas, whose middles can
+  lie lower and further right than the keys, by a different amount for each keyboard and layout. `drawnKeyOffset` holds the
+  distance, measured in screenshots, and has to be measured again when a layout or iOS changes. It covers the one-piece keyboard,
+  not the split one.
+- **Same for both:** the same sentences, in turns, on one hidden simulator at a time. One-letter words are tapped and don't count
+  as swipes. A sentence that didn't play at its recorded speed is played again, at most twice.
+
+Results of these runs are kept outside this repository.
 
 **The data's limits.** Everyone in the recordings swiped English on a one-piece QWERTY phone keyboard. The unfolded Duo is tested
 with the same paths laid over its size, and with our synthetic finger. French, German, Spanish and Portuguese have only the
