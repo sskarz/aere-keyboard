@@ -262,7 +262,8 @@ decoder searches a second, small table the same way (`SwipeWords.swift`), with a
 model's. Without one, it reads exactly as before.
 
 - **The person's own words**, in every typing language: contacts' names (the supplementary lexicon iOS gives every keyboard, no
-  permission asked), My Words and learned words. Kept in memory, never written or logged. A word the dictionary has is left to it,
+  permission asked), My Words and learned words. The contacts list is kept in memory, never stored or logged; what the person
+  swipes is learned from as if tapped (word pairs), except in Incognito and private fields. A word the dictionary has is left to it,
   but a name it has comes out as the person writes it and doesn't pay the rare-name cost. Text Replacement shortcuts are left out.
 - **20,000 common names** (`names.kbnames`, 179 KB, mapped; `tools/build_swipe_names.py`), English only: 2020 Census first and last
   names, and Natural Earth's cities and countries. Rarer names cost more.

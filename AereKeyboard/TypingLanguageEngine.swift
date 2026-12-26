@@ -375,7 +375,7 @@ final class TypingLanguageEngine {
     }
     func releaseCaches() {
         for e in engines.values { e.releaseCaches() }
-        SwipeDecoder.queue.async { [swipeWords] in swipeWords.unload() } // the next swipe builds its table again
+        swipeWords.unload() // the next swipe builds its table again
     }
     func waitForBackgroundWork() { for e in listeners { e.waitForBackgroundWork() } }
     func prefetchNextLetterPrior(forPrefix prefix: String) { primary.prefetchNextLetterPrior(forPrefix: prefix) }

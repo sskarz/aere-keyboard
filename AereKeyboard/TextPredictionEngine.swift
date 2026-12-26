@@ -227,7 +227,7 @@ final class TextPredictionEngine {
     // MARK: - Curated Apple-Parity Dictionaries
 
     /// Unambiguous contractions & high-frequency typos that Apple always autocorrects immediately.
-    private static let unconditionalFixes: [String: String] = [
+    static let unconditionalFixes: [String: String] = [
         // Contractions (unambiguous — not standard standalone English words)
         "im": "I'm",
         "ive": "I've",
@@ -916,9 +916,9 @@ final class TextPredictionEngine {
 
     /// `word` was swiped, and the keyboard only knows it from the names beside its dictionary.
     func noteSwipedName(_ word: String) {
-        // As `currentWord` will read it back: "Anne-Marie" ends in Marie.
+        // As `currentWord` will read it back: "Anne-Marie" ends in Marie, and French "D'Angelo" in Angelo.
         for part in word.split(separator: "-") {
-            let key = wordKey(String(part))
+            let key = wordKey(currentWord(before: String(part)))
             swipedNames.removeAll { $0 == key }
             swipedNames.append(key)
         }

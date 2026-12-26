@@ -54,8 +54,19 @@ city north south east west upper lower new old nova novo nuevo port""".split())
 # Ordinary words the dictionary happens to lack: as a name they would come out with a capital.
 WORDS = set("""alt analyse anon bravo centre chai dang fora gammon gay grey grizzle jam largo loo looney meta mote mull nutter
 ream shuck spry swank tamale tha tingle tun whittle wiener yon""".split())
+# Slips the keyboard corrects when they are tapped (`TextPredictionEngine.unconditionalFixes`).
+TYPOS = set("grammer noone".split())
+# Slips on the Census forms that no rule below finds: a misspelt Christopher, two names run together.
+SLIPS = set("chistopher markanthony".split())
 # Names left out because of what else they mean.
 VULGAR = set("coons fagg kaka negro poon puta raper semen titsworth".split())
+
+
+def is_slip(key):
+    """"Jjesus", "Willliam" and "Lopezlopez": slips on the forms. Lluvia, Nneka and Shanshan are names."""
+    half = len(key) // 2
+    return (key[0] == key[1] and key[0] not in "aeiouln" or re.search(r"(.)\1\1", key) is not None
+            or half >= 5 and key[:half] == key[half:] or key in SLIPS or key in TYPOS)
 
 
 def rows(path):
@@ -114,7 +125,8 @@ def collect(folder):
     def place(name, people, share):
         for word in re.split(r"[\s,/().]+", name or ""):
             # No scraps of three letters ("Itu", "Oyo"): too near ordinary words.
-            if len(word) > 3 and word[0].isupper() and word.lower() not in NOT_NAMES:
+            # Nor the first half of "Mazar-e Sharif".
+            if len(word) > 3 and word[0].isupper() and word.lower() not in NOT_NAMES and not re.search(r"-.{0,2}$", word):
                 places[word] = max(places.get(word, 0), people * share)
     for f in json.loads((folder / "ne_10m_populated_places_simple.geojson").read_text())["features"]:
         p = f["properties"]
@@ -132,6 +144,8 @@ def choose(counts, known):
     for word, count in counts.items():
         key = letters(word)
         if not key or not MIN_LETTERS <= len(key) <= MAX_LETTERS or key in known or key in WORDS or key in VULGAR or count <= 0:
+            continue
+        if is_slip(key):
             continue
         total, top, spelling = best.get(key, (0, 0, ""))
         # Written alike but for a capital or an accent: one entry, with everyone's count.

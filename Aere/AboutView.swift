@@ -103,6 +103,8 @@ struct PrivacyView: View {
              detail: "Fix and Writing Tools send the sentence or selection to Apple Intelligence on your iPhone, only when you tap. Scan Text reads only the photo you pick, on your iPhone; Aere can't see the rest of your library and doesn't keep the photo."),
         Item(symbol: "character.book.closed", title: "My Words and learned fixes",
              detail: "The words and replacements you add, and the word fixes Aere learns when you change a dictated word twice the same way. Only the changed words are kept, never the dictation. See or delete them in Dictation › What Aere Learned."),
+        Item(symbol: "person.crop.circle", title: "Contact names",
+             detail: "iOS gives every keyboard the names in your Contacts and your Text Replacements. \(AppBrand.appName) uses that list only in memory, on your iPhone, to suggest and correct those words, to type them when you swipe, and to spell them in dictation. It doesn't ask for access to your Contacts and doesn't copy or store the list."),
         Item(symbol: "arrow.uturn.backward.circle", title: "Interrupted dictations",
              detail: "If the keyboard is stopped while you dictate (the phone locks, you switch apps), the text is kept on this iPhone for 15 minutes so you can paste it. Never kept from password, code or card fields."),
         Item(symbol: "text.magnifyingglass", title: "Words from the text box",

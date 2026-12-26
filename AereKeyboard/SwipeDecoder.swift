@@ -338,6 +338,7 @@ final class SwipeDecoder: @unchecked Sendable {
         offsets.reserveCapacity(1025); sequence.reserveCapacity(6144)
         offsets.append(0)
         let minLen = p.minLengthRatio * gestureLength, maxLen = p.maxLengthRatio * gestureLength
+        let known = words?.known ?? [:], knownNameBonus = p.knownNameBonus
         let rareCasedCost = p.rareCasedCost, rareCasedLogProb = p.rareCasedLogProb, lmWeight = p.lmWeight
         let unicode = model.keysAreUnicode
         let nearRadius = p.nearRadius, letterCost = p.letterCost
@@ -405,8 +406,12 @@ final class SwipeDecoder: @unchecked Sendable {
                     // Unigram here (one array read); the context model only for the prefiltered few.
                     let unigram = model.logFrequency(id: id)
                     var extra: Float = 0
-                    if rareCasedCost > 0, unigram < rareCasedLogProb, model.hasCasedDisplayForm(id: id) {
-                        extra = rareCasedCost
+                    if (rareCasedCost > 0 && unigram < rareCasedLogProb) || knownNameBonus != 0, model.hasCasedDisplayForm(id: id) {
+                        if !known.isEmpty, known[id] != nil {
+                            extra = -knownNameBonus
+                        } else if unigram < rareCasedLogProb {
+                            extra = rareCasedCost
+                        }
                     }
                     let cost = fixed - lmWeight * unigram + extra + letterCost * Float(letters)
                         + locationWeight * packed.squares / Float(count) + networkWeight * keyCost
@@ -477,12 +482,10 @@ final class SwipeDecoder: @unchecked Sendable {
             pool = Array(ids.indices)
         }
         // Context language model for the pool: -ln P(word | prev2 prev1).
-        let known = words?.known ?? [:]
         for c in pool {
             if c >= firstExtra { lms[c] = extraCosts[c - firstExtra]; continue }
             lms[c] = -model.contextLogProb(prev2ID: prev2ID, prev1ID: prev1ID, atSentenceStart: contextStart,
                                             wordID: ids[c])
-            if !known.isEmpty, known[ids[c]] != nil { rares[c] = -p.knownNameBonus }
         }
         var networkCosts = [Float](repeating: 0, count: reading == nil ? 0 : ids.count)
         // Scratch for the template passes (raw buffers: these loops run ~50k times per swipe).

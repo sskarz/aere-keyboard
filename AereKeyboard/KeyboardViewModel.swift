@@ -333,6 +333,7 @@ final class KeyboardViewModel: ObservableObject {
         predictionEngine.clearCommittedWords()
         predictionEngine.clearLastAutocorrect()
         applyTypingLanguage(announce: true)
+        prepareSwipeWords()
         updateReturnKeyAppearance()
         refreshSuggestionsImmediate()
     }
@@ -658,10 +659,9 @@ final class KeyboardViewModel: ObservableObject {
     /// Builds the table of the person's own words ahead of the first swipe, or drops it with Slide to Type off.
     func prepareSwipeWords() {
         let words = predictionEngine.swipeWords
-        guard keys.slideToTypeEnabled else { return SwipeDecoder.queue.async { words.unload() } }
+        guard keys.slideToTypeEnabled else { return words.unload() }
         guard keys.swipeTypingEnabled else { return }
-        let decoders = predictionEngine.swipeDecoders(contextBefore: nil).sorted { $0.weight > $1.weight }.map(\.decoder)
-        SwipeDecoder.queue.async { _ = words.extras(for: decoders) }
+        words.prepare(for: predictionEngine.swipeDecoders(contextBefore: nil).map(\.decoder.model))
     }
 
     // MARK: - Probabilistic Key Resolution Support
@@ -1368,6 +1368,7 @@ final class KeyboardViewModel: ObservableObject {
         if flushPendingSwipe(), !suggestions.contains(suggestion) { return }
         dismissCleanupUndo()
         feedback.playKeyTap()
+        let swipedWord = lastSwipedWord
         lastSwipedWord = nil
         lastInternalMutationTime = CACurrentMediaTime()
         lastSpaceTapTime = 0
@@ -1425,8 +1426,13 @@ final class KeyboardViewModel: ObservableObject {
 
         case .autocorrect, .prediction:
             predictionEngine.clearLastAutocorrect()
-            let currentWord = predictionEngine.currentWord(before: contextBefore)
-            if !currentWord.isEmpty, suggestion.text.lowercased() != currentWord.lowercased() {
+            var currentWord = predictionEngine.currentWord(before: contextBefore)
+            // Another reading of the swipe takes the place of the whole swiped word: "Anne-Marie", not its "Marie".
+            let swiped = swipedWord.flatMap { swipeAlternatives.contains(suggestion.text) && contextBefore.hasSuffix($0) ? $0 : nil }
+            if let swiped {
+                currentWord = swiped
+                predictionEngine.noteSwipedWord(suggestion.text)
+            } else if !currentWord.isEmpty, suggestion.text.lowercased() != currentWord.lowercased() {
                 predictionEngine.notePersonalFix(typed: currentWord, picked: suggestion.text)
             }
             if !currentWord.isEmpty {
@@ -1461,6 +1467,8 @@ final class KeyboardViewModel: ObservableObject {
 
     /// The word most recently inserted by a swipe (as typed, no separators), cleared by any other input.
     private(set) var lastSwipedWord: String?
+    /// The other readings of that swipe, as the bar shows them.
+    private var swipeAlternatives: [String] = []
 
     /// Filled in on `SwipeDecoder.queue`, read on the main thread once the work is done.
     private final class SwipeResult { var words: [String] = [] }
@@ -1617,6 +1625,7 @@ final class KeyboardViewModel: ObservableObject {
         suggestionDebounceTask?.cancel()
         suggestionRequestGeneration &+= 1
         let alternatives = caseApplied.dropFirst().prefix(2).map { TextSuggestion(text: $0, kind: .prediction) }
+        swipeAlternatives = alternatives.map(\.text)
         if suggestions != alternatives { suggestions = Array(alternatives) }
     }
 

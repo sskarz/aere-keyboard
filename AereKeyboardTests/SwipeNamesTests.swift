@@ -7,6 +7,8 @@ import XCTest
 final class SwipeNamesTests: XCTestCase {
     private var buffer = ""
     private var vm: KeyboardViewModel!
+    private var personal: PersonalLanguage!
+    private var languages: KeyboardLanguageSettings!
 
     override func setUp() async throws {
         try await super.setUp()
@@ -14,11 +16,14 @@ final class SwipeNamesTests: XCTestCase {
         AppGroupConfig.autocorrectEnabled = true
         AppGroupConfig.autoCapitalizationEnabled = true
         AppGroupConfig.slideToTypeEnabled = true
+        languages = AppGroupConfig.keyboardLanguages
         SwipeNetwork.shared.prewarm()
         start()
     }
 
     override func tearDown() async throws {
+        AppGroupConfig.keyboardLanguages = languages
+        AppGroupConfig.activeTypingLanguage = nil
         AppGroupConfig.clearLearnedWords()
         vm = nil
         try await super.tearDown()
@@ -27,7 +32,8 @@ final class SwipeNamesTests: XCTestCase {
     private func start() {
         buffer = ""
         vm = KeyboardViewModel()
-        vm.usePersonalLanguage(PersonalLanguage(defaults: nil))
+        personal = PersonalLanguage(defaults: nil)
+        vm.usePersonalLanguage(personal)
         vm.insertTextHandler = { [unowned self] in buffer.append($0) }
         vm.deleteBackwardHandler = { [unowned self] in if !buffer.isEmpty { buffer.removeLast() } }
         vm.documentContextBeforeInputProvider = { [unowned self] in buffer }
@@ -36,7 +42,26 @@ final class SwipeNamesTests: XCTestCase {
         vm.refreshState(hasFullAccess: false, needsInputModeSwitchKey: false, traits: FieldTraits(autocapitalizationType: .none))
     }
 
-    private func contacts(_ names: [String]) { vm.updateLexicon(names.map { (input: $0, text: $0) }) }
+    private func start(in language: KeyboardLanguage) {
+        AppGroupConfig.keyboardLanguages = KeyboardLanguageSettings(enabled: [.english, language], bilingualTyping: false)
+        start()
+        vm.setTypingLanguage(language)
+        XCTAssertEqual(vm.typingLanguage, language)
+        vm.usePersonalLanguage(personal)
+    }
+
+    private func contacts(_ names: [String]) {
+        vm.updateLexicon(names.map { (input: $0, text: $0) })
+        SwipeVocabulary.buildQueue.sync {} // built, however slow this machine is
+    }
+
+    private func extras(_ vocabulary: SwipeVocabulary, _ decoders: [SwipeDecoder]) -> [SwipeExtraWords] {
+        vocabulary.prepare(for: decoders.map(\.model))
+        SwipeVocabulary.buildQueue.sync {}
+        return SwipeDecoder.queue.sync { vocabulary.extras(for: decoders) }
+    }
+
+    private func written(_ table: SwipeWordTable?) -> [String] { table.map { t in (0..<t.count).map(t.written) } ?? [] }
 
     private func swipe(_ word: String) {
         let grid = KeyboardTestLayout.phone.makeGrid()
@@ -92,7 +117,7 @@ final class SwipeNamesTests: XCTestCase {
         let vocabulary = SwipeVocabulary()
         vocabulary.setAdded(["kubectl", "Aerekey"])
         vocabulary.setLearned([["blorpish"]])
-        let extra = SwipeDecoder.queue.sync { vocabulary.extras(for: [decoder]) }[0]
+        let extra = self.extras(vocabulary, [decoder])[0]
         for word in ["kubectl", "Aerekey", "blorpish"] {
             XCTAssertEqual(read(word, extra: extra, prev1: "the", decoder: decoder).first?.word, word)
         }
@@ -151,6 +176,82 @@ final class SwipeNamesTests: XCTestCase {
         }
     }
 
+    /// The rule itself, where a capital in the middle of a sentence or the lexicon doesn't already protect the word: a slip that
+    /// is corrected when the keyboard hasn't noted it as swiped, at a sentence's start, in lower case, and in German.
+    func testASwipedWordNoDictionaryHasIsLeftAlone() {
+        for (language, before, word) in [(KeyboardLanguage.english, "", "Helo"), (.english, "ask", "helo"), (.english, "Hi.", "Helo"),
+                                         (.german, "", "Nciht"), (.german, "das ist", "nciht")] {
+            for after in [" ", ".", ",", "\n"] {
+                for isNoted in [true, false] {
+                    if language == .english { start() } else { start(in: language) }
+                    buffer = before
+                    vm.commitSwipe(words: [word])
+                    let swiped = before.isEmpty ? word : "\(before) \(word)"
+                    XCTAssertEqual(buffer, swiped)
+                    if !isNoted {
+                        vm.keysApplyIncognito(true) // forgets it
+                        vm.keysApplyIncognito(false)
+                    }
+                    vm.refreshSuggestionsImmediate()
+                    let isOffered = vm.suggestions.contains { $0.kind == .autocorrect }
+                    switch after {
+                    case " ": vm.handleSpaceTap()
+                    case "\n":
+                        vm.handleReturnTap()
+                        vm.flushPendingEdits()
+                    default: vm.handleCharacterTap(after)
+                    }
+                    if isNoted {
+                        XCTAssertFalse(isOffered, "\(language) \(swiped)")
+                        XCTAssertEqual(buffer, swiped + after)
+                    } else {
+                        XCTAssertNotEqual(buffer, swiped + after, "the control: without the rule it is corrected")
+                    }
+                }
+            }
+        }
+    }
+
+    /// The bar's other reading takes the place of the whole swiped word, hyphens and French elisions included, and stays too.
+    func testAnotherReadingReplacesTheWholeSwipedWord() {
+        for swiped in ["Anne-Marit", "Winston-Salem", "Port-au-Prince", "O'Hanrallan"] {
+            start()
+            buffer = "ask"
+            vm.commitSwipe(words: [swiped, "Helo"])
+            vm.applySuggestion(vm.suggestions[0])
+            XCTAssertEqual(buffer, "ask Helo ")
+        }
+        start(in: .french)
+        buffer = "avec"
+        vm.commitSwipe(words: ["D'Angelo", "Danielo"])
+        vm.applySuggestion(vm.suggestions[0])
+        XCTAssertEqual(buffer, "avec Danielo ")
+        // Only the swipe's own readings: a word the bar offers for what stands there replaces that.
+        start()
+        buffer = "ask"
+        vm.commitSwipe(words: ["Anne-Marit", "Helo"])
+        vm.applySuggestion(TextSuggestion(text: "Marital", kind: .prediction))
+        XCTAssertEqual(buffer, "ask Anne-Marital ")
+    }
+
+    func testANamePickedFromTheBarIsLeftAloneToo() {
+        for isPicked in [true, false] {
+            start()
+            vm.commitSwipe(words: ["hello", "Helo"])
+            if isPicked {
+                vm.applySuggestion(vm.suggestions[0])
+                XCTAssertEqual(buffer, "Helo ")
+                vm.beginDeletePress() // back onto the word
+                vm.endDeletePress()
+            } else {
+                buffer = "Helo"
+            }
+            XCTAssertEqual(buffer, "Helo")
+            vm.refreshSuggestionsImmediate()
+            XCTAssertEqual(vm.suggestions.contains { $0.kind == .autocorrect }, !isPicked)
+        }
+    }
+
     // MARK: Ordinary words come first
 
     /// Common words whose path is that of a name or close to one, also swiped loosely, with every name in the way.
@@ -188,15 +289,18 @@ final class SwipeNamesTests: XCTestCase {
         let portuguese = try XCTUnwrap(TypingLanguageResources.load(.portuguese)?.swipeDecoder)
         let vocabulary = SwipeVocabulary()
         vocabulary.setLexicon([("Quillon", "Quillon"), ("Obrigado", "Obrigado")])
-        let extras = SwipeDecoder.queue.sync { vocabulary.extras(for: [english, portuguese]) }
+        let extras = self.extras(vocabulary, [english, portuguese])
         XCTAssertEqual(extras[0].own?.count, 1, "Portuguese has the other")
         XCTAssertNil(extras[1].own)
         XCTAssertNil(extras[1].names, "the bundled names are English's")
+        // The likelier language changes from word to word: the same table goes along.
+        let turned = SwipeDecoder.queue.sync { vocabulary.extras(for: [portuguese, english]) }
+        XCTAssertTrue(turned[0].own === extras[0].own)
+        XCTAssertNil(turned[1].own)
+        XCTAssertNotNil(turned[1].names)
     }
 
     func testASwipedNameIsNotDoubledInTwoLanguages() {
-        let before = AppGroupConfig.keyboardLanguages
-        defer { AppGroupConfig.keyboardLanguages = before }
         AppGroupConfig.keyboardLanguages = KeyboardLanguageSettings(enabled: [.english, .portuguese], bilingualTyping: true)
         start()
         contacts(["Quillon"])
@@ -213,7 +317,7 @@ final class SwipeNamesTests: XCTestCase {
         let decoder = try english()
         let vocabulary = SwipeVocabulary()
         vocabulary.setLexicon([("omw", "Onmywayish"), ("Quillon Vantreek", "Quillon Vantreek")])
-        let own = try XCTUnwrap(SwipeDecoder.queue.sync { vocabulary.extras(for: [decoder]) }[0].own)
+        let own = try XCTUnwrap(self.extras(vocabulary, [decoder])[0].own)
         XCTAssertEqual(Set((0..<own.count).map(own.written)), ["Quillon", "Vantreek"])
     }
 
@@ -224,6 +328,52 @@ final class SwipeNamesTests: XCTestCase {
         let own = extra.own.map { table in (0..<table.count).map(table.written) }
         XCTAssertEqual(own, ["Thé"], "not the dictionary's “the”")
         XCTAssertEqual(Array(extra.known.values), ["Paul"], "“will” is a word first")
+    }
+
+    /// My Words are written as they stand there, contacts as they are when that says something about the name.
+    func testWhichSpellingIsTyped() throws {
+        let model = try english().model
+        func own(_ lexicon: [String], added: [String] = [], learned: Set<String> = []) -> [String] {
+            written(SwipeVocabulary.build(lexicon, added: added, learned: [learned], models: [model], names: SwipeWordTable.names)[0].own)
+        }
+        XCTAssertEqual(own(["Mckendrow"], added: ["McKendrow"]), ["McKendrow"])
+        XCTAssertEqual(own(["McKendrow"], learned: ["mckendrow"]), ["McKendrow"])
+        XCTAssertEqual(own(["MCKENNA"]), ["McKenna"], "the bundled spelling")
+        XCTAssertEqual(own(["mckenna"]), ["McKenna"])
+        XCTAssertEqual(own(["McKenna"], added: ["MckennA"]), ["MckennA"])
+        XCTAssertEqual(own([], learned: ["mckenna"]), ["McKenna"])
+        let paul = SwipeVocabulary.build(["PAUL"], learned: [], models: [model], names: nil)[0]
+        XCTAssertNil(paul.own)
+        XCTAssertEqual(Array(paul.known.values), ["Paul"], "the dictionary's spelling")
+    }
+
+    /// A dictionary can have a name both with and without its accent. Both come out as the person writes it, unless they know both.
+    func testAnAccentedNameKeepsItsAccentWhereTheDictionaryHasBoth() throws {
+        let model = try XCTUnwrap(TypingLanguageResources.load(.portuguese)?.swipeDecoder).model
+        let plain = try XCTUnwrap(model.wordID("Garcia")), accented = try XCTUnwrap(model.wordID("García"))
+        func known(_ names: [String]) -> [LanguageModel.WordID: String] {
+            SwipeVocabulary.build(names, learned: [], models: [model], names: nil)[0].known
+        }
+        XCTAssertEqual(known(["García"]), [plain: "García", accented: "García"])
+        XCTAssertEqual(known(["García", "Garcia"]), [plain: "Garcia", accented: "García"])
+    }
+
+    /// "I'm" has a capital, but isn't another way to write the name Im; nor is "William's" one of Williams.
+    func testANameDoesNotTakeAnOrdinaryWordsPlace() throws {
+        let model = try english().model
+        let names = ["Im", "Ive", "Ill", "Id", "Williams", "Thé"]
+        let known = SwipeVocabulary.build(names, learned: [], models: [model], names: nil)[0].known
+        for word in ["I'm", "I've", "I'll", "I'd", "William's", "the"] {
+            if let id = model.wordID(word) { XCTAssertNil(known[id], word) }
+        }
+    }
+
+    func testNoBundledNameIsASlipTheKeyboardCorrects() throws {
+        let names = try XCTUnwrap(SwipeWordTable.names)
+        for slip in Array(TextPredictionEngine.unconditionalFixes.keys) + Array(TextPredictionEngine.brandTypoFixes.keys) {
+            guard let letters = SwipeWordTable.letters(of: slip) else { continue }
+            XCTAssertNil(names.written(letters: letters), slip)
+        }
     }
 
     func testATableReadsBackAsItWasBuilt() throws {
@@ -253,51 +403,83 @@ final class SwipeNamesTests: XCTestCase {
             bad[at] ^= 0x15
             XCTAssertNil(SwipeWordTable(bad as NSData), "byte \(at)")
         }
+        // A bucket that ends far past the last word, with later ones in order again.
+        for bucket in [1, 300, 675] {
+            var bad = good
+            bad[16 + bucket * 4 + 3] ^= 0x15
+            XCTAssertNil(SwipeWordTable(bad as NSData), "bucket \(bucket)")
+        }
     }
 
     // MARK: Privacy
 
-    func testNothingIsKeptOrLearned() {
-        contacts(["Quillon"])
-        vm.keysApplyIncognito(true)
-        buffer = "ask"
-        swipe("Quillon")
-        vm.handleSpaceTap()
-        XCTAssertEqual(buffer, "ask Quillon ")
-        XCTAssertFalse(AppGroupConfig.learnedWords.contains { $0.lowercased() == "quillon" })
-        vm.keysApplyIncognito(false)
+    /// A swiped name's word pairs are learned like a tapped one's, but not in Incognito. The list of names itself never is.
+    func testIncognitoLearnsNothingFromASwipedName() {
+        for isIncognito in [false, true] {
+            start()
+            contacts(["Quillon", "Brindlemarsh"])
+            vm.keysApplyIncognito(isIncognito)
+            for _ in 0..<PersonalLanguage.pairsToSuggest {
+                buffer = "ask"
+                swipe("Quillon")
+                vm.handleSpaceTap()
+                XCTAssertEqual(buffer, "ask Quillon ")
+            }
+            XCTAssertEqual(personal.nextCounts(after: "ask"), isIncognito ? [:] : ["quillon": PersonalLanguage.pairsToSuggest])
+            XCTAssertTrue(AppGroupConfig.learnedWords.isEmpty)
+            vm.keysApplyIncognito(false)
+        }
     }
 
     // MARK: Speed
 
-    /// 6,000 made-up contacts: the table is built once, and reading a swipe takes little longer.
-    func testThousandsOfContactsStayQuick() throws {
-        let decoder = try english()
+    /// Made-up names, 6,000 at most.
+    private func manyNames(_ count: Int) -> [String] {
         let starts = ["Bra", "Cor", "Dal", "Fen", "Gri", "Hol", "Jor", "Kel", "Lun", "Mor", "Nev", "Pel", "Quor", "Ros", "Sel", "Tor", "Vel", "Wen", "Yar", "Zel"]
         let middles = ["and", "ell", "ick", "ond", "ump", "art", "esk", "ift", "olm", "urn", "ask", "ept", "ilt", "orb", "usk"]
         let ends = ["ano", "bert", "cott", "dine", "ery", "ford", "gan", "hild", "ison", "kin", "low", "mar", "nor", "ota", "pe", "ric", "son", "ton", "vik", "wyn"]
-        let names = starts.flatMap { a in middles.flatMap { b in ends.map { a + b + $0 } } }
-        XCTAssertEqual(names.count, 6000)
-        let vocabulary = SwipeVocabulary()
-        vocabulary.setLexicon(names.map { ($0, $0) })
+        let names = ends.flatMap { c in middles.flatMap { b in starts.map { $0 + b + c } } }
+        XCTAssertGreaterThanOrEqual(names.count, count)
+        return Array(names.prefix(count))
+    }
+
+    /// Against the same work without them, in turns, the best of several: however slow or busy the machine is, a real slowdown shows.
+    func testThousandsOfContactsStayQuick() throws {
+        let decoder = try english()
         func seconds(_ body: () -> Void) -> Double {
             let start = CACurrentMediaTime()
             body()
             return CACurrentMediaTime() - start
         }
-        var extra = SwipeExtraWords()
-        let build = seconds { extra = SwipeDecoder.queue.sync { vocabulary.extras(for: [decoder]) }[0] }
+        func build(_ names: [String]) -> SwipeExtraWords {
+            SwipeVocabulary.build(names, learned: [], models: [decoder.model], names: SwipeWordTable.names)[0]
+        }
+        let few = manyNames(600), many = manyNames(6000), extra = build(many)
         XCTAssertGreaterThan(extra.own?.count ?? 0, 5900)
         XCTAssertLessThan(extra.own?.byteCount ?? .max, 200_000)
         let words = ["hello", "keyboard", "people", "because", "tomorrow", "thanks", "going", "really"]
-        func decodes(_ extra: SwipeExtraWords?) -> Double {
-            (0..<5).map { _ in seconds { for word in words { _ = read(word, extra: extra, decoder: decoder) } } }.min()!
+        var buildFew = Double.infinity, buildMany = Double.infinity, without = Double.infinity, with = Double.infinity
+        for _ in 0..<7 {
+            buildFew = min(buildFew, seconds { _ = build(few) })
+            buildMany = min(buildMany, seconds { _ = build(many) })
+            without = min(without, seconds { for word in words { _ = read(word, extra: nil, decoder: decoder) } })
+            with = min(with, seconds { for word in words { _ = read(word, extra: extra, decoder: decoder) } })
         }
-        let without = decodes(nil), with = decodes(extra)
-        print("SWIPE names: 6000 contacts built in \(Int(build * 1000)) ms, a swipe \(without / 8 * 1000) ms -> \(with / 8 * 1000) ms")
-        // Unoptimised test builds: generous limits. The optimised numbers come from tools/train_swipe/bench.sh.
-        XCTAssertLessThan(build, 2)
-        XCTAssertLessThan(with, without * 1.5 + 0.02)
+        print("SWIPE names: built in \(buildFew * 1000) ms for 600 contacts, \(buildMany * 1000) ms for 6000; "
+              + "a swipe \(without / 8 * 1000) ms -> \(with / 8 * 1000) ms")
+        XCTAssertLessThan(buildMany, buildFew * 20, "ten times the contacts")
+        XCTAssertLessThan(with, without * 1.5)
+    }
+
+    /// A swipe right after a long list arrives doesn't wait for its table, and none is lost.
+    func testASwipeDoesNotWaitForThousandsOfContacts() {
+        contacts([])
+        vm.updateLexicon((manyNames(6000) + ["Quillon"]).map { (input: $0, text: $0) })
+        swipe("hello")
+        XCTAssertEqual(buffer, "hello")
+        SwipeVocabulary.buildQueue.sync {}
+        swipe("Quillon")
+        XCTAssertEqual(buffer, "hello Quillon")
     }
 
     /// Not a limit, a measurement: how many of the commonest bundled names a space changes when they are tapped, not swiped.

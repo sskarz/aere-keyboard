@@ -59,7 +59,8 @@ final class SwipeWordTable: @unchecked Sendable {
         guard Int(bucketWords[Self.buckets]) == n, bucketWords[0] == 0, bucketLetters[0] == 0, spellingOffsets[0] == 0,
               size == integers * 4 + 2 * n + letterCount + Int(spellingOffsets[m]) else { return nil }
         for b in 0..<Self.buckets {
-            guard bucketWords[b] <= bucketWords[b + 1], bucketLetters[b] <= bucketLetters[b + 1] else { return nil }
+            // Before the lengths up to there are read: a later bucket can still be out of order.
+            guard bucketWords[b] <= bucketWords[b + 1], bucketWords[b + 1] <= n, bucketLetters[b] <= bucketLetters[b + 1] else { return nil }
             var total = 0
             for i in Int(bucketWords[b])..<Int(bucketWords[b + 1]) { total += Int(lengths[i]) }
             guard total == Int(bucketLetters[b + 1] - bucketLetters[b]) else { return nil }
@@ -212,26 +213,42 @@ struct SwipeExtraWords {
 /// keyboard gets, without any permission), My Words, and words they taught the keyboard. Kept in memory only: never stored, never
 /// logged.
 ///
-/// The words are set on the main thread. The tables are built and used on `SwipeDecoder.queue`, once per change.
+/// The words are set on the main thread. The table is built on a queue of its own, ahead of the first swipe and after each change:
+/// thousands of contacts can take longer than a key may wait for a swipe.
 final class SwipeVocabulary: @unchecked Sendable {
     private struct Sources: Equatable {
-        /// As the person writes them.
-        var lexicon: [String] = []
+        /// As the person writes them, or as they stand in the contacts.
         var added: [String] = []
+        var lexicon: [String] = []
         /// Lower case: how they were typed isn't kept.
         var learned: [Set<String>] = []
     }
-    private let lock = NSLock()
-    private var sources = Sources()
-    private var revision = 0
-
+    /// The tables of some dictionaries, in whatever order they are asked for: `own` goes to the first decoder.
     private struct Built {
         var revision: Int
-        var models: [ObjectIdentifier]
+        var models: [LanguageModel]
+        var own: SwipeWordTable?
         var extras: [SwipeExtraWords]
     }
-    /// `SwipeDecoder.queue` only.
+    private struct Building {
+        var id: Int
+        var revision: Int
+        var models: [LanguageModel]
+        var work: DispatchWorkItem
+    }
+
+    static let buildQueue = DispatchQueue(label: "keyboard.swipe-words", qos: .userInitiated)
+    /// The longest a swipe waits for a table being built. It then goes without the newest words: a key waits for the swipe itself
+    /// no longer than `KeyboardViewModel.swipeWaitSeconds`.
+    static let waitSeconds: TimeInterval = 0.1
+
+    private let lock = NSLock()
+    // All of these under `lock`.
+    private var sources = Sources()
+    private var revision = 0
     private var built: Built?
+    private var building: Building?
+    private var lastBuildID = 0
 
     private func change(_ edit: (inout Sources) -> Void) {
         lock.withLock {
@@ -253,58 +270,171 @@ final class SwipeVocabulary: @unchecked Sendable {
     /// Each typing language's learned words.
     func setLearned(_ words: [Set<String>]) { change { $0.learned = words } }
 
+    private static func same(_ a: [LanguageModel], _ b: [LanguageModel]) -> Bool {
+        a.count == b.count && a.allSatisfy { model in b.contains { $0 === model } }
+    }
+
+    /// Starts building the tables for these dictionaries, unless they are current or on their way. Returns the work to wait for.
+    @discardableResult
+    func prepare(for models: [LanguageModel]) -> DispatchWorkItem? {
+        guard !models.isEmpty else { return nil }
+        return lock.withLock {
+            let current = self.revision, words = self.sources
+            if let built = self.built, built.revision == current, Self.same(built.models, models) { return nil }
+            if let building = self.building, building.revision == current, Self.same(building.models, models) { return building.work }
+            self.lastBuildID += 1
+            let id = self.lastBuildID
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, self.lock.withLock({ self.building?.id == id }) else { return } // something newer is on its way
+                let (own, extras) = Self.tables(words.lexicon, added: words.added, learned: words.learned, models: models,
+                                                names: SwipeWordTable.names)
+                self.lock.withLock {
+                    guard self.building?.id == id else { return }
+                    self.built = Built(revision: current, models: models, own: own, extras: extras)
+                    self.building = nil
+                }
+            }
+            self.building = Building(id: id, revision: current, models: models, work: work)
+            Self.buildQueue.async(execute: work)
+            return work
+        }
+    }
+
     /// Each decoder's extra words, in the same order. The person's own words go to the first decoder alone, so typing in two
-    /// languages doesn't count them twice, and one that either language's dictionary has is left to it.
+    /// languages doesn't count them twice, and one that either language's dictionary has is left to it. Until a long table is ready
+    /// these are the last one's words, or the bundled names alone.
     func extras(for decoders: [SwipeDecoder]) -> [SwipeExtraWords] {
         dispatchPrecondition(condition: .onQueue(SwipeDecoder.queue))
-        let (sources, revision) = lock.withLock { (self.sources, self.revision) }
-        let models = decoders.map { ObjectIdentifier($0.model) }
-        if let built, built.revision == revision, built.models == models { return built.extras }
-        let extras = Self.build(sources.lexicon + sources.added, learned: sources.learned, models: decoders.map(\.model),
-                                names: decoders.contains { !$0.model.keysAreUnicode } ? SwipeWordTable.names : nil)
-        built = Built(revision: revision, models: models, extras: extras)
-        return extras
+        let models = decoders.map(\.model)
+        if let work = prepare(for: models) { _ = work.wait(timeout: .now() + Self.waitSeconds) }
+        guard let built = lock.withLock({ self.built }), Self.same(built.models, models) else {
+            return models.map { SwipeExtraWords(names: $0.keysAreUnicode ? nil : SwipeWordTable.names) }
+        }
+        return models.enumerated().map { i, model in
+            var extra = built.extras[built.models.firstIndex(where: { $0 === model })!]
+            if i == 0 { extra.own = built.own }
+            return extra
+        }
     }
 
     /// Slide to Type is off, or memory is short. The next swipe builds them again.
     func unload() {
-        dispatchPrecondition(condition: .onQueue(SwipeDecoder.queue))
-        built = nil
+        lock.withLock { built = nil; building = nil }
     }
 
+    /// Each dictionary's extra words at once, the person's own with the first (`tables`).
+    static func build(_ lexicon: [String], added: [String] = [], learned: [Set<String>], models: [LanguageModel],
+                      names: SwipeWordTable?) -> [SwipeExtraWords] {
+        let tables = Self.tables(lexicon, added: added, learned: learned, models: models, names: names)
+        var extras = tables.extras
+        if !extras.isEmpty { extras[0].own = tables.own }
+        return extras
+    }
+
+    private enum Source { case added, lexicon, learned }
+
+    /// The table of the words no dictionary has, and for each dictionary the names it has, as the person writes them. A word that
+    /// comes more than once is written as in My Words, else as in the contacts.
+    ///
     /// - Parameters:
-    ///   - phrases: names and words as the person writes them, one or more words each.
+    ///   - lexicon: names and words from iOS, one or more words each.
+    ///   - added: My Words and learned dictation fixes, as the person wants them written.
     ///   - names: the bundled names; they go to the English dictionary's decoder and give learned words their capitals.
-    static func build(_ phrases: [String], learned: [Set<String>], models: [LanguageModel], names: SwipeWordTable?) -> [SwipeExtraWords] {
+    private static func tables(_ lexicon: [String], added: [String], learned: [Set<String>], models: [LanguageModel],
+                               names: SwipeWordTable?) -> (own: SwipeWordTable?, extras: [SwipeExtraWords]) {
         var extras = models.map { SwipeExtraWords(names: $0.keysAreUnicode ? nil : names) }
-        guard !extras.isEmpty else { return [] }
-        var seen = Set<String>()
+        var spellings = Set<String>()
+        var list: [(word: String, letters: [UInt8], source: Source)] = []
+        func collect(_ word: String, _ source: Source) {
+            guard let letters = SwipeWordTable.letters(of: word), spellings.insert(lowerKey(word)).inserted else { return }
+            list.append((word, letters, source))
+        }
+        for phrase in added { for word in words(in: phrase) { collect(word, .added) } }
+        for phrase in lexicon { for word in words(in: phrase) { collect(word, .lexicon) } }
+        for word in learned.flatMap({ $0 }).sorted() { collect(word, .learned) }
+
+        let keys = list.map { variantKey(of: Array(lowerKey($0.word).utf8)) }
+        let sameLetters = models.map { casedWords(with: Set(keys.compactMap { $0 }), in: $0) }
         var own: [(written: String, rarity: Float)] = []
-        func add(_ word: String, isWritten: Bool) {
-            guard let letters = SwipeWordTable.letters(of: word), seen.insert(word.lowercased()).inserted else { return }
+        var ownSpellings: [[UInt8]: Int] = [:]
+        for (at, entry) in list.enumerated() {
+            let word = entry.word
+            // "MCKENDROW" and "mckendrow" say nothing about the capitals; My Words are written as the person wants them.
+            let isSpelling = entry.source == .added || (entry.source == .lexicon && isNameCase(word))
             var isInADictionary = false
             for (i, model) in models.enumerated() {
-                let id: LanguageModel.WordID
-                if let same = model.wordID(word) {
-                    id = same
-                } else if let plain = model.wordID(FoldedText.fold(word: word)), model.hasCasedDisplayForm(id: plain) {
-                    id = plain // "Zoë" is the dictionary's "Zoe"; "Thé" isn't its "the"
-                } else { continue }
-                if model.isOffensive(id: id) { continue } // the dictionary never offers it, but it is this person's word
-                isInADictionary = true
-                // "Will" is mostly the word: only what the dictionary itself writes with a capital counts as a name.
-                if isWritten, model.hasCasedDisplayForm(id: id) {
-                    extras[i].known[id] = isNameCase(word) ? word : model.displayForm(of: id)
+                let exact = model.wordID(word)
+                if let exact {
+                    if model.isOffensive(id: exact) { continue } // the dictionary never offers it, but it is this person's word
+                    isInADictionary = true
+                    // "Will" is mostly the word: only what the dictionary itself writes with a capital counts as a name.
+                    guard model.hasCasedDisplayForm(id: exact) else { continue }
+                    if extras[i].known[exact] == nil { extras[i].known[exact] = isSpelling ? word : model.displayForm(of: exact) }
+                    if !isSpelling { continue }
+                }
+                // The same letters otherwise written: "Zoë" is the dictionary's "Zoe", "García" its "Garcia" too. Not one the person
+                // has as well.
+                var variants = keys[at].flatMap { sameLetters[i][$0] } ?? []
+                // "Strauß" is a dictionary's "Strauss".
+                if let folded = model.wordID(FoldedText.fold(word: word)), model.hasCasedDisplayForm(id: folded),
+                   !model.isOffensive(id: folded), !variants.contains(folded) { variants.append(folded) }
+                for id in variants where id != exact && extras[i].known[id] == nil && !spellings.contains(model.key(of: id)) {
+                    extras[i].known[id] = isSpelling ? word : model.displayForm(of: id)
+                    isInADictionary = true
                 }
             }
-            if !isInADictionary { own.append((isWritten ? word : names?.written(letters: letters) ?? word, 0)) }
+            guard !isInADictionary else { continue }
+            // Of two spellings with the same letters the first one leads.
+            let earlier = ownSpellings[entry.letters, default: 0]
+            ownSpellings[entry.letters] = earlier + 1
+            own.append((isSpelling ? word : names?.written(letters: entry.letters) ?? word, Float(earlier) * SwipeWordTable.rarityStep))
         }
-        for phrase in phrases {
-            for word in words(in: phrase) { add(word, isWritten: true) }
+        return (SwipeWordTable.build(own), extras)
+    }
+
+    /// As a dictionary keys it.
+    private static func lowerKey(_ word: String) -> String {
+        word.replacingOccurrences(of: "’", with: "'").lowercased().precomposedStringWithCanonicalMapping
+    }
+
+    /// What two spellings of one name share: the letters a finger swipes, and any apostrophe but the one of O'Neil and D'Angelo.
+    /// So "I'm" is no spelling of the name Im, nor "William's" one of Williams. Nil when there is anything else in it.
+    private static func variantKey<Bytes: Collection>(of word: Bytes) -> [UInt8]? where Bytes.Element == UInt8 {
+        var key: [UInt8] = []
+        key.reserveCapacity(word.count)
+        var lead: UInt8?
+        for byte in word {
+            if let first = lead {
+                guard let letter = FoldedText.trieLetter(lead: first, cont: byte) else { return nil }
+                key.append(letter)
+                lead = nil
+            } else if byte >= 0xC2 {
+                lead = byte
+            } else if (97...122).contains(byte) {
+                key.append(byte)
+            } else if byte == 39 {
+                if key.count != 1 || key[0] == 105 { key.append(byte) }
+            } else if byte != 45 {
+                return nil
+            }
         }
-        for word in learned.flatMap({ $0 }) { add(word, isWritten: false) }
-        extras[0].own = SwipeWordTable.build(own)
-        return extras
+        return key.isEmpty || lead != nil ? nil : key
+    }
+
+    /// The words the dictionary writes with a capital that have one of these keys.
+    private static func casedWords(with keys: Set<[UInt8]>, in model: LanguageModel) -> [[UInt8]: [LanguageModel.WordID]] {
+        var found: [[UInt8]: [LanguageModel.WordID]] = [:]
+        var buckets = Set<[UInt8]>()
+        for key in keys { if let last = key.last(where: { $0 != 39 }) { buckets.insert([key[0], last]) } }
+        for bucket in buckets {
+            model.forEachCandidate(first: Character(UnicodeScalar(bucket[0])), last: Character(UnicodeScalar(bucket[1])),
+                                   lengthRange: 1...40) { id, _ in
+                guard model.hasCasedDisplayForm(id: id), !model.isOffensive(id: id),
+                      let key = model.withKeyBytes(of: id, { variantKey(of: $0) }), keys.contains(key) else { return }
+                found[key, default: []].append(id)
+            }
+        }
+        return found
     }
 
     /// The words of a name: "Anne-Marie O'Brien (work)" is Anne-Marie, Anne, Marie, O'Brien and work. An address or a number has none.
