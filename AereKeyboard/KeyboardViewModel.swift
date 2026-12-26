@@ -44,7 +44,8 @@ struct FieldTraits: Equatable {
     var enablesReturnKeyAutomatically: Bool = false
     var hasText: Bool = false
     var textContentType: UITextContentType?
-    var keyboardAppearance: UIKeyboardAppearance = .default
+    /// An app's own field says light or dark; `.default` is a web page's.
+    var keyboardAppearance: UIKeyboardAppearance = .light
 
     var role: FieldRole {
         FieldRole.classify(contentType: isMessageBoxLabelledAsCode ? nil : textContentType,
@@ -124,6 +125,27 @@ final class KeyboardViewModel: ObservableObject {
 
     /// Switches to the next keyboard (Apple's, for AutoFill). Set by the controller.
     var advanceToNextInputModeHandler: (() -> Void)?
+
+    private var settingsCheck = FieldSettingsCheck()
+    /// Time source for `settingsCheck` (tests drive it by hand).
+    var settingsClock: () -> CFTimeInterval = { CACurrentMediaTime() }
+    private var isWaitingForFieldSettings: Bool { settingsCheck.isWaiting(now: settingsClock()) }
+    private var settingsRetry: Task<Void, Never>?
+
+    /// Live dictation's marked words, a cursor being dragged and a selection are left alone.
+    private var canAskForFieldSettings: Bool {
+        state != .recording && voice.live?.marked.isEmpty != false && !isTrackpadActive && textSelection == nil && canReadHost()
+    }
+
+    private func askForFieldSettings() {
+        if canAskForFieldSettings { adjustTextPositionHandler?(0) }
+        settingsRetry?.cancel()
+        settingsRetry = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: FieldSettingsCheck.retryAfter)
+            guard !Task.isCancelled, let self, self.isWaitingForFieldSettings else { return }
+            self.askForFieldSettings()
+        }
+    }
 
     private func applyFieldRole(_ traits: FieldTraits) {
         let role = traits.role
@@ -769,6 +791,7 @@ final class KeyboardViewModel: ObservableObject {
         voice.ledger.reset() // voice: undo never reaches into another field
         lastShiftTapTime = 0 // a shift tapped in the last field
         fieldDocument = voice.documentIdentifier?()
+        settingsCheck = FieldSettingsCheck()
         let initialContext = documentContextBeforeInputProvider?()
         hostHasShownText = initialContext?.isEmpty == false
         resetHostShadow(before: initialContext, after: documentContextAfterInputProvider?())
@@ -794,13 +817,16 @@ final class KeyboardViewModel: ObservableObject {
         var isOtherField = capitalsChanged
         if let document, let fieldDocument { isOtherField = document != fieldDocument }
         if isOtherField || document != nil { fieldDocument = document }
+        if isOtherField { settingsCheck = FieldSettingsCheck() }
+        let roleChanged = traits.role != fieldRole
         self.fieldTraits = traits
         applyFieldRole(traits)
+        if !traits.isBlank || canAskForFieldSettings, settingsCheck.asks(about: traits, now: settingsClock()) { askForFieldSettings() }
         wordsObserveTextChange(traits: traits) // words: follows a dictation for the user's fixes
         // Skip duplicate synchronous work right after our own keystroke already updated state
         // (host-app XPC echoes commonly arrive 30–120ms after insertText/deleteBackward).
         let now = CACurrentMediaTime()
-        if now - lastInternalMutationTime < 0.120, !isOtherField, !capitalsChanged {
+        if now - lastInternalMutationTime < 0.120, !isOtherField, !capitalsChanged, !roleChanged {
             updateReturnKeyAppearance(hasText: traits.hasText)
             onGridStateChanged?()
             return
@@ -1174,7 +1200,7 @@ final class KeyboardViewModel: ObservableObject {
         //    host's text is what the keyboard typed, or an earlier state of it (a slow host), so asynchronous XPC lag
         //    can never delete the wrong characters from a fast burst.
         let (corrected, committedWord) = commitTypedWord(contextBefore: contextBefore, hostMatch: hostMatch, contextAfter: contextAfter)
-        if !committedWord.isEmpty, !isPrivacyMode { predictionEngine.noteSpaceTapAfterLastWord(spaceGeometry) }
+        if !committedWord.isEmpty, !isPrivacyMode, !isWaitingForFieldSettings { predictionEngine.noteSpaceTapAfterLastWord(spaceGeometry) }
         if corrected {
             activeWordPrefix = ""
             lastSpaceTapTime = now
@@ -1204,7 +1230,7 @@ final class KeyboardViewModel: ObservableObject {
     private func commitTypedWord(contextBefore: String, hostMatch: HostTextShadow.Match,
                                  contextAfter: String?) -> (insertedTrigger: Bool, typed: String) {
         let commit = commitActiveWord(trigger: " ", contextBefore: contextBefore, hostMatch: hostMatch, contextAfter: contextAfter)
-        if !commit.typed.isEmpty, !isPrivacyMode {
+        if !commit.typed.isEmpty, !isPrivacyMode, !isWaitingForFieldSettings {
             onWordCommitted?(commit.typed, !commit.insertedTrigger && predictionEngine.isKnownWord(commit.typed))
             predictionEngine.notePersonalPair(contextBefore: commit.insertedTrigger ? readContextBefore() : contextBefore)
         }
@@ -1382,7 +1408,7 @@ final class KeyboardViewModel: ObservableObject {
                     ? (match.record.originalWord + match.record.triggerText)
                     : match.record.originalWord
                 proxyInsert(restored)
-                for literal in match.record.revertedLiterals {
+                for literal in match.record.revertedLiterals where !isWaitingForFieldSettings {
                     predictionEngine.learnAndIgnoreWord(literal)
                 }
                 predictionEngine.consumeRevertRecord(match.record)
@@ -1393,7 +1419,7 @@ final class KeyboardViewModel: ObservableObject {
 
         case .literal:
             predictionEngine.clearLastAutocorrect()
-            predictionEngine.learnAndIgnoreWord(suggestion.text)
+            if !isWaitingForFieldSettings { predictionEngine.learnAndIgnoreWord(suggestion.text) }
             let currentWord = predictionEngine.currentWord(before: contextBefore)
             if !currentWord.isEmpty {
                 predictionEngine.noteCommittedWord(typed: currentWord, inserted: currentWord, taps: nil, locked: true, trigger: " ")
@@ -1411,7 +1437,7 @@ final class KeyboardViewModel: ObservableObject {
         case .autocorrect, .prediction:
             predictionEngine.clearLastAutocorrect()
             let currentWord = predictionEngine.currentWord(before: contextBefore)
-            if !currentWord.isEmpty, suggestion.text.lowercased() != currentWord.lowercased() {
+            if !currentWord.isEmpty, !isWaitingForFieldSettings, suggestion.text.lowercased() != currentWord.lowercased() {
                 predictionEngine.notePersonalFix(typed: currentWord, picked: suggestion.text)
             }
             if !currentWord.isEmpty {
@@ -2210,7 +2236,7 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     private var isAutocorrectActive: Bool {
-        guard autocorrectEnabled else { return false }
+        guard autocorrectEnabled, !isWaitingForFieldSettings else { return false }
         return fieldTraits.autocorrectionType != .no && fieldTakesWords
     }
 
