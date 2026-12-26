@@ -60,6 +60,9 @@ final class NativeKeyboardGridView: UIView {
     /// Current word prefix typed so far, used for subtle Apple-style seam hit-target biasing.
     var activeWordPrefix: String = "" {
         didSet {
+            guard !isAskingAsAWordStart else { return }
+            // The word is over without a key (a bar suggestion, a cleared field): so is waiting to see how it goes on.
+            if waitingEmoji != nil, activeWordPrefix.isEmpty { forgetWaitingEmoji() }
             // French AZERTY's apostrophe key shows ’ right after a letter and ´ elsewhere (`FrenchApostropheKey`).
             guard letterLayout.language == .french, (oldValue.last?.isLetter == true) != (activeWordPrefix.last?.isLetter == true)
             else { return }
@@ -141,6 +144,8 @@ final class NativeKeyboardGridView: UIView {
 
     /// Slide to Type: a touch that starts on a letter key and travels ≥ 1 key width quickly becomes a swipe.
     var swipeTypingEnabled: Bool = true
+    /// Whether spaces are typed here. In a password or an address a tap beside or under the space bar is never a missed one.
+    var fieldTakesWords = true
     /// Called on lift with the swipe path, every centre of each letter key (`letterKeyPositions`) and the letter key
     /// width (all in view points).
     var onSwipeCompleted: (([CGPoint], [Character: [CGPoint]], CGFloat) -> Void)?
@@ -253,6 +258,9 @@ final class NativeKeyboardGridView: UIView {
     /// The letter likelihoods of a space tap (with " " for the space bar itself), sent right before its commit: a
     /// space tap close to c/v/b/n/m may have been one of them (the next word boundary can merge the two pieces).
     var onSpaceTapGeometry: (([Character: Double]) -> Void)?
+    /// The next commit is a "," mid-word that landed on the space bar's side of its key: if a letter follows it straight
+    /// away it was a space (`KeyboardViewModel.recordCommaBesideSpace`).
+    var onCommaBesideSpace: (() -> Void)?
     /// Next-letter probability distribution for the current word prefix (probabilistic key resolution).
     var letterPriorProvider: ((String) -> [Character: Double])?
     /// Probability that the current word ends after the given prefix (space is the next key).
@@ -471,7 +479,21 @@ final class NativeKeyboardGridView: UIView {
         }
     }
 
+    /// A quick tap on the split keyboard's emoji key, mid-word, that hasn't opened emoji yet.
+    private struct WaitingEmoji {
+        let startPoint: CGPoint
+        let keyIndex: Int
+        let open: DispatchWorkItem
+    }
+    private var waitingEmoji: WaitingEmoji?
+    private var isAskingAsAWordStart = false
+    /// The key the last finger came down on was delete.
+    private var lastTouchWasDelete = false
+    /// How long it waits for typing to go on (seconds from the lift). docs/research/split-typing.md.
+    nonisolated(unsafe) static var emojiWait: TimeInterval = 0.3
+
     func cancelAllTouches() {
+        forgetWaitingEmoji()
         let existing = activeTouches
         activeTouches.removeAll()
         popupOwnerTouch = nil
@@ -1455,7 +1477,9 @@ final class NativeKeyboardGridView: UIView {
 
     // MARK: - Spatial Hit Testing (Apple-Style Prefix-Biased Seam Targeting, Zero Dead Zones)
 
-    private func hitTestKeyIndex(at rawPoint: CGPoint) -> Int? {
+    /// `sliding`: the finger came down on 123, ABC or shift and is picking a key. It is where it is, so the split
+    /// keyboard's rules for taps that missed stay out of it (ABC's own edge must not turn into a space).
+    private func hitTestKeyIndex(at rawPoint: CGPoint, sliding: Bool = false) -> Int? {
         guard bounds.insetBy(dx: -4, dy: -4).contains(rawPoint) else { return nil }
         let point = learnedHitPoint(rawPoint)
         // `point` has the learned offset taken off, to find the key. The scores below measure from each letter's learned
@@ -1482,6 +1506,10 @@ final class NativeKeyboardGridView: UIView {
             if page == .letters, case .space = keyItems[idx].kind {
                 return resolveSpaceEdgeTap(spaceIndex: idx, at: scored)
             }
+            if page == .letters, metrics.isWide, fieldTakesWords, !sliding, !activeWordPrefix.isEmpty,
+               let space = spaceUnderKey(idx, at: point) ?? (isSplitActive ? splitSpaceBesideKey(idx, at: scored) : nil) {
+                return space
+            }
             if page == .letters, case .character(let raw, _) = keyItems[idx].kind, raw == "." || raw == "," {
                 // Apple's "." sits right under n: a thumb landing on its top edge mid-word usually meant n/m.
                 // A comma key in the user's bottom row sits under the letters the same way.
@@ -1496,16 +1524,23 @@ final class NativeKeyboardGridView: UIView {
                 return resolveBottomRightEdgeTap(keyIndex: idx, at: scored, band: Self.returnEdgeBand,
                                                  endScale: Self.returnEdgeEndScale, emptyPrefixEnd: Self.returnEdgeEmptyPrefixEnd)
             }
+            if page == .letters, isSplitActive, fieldTakesWords, !sliding, !activeWordPrefix.isEmpty, case .shift = keyItems[idx].kind {
+                return resolveBottomRightEdgeTap(keyIndex: idx, at: scored, band: Self.shiftEdgeBand, endScale: 1,
+                                                 emptyPrefixEnd: 0, endProvider: { _ in Self.shiftMidWordProbability })
+            }
             return applyPrefixSeamBiasIfApplicable(directIndex: idx, at: point, scored: scored)
         }
 
         // In standard mode, every tap inside the keyboard grid resolves to its nearest key (zero dead zones).
-        // In split mode, keep a tight 4pt margin so the empty center channel never triggers ghost touches.
+        // In split mode a thumb that reaches past the inner letters or a space half still types them; the rest of the empty centre channel
+        // stays dead, so a resting thumb types nothing.
         var bestIdx: Int?
-        var bestDistSq: CGFloat = isSplitActive ? (4 * 4) : .greatestFiniteMagnitude
+        var bestDistSq: CGFloat = isSplitActive ? Self.splitChannelReach * Self.splitChannelReach : .greatestFiniteMagnitude
         for (idx, item) in keyItems.enumerated() {
             // The channel's margin is the same on both sides, though a key's area reaches further right than left.
-            let area = isSplitActive ? item.visualFrame.insetBy(dx: -metrics.keyGap / 2, dy: -metrics.rowGap / 2) : item.hitFrame
+            // The space halves' areas reach on under g and v, so theirs is where a space aimed too far in is measured from.
+            var area = isSplitActive ? item.visualFrame.insetBy(dx: -metrics.keyGap / 2, dy: -metrics.rowGap / 2) : item.hitFrame
+            if isSplitActive, case .space = item.kind { area = item.hitFrame.insetBy(dx: -metrics.keyGap / 2, dy: 0) }
             let clampedX = min(max(point.x, area.minX), area.maxX)
             let clampedY = min(max(point.y, area.minY), area.maxY)
             let dx = point.x - clampedX
@@ -1727,7 +1762,7 @@ final class NativeKeyboardGridView: UIView {
         let endProb = endScale * (activeWordPrefix.isEmpty
             ? 0.05
             : min(0.9, max(floor, wordEndProbabilityProvider?(activeWordPrefix) ?? 0.5)))
-        let sigmaY = rowPitch * Self.tapSigmaY
+        let sigmaY = rowPitch * tapSpreadY
         let dySpace = Double(point.y - space.visualFrame.midY) / sigmaY
         let spaceScore = -0.5 * dySpace * dySpace + log(endProb)
 
@@ -1766,7 +1801,7 @@ final class NativeKeyboardGridView: UIView {
             ? emptyPrefixEnd
             : min(0.9, (endProvider ?? wordEndProbabilityProvider)?(activeWordPrefix) ?? 0.5))
         guard endProb > 0, endProb < 1 else { return keyIndex }
-        let sigmaY = rowPitch * Self.tapSigmaY
+        let sigmaY = rowPitch * tapSpreadY
         let dyKey = Double(point.y - key.visualFrame.midY) / sigmaY
         let keyScore = -0.5 * dyKey * dyKey + log(endProb)
         let prior = activeWordPrefix.isEmpty ? [:] : (letterPriorProvider?(activeWordPrefix) ?? [:])
@@ -1784,6 +1819,68 @@ final class NativeKeyboardGridView: UIView {
         guard let best, letterMass > 0 else { return keyIndex }
         return log(letterMass) + log(1 - endProb) > keyScore ? best.idx : keyIndex
     }
+
+    /// Split keyboard, a word in progress: the space half that a tap on the inner end of the emoji, globe or 123 key
+    /// beside it meant (or "." or return, beside a narrow half), or nil. Each half of the space bar is a third of a whole one, so thumbs miss it onto these keys,
+    /// and one of them opening mid-sentence costs the rest of it, where a space nobody meant costs one tap. The likelier
+    /// the word is over, the further in the space reaches. The rest of the key is always itself, and with no word in
+    /// progress (after a space, in an empty field) all of it is. docs/research/split-typing.md.
+    private func splitSpaceBesideKey(_ index: Int, at point: CGPoint) -> Int? {
+        let key = keyItems[index].visualFrame
+        var narrowOnly = false
+        switch keyItems[index].kind {
+        case .emoji, .globe, .pageToggle: break
+        case .returnKey: narrowOnly = true
+        case .character(let raw, _) where raw == ".": narrowOnly = true
+        default: return nil
+        }
+        let floor = activeWordPrefix.count >= 3 ? Self.spaceEdgeFloorLong : Self.spaceEdgeFloorShort
+        let endProb = min(0.95, max(floor, wordEndProbabilityProvider?(activeWordPrefix) ?? 0.5))
+        let reach = key.width * Self.splitSpaceReach * CGFloat(endProb)
+        return keyItems.firstIndex { item in
+            guard case .space = item.kind, !narrowOnly || item.visualFrame.width < Self.splitNarrowSpace else { return false }
+            switch gapEdge(from: key, to: item.visualFrame) {
+            case .maxXEdge: return point.x > key.maxX - reach
+            case .minXEdge: return point.x < key.minX + reach
+            default: return false
+            }
+        }
+    }
+
+    /// Unfolded the gap under a key is nearly all that key's. Where the user put space under shift or delete, a tap in the
+    /// lower half of that gap, a word in progress, is a space that landed high. Not right after a delete: people delete
+    /// several letters in a row.
+    private func spaceUnderKey(_ index: Int, at point: CGPoint) -> Int? {
+        let key = keyItems[index]
+        guard key.kind == .shift || key.kind == .delete, !lastTouchWasDelete,
+              point.y > key.visualFrame.maxY + metrics.rowGap / 2 else { return nil }
+        return keyItems.firstIndex { item in
+            guard case .space = item.kind else { return false }
+            return point.x >= item.visualFrame.minX && point.x <= item.visualFrame.maxX
+        }
+    }
+
+    /// The side of `key` that `space` stands right beside, if it does.
+    private func gapEdge(from key: CGRect, to space: CGRect) -> CGRectEdge? {
+        if abs(space.minX - key.maxX - metrics.keyGap) < 1 { return .maxXEdge }
+        if abs(key.minX - space.maxX - metrics.keyGap) < 1 { return .minXEdge }
+        return nil
+    }
+
+    /// How far into the key beside it a split space half reaches when the word is surely over (share of that key's width).
+    /// Kept short of the middle: a tap on the emoji itself is always an emoji.
+    nonisolated(unsafe) static var splitSpaceReach: CGFloat = 0.2
+    /// A half narrower than this reaches into "." and return too: the wider ones aren't missed that far. "," is left whole,
+    /// since what follows it tells (`commaMayBeSpace`).
+    nonisolated(unsafe) static var splitNarrowSpace: CGFloat = 110
+    /// The part of the comma key where a comma may have been a space, on any layout.
+    nonisolated(unsafe) static var commaSpaceReach: CGFloat = 0.4
+    /// How far into the empty channel between the halves a tap still types the nearest key (points).
+    nonisolated(unsafe) static var splitChannelReach: CGFloat = 16
+    /// Top band of the split keyboard's shift key (row pitches) that competes with "a" above it mid-word; 0 turns it off.
+    nonisolated(unsafe) static var shiftEdgeBand = 0.12
+    /// How often a tap there really is for shift: hardly anyone changes case inside a word.
+    nonisolated(unsafe) static var shiftMidWordProbability = 0.05
 
     /// How likely a "." is where a word ends (scales the word-end probability); 0 = the older space-style rule
     /// (`periodEdgeEndScale`, with its word-end floor).
@@ -1814,6 +1911,11 @@ final class NativeKeyboardGridView: UIView {
     /// Spread of a tap around its key centre, in key pitch / row pitch (tuned on the replay benchmark).
     nonisolated(unsafe) static var tapSigmaX = 0.40
     nonisolated(unsafe) static var tapSigmaY = 0.38
+    /// The split keyboard's vertical spread, in points: a thumb is no more exact because the rows are shorter
+    /// (docs/research/split-typing.md).
+    nonisolated(unsafe) static var splitTapSpreadY = 26.0
+    /// Vertical spread in row pitches on the keyboard showing now.
+    private var tapSpreadY: Double { isSplitActive ? Self.splitTapSpreadY / Double(metrics.rowPitch) : Self.tapSigmaY }
 
     /// Learned per-key tap offsets ("Learn How I Type"); tests inject an in-memory store.
     var touchModel: TouchModelStore = .shared
@@ -1922,11 +2024,11 @@ final class NativeKeyboardGridView: UIView {
         guard case .character(let raw, _) = item.kind, raw.count == 1, raw.first?.isLetter == true else { return nil }
         let pitch = letterPitch(for: item)
         let sigmaX = Double(pitch.width) * Self.tapSigmaX
-        let sigmaY = Double(pitch.height) * Self.tapSigmaY
+        let sigmaY = Double(pitch.height) * tapSpreadY
         let center = learnedCenter(for: item)
         let dx = Double(point.x - center.x) / sigmaX
         let dy = Double(point.y - center.y) / sigmaY
-        guard abs(dx) < 3.6 * 0.40 / Self.tapSigmaX, abs(dy) < 3.0 * 0.38 / Self.tapSigmaY else { return nil }
+        guard abs(dx) < 3.6 * 0.40 / Self.tapSigmaX, abs(dy) < 3.0 * 0.38 / tapSpreadY else { return nil }
         return -0.5 * (dx * dx + dy * dy)
     }
 
@@ -1964,7 +2066,7 @@ final class NativeKeyboardGridView: UIView {
         var space = -Double.greatestFiniteMagnitude
         for item in keyItems {
             guard case .space = item.kind else { continue }
-            space = max(space, spaceLogLikelihood(item, at: point, sigmaY: Self.tapSigmaY))
+            space = max(space, spaceLogLikelihood(item, at: point, sigmaY: tapSpreadY))
         }
         if space > -18 { out[" "] = space - logSum }
         return out
@@ -1982,7 +2084,25 @@ final class NativeKeyboardGridView: UIView {
             noteLetterTap(letter, at: startPoint)
         }
         lastTapCommitTime = CACurrentMediaTime()
+        if raw == ",", commaMayBeSpace(at: startPoint) { onCommaBesideSpace?() }
         onCharacterCommit?(displayText(for: raw), false)
+    }
+
+    /// Whether a "," tapped at `point`, a word in progress, is near the space bar (or a half of it) beside its key.
+    /// Only the user's own bottom row has a comma key. The typing replay asks too.
+    func commaMayBeSpace(at point: CGPoint) -> Bool {
+        guard page == .letters, !activeWordPrefix.isEmpty,
+              let comma = keyItems.first(where: { $0.kind == .character(raw: ",", isTopRowLetter: false) })?.visualFrame
+        else { return false }
+        let reach = comma.width * Self.commaSpaceReach
+        return keyItems.contains { item in
+            guard case .space = item.kind else { return false }
+            switch gapEdge(from: comma, to: item.visualFrame) {
+            case .maxXEdge: return point.x > comma.maxX - reach
+            case .minXEdge: return point.x < comma.minX + reach
+            default: return false
+            }
+        }
     }
 
     /// Commits a space, first reporting where the tap landed relative to the letters above it (letters page only).
@@ -2134,6 +2254,8 @@ final class NativeKeyboardGridView: UIView {
             let point = touch.location(in: self)
             let touchID = ObjectIdentifier(touch)
 
+            if waitingEmoji != nil, settleWaitingEmoji(before: point) { return }
+
             // 1. ROLLOVER: commit every earlier uncommitted touch (strict chronological order) BEFORE
             //    hit-testing this one. Otherwise the seam bias below runs against a word prefix that is
             //    missing the still-held previous letter, i.e. it biases against the wrong prefix.
@@ -2158,6 +2280,7 @@ final class NativeKeyboardGridView: UIView {
                 continue
             }
             let item = keyItems[idx]
+            lastTouchWasDelete = item.kind == .delete
 
             if telemetry.isEnabled {
                 let lat = CACurrentMediaTime() - touch.timestamp
@@ -2341,7 +2464,7 @@ final class NativeKeyboardGridView: UIView {
                     activeTouches[touchID] = state
                     continue
                 }
-                if let idx = hitTestKeyIndex(at: point), idx < keyItems.count, idx != state.keyIndex {
+                if let idx = hitTestKeyIndex(at: point, sliding: true), idx < keyItems.count, idx != state.keyIndex {
                     retargetSlide(&state, touchID: touchID, to: idx)
                 }
                 continue
@@ -2477,7 +2600,11 @@ final class NativeKeyboardGridView: UIView {
                 if liftTypesKey(state, at: point) { onMicTap?() }
 
             case .emoji: // EMOJI
-                onEmojiKeyTap?()
+                if touch.timestamp - state.beganTimestamp < Self.emojiWait, emojiMayBeSpace(state.keyIndex) {
+                    waitToOpenEmoji(state)
+                } else {
+                    onEmojiKeyTap?()
+                }
 
             case .space:
                 if state.isTrackpadActive {
@@ -2825,10 +2952,95 @@ final class NativeKeyboardGridView: UIView {
                 }
                 commitSpace(startPoint: otherState.startPoint)
 
+            case .emoji where emojiMayBeSpace(otherState.keyIndex):
+                // Still down as the next key is hit: nobody opens emoji that way (see `waitingEmoji`).
+                guard let next = keyAfterMissedSpace(at: newTouch.location(in: self)) else { continue }
+                if case .emoji = next { continue }
+                otherState.hasCommitted = true
+                activeTouches[otherID] = otherState
+                if otherState.keyIndex < keyViews.count {
+                    keyViews[otherState.keyIndex].setPressed(false)
+                }
+                if Self.goesOnTyping(next) { commitSpace(startPoint: otherState.startPoint) }
+
             default:
                 break
             }
         }
+    }
+
+    // MARK: Split: an emoji tap that was a space
+
+    /// Whether a quick tap on the emoji key at `index` waits a moment before it opens: split, a word in progress, and the
+    /// key right beside a space half.
+    private func emojiMayBeSpace(_ index: Int) -> Bool {
+        guard isSplitActive, fieldTakesWords, page == .letters, !activeWordPrefix.isEmpty, index < keyItems.count,
+              case .emoji = keyItems[index].kind else { return false }
+        return keyItems.contains { item in
+            guard case .space = item.kind else { return false }
+            return gapEdge(from: keyItems[index].visualFrame, to: item.visualFrame) != nil
+        }
+    }
+
+    /// The same for a tap at `point` (the typing replay asks).
+    func emojiMayBeSpace(at point: CGPoint) -> Bool {
+        hitTestKeyIndex(at: point).map { emojiMayBeSpace($0) } ?? false
+    }
+
+    /// Holds a quick emoji tap back for `emojiWait`: a thumb that missed the space bar goes straight on typing.
+    private func waitToOpenEmoji(_ state: ActiveTouch) {
+        let index = state.keyIndex
+        let open = DispatchWorkItem { [weak self] in
+            guard let self, self.forgetWaitingEmoji() != nil else { return }
+            self.onEmojiKeyTap?()
+        }
+        waitingEmoji = WaitingEmoji(startPoint: state.startPoint, keyIndex: index, open: open)
+        if index < keyViews.count { keyViews[index].setPressed(true) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.emojiWait, execute: open)
+    }
+
+    /// The next finger came down at `point` while an emoji tap waits. Going on with a letter (or shift or 123 before
+    /// one) makes it the space it was meant to be; space, delete or return, a correction, drops it; the emoji key again
+    /// opens emoji, and then that touch is used up (true).
+    private func settleWaitingEmoji(before point: CGPoint) -> Bool {
+        guard let next = keyAfterMissedSpace(at: point), let waiting = forgetWaitingEmoji() else { return false }
+        if case .emoji = next {
+            onKeyTouchDownHaptic?(true)
+            onEmojiKeyTap?()
+            return true
+        }
+        if Self.goesOnTyping(next) { commitSpace(startPoint: waiting.startPoint) }
+        return false
+    }
+
+    /// Whether `key`, right after an emoji tap mid-word, says that tap was a space.
+    private static func goesOnTyping(_ key: NativeKeyKind) -> Bool {
+        switch key {
+        case .shift, .pageToggle: return true
+        default: return key.letter != nil
+        }
+    }
+
+    /// The key at `point` if the space was typed, so for the first letter of a new word: a tap low on "c" after "great"
+    /// would otherwise be read as the space itself, and the letter lost.
+    private func keyAfterMissedSpace(at point: CGPoint) -> NativeKeyKind? {
+        let word = activeWordPrefix
+        isAskingAsAWordStart = true
+        activeWordPrefix = ""
+        defer {
+            activeWordPrefix = word
+            isAskingAsAWordStart = false
+        }
+        return hitTestKeyIndex(at: point).map { keyItems[$0].kind }
+    }
+
+    @discardableResult
+    private func forgetWaitingEmoji() -> WaitingEmoji? {
+        guard let waiting = waitingEmoji else { return nil }
+        waitingEmoji = nil
+        waiting.open.cancel()
+        if waiting.keyIndex < keyViews.count { keyViews[waiting.keyIndex].setPressed(false) }
+        return waiting
     }
 
     private func beginTrackpadVisuals(activeSpaceIndex: Int) {

@@ -379,8 +379,9 @@ final class BottomRowLayoutTests: XCTestCase {
         XCTAssertEqual(try frame(open, comma).width, o.splitUtilityKeyWidth, accuracy: 0.01)
         XCTAssertEqual(try frame(open, .space(isRightHalf: false)).maxX, o.splitLeftRow1MaxX, accuracy: 0.01,
                        "left half ends under T")
-        XCTAssertEqual(try frame(open, .space(isRightHalf: true)).minX, o.splitRightRow1MinX, accuracy: 0.01,
-                       "right half starts under Y")
+        XCTAssertEqual(try frame(open, .space(isRightHalf: true)).width, o.splitSpaceMinWidth, accuracy: 0.01,
+                       "three keys on the right: its half goes on into the channel, a little past Y")
+        XCTAssertEqual(try frame(open, .space(isRightHalf: true)).minX, o.splitRightRow1MinX, accuracy: 10)
         XCTAssertEqual(try frame(open, .returnKey).maxX + ox, 866, accuracy: 0.5)
         XCTAssertEqual(try frame(open, .emoji).maxX + o.keyGap, try frame(open, period).minX, accuracy: 0.01)
         for item in open.renderedKeyFrames.suffix(8) {

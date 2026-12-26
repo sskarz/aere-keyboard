@@ -95,6 +95,15 @@ Original notes:
       field 0.1s before the lesson's own check passed, so it still saw the text before the cleanup.
     - `AereMatchesAppleKeyboardTests.testKeysMatchApplesKeyboard`: failed once, then passed 2 of 2 here and on main. The
       keyboard was gone between two reads after the turn to landscape (likely the test's timing; not proven).
+  - On the unfolded iPhone Duo (2026-12-26):
+    - `OutsideDictationUITests`, all 4, fail every time, on main (92d7603) too, and pass on the iPhone: `app.swipeUp()` in the
+      test's `reveal()` scrolls the right column of the two-column page, and the button is further down the left one.
+    - `DuoUnfoldedKeyboardTests.testGlobeSwitchAndBack`: failed once on an overloaded Mac, then passed 3 of 3. Apple's
+      keyboard was still fading out over Aere's when the test looked.
+- **Web and mail address fields** (since before split typing's own rules, seen 2026-12-26 on the unfolded Duo): a low tap on a
+  letter just above the space bar can still type a space. The seam between letters and space doesn't ask `fieldTakesWords`.
+- **UI tests' `RecordedTouch.tap(_:every:)`** plays taps about 67 ms apart on the unfolded Duo whatever `every` says. Swipes (`play`)
+  keep their times.
 - **Apple PCC tier** (C1): needs a managed entitlement for the app and keyboard App IDs, which the owner must apply for.
 - **Earlier owner questions still open:**
   - AI rewrite defaults (the older docs say AI rewrite was declined).

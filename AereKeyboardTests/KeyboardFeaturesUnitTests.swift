@@ -369,12 +369,14 @@ final class KeyboardFeaturesUnitTests: XCTestCase {
         }.sorted { $0.minX < $1.minX }
         XCTAssertEqual(gFrames.count, 2)
 
-        // Center of empty split channel & 12pt inside the channel must NEVER trigger ghost keys
+        // The middle of the split channel types nothing; a thumb that reached a little past the inner keys types them.
         let channelMidX = (gFrames[0].maxX + gFrames[1].minX) / 2.0
         let row2Y = gFrames[0].midY
         XCTAssertNil(grid.keyKind(at: CGPoint(x: channelMidX, y: row2Y)), "Split center channel must not fire ghost keys")
-        XCTAssertNil(grid.keyKind(at: CGPoint(x: gFrames[0].maxX + 12, y: row2Y)), "12pt into split channel must not fire ghost keys")
-        XCTAssertNil(grid.keyKind(at: CGPoint(x: gFrames[1].minX - 12, y: row2Y)), "12pt into split channel must not fire ghost keys")
+        XCTAssertEqual(grid.keyKind(at: CGPoint(x: gFrames[0].maxX + 18, y: row2Y))?.letter, "g")
+        XCTAssertEqual(grid.keyKind(at: CGPoint(x: gFrames[1].minX - 18, y: row2Y))?.letter, "g")
+        XCTAssertNil(grid.keyKind(at: CGPoint(x: gFrames[0].maxX + 24, y: row2Y)), "24pt into split channel must not fire ghost keys")
+        XCTAssertNil(grid.keyKind(at: CGPoint(x: gFrames[1].minX - 24, y: row2Y)), "24pt into split channel must not fire ghost keys")
 
         // Points well outside the grid bounds must not fire ghost keys
         XCTAssertNil(grid.keyKind(at: CGPoint(x: 100, y: -12)))

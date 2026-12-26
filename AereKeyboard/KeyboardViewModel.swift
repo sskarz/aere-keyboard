@@ -677,6 +677,33 @@ final class KeyboardViewModel: ObservableObject {
         pendingSpaceGeometry = geometry
     }
 
+    /// Called by the grid right before it commits a "," that may have been aimed at the space bar beside it.
+    func recordCommaBesideSpace() {
+        commaBesideSpace = isAutocorrectActive ? .next : nil
+    }
+
+    private enum CommaBesideSpace: Equatable {
+        /// The tap about to be handled.
+        case next
+        /// Typed at `at`; `mutation` is `lastInternalMutationTime` then: anything the keyboard did since makes it a comma for good.
+        case typed(at: CFTimeInterval, mutation: CFTimeInterval)
+    }
+    private var commaBesideSpace: CommaBesideSpace?
+
+    /// "great,how": a letter straight (within a second) after a comma typed on the space bar's side of its key. Nobody writes that on
+    /// purpose nearly as often as they miss the space bar, so the comma becomes the space it was meant to be.
+    /// Returns the letter to type: a capital where the field starts every word with one.
+    private func turnStrayCommaIntoSpace(before text: String) -> String {
+        guard case .typed(let time, let mutation)? = commaBesideSpace else { return text }
+        commaBesideSpace = nil
+        guard mutation == lastInternalMutationTime, CACurrentMediaTime() - time < 1, text.count == 1, text.first?.isLetter == true,
+              readContextBefore().hasSuffix(",") else { return text }
+        proxyDeleteBackward()
+        proxyInsert(" ")
+        updateAutoCapitalization()
+        return shiftState == .shifted ? text.uppercased() : text
+    }
+
     private func syncTapGeometryToEngine() {
         let aligned = !activeWordTaps.isEmpty &&
             activeWordTaps.count == activeWordPrefix.count &&
@@ -958,11 +985,13 @@ final class KeyboardViewModel: ObservableObject {
         flushPendingSwipe()
         // French AZERTY's apostrophe key: ’ right after a letter, ´ elsewhere (`FrenchApostropheKey`).
         let text = rawText == FrenchApostropheKey.key && typingLayout.language == .french && !fromLongPress
-            ? FrenchApostropheKey.typed(after: activeWordPrefix.isEmpty ? nil : activeWordPrefix) : rawText
+            ? FrenchApostropheKey.typed(after: activeWordPrefix.isEmpty ? nil : activeWordPrefix)
+            : fromLongPress ? rawText : turnStrayCommaIntoSpace(before: rawText)
         let perfToken = KeyboardSignpost.begin(.keystroke)
         defer { KeyboardSignpost.end(.keystroke, perfToken) }
         dismissCleanupUndo()
         lastInternalMutationTime = CACurrentMediaTime()
+        defer { commaBesideSpace = commaBesideSpace == .next ? .typed(at: CACurrentMediaTime(), mutation: lastInternalMutationTime) : nil }
         let swipedBefore = lastSwipedWord
         lastSwipedWord = nil
         lastSpaceTapTime = 0
@@ -2170,16 +2199,18 @@ final class KeyboardViewModel: ObservableObject {
 
     // MARK: - Context Helpers (Debounced Predictions & Auto-Capitalization)
 
+    /// A field for words with spaces between them: not a password, a code, an address or a number.
+    var fieldTakesWords: Bool {
+        if fieldTraits.isSecureTextEntry || isPrivacyMode { return false }
+        switch fieldTraits.keyboardType {
+        case .URL, .emailAddress, .numberPad, .phonePad, .decimalPad, .asciiCapableNumberPad: return false
+        default: return true
+        }
+    }
+
     private var isAutocorrectActive: Bool {
         guard autocorrectEnabled else { return false }
-        if fieldTraits.isSecureTextEntry || isPrivacyMode { return false }
-        if fieldTraits.autocorrectionType == .no { return false }
-        switch fieldTraits.keyboardType {
-        case .URL, .emailAddress, .numberPad, .phonePad, .decimalPad, .asciiCapableNumberPad:
-            return false
-        default:
-            return true
-        }
+        return fieldTraits.autocorrectionType != .no && fieldTakesWords
     }
 
     /// Predictions / completions stay visible in fields that only turn autocorrection off (browser address bars,

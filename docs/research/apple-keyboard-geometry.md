@@ -160,7 +160,8 @@ emoji, so their 123 is Apple's emoji-keyboard width.
   it, so its split stays a Duo-only, user-chosen layout (Layout › When Unfolded and the ••• menu).
 - Fonts follow Apple's glyphs: full portrait 26.3 / 23.7pt (lower / upper case), full landscape 27 / 24.3, phone
   landscape 20.9 / 18.8 with 15.25pt labels and 18pt symbols.
-- Split, the closed Duo and portrait iPhones are unchanged.
+- Split, the closed Duo and portrait iPhones are unchanged. (Since 2026-12-24 the portrait split, which Apple doesn't have,
+  uses the full portrait keyboard's rows: `split-typing.md`.)
 - The unfolded portrait host frame: the host first lays a third-party keyboard out at 655 x 239 in portrait
   (801 x 207 in landscape). Only 207 was known, so every portrait presentation read as a re-presentation and the
   bar grew 5pt for a platter strip the host did draw: Aere's portrait keyboard (split too) sat 5pt above Apple's.

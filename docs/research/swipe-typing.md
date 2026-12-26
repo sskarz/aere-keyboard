@@ -225,6 +225,9 @@ layouts 98.52% / 91.13% → 97.66% / 90.15%, split upright 98.28% / 90.15% → 9
 90.76%. Its misses start or end about half a key off ("kids" as "kiss"), which the network weighs as people's swipes do and this
 finger's don't. We tune on people.
 
+**The taller upright split** (`split-typing.md`, after this was measured): 98.52% / 90.76% there, from 98.40% / 92.00% at the old key
+size. The other eight layouts read exactly as before. Same 812 swipes, run on Linux, which gives the table's numbers for the rest.
+
 **Before the network** (2026-12-23, geometry only).
 The four one-piece layouts (iPhone, Duo closed, Duo unfolded upright and sideways) give the same count of right words. With the
 synthetic finger and touch times (812 swipes each, right at once, typical / sloppy finger): one-piece layouts 98.52% / 91.13%,

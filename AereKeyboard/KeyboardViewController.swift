@@ -1076,6 +1076,10 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, self.emojiPanel != .search, !self.viewModel.isPrivacyMode else { return }
             self.viewModel.recordSpaceTapGeometry(geometry)
         }
+        gridView.onCommaBesideSpace = { [weak self] in
+            guard let self, self.emojiPanel != .search else { return }
+            self.viewModel.recordCommaBesideSpace()
+        }
         gridView.onShiftTap = { [weak self] in
             guard let self, self.emojiPanel != .search else { return }
             self.viewModel.handleShiftTap()
@@ -1192,6 +1196,7 @@ final class KeyboardViewController: UIInputViewController {
         gridView.keysConfig = viewModel.keys.gridConfiguration(emojiSearch: emojiPanel == .search) // keys
         // The Slide to Type setting; never in password / code / card fields.
         gridView.swipeTypingEnabled = viewModel.keys.swipeTypingEnabled
+        gridView.fieldTakesWords = viewModel.fieldTakesWords
         if emojiPanel == .search {
             // The letters type into the emoji search field: lowercase, blue checkmark return key (as iOS).
             gridView.shiftState = .lowercase

@@ -414,6 +414,7 @@
 		AA72DA25A27BC72A7E5BB61B /* SyntheticFingers.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA729ADE407ECCD4AD38E8E4 /* SyntheticFingers.swift */; };
 		AA725E64E76B6BDF1072C851 /* DuoTypingSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA7270FADEB09FFB43E8F6CC /* DuoTypingSessionTests.swift */; };
 		AA7391AE4120AD852A97F957 /* TouchStormTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA737F623F6A701ECC48630F /* TouchStormTests.swift */; };
+		5B17DD16A6307D1DEC823241 /* SplitTypingBenchmarkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B179E53A4379FDD825C3688 /* SplitTypingBenchmarkTests.swift */; };
 		5B1D1F92851FC346BD837A8D /* Swipe.kbswipe in Resources */ = {isa = PBXBuildFile; fileRef = 5B1D25DC8AFCBA9947089933 /* Swipe.kbswipe */; };
 		5B1D767E39F168BC2AAE14BF /* Swipe.kbswipe in Resources */ = {isa = PBXBuildFile; fileRef = 5B1D25DC8AFCBA9947089933 /* Swipe.kbswipe */; };
 		5B1DA4A7D2B4E7E68051DBAD /* swipe-parity.json in Resources */ = {isa = PBXBuildFile; fileRef = 5B1DDAEC531BEA462A8F9FE4 /* swipe-parity.json */; };
@@ -719,6 +720,7 @@
 		AA729ADE407ECCD4AD38E8E4 /* SyntheticFingers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyntheticFingers.swift; sourceTree = "<group>"; };
 		AA7270FADEB09FFB43E8F6CC /* DuoTypingSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoTypingSessionTests.swift; sourceTree = "<group>"; };
 		AA737F623F6A701ECC48630F /* TouchStormTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchStormTests.swift; sourceTree = "<group>"; };
+		5B179E53A4379FDD825C3688 /* SplitTypingBenchmarkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitTypingBenchmarkTests.swift; sourceTree = "<group>"; };
 		5B1D25DC8AFCBA9947089933 /* Swipe.kbswipe */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/Swipe.kbswipe; sourceTree = "<group>"; };
 		5B1DDAEC531BEA462A8F9FE4 /* swipe-parity.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Fixtures/swipe-parity.json; sourceTree = "<group>"; };
 		5B1D9E61DE93DD251371A81E /* SwipeLiveUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeLiveUITests.swift; sourceTree = "<group>"; };
@@ -1021,6 +1023,7 @@
 				5B1D6C520B2310F3D197B8AE /* swipe-golden.json */,
 				AA719A9A7A6E8ACEC26AAEF9 /* KeyboardLayoutMatrix.swift */,
 				AA737F623F6A701ECC48630F /* TouchStormTests.swift */,
+				5B179E53A4379FDD825C3688 /* SplitTypingBenchmarkTests.swift */,
 				5B1DDAEC531BEA462A8F9FE4 /* swipe-parity.json */,
 			);
 			path = AereKeyboardTests;
@@ -1531,6 +1534,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5B17DD16A6307D1DEC823241 /* SplitTypingBenchmarkTests.swift in Sources */,
 				5B1D508BB6E39C1E0C3B6061 /* SwipeNetworkTests.swift in Sources */,
 				5B1D10D9200A182D3AB9BAB9 /* SwipeNetwork.swift in Sources */,
 				5B1DCFE529EEDE12A4A6A72B /* SwipePlane.swift in Sources */,
