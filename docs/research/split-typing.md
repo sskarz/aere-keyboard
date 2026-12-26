@@ -132,6 +132,18 @@ These rules are for a finger coming down. A finger already on 123, ABC or shift 
 A rule in the hit test must fall through to the letters' own correction when it doesn't apply. A first version returned
 early and made landscape worse than before (5.4%); `testUnlikelyLettersAreStillCorrectedOnSplit` now catches that.
 
+**In the simulator** (2026-12-26, with Apple's spell checker, held-out sentences, seed 23; one seed, so one word is 0.11 points):
+
+| Wrong words, mean of the 15 bottom rows | right thumb | left, 10 pt short | left, 30 pt short |
+|---|---|---|---|
+| Split, landscape | 1.48% | 1.58% | 1.77% (worst row 3.67%) |
+| Split, portrait | 0.99% | 0.92% | 1.21% (worst row 3.21%) |
+| Full, landscape | 1.46% | 1.55% | |
+| Full, portrait | 0.71% | 0.77% | |
+
+Live taps on the unfolded Duo, on four split rows and two full ones in both orientations: sentences typed right with either
+space half, the emoji wait (space up to 0.27 s after the emoji tap lifts, the panel from about 0.34 s), the comma repair, and every key at its middle and edges.
+
 ## 5. Not checked
 
 A real iPhone Duo; how fast people go on after a space on it; the languages other than English, which share the rules.
