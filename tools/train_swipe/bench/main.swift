@@ -2,10 +2,11 @@
 // same source files the keyboard uses.
 //
 //   bench <en_US.kbdict> <swipes.json> [--network Swipe.kbswipe] [--count N] [--threads N] [--recall]
-//         [--set name=value]... [--try name=v1,v2,...]... [--out results.json]
+//         [--names names.kbnames] [--own words.txt] [--set name=value]... [--try name=v1,v2,...]... [--out results.json]
 //
 // --count takes N swipes evenly across the file. --try goes through the named weights one after another and keeps the best
-// value of each (tune on dev only). --recall also says how often the word is among the candidates at all.
+// value of each (tune on dev only). --names adds a list of common names, --own a person's own words (one a line): the swipes are
+// then also read without them, and it says what they won and which of the dictionary's words they lost. --recall also says how often the word is among the candidates at all.
 import Foundation
 
 struct Swipe: Decodable {
@@ -28,7 +29,8 @@ func fail(_ message: String) -> Never {
 typealias Parameters = SwipeDecoder.Parameters
 let knobs: [String: WritableKeyPath<Parameters, Float>] = [
     "lmWeight": \.lmWeight, "geometryShare": \.geometryShare, "networkWeight": \.networkWeight, "rareCasedCost": \.rareCasedCost,
-    "letterCost": \.letterCost, "startRadius": \.startRadius, "endRadius": \.endRadius, "nearRadius": \.nearRadius,
+    "letterCost": \.letterCost, "ownWordCost": \.ownWordCost, "nameCost": \.nameCost, "nameRarityWeight": \.nameRarityWeight,
+    "knownNameBonus": \.knownNameBonus, "startRadius": \.startRadius, "endRadius": \.endRadius, "nearRadius": \.nearRadius,
     "minLengthRatio": \.minLengthRatio, "maxLengthRatio": \.maxLengthRatio, "locationWeight": \.locationWeight,
     "shapeWeight": \.shapeWeight, "roughMargin": \.roughMargin, "networkMargin": \.networkMargin,
 ]
@@ -45,6 +47,7 @@ var arguments = Array(CommandLine.arguments.dropFirst())
 guard arguments.count >= 2 else { fail("bench <en_US.kbdict> <swipes.json> [options]") }
 let dictionaryURL = URL(fileURLWithPath: arguments.removeFirst()), swipesURL = URL(fileURLWithPath: arguments.removeFirst())
 var networkURL: URL?, count = 0, threads = 4, recall = false, outURL: URL?
+var namesURL: URL?, ownURL: URL?
 var fixed: [(String, String)] = [], trials: [(String, [String])] = []
 while !arguments.isEmpty {
     let option = arguments.removeFirst()
@@ -56,6 +59,8 @@ while !arguments.isEmpty {
     case "--network": networkURL = URL(fileURLWithPath: value)
     case "--count": count = Int(value) ?? 0
     case "--threads": threads = max(1, Int(value) ?? 4)
+    case "--names": namesURL = URL(fileURLWithPath: value)
+    case "--own": ownURL = URL(fileURLWithPath: value)
     case "--out": outURL = URL(fileURLWithPath: value)
     case "--set" where pair.count == 2: fixed.append((pair[0], pair[1]))
     case "--try" where pair.count == 2: trials.append((pair[0], pair[1].split(separator: ",").map(String.init)))
@@ -86,8 +91,20 @@ struct Score {
     var milliseconds: [Double] = []
     /// 1 where the first candidate was right, in file order.
     var right: [Int] = []
+    /// The first candidate, in file order.
+    var read: [String] = []
 }
 
+var names: SwipeWordTable?, own: [String] = []
+if let namesURL {
+    guard let table = SwipeWordTable(url: namesURL) else { fail("can't read \(namesURL.path)") }
+    names = table
+}
+if let ownURL {
+    guard let text = try? String(contentsOf: ownURL, encoding: .utf8) else { fail("can't read \(ownURL.path)") }
+    own = text.split(separator: "\n").map(String.init)
+}
+let extra = SwipeVocabulary.build(own, learned: [], models: [model], names: names)[0]
 let known = swipes.map { model.contains(letters($0.word)) || model.contains($0.word.lowercased()) }
 
 // One network a thread: a network reads one swipe at a time.
@@ -97,7 +114,7 @@ if let network = networks[0] {
     guard network.loadState == .loaded else { fail("the network can't be read") }
 }
 
-func run(_ parameters: Parameters, recall: Bool = false) -> Score {
+func run(_ parameters: Parameters, recall: Bool = false, extra: SwipeExtraWords? = extra) -> Score {
     var parts = [Score](repeating: Score(), count: threads)
     let lock = NSLock()
     DispatchQueue.concurrentPerform(iterations: threads) { thread in
@@ -111,7 +128,7 @@ func run(_ parameters: Parameters, recall: Bool = false) -> Score {
             let times = swipe.t.prefix(n).map { $0 / 1000 }
             func decode(_ limit: Int) -> [String] {
                 decoder.decode(path: path, times: times, keyCenters: centers, keyWidth: pitch, prev2: swipe.previous2, prev1: swipe.previous,
-                               atSentenceStart: swipe.startsSentence, limit: limit).map { letters($0.word) }
+                               atSentenceStart: swipe.startsSentence, limit: limit, extra: extra).map { letters($0.word) }
             }
             let start = DispatchTime.now().uptimeNanoseconds
             let read = decode(3)
@@ -119,6 +136,7 @@ func run(_ parameters: Parameters, recall: Bool = false) -> Score {
             let target = letters(swipe.word)
             let isRight = read.first == target
             score.right.append(isRight ? 1 : 0)
+            score.read.append(read.first ?? "")
             if isRight { score.top1 += 1 }
             if read.contains(target) { score.top3 += 1 }
             if read.isEmpty { score.empty += 1 }
@@ -139,6 +157,7 @@ func run(_ parameters: Parameters, recall: Bool = false) -> Score {
         all.inDictionary += part.inDictionary; all.top1InDictionary += part.top1InDictionary
         all.top3InDictionary += part.top3InDictionary; all.foundInDictionary += part.foundInDictionary
         all.milliseconds += part.milliseconds; all.right += part.right
+        all.read += part.read
     }
 }
 
@@ -167,6 +186,24 @@ for (name, values) in trials {
         if tried.top1 > score.top1 { score = tried; best = p; kept = value }
     }
     print("KEEP \(name) \(kept)")
+}
+if !extra.isEmpty {
+    let without = run(best, extra: nil)
+    var won = 0, lost = 0, missingWon = 0, missing = 0, examples: [String] = []
+    for i in swipes.indices {
+        if !known[i] { missing += 1 }
+        guard score.right[i] != without.right[i] else { continue }
+        if known[i] {
+            if score.right[i] == 1 { won += 1 } else {
+                lost += 1
+                examples.append("\(letters(swipes[i].word))>\(score.read[i])")
+            }
+        } else { missingWon += score.right[i] - without.right[i] }
+    }
+    print("WITHOUT \(describe(without))")
+    print("EXTRA own=\(extra.own?.count ?? 0) (\(extra.own?.byteCount ?? 0) bytes) names=\(extra.names?.count ?? 0) (\(extra.names?.byteCount ?? 0) bytes)"
+        + " missing-words-won=\(missingWon)/\(missing) dictionary-words-lost=\(lost) won=\(won) of \(score.inDictionary)")
+    print("LOST \(examples.prefix(60).joined(separator: " "))")
 }
 if let outURL {
     let result: [String: Any] = ["ids": swipes.map { $0.id ?? 0 }, "right": score.right, "known": known.map { $0 ? 1 : 0 }]

@@ -363,12 +363,20 @@ final class TypingLanguageEngine {
     func currentWord(before context: String?) -> String { primary.currentWord(before: context) }
     func isCursorMidWord(after contextAfter: String?) -> Bool { primary.isCursorMidWord(after: contextAfter) }
     func reloadLearnedWords() { for e in engines.values { e.reloadLearnedWords() } }
-    func updateLexicon(_ lexicon: UILexicon) {
-        english.updateLexicon(lexicon)
-        for (lang, e) in engines where lang != .english { e.updateLexicon(lexicon) }
+    func updateLexicon(_ entries: [(input: String, text: String)]) {
+        english.updateLexicon(entries)
+        for (lang, e) in engines where lang != .english { e.updateLexicon(entries) }
+        swipeWords.setLexicon(entries)
     }
-    func setVocabularyWords(_ words: Set<String>) { for e in engines.values { e.setVocabularyWords(words) } }
-    func releaseCaches() { for e in engines.values { e.releaseCaches() } }
+    /// `written`: the same words as the user writes them, for swiping.
+    func setVocabularyWords(_ words: Set<String>, written: [String]) {
+        for e in engines.values { e.setVocabularyWords(words) }
+        swipeWords.setAdded(written)
+    }
+    func releaseCaches() {
+        for e in engines.values { e.releaseCaches() }
+        SwipeDecoder.queue.async { [swipeWords] in swipeWords.unload() } // the next swipe builds its table again
+    }
     func waitForBackgroundWork() { for e in listeners { e.waitForBackgroundWork() } }
     func prefetchNextLetterPrior(forPrefix prefix: String) { primary.prefetchNextLetterPrior(forPrefix: prefix) }
     func noteSpaceTapAfterLastWord(_ geometry: [Character: Double]?) { for e in listeners { e.noteSpaceTapAfterLastWord(geometry) } }
@@ -593,8 +601,18 @@ final class TypingLanguageEngine {
 
     // MARK: Swipe
 
+    /// The person's own words, for swiping in every language. The learned ones are current after `swipeDecoders`.
+    let swipeWords = SwipeVocabulary()
+
+    /// A swiped word went in: one that no typed language's dictionary has is kept as it is by what is typed next.
+    func noteSwipedWord(_ word: String) {
+        guard !listeners.contains(where: { $0.modelContains(word) }) else { return }
+        for e in listeners { e.noteSwipedName(word) }
+    }
+
     /// The swipe decoders for the languages being typed, with each one's weight (bilingual: the sentence's).
     func swipeDecoders(contextBefore: String?) -> [(decoder: SwipeDecoder, weight: Double)] {
+        swipeWords.setLearned(engines.sorted { $0.key.rawValue < $1.key.rawValue }.map(\.value.learnedWordSet))
         if active == .english && !isBilingual { return SwipeDecoder.shared.map { [($0, 1)] } ?? [] }
         func decoder(_ lang: KeyboardLanguage) -> SwipeDecoder? {
             lang == .english ? SwipeDecoder.shared : TypingLanguageResources.load(lang)?.swipeDecoder

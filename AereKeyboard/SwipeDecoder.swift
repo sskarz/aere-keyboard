@@ -28,6 +28,9 @@ import Foundation
 /// and each word also costs -ln P(its keys | swipe) by the network. The geometry above stays in as a smaller share. Without
 /// the network (not bundled, little memory, dictating) decoding is exactly the four steps above.
 ///
+/// Names and the person's own words, which the dictionary lacks, take the same steps from a table beside it (`SwipeExtraWords`),
+/// each with a fixed cost in place of the language model's.
+///
 /// Costs are in nats. Nothing is precomputed or cached between swipes; the mapped model is read in place.
 /// Thread-safety: immutable apart from call-local scratch buffers, so `decode` can run on any queue.
 final class SwipeDecoder: @unchecked Sendable {
@@ -67,6 +70,14 @@ final class SwipeDecoder: @unchecked Sendable {
         /// ln P below `rareCasedLogProb` (about the 2,500th word); "I", "I'm", "Monday" stay free.
         var rareCasedCost: Float = 4
         var rareCasedLogProb: Float = -10
+        /// The words beside the dictionary's (`SwipeExtraWords`) have no context: a cost in place of -ln P(word | context), weighted
+        /// like it. One for the person's own, and for the bundled names one for the commonest and nats more for each nat a name
+        /// is rarer. High enough that a loose swipe of an ordinary word doesn't type a name.
+        var ownWordCost: Float = 14
+        var nameCost: Float = 15
+        var nameRarityWeight: Float = 1
+        /// Nats off for the person's own names that the dictionary has; those don't pay `rareCasedCost` either.
+        var knownNameBonus: Float = 0
         /// Nats per letter of the word (a length prior; negative favours longer words).
         var letterCost: Float = 0
         /// Words given the quick pass (the best by start / end, language model and key nearness), and of
@@ -134,6 +145,8 @@ final class SwipeDecoder: @unchecked Sendable {
             p.lmWeight = 0.95
             p.letterCost = -0.6
             p.rareCasedCost = 2
+            p.ownWordCost = 12
+            p.nameCost = 13
             p.geometryShare = 0.3
             p.networkWeight = 1
             return p
@@ -271,9 +284,10 @@ final class SwipeDecoder: @unchecked Sendable {
     ///   - times: optional `UITouch.timestamp` of each point; pauses then count as evidence.
     ///   - keyCenters: centres of letter keys (lowercase a-z) in the same coordinates.
     ///   - keyWidth: letter key pitch in points, from q to w (measured from the centres where a layout has them in different rows).
+    ///   - words: names and the person's own words. Without any, only the dictionary's words are read, exactly as before.
     func decode(path rawPath: [CGPoint], times: [TimeInterval]? = nil, keyCenters: [Character: CGPoint],
                 keyWidth: CGFloat, prev2: String? = nil, prev1: String? = nil, atSentenceStart: Bool = false,
-                limit: Int = 3, reading source: ReadingSource = .own) -> [Candidate] {
+                limit: Int = 3, reading source: ReadingSource = .own, extra words: SwipeExtraWords? = nil) -> [Candidate] {
         var p = parameters
         guard rawPath.count >= 2, keyWidth > 0, limit > 0, p.samples >= 4 else { return [] }
         let n = p.samples
@@ -405,6 +419,54 @@ final class SwipeDecoder: @unchecked Sendable {
                 }
             }
         }
+        // The words beside the dictionary's, the same way. Their ids go on after its last one: the person's own, then the names.
+        let ownID = model.vocabularySize, nameID = ownID + (words?.own?.count ?? 0)
+        // Their costs in place of the language model's, in the order they are found.
+        var extraCosts: [Float] = []
+        let firstExtra = ids.count
+        for (table, base, commonest, rarityWeight) in [(words?.own, ownID, p.ownWordCost, 1),
+                                                       (words?.names, nameID, p.nameCost, p.nameRarityWeight)] {
+            guard let table else { continue }
+            for (f, _) in starts {
+                for (l, _) in ends {
+                    let fixed = geometryShare * (startCost[f] + endCost[l])
+                    table.forEach(first: f, last: l) { index, bytes, letters in
+                        var count = 0, last = -1, i = 0
+                        var squares: Float = 0
+                        while i < letters {
+                            let k = Int(bytes[i]) - 97
+                            i += 1
+                            if k == last { continue }
+                            let d = nearP[k]
+                            if d > nearRadius || count >= 48 { return }
+                            squares += d * d
+                            seq[count] = k; count += 1; last = k
+                        }
+                        guard count >= 1 else { return }
+                        var length: Float = 0
+                        var keyCost = bestP[seq[0]]
+                        i = 1
+                        while i < count {
+                            let dx = kxP[seq[i]] - kxP[seq[i - 1]], dy = kyP[seq[i]] - kyP[seq[i - 1]]
+                            length += (dx * dx + dy * dy).squareRoot()
+                            keyCost += bestP[seq[i]]
+                            i += 1
+                        }
+                        if count >= 2 ? (length < minLen || length > maxLen) : gestureLength > 1.5 { return }
+                        let wordCost = commonest + rarityWeight * table.rarity(index)
+                        let cost = fixed + lmWeight * wordCost + letterCost * Float(letters)
+                            + locationWeight * squares / Float(count) + networkWeight * keyCost
+                        if cost > bestRough + roughMargin { return }
+                        if cost < bestRough { bestRough = cost }
+                        extraCosts.append(wordCost)
+                        ids.append(base + index); letterCounts.append(letters); lms.append(0); rares.append(0); lengths.append(length)
+                        rough.append(cost)
+                        for j in 0..<count { sequence.append(seq[j]) }
+                        offsets.append(sequence.count)
+                    }
+                }
+            }
+        }
         guard !ids.isEmpty else { return [] }
 
         // 2. Quick pass (point-by-point location + shape) over the best `prefilter` by rough cost.
@@ -415,9 +477,12 @@ final class SwipeDecoder: @unchecked Sendable {
             pool = Array(ids.indices)
         }
         // Context language model for the pool: -ln P(word | prev2 prev1).
+        let known = words?.known ?? [:]
         for c in pool {
+            if c >= firstExtra { lms[c] = extraCosts[c - firstExtra]; continue }
             lms[c] = -model.contextLogProb(prev2ID: prev2ID, prev1ID: prev1ID, atSentenceStart: contextStart,
                                             wordID: ids[c])
+            if !known.isEmpty, known[ids[c]] != nil { rares[c] = -p.knownNameBonus }
         }
         var networkCosts = [Float](repeating: 0, count: reading == nil ? 0 : ids.count)
         // Scratch for the template passes (raw buffers: these loops run ~50k times per swipe).
@@ -492,7 +557,10 @@ final class SwipeDecoder: @unchecked Sendable {
         var out: [Candidate] = []
         var seen = Set<String>()
         for entry in final {
-            let word = model.displayForm(of: entry.id)
+            let word: String
+            if entry.id >= nameID { word = words?.names?.written(entry.id - nameID) ?? "" }
+            else if entry.id >= ownID { word = words?.own?.written(entry.id - ownID) ?? "" }
+            else { word = known[entry.id] ?? model.displayForm(of: entry.id) }
             if seen.insert(word.lowercased()).inserted {
                 out.append(Candidate(word: word, score: -entry.cost))
                 if out.count >= limit { break }

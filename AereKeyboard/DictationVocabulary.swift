@@ -936,11 +936,14 @@ struct DictationVocabulary: Equatable {
 
     /// Lower-cased single words autocorrect must leave alone: the words of your terms, replacement outputs and
     /// learned fixes.
-    var knownWords: Set<String> {
-        var words = Set<String>()
+    var knownWords: Set<String> { Set(writtenWords.map { $0.lowercased() }) }
+
+    /// The same words as you write them ("McKenna"), in the order you added them.
+    var writtenWords: [String] {
+        var words: [String] = []
         for phrase in terms.map(\.written) + replacements.map(\.write) + learned.map(\.meant) {
             for word in DictationText.words(in: phrase) where word.text.count >= 2 {
-                words.insert(word.text.lowercased())
+                words.append(word.text)
             }
         }
         return words
