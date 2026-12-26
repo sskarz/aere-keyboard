@@ -81,16 +81,21 @@ extension FieldTraits {
     /// because it hides iOS's password bar; taken at its word, the box lost swipes, suggestions and dictation for good.
     /// A code field gives itself away by something else too: digit or ASCII keys, hidden text, no capitals, no
     /// autocorrect, or a return key such as Done or Continue. Only a box with none of those counts as a message box.
-    /// Autocorrection must be untouched, not just on: WebKit sets yes or no on every field (`mayBeWebField`), and a
-    /// page's code box can have no other sign.
+    /// Autocorrection turned on counts only outside web pages: WebKit turns it on by itself, and a page's code box can
+    /// have no other sign.
     var isMessageBoxLabelledAsCode: Bool {
         textContentType == .oneTimeCode && !isSecureTextEntry && keyboardType == .default
-            && autocapitalizationType == .sentences && autocorrectionType == .default
+            && autocapitalizationType == .sentences
+            && (autocorrectionType == .default || (autocorrectionType == .yes && isAppField))
             && (returnKeyType == .default || returnKeyType == .send)
     }
 
+    /// An app's own field, not a web page's: iOS fills in a light or dark keyboard there and leaves it open in web pages
+    /// (measurements and the exception: docs/research/smart-features-and-autofill.md).
+    private var isAppField: Bool { keyboardAppearance != .default }
+
     /// The traits the role is decided from, for the Debug log.
     var logSummary: String {
-        "keys=\(keyboardType.rawValue), caps=\(autocapitalizationType.rawValue), autocorrect=\(autocorrectionType.rawValue), return=\(returnKeyType.rawValue)"
+        "keys=\(keyboardType.rawValue), caps=\(autocapitalizationType.rawValue), autocorrect=\(autocorrectionType.rawValue), return=\(returnKeyType.rawValue), appearance=\(keyboardAppearance.rawValue)"
     }
 }
