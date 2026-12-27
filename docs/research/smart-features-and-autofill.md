@@ -48,6 +48,18 @@ Confidence tags used below:
 - All 5 native fields were in Aere's own app, and the chat box's own appearance wasn't read yet. If it is 0, the box stays private; the "Keyboard appeared" log line shows it.
 - Hybrid apps can force a light or dark keyboard onto their web view (Capacitor's and Cordova's keyboard plugins do, by their source; not tested). A code field there with no other sign (no number keys, no form, capitals and autocorrect left on) would type as an ordinary field.
 
+**Settings that iOS doesn't send.** Measured on the iOS 27.3 simulator (2026-12-25) with the keyboard open the whole time:
+
+| The person goes | What the keyboard has afterwards |
+|---|---|
+| app field to app field, web page to app field | the new field's settings |
+| app field to web page | none: no content type, autocorrect 0, appearance 0 |
+| one field to another on a web page | the old field's; no change notice at all |
+
+- `adjustTextPosition(byCharacterOffset: 0)` makes iOS send the real ones, in 1 to 114 ms. The page got no event, and its text, cursor and selection stayed as they were.
+- No ordinary field was blank like that, so "blank" means "not told yet". `FieldSettingsCheck` asks when a field is blank. Right after an app starts, the first web field can answer "blank" at first (1 of 6 cold starts; asked again 1.5 s later it gave the real ones), so it asks every 0.3 s until iOS answers. Meanwhile, for 1.6 s at most, nothing is corrected or learned. A letter typed before the first real answer ends the answers, and the field stays blank.
+- **One field to another on a web page isn't solved.** iOS stops answering once the keyboard has typed a letter in the page. Only a real cursor move (back one, and forward 30 ms later) got an answer then, and the page sees that move. Asking at every touch after a pause was tried: it missed this case, and waiting for the answer stopped autocorrect.
+
 ### 1.2 API-by-API answer
 
 | API / idea | Can a keyboard use it for AutoFill? | Notes |
