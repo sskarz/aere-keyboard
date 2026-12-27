@@ -57,7 +57,7 @@ Confidence tags used below:
 | one field to another on a web page | the old field's; no change notice at all |
 
 - `adjustTextPosition(byCharacterOffset: 0)` makes iOS send the real ones, in 1 to 114 ms. The page got no event, and its text, cursor and selection stayed as they were.
-- No ordinary field was blank like that, so "blank" means "not told yet". `FieldSettingsCheck` asks when a field is blank. Right after an app starts, the first web field can answer "blank" at first (1 of 6 cold starts; asked again 1.5 s later it gave the real ones), so it asks every 0.3 s until iOS answers. Meanwhile, for 1.6 s at most, nothing is corrected or learned. A letter typed before the first real answer ends the answers, and the field stays blank.
+- No ordinary field was blank like that, so "blank" means "not told yet". `FieldSettingsCheck` asks when a field is blank. Right after an app starts, the first web field can answer "blank" at first (1 of 6 cold starts; asked again 1.5 s later it gave the real ones), so it asks every 0.3 s until iOS answers. Meanwhile, for 1.6 s at most, nothing is corrected. Nothing is learned, recorded or put in a history for as long as the field stays blank (`keepsNothing`): it may be for a password or a code. A letter typed before the first real answer ends the answers, and the field stays blank.
 - **One field to another on a web page isn't solved.** iOS stops answering once the keyboard has typed a letter in the page. Only a real cursor move (back one, and forward 30 ms later) got an answer then, and the page sees that move. Asking at every touch after a pause was tried: it missed this case, and waiting for the answer stopped autocorrect.
 
 ### 1.2 API-by-API answer

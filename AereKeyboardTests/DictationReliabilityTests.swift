@@ -77,6 +77,16 @@ final class HeldDictationStoreTests: XCTestCase {
         XCTAssertEqual(HeldDictationStore.current(defaults: defaults)?.text, "the whole thing", "another id changes nothing")
     }
 
+    func testRecordingsStayOutOfBackups() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("held-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) // an older version made it
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = try XCTUnwrap(DictationRecordingFile(directory: folder, sampleRate: 16_000))
+        file.close()
+        let fresh = URL(fileURLWithPath: folder.path, isDirectory: true) // a URL caches what was set through it
+        XCTAssertEqual(try fresh.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+    }
+
     func testForgetLeavesTheRecordingForTheDictationStillWritingIt() throws {
         let rec = try recording()
         let item = HeldDictation(source: .interruptedKeyboard, text: "", audioFileName: rec.fileName)
@@ -87,7 +97,7 @@ final class HeldDictationStoreTests: XCTestCase {
         if let dir = HeldDictationStore.audioDirectory { try? FileManager.default.removeItem(at: dir.appendingPathComponent(rec.fileName)) }
     }
 
-    func testStrayRecordingsGoOnlyWhenOldAndUnheld() throws {
+    @MainActor func testStrayRecordingsGoOnlyWhenOldAndUnheld() throws {
         let kept = try recording()
         let stray = try recording()
         let young = try recording()
@@ -98,7 +108,11 @@ final class HeldDictationStoreTests: XCTestCase {
             try FileManager.default.setAttributes([.modificationDate: later.addingTimeInterval(-1)],
                                                   ofItemAtPath: dir.appendingPathComponent(young.fileName).path)
         }
+        let twoLanguage = try TwoLanguageDictation.writeWAV([0, 0.1, 0])
+        HeldDictationStore.removeStrayAudio(defaults: defaults)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: twoLanguage.path), "still being read")
         HeldDictationStore.removeStrayAudio(defaults: defaults, now: later)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: twoLanguage.path), "two-language dictation's file too")
         XCTAssertFalse(exists(stray.fileName), "an old file no dictation names is deleted")
         XCTAssertTrue(exists(kept.fileName), "the held dictation's recording stays")
         // The held one is past its lifetime at `later` only if lifetime < strayAudioAge; it is still named until then.
@@ -559,6 +573,25 @@ final class HeldDictationFlowTests: XCTestCase {
         vm.interruptDictationForDisappearance()
         XCTAssertNil(HeldDictationStore.current(), "nothing held from Incognito")
         vm.keys.toggleIncognito()
+    }
+
+    /// iOS can report a field without settings while the keyboard goes away: that is no password field.
+    func testABlankReadingAtTheEndDoesNotDropTheDictation() {
+        vm.startDictation()
+        speak("remember the milk")
+        vm.handleTextDidChange(traits: FieldTraits(keyboardAppearance: .default))
+        vm.interruptDictationForDisappearance()
+        XCTAssertNotNil(HeldDictationStore.current())
+    }
+
+    func testNeverHeldFromAFieldThatWasBlankAtTheStart() {
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: FieldTraits(keyboardAppearance: .default))
+        vm.startDictation()
+        XCTAssertEqual(vm.state, .recording, "dictation works there")
+        XCTAssertFalse(engine.recordsForRecovery)
+        speak("maybe a password")
+        vm.interruptDictationForDisappearance()
+        XCTAssertNil(HeldDictationStore.current())
     }
 
     private func recordingURL(_ record: InProgressRecording?) -> URL? {

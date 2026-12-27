@@ -174,9 +174,12 @@ enum TwoLanguageDictation {
         return words
     }
 
+    /// Names those files, so `HeldDictationStore.removeStrayAudio` finds one that a keyboard iOS ended left behind.
+    nonisolated static let filePrefix = "two-language-"
+
     /// The samples as a 16 kHz mono float WAV in the keyboard's temporary folder (Apple reads files whole).
     static func writeWAV(_ samples: [Float]) throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("two-language-\(UUID().uuidString).wav")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(filePrefix)\(UUID().uuidString).wav")
         let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: ParakeetAudioBuffer.sampleRate,
                                    channels: 1, interleaved: false)!
         let file = try AVAudioFile(forWriting: url, settings: format.settings)

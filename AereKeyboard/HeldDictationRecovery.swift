@@ -134,6 +134,8 @@ struct HeldDictationRecoveryState {
     var cancelRestoreTimer: Timer?
     /// Bumped by every dictation start: a ✓ still finishing an earlier dictation never delivers into a later one.
     var dictationSerial = 0
+    /// The last dictation began in a field that hadn't said what it is.
+    var startedInBlankField = false
     /// The dictation whose ✓ delivers its transcript to `pendingID`.
     var pendingSerial: Int?
     /// The dictation whose ✓ delivers its transcript to `cancelRestore` (✕ while transcribing).
@@ -144,9 +146,10 @@ struct HeldDictationRecoveryState {
 }
 
 extension KeyboardViewModel {
-    /// Whether this dictation may be held for later: never from a password / code / card field or while Incognito
-    /// is on.
-    var mayHoldDictation: Bool { !isPrivacyMode && !isIncognito }
+    /// Whether this dictation may be recorded and held for later: never from a password / code / card field, one that may be
+    /// (`FieldTraits.isBlank`), or while Incognito is on. Blank counts at the start only: iOS can report a field without
+    /// settings while the keyboard goes away, and that is when a dictation must be held.
+    var mayHoldDictation: Bool { !isPrivacyMode && !isIncognito && !heldRecovery.startedInBlankField }
 
     /// "Paste" chip's text when it's ready (older callers and tests).
     var recoverableDictation: String? {
@@ -173,6 +176,7 @@ extension KeyboardViewModel {
         dictationStartedAt = dictationNow()
         heldRecovery.dictationSerial &+= 1
         heldRecovery.transcriptInFlight = nil
+        heldRecovery.startedInBlankField = fieldTraits.isBlank
         webViewEngine.recordsForRecovery = mayHoldDictation
         webViewEngine.captureRequest = dictationCaptureRequest
         heldRecovery.checkpointID = nil

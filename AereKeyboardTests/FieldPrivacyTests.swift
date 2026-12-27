@@ -292,6 +292,55 @@ final class FieldSettingsCheckTests: XCTestCase {
         XCTAssertEqual(text, "the ")
     }
 
+    func testAFieldThatStaysBlankTeachesNothing() {
+        let word = "zqvblankword"
+        var reported = 0
+        vm.onWordCommitted = { _, _ in reported += 1 }
+        vm.handleTextDidChange(traits: blank)
+        now += 60
+        type("teh ")
+        XCTAssertEqual(text, "the ", "autocorrect goes on")
+        XCTAssertEqual(reported, 0, "where the taps landed isn't learned")
+        vm.addSuggestionToDictionary(TextSuggestion(text: word, kind: .prediction))
+        vm.keysApplyIncognito(false) // Incognito turned off again doesn't start it
+        vm.addSuggestionToDictionary(TextSuggestion(text: word, kind: .prediction))
+        XCTAssertFalse(AppGroupConfig.learnedWords.contains(word))
+
+        vm.handleTextDidChange(traits: webText)
+        type("hello ")
+        XCTAssertEqual(reported, 1, "the answer came")
+    }
+
+    func testAKeyboardThatOpensInABlankFieldTeachesNothing() {
+        var reported = 0
+        vm.onWordCommitted = { _, _ in reported += 1 }
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: true, traits: blank)
+        type("hello ")
+        XCTAssertEqual(reported, 0)
+        XCTAssertTrue(vm.keepsNothing)
+    }
+
+    func testNothingDictatedInABlankFieldIsKept() {
+        var history: [String] = []
+        vm.words.historyEnabled = { true }
+        vm.words.appendHistory = { text, _ in history.append(text) }
+        vm.handleTextDidChange(traits: blank)
+        now += 60
+        vm.prepareDictationCapture()
+        XCTAssertFalse(vm.webViewEngine.recordsForRecovery, "no recording")
+        vm.dictationDidEnd()
+        vm.wordsDidInsert("one two three", before: "")
+        XCTAssertEqual(history, [])
+        XCTAssertNil(vm.words.lastDictationText)
+
+        vm.handleTextDidChange(traits: webText)
+        vm.prepareDictationCapture()
+        XCTAssertTrue(vm.webViewEngine.recordsForRecovery)
+        vm.dictationDidEnd()
+        vm.wordsDidInsert("one two three", before: "")
+        XCTAssertEqual(history, ["one two three"])
+    }
+
     func testAnAnswerRightAfterAKeyClearsTheBar() async throws {
         vm.handleTextDidChange(traits: blank)
         type("hel")

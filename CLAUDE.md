@@ -174,7 +174,7 @@ The file imported above has the original architecture notes (the hidden WKWebVie
 
 - **Unit tests write words into the simulator-wide keyboard dictionary.** Don't write tests that depend on whether a word is learned.
 - **A `.oneTimeCode` field may be a chat's message box** (apps use the label to hide AutoFill). `FieldTraits.isMessageBoxLabelledAsCode` tells them apart; a test that wants a real code field gives it `.numberPad` too.
-- **iOS doesn't tell the keyboard about every field change in web pages** (`docs/research/smart-features-and-autofill.md`, `FieldSettingsCheck`). `FieldTraits()` stands for an app's own field; a web page's has `keyboardAppearance: .default`.
+- **iOS doesn't tell the keyboard about every field change in web pages** (`docs/research/smart-features-and-autofill.md`, `FieldSettingsCheck`). `FieldTraits()` stands for an app's own field; a web page's has `keyboardAppearance: .default`. A field that stays blank may be for a password: autocorrect works there, but nothing is kept. Anything new that learns or stores asks `keepsNothing`, not `isPrivacyMode`.
 - **`CODE_SIGNING_ALLOWED=NO` drops the App Group entitlement.** The app and the keyboard then share nothing, so tests that need both need a signed simulator build.
 - **Apple's speech models don't run in the simulator** ("Model not available"). Use the Debug-only hooks instead: the `diagnostics.*` App Group keys (`injectAudioClip`, `parakeetAllowCPU`, `simulatedNetwork`, …) and `debug.syntheticCaption`.
 - **`DictationStreakTests.testRenderLargeStreakBesideReference` can hang** after a simulator GPU error (`IOSurfaceClientSetSurfaceNotify failed`). Skip it with `-skip-testing:` and rerun it alone on a fresh simulator.

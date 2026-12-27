@@ -950,10 +950,11 @@ final class TextPredictionEngine {
         }
     }
 
-    /// Incognito (the keyboard's ••• switch, `AppGroupConfig.isIncognitoActive`): suggestions and autocorrect work, but
-    /// nothing typed is learned (dictionary words, personal fixes, word pairs).
-    var isIncognito = false {
-        didSet { if isIncognito != oldValue { swipedNames = [] } }
+    /// Incognito (the keyboard's ••• switch, `AppGroupConfig.isIncognitoActive`), or a field that never said what it is
+    /// (`FieldTraits.isBlank`): suggestions and autocorrect work, but nothing typed is learned (dictionary words, personal
+    /// fixes, word pairs).
+    var learnsNothing = false {
+        didSet { if learnsNothing != oldValue { swipedNames = [] } }
     }
 
     /// Memory warning: drop everything that can be recomputed.
@@ -1032,7 +1033,7 @@ final class TextPredictionEngine {
     /// right away, learned as a real word only the second time (one accidental tap mustn't make a typo stick).
     func learnAndIgnoreWord(_ word: String) {
         guard !isPrivate else { return }
-        if isIncognito { sessionIgnoredWords.insert(word.lowercased()); invalidateCache(); return }
+        if learnsNothing { sessionIgnoredWords.insert(word.lowercased()); invalidateCache(); return }
         let lower = word.lowercased()
         sessionIgnoredWords.insert(lower)
         personal.removeFix(for: lower)
@@ -1052,7 +1053,7 @@ final class TextPredictionEngine {
     func learnWordNow(_ word: String) -> Bool {
         let trimmed = word.trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = trimmed.lowercased()
-        guard !isPrivate, !isIncognito, lower.count >= 2, !lower.contains(" "),
+        guard !isPrivate, !learnsNothing, lower.count >= 2, !lower.contains(" "),
               lower.contains(where: \.isLetter) else { return false }
         sessionIgnoredWords.insert(lower)
         personal.removeFix(for: lower)
@@ -1231,13 +1232,13 @@ final class TextPredictionEngine {
     /// The user picked `picked` from the bar in place of the non-word `typed`: twice the same way and it
     /// becomes a personal fix applied on space.
     func notePersonalFix(typed: String, picked: String) {
-        guard !isPrivate, !isIncognito, !isKnownWordWithoutIPC(typed.lowercased()) else { return }
+        guard !isPrivate, !learnsNothing, !isKnownWordWithoutIPC(typed.lowercased()) else { return }
         personal.noteFix(typed: typed, fixed: picked)
     }
 
     /// Counts the last two words of `context` (just committed) as a pair this user types.
     func notePersonalPair(contextBefore context: String) {
-        guard !isPrivate, !isIncognito else { return }
+        guard !isPrivate, !learnsNothing else { return }
         let sentence = context.split(whereSeparator: { ".!?\n".contains($0) }).last.map(String.init) ?? context
         let words = sentence.split(separator: " ").map { $0.trimmingCharacters(in: .punctuationCharacters) }
             .filter { !$0.isEmpty }

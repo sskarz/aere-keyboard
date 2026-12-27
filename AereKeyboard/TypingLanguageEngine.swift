@@ -42,7 +42,7 @@ struct TypingLanguageProfile {
 
     // MARK: Learned words (English: `AppGroupConfig.learnedWords`, unchanged)
 
-    private var learnedKey: String { "keyboard.learnedWords.\(language.rawValue)" }
+    private var learnedKey: String { AppGroupConfig.learnedWordsKey(for: language) }
 
     var learnedWords: [String] {
         if isEnglish { return AppGroupConfig.learnedWords }
@@ -208,7 +208,7 @@ final class TypingLanguageEngine {
         let engine = TextPredictionEngine(languageModel: res.model, profile: profile)
         engine.personal = personalStore(language)
         engine.isPrivate = english.isPrivate
-        engine.isIncognito = english.isIncognito
+        engine.learnsNothing = english.learnsNothing
         engines[language] = engine
         return engine
     }
@@ -346,9 +346,9 @@ final class TypingLanguageEngine {
         set { for e in engines.values { e.isPrivate = newValue } }
     }
 
-    var isIncognito: Bool {
-        get { english.isIncognito }
-        set { for e in engines.values { e.isIncognito = newValue } }
+    var learnsNothing: Bool {
+        get { english.learnsNothing }
+        set { for e in engines.values { e.learnsNothing = newValue } }
     }
 
     var personal: PersonalLanguage {

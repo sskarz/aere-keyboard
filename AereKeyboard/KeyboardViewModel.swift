@@ -130,6 +130,9 @@ final class KeyboardViewModel: ObservableObject {
     /// Time source for `settingsCheck` (tests drive it by hand).
     var settingsClock: () -> CFTimeInterval = { CACurrentMediaTime() }
     private var isWaitingForFieldSettings: Bool { settingsCheck.isWaiting(now: settingsClock()) }
+    /// Nothing typed or dictated here is learned, recorded or put in a history. A field that never said what it is may be for
+    /// a password or a code, so it counts too, also after autocorrect stopped waiting for iOS's answer.
+    var keepsNothing: Bool { isPrivacyMode || isIncognito || fieldTraits.isBlank }
     private var settingsRetry: Task<Void, Never>?
 
     /// Live dictation's marked words, a cursor being dragged and a selection are left alone, and so is a dictation's own edit
@@ -154,6 +157,7 @@ final class KeyboardViewModel: ObservableObject {
         let role = traits.role
         if role != fieldRole { fieldRole = role }
         predictionEngine.isPrivate = role.isSensitive
+        predictionEngine.learnsNothing = isIncognito || traits.isBlank
         if role.isSensitive {
             if heldChip != nil { heldChip = nil }
             if heldMenuChip != nil { heldMenuChip = nil }
@@ -261,7 +265,7 @@ final class KeyboardViewModel: ObservableObject {
 
     /// Incognito: nothing typed is learned (the bar still predicts and autocorrect still works).
     func keysApplyIncognito(_ on: Bool) {
-        predictionEngine.isIncognito = on
+        predictionEngine.learnsNothing = on || fieldTraits.isBlank
     }
 
     // MARK: - Grid State (pushed directly to UIKit NativeKeyboardGridView — zero SwiftUI grid overhead!)
@@ -1268,7 +1272,7 @@ final class KeyboardViewModel: ObservableObject {
     private func commitTypedWord(contextBefore: String, hostMatch: HostTextShadow.Match,
                                  contextAfter: String?) -> (insertedTrigger: Bool, typed: String) {
         let commit = commitActiveWord(trigger: " ", contextBefore: contextBefore, hostMatch: hostMatch, contextAfter: contextAfter)
-        if !commit.typed.isEmpty, !isPrivacyMode, !isWaitingForFieldSettings {
+        if !commit.typed.isEmpty, !isPrivacyMode, !fieldTraits.isBlank {
             onWordCommitted?(commit.typed, !commit.insertedTrigger && predictionEngine.isKnownWord(commit.typed))
             predictionEngine.notePersonalPair(contextBefore: commit.insertedTrigger ? readContextBefore() : contextBefore)
         }
@@ -3547,7 +3551,7 @@ extension KeyboardViewModel {
     /// The field changed: follow the last dictation for the user's fixes (only while one is followed, never in a
     /// password, code or card field).
     func wordsObserveTextChange(traits: FieldTraits) {
-        if isPrivacyMode || isIncognito { // keys' Incognito: no learning
+        if keepsNothing {
             words.tracker.reset()
             return
         }
@@ -3563,7 +3567,7 @@ extension KeyboardViewModel {
     /// A dictation was inserted (`insertDictatedTranscript`): history, learning, and the check that it landed.
     func wordsDidInsert(_ inserted: String, before: String) {
         words.didInsert(inserted, body: inserted, before: before, after: documentContextAfterInputProvider?(),
-                        isPrivate: isPrivacyMode || isIncognito) // keys' Incognito: no history, no learning
+                        isPrivate: keepsNothing)
     }
 
     func wordsKeyboardWillHide() {
@@ -3600,7 +3604,7 @@ extension KeyboardViewModel {
     func wordsBarRefreshed(contextBefore: String?) -> TextSuggestion? {
         // No context at all is a keyboard going away (or a host that shows nothing), not an emptied field: the
         // refresh reads a missing context as "", so ask again only then.
-        if words.tracker.isTracking, !isPrivacyMode, !isIncognito, let contextBefore,
+        if words.tracker.isTracking, !keepsNothing, let contextBefore,
            !contextBefore.isEmpty || documentContextBeforeInputProvider?() != nil {
             let after = documentContextAfterInputProvider?()
             words.observe(before: contextBefore, after: after,

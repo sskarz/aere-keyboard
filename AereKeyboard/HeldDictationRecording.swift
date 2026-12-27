@@ -11,7 +11,7 @@ import os
 /// at the capture page's rate, about 96 KB a second at 48 kHz. Appends are cheap (one write per page chunk, on a
 /// utility queue), nothing is kept in memory, and the WAV header is patched at a checkpoint and at the close, so a
 /// keyboard that iOS freezes or ends afterwards leaves a file any later keyboard (or the app) can read.
-/// Deleted when the dictation ends normally (✓ inserted it, ✕ dropped it).
+/// Deleted when the dictation ends normally (✓ inserted it, ✕ dropped it), and never part of an iPhone backup.
 final class DictationRecordingFile: @unchecked Sendable {
     static let headerSize = 44
 
@@ -33,6 +33,9 @@ final class DictationRecordingFile: @unchecked Sendable {
         let url = directory.appendingPathComponent("recording-\(UUID().uuidString).wav")
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            var folder = directory, values = URLResourceValues()
+            values.isExcludedFromBackup = true // with everything in it, also what an older version left
+            try folder.setResourceValues(values)
             guard FileManager.default.createFile(atPath: url.path, contents: Self.header(sampleRate: sampleRate, dataBytes: 0)) else {
                 return nil
             }
@@ -193,12 +196,19 @@ extension HeldDictationStore {
     /// Deletes recordings no held dictation names (a keyboard ended before holding, or before deleting its own).
     /// A file younger than `strayAudioAge` may be another keyboard's recording in progress, and is left.
     static func removeStrayAudio(defaults: UserDefaults = AppGroupConfig.defaults, now: Date = Date()) {
+        let temporary = (try? FileManager.default.contentsOfDirectory(at: FileManager.default.temporaryDirectory,
+                                                                      includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        removeOld(temporary.filter { $0.lastPathComponent.hasPrefix(TwoLanguageDictation.filePrefix) }, now: now)
         guard let dir = audioDirectory,
               let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])
         else { return }
         let kept: Set<String?> = [current(defaults: defaults, now: now)?.audioFileName,
                                   InProgressRecording.load(defaults: defaults)?.fileName]
-        for file in files where !kept.contains(file.lastPathComponent) {
+        removeOld(files.filter { !kept.contains($0.lastPathComponent) }, now: now)
+    }
+
+    private static func removeOld(_ files: [URL], now: Date) {
+        for file in files {
             let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
             if now.timeIntervalSince(modified) > strayAudioAge {
                 try? FileManager.default.removeItem(at: file)

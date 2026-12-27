@@ -26,8 +26,9 @@ Credits: `THIRD_PARTY_NOTICES.md` ("Hex: dictation reliability").
   appended to `HeldDictationStore.audioDirectory/recording-<uuid>.wav` (16-bit mono at the page's rate, ~96 KB/s at
   48 kHz) on a utility queue, one `write` per 43 ms chunk; nothing is buffered in memory. The WAV header is patched at
   each checkpoint and at the close, so the file is readable as it stands even if iOS ends the keyboard later. Deleted on
-  ✓ (once the text is in) and ✕. Only when the dictation may be held: never in a password / code / card field or with
-  Incognito on (`recordsForRecovery`).
+  ✓ (once the text is in) and ✕. Only when the dictation may be held: never in a password / code / card field, in one
+  that hasn't said what it is (`FieldTraits.isBlank`) or with Incognito on (`recordsForRecovery`). The folder is left out of
+  iPhone backups.
 - **`InProgressRecording`** (App Group `dictation.recordingInProgress`), after Hex's `KeyboardInterruptedRecording`:
   the dictation recording now (file, length at the checkpoint, caption). Written every 5 s while recording
   (`checkpointDictation`), on resign active and on a memory warning. Kept apart from `HeldDictationStore`, so a dictation

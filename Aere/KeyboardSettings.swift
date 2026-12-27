@@ -127,7 +127,7 @@ final class KeyboardSettings {
         autocorrectEnabled = AppGroupConfig.autocorrectEnabled
         doubleSpacePeriodEnabled = AppGroupConfig.doubleSpacePeriodEnabled
         keyPopupsEnabled = AppGroupConfig.keyPopupsEnabled
-        learnedWordCount = AppGroupConfig.learnedWords.count
+        learnedWordCount = AppGroupConfig.learnedWordCount
         showNumberRow = AppGroupConfig.showNumberRow
         showTopRowDigitHints = AppGroupConfig.showTopRowDigitHints
         showEmojiKey = AppGroupConfig.showEmojiKey
@@ -180,7 +180,7 @@ final class KeyboardSettings {
     }
 
     func refreshLearnedWordCount() {
-        let count = AppGroupConfig.learnedWords.count
+        let count = AppGroupConfig.learnedWordCount
         if learnedWordCount != count { learnedWordCount = count }
     }
 
