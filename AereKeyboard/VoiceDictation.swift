@@ -772,6 +772,11 @@ final class VoiceSessionState {
             if self?.editsMade == made { self?.editedThisTurn = false }
         }
     }
+    /// "Clear all" goes on in the background while the app shows more text (`voiceContinueClearAll`).
+    enum ClearAll { case idle, running, cutShort }
+    var clearAll = ClearAll.idle
+    /// New text went in or is on its way: what the app shows from here on isn't old text to clear.
+    func newTextComes() { if clearAll == .running { clearAll = .cutShort } }
     var selectedText: (() -> String?)?
     var documentIdentifier: (() -> UUID?)?
 
@@ -916,6 +921,7 @@ extension KeyboardViewModel {
         voice.editRequest = nil
         voice.knownContext = nil
         voice.pendingAfter = []
+        if voice.clearAll == .cutShort { voice.clearAll = .idle }
         webViewEngine.keepsCaptureOpen = false
         applyOpenMicTimeouts()
         voiceClearLiveText()
@@ -926,10 +932,16 @@ extension KeyboardViewModel {
     func voiceKeepLiveTextOnDisappearance() -> Bool {
         guard let live = voice.live, !live.failed, !live.marked.isEmpty else { return voiceEverythingIsInTheField }
         voice.unmarkText?()
-        VoiceLeftWords.note()
+        voiceNoteLeftWords()
         voice.ledger.record(.dictation, removed: "", added: live.marked, contextAfter: live.startContext + live.marked)
         voice.live = nil
         return true
+    }
+
+    /// Words may stay marked in a field from now on.
+    func voiceNoteLeftWords() {
+        VoiceLeftWords.note()
+        voice.lookedForLeftWordsIn = nil
     }
 
     /// Commits the words a keyboard may have left marked in this field (`VoiceLeftWords`), before a key can replace them. Called
@@ -947,7 +959,7 @@ extension KeyboardViewModel {
         guard state == .recording, let started = voice.documentID, let now = voice.documentIdentifier?(), now != started else { return }
         AppGroupConfig.appendLog("Voice", "The field changed while dictating: stopping")
         // Leave the marked words in the old field, and don't type into the new one.
-        if voiceWordsAreMarked { VoiceLeftWords.note() }
+        if voiceWordsAreMarked { voiceNoteLeftWords() }
         voice.live = nil
         interruptDictationForDisappearance()
     }
@@ -1013,6 +1025,7 @@ extension KeyboardViewModel {
         voice.live = live
         voice.typing.lastMarkAt = voice.now()
         lastInternalMutationTime = CACurrentMediaTime()
+        if first { voiceNoteLeftWords() } // already now: the keyboard can be stopped at any time
         voiceMarkWords(display)
         voiceUpdateShift(contextBefore: live.startContext + display) // a letter typed next goes on after these words
         if first {
@@ -1021,6 +1034,7 @@ extension KeyboardViewModel {
     }
 
     private func voiceMarkWords(_ text: String) {
+        voice.newTextComes()
         voice.setMarkedText?(text)
         let mark = voice.didSendMark()
         nextTurn { [weak self] in
@@ -1192,6 +1206,7 @@ extension KeyboardViewModel {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.voiceDebugLog("0.3 s after the end") }
         #endif
         voiceRunPendingAfter()
+        if voice.clearAll == .cutShort { voice.clearAll = .idle }
         voice.knownContext = nil
         voice.explicitEdit = false
         voice.editRequest = nil
@@ -1331,6 +1346,11 @@ extension KeyboardViewModel {
             return ""
         case .send:
             guard fieldTraits.returnKeyType == .send else { return "Tap Send to send. “Send” works where return is Send." }
+            switch voice.clearAll {
+            case .idle: break
+            case .running: return "Nothing to send"
+            case .cutShort: return "Tap Send to send. Some of the old text may still be there."
+            }
             flushPendingReturn() // of a "send" before this one
             if voice.editedThisTurn, !fieldTraits.mayBeWebField {
                 // Together with the edit it would only be a new line: apps send on a change that is just a return.
@@ -1363,15 +1383,23 @@ extension KeyboardViewModel {
         voice.knownContext = ""
         voice.ledger.record(.command(.clearAll), removed: before, added: "", contextAfter: "")
         voiceDidEditField()
+        voice.clearAll = .running
         voiceContinueClearAll(lastSeen: before, rounds: 0)
         return "Cleared all" + Self.undoSuffix
     }
 
     private func voiceContinueClearAll(lastSeen: String, rounds: Int) {
-        guard rounds < 25 else { return }
+        guard rounds < 25 else {
+            voice.clearAll = .idle
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
-            guard let self, self.hasTextProvider?() == true,
-                  let more = self.documentContextBeforeInputProvider?(), !more.isEmpty else { return }
+            guard let self, self.voice.clearAll == .running else { return }
+            guard self.hasTextProvider?() == true,
+                  let more = self.documentContextBeforeInputProvider?(), !more.isEmpty else {
+                self.voice.clearAll = .idle
+                return
+            }
             // The same text again is a host that hasn't caught up yet, not more text.
             guard !lastSeen.hasSuffix(more) else {
                 self.voiceContinueClearAll(lastSeen: lastSeen, rounds: rounds + 1)
@@ -1505,6 +1533,7 @@ extension KeyboardViewModel {
         if let edited, edited != target.text {
             voiceOwnEdits { voiceApplyEdit(edited, to: target) }
         } else {
+            if edited == nil { voice.pendingAfter.removeAll { $0 != .stop } } // "send" was for the edited text
             voiceShowNotice(edited == nil ? "Couldn't edit that. Try again." : "Nothing to change")
         }
         completeDictation()

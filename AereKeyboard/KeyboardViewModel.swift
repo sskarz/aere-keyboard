@@ -479,6 +479,7 @@ final class KeyboardViewModel: ObservableObject {
     /// Live dictated words in the field are committed first: the host would replace them with the edit.
     func proxyInsert(_ text: String) {
         flushPendingReturn()
+        voice.newTextComes()
         voiceHandEditBegins(.insert)
         if voice.typing.ownEdits == 0 {
             voice.typing.trail.didInsert(text)

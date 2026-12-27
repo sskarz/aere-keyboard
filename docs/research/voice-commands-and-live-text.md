@@ -110,6 +110,10 @@ in a row happens in one turn of the main loop unless it says later. The same in 
 - So words are taken out before a voice command or an edit by voice with a letter over them and its delete
   (`voiceClearLiveText(editsFollow:)`), and "send" after any edit of the same turn waits a turn (`editedThisTurn`). Not
   covered: "Hi. Send. How are you? Send." in one dictation, where the text after the first send would have to wait for it.
+- After a return, a final text waits 0.3 s (`mayBeSending`): it came with the return once, the context still showed the sent
+  words, and its period went into the next message.
+- "Clear all" goes on in the background while iOS shows more of a long text. New text ends that, "send" right after it does
+  nothing, and "send" after new text asks for a tap, because old text may still be there.
 - In a web field the words and a return are still one change: a page that sends on the Enter key gets a new line instead. A
   return on its own would overtake the words there (`mayBeWebField`).
 

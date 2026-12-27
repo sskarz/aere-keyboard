@@ -206,7 +206,7 @@ final class VoiceTestHost {
     private var mark: String?
     private var unmarks = false
     private var inserted = ""
-    /// The text the app got, change by change: what the keyboard inserts in one turn is one change.
+    /// What the app got, change by change: what the keyboard inserts and deletes ("⌫") in one turn is one change.
     private(set) var changes: [String] = []
 
     private func edit(_ change: @escaping (inout Field) -> Void, isMark: Bool = false) {
@@ -256,12 +256,23 @@ final class VoiceTestHost {
     /// A chat app: a change that is only a line break sends the message.
     var sendsOnReturn = false
     var document = UUID()
+    private var otherField = Field()
+    private var otherDocument = UUID()
+    /// A tap in the app's other field, or back in the first.
+    func moveToOtherField() {
+        endTurn()
+        swap(&field, &otherField)
+        swap(&document, &otherDocument)
+    }
+
+    /// iOS shows a keyboard only the last part of a long text.
+    var showsAtMost = Int.max
     private(set) var markedCalls: [String] = []
 
     /// What the keyboard is shown.
     var context: String {
         let shown = expected ?? field
-        return showsMarkedText ? shown.text + shown.marked : shown.text
+        return String((showsMarkedText ? shown.text + shown.marked : shown.text).suffix(showsAtMost))
     }
     /// What the user sees.
     var visible: String { text + marked + (selected ?? "") + after }
@@ -274,7 +285,7 @@ final class VoiceTestHost {
 
     func deleteBackward() {
         edit { $0.deleteBackward() }
-        if !inserted.isEmpty { inserted.removeLast() }
+        if inserted.isEmpty || inserted.last == "⌫" { inserted += "⌫" } else { inserted.removeLast() }
     }
 
     func move(by offset: Int) { edit { $0.move(by: offset) } }
@@ -986,6 +997,47 @@ final class OpenMicTests: XCTestCase {
         try await waitForReturn()
         XCTAssertEqual(host.visible, "On my way.\n")
         XCTAssertEqual(host.changes.last, "\n", "\(host.changes)")
+    }
+
+    /// The rewrite failed: "send" was meant for the shorter text.
+    func testSendAfterAFailedRewriteDoesNotSend() async throws {
+        let failing = VoiceFakeRewriter()
+        vm.voice.rewriterProvider = { failing }
+        vm.handleTextDidChange(traits: FieldTraits(returnKeyType: .send))
+        vm.finishDictation(with: "I will see you on Saturday.")
+        vm.finishDictation(with: "Make it shorter. Send.")
+        try await waitFor(.idle)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(host.visible, "I will see you on Saturday.")
+        XCTAssertEqual(vm.barNotice?.message, "Couldn't edit that. Try again.")
+    }
+
+    func testClearAllLeavesTheTextSaidAfterIt() async throws {
+        host.text = "Something old."
+        vm.finishDictation(with: "Clear all. See you at six.")
+        try await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(host.visible, "See you at six.")
+    }
+
+    /// Only the end of a long text is gone when "send" comes.
+    func testSendAfterClearAllSendsNothingOld() async throws {
+        host.showsAtMost = 12
+        host.text = "The first paragraph. The second."
+        vm.handleTextDidChange(traits: FieldTraits(returnKeyType: .send))
+        vm.finishDictation(with: "Clear all. Send.")
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertEqual(host.visible, "", "all of it is cleared")
+        XCTAssertFalse(host.changes.contains { $0.contains("\n") }, "\(host.changes)")
+
+        host.text = "The first paragraph. The second."
+        vm.finishDictation(with: "Clear all. Hi Sam. Send.")
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertFalse(host.changes.contains { $0.contains("\n") }, "\(host.changes)")
+        XCTAssertTrue(vm.barNotice?.message.hasPrefix("Tap Send to send.") == true, vm.barNotice?.message ?? "nil")
+        host.text = ""
+        vm.finishDictation(with: "Hi Sam. Send.")
+        try await waitForReturn()
+        XCTAssertEqual(host.visible, "Hi Sam.\n", "the next one is sent again")
     }
 
     private func waitForReturn() async throws {

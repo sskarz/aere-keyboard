@@ -445,6 +445,43 @@ final class DictationTypingTests: XCTestCase {
         XCTAssertEqual(host.text.lowercased(), "on my way\n")
     }
 
+    /// ✓, a tap in another field before the final text, and back.
+    func testLeavingAfterTheCheckMarkAndComingBackKeepsTheWords() async throws {
+        vm.startDictation()
+        speaker.hear("call the plumber")
+        host.endTurn()
+        speaker.holdsFinish = true
+        let first = speaker
+        clock += 2
+        vm.confirmDictation()
+        host.moveToOtherField()
+        vm.voiceFieldMayHaveChanged()
+        vm.voiceUnmarkLeftWords()
+        vm.voiceCursorMayHaveMoved()
+        first.holdsFinish = false
+        try await waitUntil("idle") { self.vm.state == .idle }
+        try await waitUntilNothingIsLeft()
+        host.moveToOtherField()
+        XCTAssertEqual(host.marked.lowercased(), "call the plumber", "still marked there")
+        vm.voiceFieldMayHaveChanged()
+        vm.voiceUnmarkLeftWords()
+        host.endTurn()
+        typeKeys("s")
+        XCTAssertEqual(host.visible.lowercased(), "call the plumbers")
+    }
+
+    /// iOS stops the keyboard without a word: nothing is noted then any more.
+    func testWordsStayAfterTheKeyboardWasStopped() {
+        vm.startDictation()
+        speaker.hear("call the plumber")
+        host.endTurn()
+        start()
+        vm.voiceUnmarkLeftWords(isAppearing: true)
+        host.endTurn()
+        typeKeys("s")
+        XCTAssertEqual(host.visible.lowercased(), "call the plumbers")
+    }
+
     /// The final text comes with the return: its period went into the next message.
     func testNothingOfASentMessageGoesIntoTheNext() async throws {
         host.sendsOnReturn = true

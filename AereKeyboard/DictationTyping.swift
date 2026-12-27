@@ -654,6 +654,7 @@ extension KeyboardViewModel {
     private func voiceLeaveWords(_ live: LiveFieldText) {
         AppGroupConfig.appendLog("Voice", "The cursor left the live words: they stay where they are")
         voice.unmarkText?() // the app has done so already, or does it now, in place
+        voiceNoteLeftWords() // unless they are in another field, which this didn't reach
         voiceForgetTextBeforeCursor()
         voice.live = LiveFieldText(startContext: "")
         voice.typing.liveNeedsContext = true
@@ -1060,6 +1061,7 @@ extension KeyboardViewModel {
     // MARK: Start, end, leaving
 
     func voiceTypingWillStartDictation() {
+        if voice.clearAll == .cutShort { voice.clearAll = .idle } // typing did, before this dictation
         if !voice.openMic { voice.typing.session += 1 }
         voice.typing.mayHold = mayHoldDictation
         voice.typing.taken = []
