@@ -269,7 +269,11 @@ final class VoiceTestHost {
         inserted += s
     }
 
-    func deleteBackward() { edit { $0.deleteBackward() } }
+    func deleteBackward() {
+        edit { $0.deleteBackward() }
+        if !inserted.isEmpty { inserted.removeLast() }
+    }
+
     func move(by offset: Int) { edit { $0.move(by: offset) } }
 
     func setMarked(_ s: String) {
@@ -894,13 +898,96 @@ final class OpenMicTests: XCTestCase {
         clock += 0.2
         vm.confirmDictationFromTap()
         XCTAssertTrue(vm.voice.openMic)
-        backend.hear("On my way. Send.")
+        clock += 1; backend.hear("On my way")
+        clock += 1.5; vm.voiceTick()
+        clock += 0.5; backend.hear("On my way. Send") // heard while listening: ✓ would end open mic
+        clock += 1.2; vm.voiceTick()
+        let deadline = Date().addingTimeInterval(3)
+        while host.changes.last != "\n" || vm.state != .recording, Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(host.changes, ["On my way.", "\n"])
+        XCTAssertEqual(vm.state, .recording, "open mic goes on")
+        XCTAssertTrue(vm.voice.openMic)
+    }
+
+    /// Dictates `words` with `caption` marked in the field on the way.
+    private func dictate(_ words: String, showing caption: String) async throws {
+        vm.startDictation()
+        backend.hear(caption)
+        host.endTurn()
+        XCTAssertFalse(host.marked.isEmpty, "the caption is in the field")
+        backend.hear(words)
         clock += 2
         vm.confirmDictation()
-        let deadline = Date().addingTimeInterval(3)
-        while host.changes.last != "\n" || vm.state == .idle, Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
-        XCTAssertEqual(host.changes, ["On my way.", "\n"])
-        XCTAssertEqual(vm.voice.openMic, vm.state == .recording)
+        try await waitFor(.idle)
+        host.endTurn()
+    }
+
+    /// The app gets a command's deletes before the emptied marked words, and the first one only took those.
+    func testDeleteThatAfterWordsWereMarked() async throws {
+        vm.finishDictation(with: "Hello there.")
+        try await dictate("Delete that. See you at six.", showing: "delete tha see you")
+        XCTAssertEqual(host.visible, "See you at six.")
+    }
+
+    func testClearAfterWordsWereMarked() async throws {
+        host.text = "Hi there. See you at the park."
+        try await dictate("Clear.", showing: "clea")
+        XCTAssertEqual(host.visible, "Hi there.")
+    }
+
+    func testUndoAfterWordsWereMarked() async throws {
+        host.text = "Notes:"
+        vm.finishDictation(with: "call the plumber")
+        try await dictate("Undo.", showing: "and do")
+        XCTAssertEqual(host.visible, "Notes:")
+    }
+
+    func testChangeAfterWordsWereMarked() async throws {
+        vm.finishDictation(with: "See you on Saturday.")
+        try await dictate("Change Saturday to Sunday.", showing: "chain saturday")
+        XCTAssertEqual(host.visible, "See you on Sunday.")
+    }
+
+    /// "send" after an edit or a command, not only after dictated text.
+    func testSendAfterAnEditGoesInOnItsOwn() async throws {
+        vm.handleTextDidChange(traits: FieldTraits(returnKeyType: .send))
+        vm.finishDictation(with: "See you on Saturday.")
+        host.endTurn()
+        try await dictate("Change Saturday to Sunday. Send.", showing: "chain saturday")
+        try await waitForReturn()
+        XCTAssertEqual(host.visible, "See you on Sunday.\n")
+        XCTAssertEqual(host.changes.last, "\n", "\(host.changes)")
+    }
+
+    func testSendAfterARewriteGoesInOnItsOwn() async throws {
+        final class Shorter: VoiceEditRewriting {
+            var isAvailable: Bool { true }
+            func rewrite(_ text: String, instruction: String) async throws -> String { "See you." }
+        }
+        vm.voice.rewriterProvider = { Shorter() }
+        vm.handleTextDidChange(traits: FieldTraits(returnKeyType: .send))
+        vm.finishDictation(with: "I will see you on Saturday.")
+        host.endTurn()
+        try await dictate("Make it shorter. Send.", showing: "naked short")
+        try await waitForReturn()
+        XCTAssertEqual(host.visible, "See you.\n")
+        XCTAssertEqual(host.changes.last, "\n", "\(host.changes)")
+    }
+
+    func testSendAfterDeleteThatGoesInOnItsOwn() async throws {
+        vm.handleTextDidChange(traits: FieldTraits(returnKeyType: .send))
+        vm.finishDictation(with: "On my way.")
+        vm.finishDictation(with: "Or not.")
+        host.endTurn()
+        try await dictate("Delete that. Send.", showing: "delete tha")
+        try await waitForReturn()
+        XCTAssertEqual(host.visible, "On my way.\n")
+        XCTAssertEqual(host.changes.last, "\n", "\(host.changes)")
+    }
+
+    private func waitForReturn() async throws {
+        let deadline = Date().addingTimeInterval(1)
+        while !host.visible.hasSuffix("\n"), Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
     }
 
     func testOpenMicListensAgainAfterACommandAndStopEndsIt() async throws {

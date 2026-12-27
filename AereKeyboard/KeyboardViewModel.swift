@@ -2934,7 +2934,7 @@ final class KeyboardViewModel: ObservableObject {
         let text = Self.composeDictationInsertion(words.finalSpelling(transcript), framing: framing, context: context,
                                                   capitalizes: capitalizes)
         guard !text.isEmpty else {
-            voiceClearLiveText()
+            voiceClearLiveText(editsFollow: !voice.pendingAfter.isEmpty)
             return nil
         }
 
@@ -3026,6 +3026,7 @@ final class KeyboardViewModel: ObservableObject {
 extension KeyboardViewModel {
     /// After a voice command or edit changed the field: the same resync as after a selection's delete.
     func voiceDidEditField() {
+        nextTurn(voice.didEdit())
         hostShadow.invalidate()
         voice.typing.trail.invalidate()
         predictionEngine.clearCommittedWords()

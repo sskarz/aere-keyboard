@@ -761,8 +761,17 @@ final class VoiceSessionState {
     }
     /// The field `voiceUnmarkLeftWords` last looked at.
     var lookedForLeftWordsIn: UUID?
-    /// The dictated text that went in during this main-loop turn: a "send" after it has to wait for the next one.
-    var insertedThisTurn: String?
+    /// Text went in or out during this main-loop turn: a "send" after it has to wait for the next one.
+    private(set) var editedThisTurn = false
+    private var editsMade: UInt64 = 0
+    /// Returns what to call on the next turn.
+    func didEdit() -> () -> Void {
+        editsMade &+= 1
+        editedThisTurn = true
+        return { [weak self, made = editsMade] in
+            if self?.editsMade == made { self?.editedThisTurn = false }
+        }
+    }
     var selectedText: (() -> String?)?
     var documentIdentifier: (() -> UUID?)?
 
@@ -1046,21 +1055,26 @@ extension KeyboardViewModel {
     }
 
     /// Takes the marked words out of the field (nothing is inserted). Returns the context before them, if they were.
+    /// `editsFollow`: deletes or inserts may come in this same turn.
     @discardableResult
-    func voiceClearLiveText() -> String? {
+    func voiceClearLiveText(editsFollow: Bool = false) -> String? {
         guard let live = voice.live else { return nil }
         voice.live = nil
         guard !live.failed, !live.marked.isEmpty else {
             return live.failed || voice.typing.liveNeedsContext ? nil : live.startContext
         }
         lastInternalMutationTime = CACurrentMediaTime()
-        // Measured in a UIKit text view (iOS 27.3 simulator): after taking marked words out, a `deleteBackward` in the
-        // same turn is lost: it reaches the app first and takes the marked words (tried: empty marked text + unmark,
-        // insert "", commit + delete). So a command is never shown as marked words (`LiveFieldText.display`), and this
-        // runs only when real words go.
         voiceOwnEdits {
-            voice.setMarkedText?("")
-            voice.unmarkText?()
+            if editsFollow {
+                // Emptied marked text reaches the app after this turn's deletes, and the first of those would only take
+                // the marked words. A letter over the words, and its delete, go in order (see `voiceInsertOverMarkedWords`).
+                voiceInsertOverMarkedWords("x")
+                deleteBackwardHandler?()
+                nextTurn(voice.didEdit())
+            } else {
+                voice.setMarkedText?("")
+                voice.unmarkText?()
+            }
         }
         voiceUpdateShift(contextBefore: live.startContext)
         return live.startContext
@@ -1087,8 +1101,7 @@ extension KeyboardViewModel {
     func voiceDidInsertDictation(_ inserted: String, context: String) {
         voice.knownContext = nil
         voice.ledger.record(.dictation, removed: "", added: inserted, contextAfter: context + inserted)
-        voice.insertedThisTurn = inserted
-        nextTurn { [weak self] in self?.voice.insertedThisTurn = nil }
+        nextTurn(voice.didEdit())
     }
 
     // MARK: The final text
@@ -1118,7 +1131,11 @@ extension KeyboardViewModel {
             let hasCommands = batches != [VoiceBatch(text: text.trimmingCharacters(in: .whitespacesAndNewlines))]
             if hasCommands {
                 // The marked words go first: the commands work on what was in the field before them.
-                let before = voiceClearLiveText() ?? voiceFieldContext()
+                // Text that comes first replaces them by itself, unless it is an instruction to edit.
+                let textIsFirst = batches.first.map {
+                    $0.before.isEmpty && !$0.text.isEmpty && VoiceEditInstruction.parse($0.text, explicit: false) == nil
+                } ?? false
+                let before = voiceClearLiveText(editsFollow: !textIsFirst) ?? voiceFieldContext()
                 voice.knownContext = before
                 var notices: [String] = []
                 for (index, batch) in batches.enumerated() {
@@ -1314,10 +1331,11 @@ extension KeyboardViewModel {
             return ""
         case .send:
             guard fieldTraits.returnKeyType == .send else { return "Tap Send to send. “Send” works where return is Send." }
-            if let text = voice.insertedThisTurn, !fieldTraits.mayBeWebField {
-                // Together with the text it would only be a new line: apps send on a change that is just a return.
+            flushPendingReturn() // of a "send" before this one
+            if voice.editedThisTurn, !fieldTraits.mayBeWebField {
+                // Together with the edit it would only be a new line: apps send on a change that is just a return.
                 let context = voiceContext()
-                sendReturnNextTurn(after: text)
+                sendReturnNextTurn(after: String(context.suffix(20)))
                 voice.knownContext = context + "\n"
                 voice.ledger.record(.command(.send), removed: "", added: "\n", contextAfter: context + "\n")
                 voiceDidEditField()
@@ -1429,7 +1447,8 @@ extension KeyboardViewModel {
         if let selected = voice.selectedText?(), !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return .hostSelection(selected)
         }
-        if let last = voice.ledger.lastDictation(context: voiceContext()) { return .lastDictation(last.added) }
+        // With words marked: the text before them.
+        if let last = voice.ledger.lastDictation(context: voiceInsertionContext() ?? voiceContext()) { return .lastDictation(last.added) }
         return nil
     }
 
@@ -1443,7 +1462,7 @@ extension KeyboardViewModel {
         }
         let original = target.text
         if let edited = instruction.applied(to: original) {
-            voiceClearLiveText()
+            voiceClearLiveText(editsFollow: true)
             voiceApplyEdit(edited, to: target)
             return .done
         }

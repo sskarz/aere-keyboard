@@ -91,6 +91,8 @@ in a row happens in one turn of the main loop unless it says later. The same in 
 | `unmarkText`, insert a return | words gone; one-line field: they stay marked and there is no return |
 | insert the words, insert a return | both there, but as one change " meet me\n", which no app sends on |
 | insert the words, one turn later a return | two changes |
+| `setMarkedText("")`, `unmarkText`, delete, delete | the words go and one character: a delete is lost |
+| insert "x", delete, then more deletes or text | right; the app is told of the "x" and then of the rest |
 | `setMarkedText(final)`, `unmarkText`, insert a return | "Plan:\n Met me."; one-line field: the final text never comes |
 | later, behind a typed "q": move back, delete the words, insert the final text, move forward, mark the next words | right |
 | any edit once the field has lost its focus | nothing arrives; in the three app fields the words stay marked |
@@ -105,6 +107,9 @@ in a row happens in one turn of the main loop unless it says later. The same in 
   same way: 40 tests fail on the `unmarkText` version.
 - So a caption in the same turn as a key is taken back before the words go in (`markIsOnItsWay`), and words left marked in a
   field the keyboard went away from are unmarked when it comes back (`VoiceLeftWords`).
+- So words are taken out before a voice command or an edit by voice with a letter over them and its delete
+  (`voiceClearLiveText(editsFollow:)`), and "send" after any edit of the same turn waits a turn (`editedThisTurn`). Not
+  covered: "Hi. Send. How are you? Send." in one dictation, where the text after the first send would have to wait for it.
 - In a web field the words and a return are still one change: a page that sends on the Enter key gets a new line instead. A
   return on its own would overtake the words there (`mayBeWebField`).
 
