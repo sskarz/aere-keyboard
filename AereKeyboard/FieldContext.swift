@@ -94,8 +94,34 @@ extension FieldTraits {
     /// (measurements and the exception: docs/research/smart-features-and-autofill.md).
     private var isAppField: Bool { keyboardAppearance != .default }
 
+    /// Nothing is known about this field: every one measured has its own autocorrection setting (web pages) or its own
+    /// light or dark keyboard (apps).
+    var isBlank: Bool { textContentType == nil && autocorrectionType == .default && !isAppField }
+
     /// The traits the role is decided from, for the Debug log.
     var logSummary: String {
         "keys=\(keyboardType.rawValue), caps=\(autocapitalizationType.rawValue), autocorrect=\(autocorrectionType.rawValue), return=\(returnKeyType.rawValue), appearance=\(keyboardAppearance.rawValue)"
     }
+}
+
+/// Asks iOS for the settings of a field that came without any, by moving the cursor by nothing. That happens when the person
+/// goes from an app's field to a web page's with the keyboard open (docs/research/smart-features-and-autofill.md).
+struct FieldSettingsCheck {
+    /// iOS answers in 1 to 114 ms, but a page's first field can stay blank for longer, so it is asked every `retryAfter`.
+    /// After `answerWait`, typing goes on with what is known.
+    static let answerWait: CFTimeInterval = 1.6
+    static let retryAfter: Duration = .milliseconds(300)
+
+    private var askedAt: CFTimeInterval?
+
+    /// Whether to start asking now that iOS reported a change. Once for each blank field: the answer is a change too.
+    mutating func asks(about traits: FieldTraits, now: CFTimeInterval) -> Bool {
+        guard traits.isBlank else { askedAt = nil; return false }
+        guard askedAt == nil else { return false }
+        askedAt = now
+        return true
+    }
+
+    /// Asked and not answered yet: nothing is corrected or learned until then.
+    func isWaiting(now: CFTimeInterval) -> Bool { askedAt.map { now - $0 < Self.answerWait } ?? false }
 }
