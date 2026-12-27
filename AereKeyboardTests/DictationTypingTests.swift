@@ -922,6 +922,7 @@ final class DictationTypingTests: XCTestCase {
         clock += 1.2
         vm.cancelDictation()
         try await waitUntil("carried word") { self.host.visible == "Hello ther friend." }
+        XCTAssertEqual(vm.voice.typing.trail.knownText, "Hello ther friend.", "later words of the same dictation find their place")
     }
 
     /// With Undo on offer they wait for it: Undo puts them in with the rest, and they go in alone when it is over.

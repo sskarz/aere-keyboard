@@ -918,9 +918,11 @@ extension KeyboardViewModel {
         lastInternalMutationTime = CACurrentMediaTime()
         voiceForgetTypedWord() // a swiped word before them, or its other readings
         voiceOwnEdits { proxyInsert(text) }
-        voice.typing.trail.add(text, context: context, isPending: false) // the pieces before it keep their place
+        voice.typing.trail.add(text, context: context, isPending: false)
         voice.ledger.record(.dictation, removed: "", added: text, contextAfter: context + text)
+        let trail = voice.typing.trail
         voiceDidEditField()
+        voice.typing.trail = trail // the pieces before these words keep their place
         voiceNotePiece(text)
     }
 
