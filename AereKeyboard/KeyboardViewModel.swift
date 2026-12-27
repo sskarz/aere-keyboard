@@ -482,7 +482,7 @@ final class KeyboardViewModel: ObservableObject {
         voiceHandEditBegins(.insert)
         if voice.typing.ownEdits == 0 {
             voice.typing.trail.didInsert(text)
-            if text.contains("\n") { voice.typing.returnAfter = voice.typing.lastNumber }
+            if text.contains("\n") { voice.typing.didTypeReturn() }
         }
         hostShadow.didInsert(text, at: CACurrentMediaTime())
         insertTextHandler?(text)
@@ -530,7 +530,7 @@ final class KeyboardViewModel: ObservableObject {
                                       hostShowedText: !(documentContextBeforeInputProvider?() ?? "").isEmpty)
         hostShadow.didInsert("\n", at: CACurrentMediaTime())
         voice.typing.trail.didInsert("\n")
-        voice.typing.returnAfter = voice.typing.lastNumber
+        voice.typing.didTypeReturn()
         pendingReturnID &+= 1
         let id = pendingReturnID
         nextTurn { [weak self] in

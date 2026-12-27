@@ -226,6 +226,7 @@ final class VoiceTestHost {
             for edit in edits { edit(&field) }
             if let mark, !(mark.isEmpty && field.marked.isEmpty) { field.setMarked(mark) }
             if unmarks { field.unmark() }
+            if sendsOnReturn, inserted == "\n" { field = Field() }
         }
         if !inserted.isEmpty { changes.append(inserted) }
         inserted = ""
@@ -252,6 +253,8 @@ final class VoiceTestHost {
     var showsMarkedText = true
     /// The keyboard is going away: the app gets nothing more from it.
     var dropsEdits = false
+    /// A chat app: a change that is only a line break sends the message.
+    var sendsOnReturn = false
     var document = UUID()
     private(set) var markedCalls: [String] = []
 

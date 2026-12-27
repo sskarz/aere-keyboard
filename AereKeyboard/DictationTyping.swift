@@ -280,7 +280,16 @@ struct VoiceTypingState {
     var pending: [VoicePendingPiece] = []
     var lastNumber = 0
     /// The last piece a line break was typed after: it, and those before it, may have been sent (`voiceWasSent`).
-    var returnAfter = 0
+    private(set) var returnAfter = 0
+    private var lastReturnAt: CFTimeInterval = -.greatestFiniteMagnitude
+    mutating func didTypeReturn() {
+        returnAfter = lastNumber
+        lastReturnAt = CACurrentMediaTime()
+    }
+    /// An app that sends on return empties its field a moment later. Until that would show, the words before the return look as
+    /// if they were still there, and an edit meant for them would land in the next message.
+    var mayBeSending: Bool { CACurrentMediaTime() - lastReturnAt < Self.sendingTime }
+    static let sendingTime: CFTimeInterval = 0.3
     /// The caption's words that went in just before the return being typed: it follows on its own (`sendReturnNextTurn`).
     var wordsBeforeReturn: String?
     /// Bumped by ✕, an error, the keyboard going away and a new dictation (open mic goes on with the same one): a "stop" said
@@ -749,6 +758,7 @@ extension KeyboardViewModel {
 
     /// One try, all in this turn of the main loop: nothing can come between the moves and the edit.
     private func voiceTryPlace(_ id: Int, _ final: VoiceFinalPiece) -> VoicePlacement {
+        guard !voice.typing.mayBeSending else { return .later } // also while the return waits for its turn
         flushPendingEdits()
         guard let piece = voice.typing.trail.piece(id), piece.isPending else { return .never }
         guard !voiceWordsAreMarked, !isTrackpadActive, textSelection == nil, !isDeleteKeyDown, canReadHost(),

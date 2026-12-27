@@ -445,6 +445,20 @@ final class DictationTypingTests: XCTestCase {
         XCTAssertEqual(host.text.lowercased(), "on my way\n")
     }
 
+    /// The final text comes with the return: its period went into the next message.
+    func testNothingOfASentMessageGoesIntoTheNext() async throws {
+        host.sendsOnReturn = true
+        vm.startDictation()
+        speaker.hear("on my way now")
+        speaker.finalText = "On my way now."
+        host.endTurn()
+        typeKeys("\n")
+        try await waitUntil("sent") { self.host.changes.last == "\n" }
+        try await waitForPiece(2)
+        XCTAssertEqual(host.visible, "")
+        XCTAssertEqual(host.changes.map { $0.lowercased() }, ["on my way now", "\n"])
+    }
+
     func testDeleteTakesOneCharacter() async throws {
         vm.startDictation()
         speaker.hear("Hello there")
