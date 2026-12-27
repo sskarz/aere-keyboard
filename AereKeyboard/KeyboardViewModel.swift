@@ -1284,7 +1284,9 @@ final class KeyboardViewModel: ObservableObject {
     func handleReturnTap() {
         flushPendingReturn()
         let swiped = flushPendingSwipe() ? lastSwipedWord : nil
-        voiceHandEditBegins(.insert)
+        voice.typing.wordsBeforeReturn = nil
+        voiceHandEditBegins(.insert, typing: "\n")
+        let justIn = voice.typing.wordsBeforeReturn ?? swiped
         lastSwipedWord = nil
         dismissCleanupUndo()
         lastInternalMutationTime = CACurrentMediaTime()
@@ -1296,8 +1298,8 @@ final class KeyboardViewModel: ObservableObject {
         let (contextBefore, hostMatch) = resolveContextBefore(documentContextBeforeInputProvider?(), after: contextAfter)
         if !commitActiveWord(trigger: "\n", contextBefore: contextBefore, hostMatch: hostMatch, contextAfter: contextAfter).insertedTrigger {
             predictionEngine.clearLastAutocorrect()
-            if let swiped, !fieldTraits.mayBeWebField {
-                sendReturnNextTurn(after: swiped) // the word went in just now
+            if let justIn, !fieldTraits.mayBeWebField {
+                sendReturnNextTurn(after: justIn) // the word, or dictated words, went in just now
             } else {
                 proxyInsert("\n")
             }
@@ -2863,6 +2865,7 @@ final class KeyboardViewModel: ObservableObject {
         } else {
             voiceAddCarriedLate(earlier)
         }
+        if offeringUndo, voice.typing.heldLate != nil { offerInterruptedDictationIfAny() } // voice: kept while it was recording
     }
 
     func dismissError() {
@@ -2982,9 +2985,12 @@ final class KeyboardViewModel: ObservableObject {
             self?.voiceDidReceivePartial(text) // voice: live words in the field, commands at a pause
         }
         webViewEngine.onError = { [weak self] message in
-            self?.voiceDidCancel()
-            self?.feedback.playDictationError()
-            self?.state = .error(message)
+            guard let self else { return }
+            let earlier = self.voiceCarriedAtCancel() // voice: said before the last edit, as with ✕
+            self.voiceDidCancel()
+            self.feedback.playDictationError()
+            self.state = .error(message)
+            self.voiceAddCarriedLate(earlier)
         }
         // Long silence ends the dictation as if ✓ was tapped (like Apple's dictation).
         webViewEngine.onSilenceTimeout = { [weak self] in

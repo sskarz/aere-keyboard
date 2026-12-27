@@ -164,7 +164,8 @@ struct DictationTrail: Equatable {
             let places = said.indices.filter { abs($0 - index) <= reach && plain(said[$0]) == word }
             if let place = places.min(by: { abs($0 - index) < abs($1 - index) }) {
                 let rest = said.dropFirst(place + 1 + back)
-                if let next = rest.first.map(plain), zip(known, known.dropFirst()).contains(where: { $0 == word && $1 == next }) { continue }
+                if place != index, let next = rest.first.map(plain),
+                   zip(known, known.dropFirst()).contains(where: { $0 == word && $1 == next }) { continue }
                 return rest.joined(separator: " ")
             }
         }
@@ -279,6 +280,8 @@ struct VoiceTypingState {
     var lastNumber = 0
     /// The last piece a line break was typed after: it, and those before it, may have been sent (`voiceWasSent`).
     var returnAfter = 0
+    /// The caption's words that went in just before the return being typed: it follows on its own (`sendReturnNextTurn`).
+    var wordsBeforeReturn: String?
     /// Bumped by ✕, an error, the keyboard going away and a new dictation (open mic goes on with the same one): a "stop" said
     /// before that ends no later dictation, and late words don't simply go on with it.
     var session = 0
@@ -442,12 +445,14 @@ extension KeyboardViewModel {
         let context = voiceKnownContext()
         let words = LiveFieldText(startContext: context).display(for: caption, formats: AppGroupConfig.voiceFormattingEnabled,
                                                                  commands: AppGroupConfig.voiceCommandsEnabled)
-        // Typing on: they wait for a pause instead. A command alone ends here, so it never acts on what is typed next.
-        guard words.isEmpty || sinceLast >= VoiceTypingState.typingPause else { return false }
+        // Typing on: they wait for a pause instead, but not past a return, which can send the message they belong to.
+        // A command alone ends here, so it never acts on what is typed next.
+        guard words.isEmpty || text == "\n" || sinceLast >= VoiceTypingState.typingPause else { return false }
         if !words.isEmpty {
             lastInternalMutationTime = CACurrentMediaTime()
             voiceForgetTypedWord()
             voiceOwnEdits { proxyInsert(words) }
+            if text == "\n" { voice.typing.wordsBeforeReturn = words }
             voice.ledger.record(.dictation, removed: "", added: words, contextAfter: context + words)
         }
         let id = voice.typing.trail.add(words, context: context)
@@ -880,7 +885,7 @@ extension KeyboardViewModel {
         // The cursor may be further on by now, and the end of the words deleted.
         let text = (documentContextBeforeInputProvider?() ?? "") + (documentContextAfterInputProvider?() ?? "")
         let words = piece.shown.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty else { return true }
+        guard words.count >= 8 else { return true } // a few letters are found by chance ("hi" in "this")
         return !HostTextShadow.host(text, contains: String(words.prefix(min(12, (words.count + 1) / 2))))
             && !HostTextShadow.host(text, contains: String(words.suffix(12)))
     }
@@ -898,24 +903,27 @@ extension KeyboardViewModel {
     private func voiceHoldLate(_ late: VoiceLateWords) {
         guard late.piece.mayHold, mayHoldDictation else { return }
         let last = voice.typing.heldLate, session = late.piece.session
-        guard let id = Self.voiceHold(late.final.text, at: dictationNow(), joining: last?.session == session ? last?.id : nil)
-        else { return }
+        guard let id = Self.voiceHold(late.final.text, at: dictationNow(), joining: last?.session == session ? last?.id : nil,
+                                      history: words) else { return }
         voice.typing.heldLate = (session, id)
         AppGroupConfig.appendLog("Voice", "Late words kept for Paste Dictation (\(late.final.text.count) chars)")
         if canReadHost() { offerInterruptedDictationIfAny() }
     }
 
-    /// Keeps `text` for Paste Dictation, after the late words kept before it (`last`), unless something newer is kept by then.
-    /// Returns what it is kept as.
-    private static func voiceHold(_ text: String, at date: Date, joining last: UUID?) -> UUID? {
+    /// Keeps `text` for Paste Dictation, after the late words kept before it (`last`), and returns what it is kept as.
+    /// A few words never replace another dictation that is waiting there: they go to Dictation History, if that is on.
+    private static func voiceHold(_ text: String, at date: Date, joining last: UUID?, history: DictationWordsSession) -> UUID? {
         var item = HeldDictation(source: .interruptedKeyboard, text: text, createdAt: date)
         if let kept = HeldDictationStore.current() {
-            if kept.id == last, !kept.needsTranscription {
-                item.id = kept.id
-                item.text = kept.text + " " + text
-            } else if kept.createdAt > date {
+            guard kept.id == last, !kept.needsTranscription else {
+                let keepsHistory = history.historyEnabled()
+                if keepsHistory { history.appendHistory(text, date) }
+                let place = keepsHistory ? "put in Dictation History" : "dropped"
+                AppGroupConfig.appendLog("Voice", "Another dictation is held: late words \(place) (\(text.count) chars)")
                 return nil
             }
+            item.id = kept.id
+            item.text = kept.text + " " + text
         }
         HeldDictationStore.hold(item)
         return item.id
@@ -1119,13 +1127,14 @@ extension KeyboardViewModel {
         return carried.text
     }
 
-    /// Keeps those words for Paste Dictation, unless something newer is kept by then. The caller checks `mayHoldDictation`.
+    /// Keeps those words for Paste Dictation (`voiceHold`). The caller checks `mayHoldDictation`.
     func voiceHoldLateWords(of pieces: [VoicePendingPiece], stoppedAt: Date) {
         guard let session = pieces.first?.piece.session else { return }
         let last = voice.typing.heldLate?.session == session ? voice.typing.heldLate?.id : nil
+        let history = words
         Task { @MainActor in
             let text = await Self.voiceLateWords(of: pieces)
-            guard !text.isEmpty, Self.voiceHold(text, at: stoppedAt, joining: last) != nil else { return }
+            guard !text.isEmpty, Self.voiceHold(text, at: stoppedAt, joining: last, history: history) != nil else { return }
             AppGroupConfig.appendLog("HeldDictation", "Held the last words of a piece typing ended (\(text.count) chars)")
         }
     }

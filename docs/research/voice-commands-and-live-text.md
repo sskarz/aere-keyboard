@@ -79,13 +79,16 @@ Details:
   or has selected text. After a message was sent, after a tap elsewhere, in an app that shows no text, or after 5 s of
   waiting, they are kept for Paste Dictation instead, never written on a guess. What was said in Incognito or a private
   field is never kept, also when that has changed since. ✕ doesn't drop late words from before the last edit; while it offers
-  Undo they wait for that. When the keyboard goes away, only those last words are held. Words carried over (`carried`) travel in front of
+  Undo they wait for that. An error does the same. They never replace another dictation that is held: then they go to
+  Dictation History, if that is on. When the keyboard goes away, only those last words are held. Words carried over (`carried`) travel in front of
   whatever is held, checkpointed or put back by Undo (`HeldDictation.leadingText`).
 - An end mark the live words didn't show is dropped when typing cut the sentence short ("Meet me at" + " Vercel"), unless a
   line break was typed next.
 - Voice commands in a piece ended by typing never act on the field, except "stop", which ends the dictation.
 - Nothing said yet: only the place of the first words is read again.
-- Words only the bar shows (live words off) go in as text before the typing, with a space before a letter or digit.
+- Words only the bar shows (live words off) go in as text before the typing, with a space before a letter or digit. A return
+  takes them along even without a pause, and follows a turn later, so apps that send on return see it on its own. A word
+  typed right before them isn't autocorrected then.
 - Typing after ✓ (transcribing, cleaning up) commits the words the same way, and the final text takes their place. No Undo
   Cleanup is offered then.
 - ✕ drops what was said since the last edit; what is in the field stays, and earlier pieces still get their final text.

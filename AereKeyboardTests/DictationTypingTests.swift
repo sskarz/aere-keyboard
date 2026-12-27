@@ -110,6 +110,8 @@ final class DictationTrailTests: XCTestCase {
         XCTAssertEqual(DictationTrail.wordsAfter("meet me at the cafe at", in: "Meet me at the cafe."), "")
         XCTAssertEqual(DictationTrail.wordsAfter("I want to go to", in: "I want to go to Rome."), "Rome.")
         XCTAssertEqual(DictationTrail.wordsAfter("to be or not to", in: "To be or not to be."), "be.")
+        XCTAssertEqual(DictationTrail.wordsAfter("no no", in: "No no no way."), "no way.")
+        XCTAssertEqual(DictationTrail.wordsAfter("bye bye", in: "Bye bye bye Sam."), "bye Sam.")
     }
 
     func testKnownText() {
@@ -784,18 +786,39 @@ final class DictationTypingTests: XCTestCase {
         speaker.hear("next")
         XCTAssertEqual(host.visible, "Ok next")
         XCTAssertEqual(vm.state, .recording)
+        XCTAssertNil(vm.heldChip, "not while it is recording")
+        vm.cancelDictation()
+        XCTAssertEqual(vm.heldChip?.text, "friend.", "offered once ✕ has ended it")
     }
 
-    /// They were waiting to go on already when Return sent the message.
+    /// "hi" is in "This" by chance: a few letters don't show that the message is still there.
+    func testAShortMessageCountsAsSent() async throws {
+        vm.startDictation()
+        speaker.hear("hi")
+        speaker.finalText = "Hi friend."
+        backends[0].holdsFinish = true
+        typeKeys("\n")
+        host.text = ""
+        typeKeys("This")
+        backends[0].holdsFinish = false
+        try await waitUntilHeld("friend.")
+        XCTAssertEqual(host.visible, "This")
+    }
+
+    /// Words only the caption shows go in before the Return, however soon after a key it comes, and on their own: apps
+    /// that send on return look for a change that is only a line break.
     func testCarriedWordsNeverGoIntoTheNextMessage() async throws {
         try await dictateWithCarriedWord()
         typeKeys("\n")
+        XCTAssertEqual(host.visible.lowercased(), "hello ther friend. again", "the Return comes a turn later")
+        try await waitUntil("return") { self.host.visible.lowercased() == "hello ther friend. again\n" }
+        try await waitForPiece(3)
         host.text = ""
         typeKeys("Ok")
         clock += 1.2
         vm.voiceShowHeldWords()
-        XCTAssertEqual(host.visible, "Ok again")
-        XCTAssertEqual(HeldDictationStore.current()?.text, "friend.")
+        XCTAssertEqual(host.visible, "Ok")
+        XCTAssertNil(HeldDictationStore.current())
     }
 
     /// A Return that only makes a new line changes nothing: the words go on.
@@ -994,6 +1017,54 @@ final class DictationTypingTests: XCTestCase {
                                                      transcript: Task { "red green" })], stoppedAt: Date())
         try await waitUntilHeld("friend. green")
         XCTAssertEqual(HeldDictationStore.current()?.id, id)
+    }
+
+    /// A few late words never push out a dictation that is waiting to be pasted.
+    func testLateWordsNeverReplaceAHeldDictation() async throws {
+        for keepsHistory in [true, false] {
+            HeldDictationStore.removeAll()
+            host.text = ""
+            start()
+            HeldDictationStore.hold(HeldDictation(source: .app, text: "An earlier note"))
+            var history: [String] = []
+            vm.words.historyEnabled = { keepsHistory }
+            vm.words.appendHistory = { text, _ in history.append(text) }
+            dictateWithLateWord()
+            vm.cancelDictation()
+            host.text = ""
+            clock += 1.2
+            backends[0].holdsFinish = false
+            try await waitUntil("late words", timeout: 8) {
+                !self.vm.voice.typing.trail.hasPending && self.vm.voice.typing.late.isEmpty
+            }
+            XCTAssertEqual(history.contains("friend."), keepsHistory)
+            XCTAssertEqual(HeldDictationStore.current()?.text, "An earlier note")
+            XCTAssertEqual(host.visible, "")
+        }
+    }
+
+    /// A whole dictation the keyboard was stopped in is worth more than a few late words.
+    func testAnInterruptedDictationReplacesHeldLateWords() async throws {
+        dictateWithLateWord()
+        vm.cancelDictation()
+        host.text = ""
+        clock += 1.2
+        backends[0].holdsFinish = false
+        try await waitUntilHeld("friend.")
+        AppGroupConfig.voiceLiveTextEnabled = false
+        vm.startDictation()
+        speaker.hear("Buy milk")
+        vm.interruptDictationForDisappearance()
+        try await waitUntilHeld("Buy milk")
+    }
+
+    /// An error drops no more than ✕ does.
+    func testAnErrorKeepsCarriedWords() async throws {
+        try await dictateWithCarriedWord()
+        clock += 1.2
+        vm.webViewEngine.onError?("Stopped")
+        XCTAssertEqual(vm.state, .error("Stopped"))
+        try await waitUntil("carried word") { self.host.visible == "Hello ther friend." }
     }
 
     // MARK: Words the caption hadn't shown yet
