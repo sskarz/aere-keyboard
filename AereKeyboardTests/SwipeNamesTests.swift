@@ -123,6 +123,20 @@ final class SwipeNamesTests: XCTestCase {
         }
     }
 
+    /// "Annemarie" is a dictionary's word: My Words' spelling takes its place, and typing still knows the two parts.
+    func testADoubleNameInMyWordsIsSwipedWhole() throws {
+        let decoder = try english()
+        var words = DictationVocabulary()
+        words.terms = [VocabularyTerm(written: "Anne-Marie")]
+        XCTAssertEqual(words.knownWords, ["anne", "marie"])
+        let vocabulary = SwipeVocabulary()
+        vocabulary.setAdded(words.swipeWords)
+        let extra = self.extras(vocabulary, [decoder])[0]
+        for word in ["Anne-Marie", "Marie"] {
+            XCTAssertEqual(read(word, extra: extra, prev1: "ask", decoder: decoder).first?.word, word)
+        }
+    }
+
     func testBundledNamesCanBeSwiped() throws {
         let names = try XCTUnwrap(SwipeWordTable.names, "names.kbnames is bundled")
         XCTAssertEqual(names.count, 20_000)
