@@ -160,70 +160,152 @@ final class CasualStartTests: XCTestCase {
 /// after it (shown in the context like UIKit's text views do), a selection after the cursor.
 @MainActor
 final class VoiceTestHost {
-    var text = ""
-    var marked = ""
-    var after = ""
-    var selected: String?
+    /// What the app holds: the text before the cursor, the marked words, the text after the cursor, a selection.
+    private struct Field {
+        var text = "", marked = "", after = ""
+        var selected: String?
+
+        mutating func insert(_ s: String) {
+            marked = ""
+            selected = nil
+            text += s
+        }
+
+        mutating func deleteBackward() {
+            if !marked.isEmpty { marked = ""; return }
+            if let sel = selected, !sel.isEmpty { selected = nil; return }
+            if !text.isEmpty { text.removeLast() }
+        }
+
+        mutating func setMarked(_ s: String) {
+            selected = nil
+            marked = s
+        }
+
+        mutating func unmark() {
+            text += marked
+            marked = ""
+        }
+
+        /// In UTF-16 units, like `adjustTextPosition(byCharacterOffset:)`.
+        mutating func move(by offset: Int) {
+            unmark()
+            let all = (text + after) as NSString
+            let at = min(max(0, text.utf16.count + offset), all.length)
+            text = all.substring(to: at)
+            after = all.substring(from: at)
+        }
+    }
+
+    // Measured in five kinds of field (docs/research/voice-commands-and-live-text.md): iOS gives the app the keyboard's edits
+    // of one main-loop turn together, inserts, deletes and moves first and marked text after them. Until then the keyboard is
+    // shown the text as it would be had they gone in one by one (`expected`), also when it comes out otherwise.
+    private var field = Field()
+    private var expected: Field?
+    private var edits: [(inout Field) -> Void] = []
+    private var mark: String?
+    private var unmarks = false
+    private var inserted = ""
+    /// The text the app got, change by change: what the keyboard inserts in one turn is one change.
+    private(set) var changes: [String] = []
+
+    private func edit(_ change: @escaping (inout Field) -> Void, isMark: Bool = false) {
+        if expected == nil {
+            expected = field
+            DispatchQueue.main.async { [weak self] in self?.endTurn() }
+        }
+        change(&expected!)
+        if !isMark { edits.append(change) }
+    }
+
+    /// The app gets the edits of this turn. Reading or changing the field in a test does it too.
+    func endTurn() {
+        guard expected != nil else { return }
+        expected = nil
+        if !dropsEdits {
+            for edit in edits { edit(&field) }
+            if let mark, !(mark.isEmpty && field.marked.isEmpty) { field.setMarked(mark) }
+            if unmarks { field.unmark() }
+        }
+        if !inserted.isEmpty { changes.append(inserted) }
+        inserted = ""
+        edits = []
+        mark = nil
+        unmarks = false
+    }
+
+    private func now<T>(_ part: WritableKeyPath<Field, T>) -> T {
+        endTurn()
+        return field[keyPath: part]
+    }
+
+    private func change<T>(_ part: WritableKeyPath<Field, T>, to value: T) {
+        endTurn()
+        field[keyPath: part] = value
+    }
+
+    var text: String { get { now(\.text) } set { change(\.text, to: newValue) } }
+    var marked: String { get { now(\.marked) } set { change(\.marked, to: newValue) } }
+    var after: String { get { now(\.after) } set { change(\.after, to: newValue) } }
+    var selected: String? { get { now(\.selected) } set { change(\.selected, to: newValue) } }
     /// A host that doesn't put marked text in `documentContextBeforeInput` (one that misbehaves).
     var showsMarkedText = true
+    /// The keyboard is going away: the app gets nothing more from it.
+    var dropsEdits = false
     var document = UUID()
-    /// The UIKit text view's quirk (iOS 27.3 simulator, docs/research/voice-commands-and-live-text.md): after marked
-    /// words are taken out (empty marked text + unmark), the next `deleteBackward` is lost.
-    var losesDeleteAfterMarkedTextIsTakenOut = false
-    private var losesNextDelete = false
     private(set) var markedCalls: [String] = []
 
-    var context: String { showsMarkedText ? text + marked : text }
+    /// What the keyboard is shown.
+    var context: String {
+        let shown = expected ?? field
+        return showsMarkedText ? shown.text + shown.marked : shown.text
+    }
     /// What the user sees.
     var visible: String { text + marked + (selected ?? "") + after }
 
+    // The keyboard's edits.
     func insert(_ s: String) {
-        marked = ""
-        selected = nil
-        text += s
+        edit { $0.insert(s) }
+        inserted += s
     }
 
-    func deleteBackward() {
-        if losesNextDelete {
-            losesNextDelete = false
-            return
-        }
-        if !marked.isEmpty { marked = ""; return }
-        if let sel = selected, !sel.isEmpty { selected = nil; return }
-        if !text.isEmpty { text.removeLast() }
-    }
+    func deleteBackward() { edit { $0.deleteBackward() } }
+    func move(by offset: Int) { edit { $0.move(by: offset) } }
 
     func setMarked(_ s: String) {
-        selected = nil
-        if s.isEmpty, !marked.isEmpty, losesDeleteAfterMarkedTextIsTakenOut { losesNextDelete = true }
-        marked = s
+        edit({ $0.setMarked(s) }, isMark: true)
+        mark = s
+        unmarks = false
         markedCalls.append(s)
     }
 
     func unmark() {
-        text += marked
-        marked = ""
+        edit({ $0.unmark() }, isMark: true)
+        unmarks = true
     }
 
     func makeViewModel(cleanup: DictationPostProcessor? = nil) -> KeyboardViewModel {
         AppGroupConfig.defaults.removeObject(forKey: WebViewDictationEngine.syntheticTranscriptKey)
         AppGroupConfig.interruptedDictation = nil
         HeldDictationStore.removeAll()
+        InProgressRecording.removeAll()
         let vm = KeyboardViewModel()
         vm.insertTextHandler = { [unowned self] in self.insert($0) }
         vm.deleteBackwardHandler = { [unowned self] in self.deleteBackward() }
         vm.adjustTextPositionHandler = { [unowned self] offset in
-            // Only forward moves to the end are used (clear all).
-            if offset > 0 { self.text += self.after; self.after = "" }
+            self.move(by: offset)
         }
         vm.documentContextBeforeInputProvider = { [unowned self] in self.context }
-        vm.documentContextAfterInputProvider = { [unowned self] in self.after }
-        vm.hasTextProvider = { [unowned self] in !self.visible.isEmpty }
+        vm.documentContextAfterInputProvider = { [unowned self] in (self.expected ?? self.field).after }
+        vm.hasTextProvider = { [unowned self] in
+            let shown = self.expected ?? self.field
+            return !(shown.text + shown.marked + (shown.selected ?? "") + shown.after).isEmpty
+        }
         vm.postProcessorProvider = { cleanup }
         vm.hasFullAccess = true
         vm.voice.setMarkedText = { [unowned self] in self.setMarked($0) }
         vm.voice.unmarkText = { [unowned self] in self.unmark() }
-        vm.voice.selectedText = { [unowned self] in self.selected }
+        vm.voice.selectedText = { [unowned self] in (self.expected ?? self.field).selected }
         vm.voice.documentIdentifier = { [unowned self] in self.document }
         return vm
     }
@@ -365,7 +447,7 @@ final class VoiceCommandTests: XCTestCase {
         XCTAssertEqual(vm.barNotice?.message, "Nothing to undo")
     }
 
-    func testSendOnlyWhereTheReturnKeyIsSend() {
+    func testSendOnlyWhereTheReturnKeyIsSend() async throws {
         vm.finishDictation(with: "On my way. Send.")
         XCTAssertEqual(host.text, "On my way.", "the return key isn't Send: no return, and \"send\" isn't typed")
         XCTAssertTrue(vm.barNotice?.message.hasPrefix("Tap Send") == true)
@@ -373,6 +455,7 @@ final class VoiceCommandTests: XCTestCase {
         host.text = ""
         vm.handleTextDidChange(traits: FieldTraits(returnKeyType: .send))
         vm.finishDictation(with: "On my way. Send.")
+        try await Task.sleep(nanoseconds: 50_000_000) // the return goes in a turn later
         XCTAssertEqual(host.text, "On my way.\n")
         XCTAssertEqual(vm.barNotice?.message, "Sent")
     }
@@ -459,7 +542,7 @@ final class LiveFieldTextTests: XCTestCase {
         try await waitUntilIdle()
         XCTAssertEqual(host.marked, "")
         XCTAssertEqual(host.text, "Plan: Dinner with Sam at 5:30.", "the final text replaced the marked words once")
-        XCTAssertEqual(host.markedCalls.last, " Dinner with Sam at 5:30.")
+        XCTAssertEqual(host.changes, [" Dinner with Sam at 5:30."], "in one piece, over the marked words")
     }
 
     /// A command is never shown as words in the field (taking marked words out lost the next delete in a UIKit text
@@ -788,6 +871,38 @@ final class OpenMicTests: XCTestCase {
         XCTAssertNotEqual(vm.state, .recording)
     }
 
+    /// Together with the text the return would only be a new line: apps send on a change that is just a return.
+    func testSendGoesInOnItsOwnAfterTheText() async throws {
+        vm.handleTextDidChange(traits: FieldTraits(returnKeyType: .send))
+        vm.startDictation()
+        backend.hear("on my way")
+        host.endTurn()
+        backend.hear("On my way. Send.")
+        clock += 2
+        vm.confirmDictation()
+        try await waitFor(.idle)
+        let deadline = Date().addingTimeInterval(2)
+        while host.changes.last != "\n", Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(host.changes, ["On my way.", "\n"])
+        XCTAssertEqual(host.visible, "On my way.\n")
+    }
+
+    /// Open mic goes on after it, and doesn't push the return into the text before it.
+    func testOpenMicListensAgainAfterSend() async throws {
+        vm.handleTextDidChange(traits: FieldTraits(returnKeyType: .send))
+        vm.startDictation()
+        clock += 0.2
+        vm.confirmDictationFromTap()
+        XCTAssertTrue(vm.voice.openMic)
+        backend.hear("On my way. Send.")
+        clock += 2
+        vm.confirmDictation()
+        let deadline = Date().addingTimeInterval(3)
+        while host.changes.last != "\n" || vm.state == .idle, Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(host.changes, ["On my way.", "\n"])
+        XCTAssertEqual(vm.voice.openMic, vm.state == .recording)
+    }
+
     func testOpenMicListensAgainAfterACommandAndStopEndsIt() async throws {
         vm.handleTextDidChange(traits: FieldTraits(returnKeyType: .send))
         vm.startDictation()
@@ -815,7 +930,6 @@ final class OpenMicTests: XCTestCase {
     /// marked in the field; at the end those marked words were taken out, which loses the next delete in a UIKit text
     /// view, and the edit's first delete was that one.
     func testOpenMicChangeXToYThenStopEditsExactly() async throws {
-        host.losesDeleteAfterMarkedTextIsTakenOut = true
         vm.finishDictation(with: "See you on Saturday at the park.")
         XCTAssertEqual(host.text, "See you on Saturday at the park.")
         vm.startDictation()

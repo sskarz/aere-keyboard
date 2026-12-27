@@ -19,14 +19,16 @@ idempotent. While recording, the live caption also goes to the field (A1) and to
 ## A1 Live words in the field
 
 - Each caption change becomes `setMarkedText(caption, selectedRange: end)`. It is spaced and cased for where it lands,
-  and numbers and emails are formatted. At the end, `setMarkedText(final)` + `unmarkText()` puts in the final Parakeet +
-  cleanup text in one step. Undo Cleanup still works.
+  and numbers and emails are formatted. At the end, one `insertText(final)` over the marked words puts in the final
+  Parakeet + cleanup text. Undo Cleanup still works. (Until 2026-12-26 it was `setMarkedText(final)` + `unmarkText()`: a
+  return right after it, "send", reached the app before the text. See "What an app gets" below.)
 - **Measured in the iOS 27.3 simulator** (a UIKit text view, the `--notes-test` page):
   - `documentContextBeforeInput` **leaves marked text out**: it stays the text from before the dictation. So the host
     check accepts "start context" or "start context + marked words". It gives up (bar caption only, for that field,
     for the rest of the keyboard session) when the context is anything else twice in a row, e.g. the cursor moved.
   - **Taking marked words out loses the next `deleteBackward`.** Tried: `setMarkedText("")` + `unmarkText()`, then
     `insertText("")`, then commit + delete. Each time "delete that" right after left one character (or ate too many).
+    The cause is the order below: the delete reaches the app before the empty marked text does, and takes the marked words.
   - So a command ("Delete that", "Send", …) and a possible instruction ("Change …" right after a dictation) are
     **never shown** as marked words. Only real words are, and those end by being committed, never removed. Exception:
     "Hello. Delete that." in one dictation leaves nothing; the marked "Hello." is cleared at the end. Nothing else is
@@ -52,9 +54,10 @@ the next caption was marked a second time at the new place.
 
 **Now** the first edit by hand ends the words said so far as a *piece*, before the edit reaches the app
 (`voiceHandEditBegins`):
-1. The marked words are committed where they are (`unmarkText`). For a delete, the words minus their last character are
-   marked first, so no `deleteBackward` follows a commit (UIKit can lose it). The shadow, the trail and the undo ledger
-   learn the text; autocorrect forgets the word before the cursor, so it never changes dictated words.
+1. The marked words are committed by inserting them over themselves (`voiceInsertOverMarkedWords`), never by `unmarkText`,
+   which doesn't hold when another edit follows in the same turn. For a delete, the words go in without their last
+   character. A return follows one turn later (`sendReturnNextTurn`), except in web fields. The shadow, the trail and the
+   undo ledger learn the text; autocorrect forgets the word before the cursor, so it never changes dictated words.
 2. `WebViewDictationEngine.splitDictation` ends that recognizer while the microphone and the bar stay as they are.
    `FollowOnSpeechBackend` keeps the audio until the old recognizer has finished, then makes the next one and hands it
    over. Recognizers never overlap, and nothing said is lost.
@@ -66,6 +69,43 @@ the next caption was marked a second time at the new place.
    text cut short at the line break.
 4. The next words show again once typing has paused for 1 s and no piece still waits for its final text. Until then only
    the bar shows them.
+
+### What an app gets (measured 2026-12-26)
+
+iPhone 17 Pro simulator, iOS 27.3, a temporary probe in the keyboard. Fields: `UITextView`, SwiftUI `TextField` (one line, and
+several), a web `textarea` and a `contenteditable` in a `WKWebView`. The field holds "Plan:" with " meet me" marked. Everything
+in a row happens in one turn of the main loop unless it says later. The same in all five fields unless noted.
+
+| The keyboard's calls | The field afterwards |
+|---|---|
+| `unmarkText`, insert "q" (the first version of the fix) | "Plan:q": the words are gone |
+| insert the words, insert "q" | "Plan: meet meq" |
+| insert the words and "q" in one call | "Plan: meet meq" |
+| `unmarkText`, one turn later insert "q" | "Plan: meet meq" |
+| `setMarkedText`, `unmarkText`, insert "q" | "Plan:q meet me" |
+| a new `setMarkedText`, insert the words, insert "q" | "Plan: meet meq meet me": the words twice |
+| a new `setMarkedText`, `setMarkedText("")`, `unmarkText`, insert the words, insert "q" | "Plan: meet meq" |
+| insert the words, delete; later delete | "Plan: meet m", then "Plan: meet " |
+| `unmarkText`, move 3 back; later insert "q" | "Plan: meetq me"; the web fields: "Plan: meet meq" |
+| insert the words, move 3 back; later insert "q" | "Plan: meetq me" |
+| `unmarkText`, insert a return | words gone; one-line field: they stay marked and there is no return |
+| insert the words, insert a return | both there, but as one change " meet me\n", which no app sends on |
+| insert the words, one turn later a return | two changes |
+| `setMarkedText(final)`, `unmarkText`, insert a return | "Plan:\n Met me."; one-line field: the final text never comes |
+| later, behind a typed "q": move back, delete the words, insert the final text, move forward, mark the next words | right |
+| any edit once the field has lost its focus | nothing arrives; in the three app fields the words stay marked |
+| coming back to it, insert "q" | app fields: "Plan:q", the words are gone |
+| coming back to it, `unmarkText`, later insert "q" | "Plan: meet meq" |
+
+- **A turn's inserts, deletes and moves reach the app first, together, and marked text after them.** The next turn is a
+  `DispatchQueue.main.async` from the call; a block that was queued already is still the same turn.
+- **`documentContextBeforeInput` doesn't show it.** Right after the calls it is the text as the keyboard means it
+  ("Plan: meet meq" while the field holds "Plan:q"), so only the field itself tells. `VoiceTestHost` in the tests works the
+  same way: 40 tests fail on the `unmarkText` version.
+- So a caption in the same turn as a key is taken back before the words go in (`markIsOnItsWay`), and words left marked in a
+  field the keyboard went away from are unmarked when it comes back (`voiceKeyboardDidAppear`).
+- In a web field the words and a return are still one change: a page that sends on the Enter key gets a new line instead. A
+  return on its own would overtake the words there (`mayBeWebField`).
 
 Details:
 - Every way to edit calls the hook before it reads the text: keys, space, return, delete, suggestions, swiped words, the

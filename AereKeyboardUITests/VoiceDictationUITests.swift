@@ -86,16 +86,18 @@ final class VoiceDictationUITests: XCTestCase {
         tapMicOrConfirm(keyboard)
         XCTAssertTrue(waitFor(field) { $0.lowercased().contains("the office") }, "words show while speaking: \(value(field))")
         let q = try XCTUnwrap(keyboard.frames()?.key("q"), "the keys stay up while recording")
+        // The caption has a period or not, by how soon in the pause the key comes.
+        func words() -> String { value(field).lowercased().replacingOccurrences(of: "the office.", with: "the office") }
         keyboard.tap(CGPoint(x: q.midX, y: q.midY), wait: 0.1)
-        XCTAssertTrue(waitFor(field, timeout: 3) { $0.lowercased().contains("the officeq") },
+        XCTAssertTrue(waitFor(field, timeout: 3) { _ in words().hasPrefix("plan: meet me at the officeq") },
                       "the words stay and the letter goes in after them: \(value(field))")
         XCTAssertTrue(keyboard.element("keyboard.dictation.styleChip").exists, "still recording")
         keyboard.attach(XCUIScreen.main.screenshot().image, name: "typed-while-dictating")
         XCTAssertTrue(waitFor(field, timeout: 12) { $0.lowercased().contains("after lunch") }, "it goes on: \(value(field))")
         tapMicOrConfirm(keyboard) // ✓
         Thread.sleep(forTimeInterval: 3)
-        let text = value(field).lowercased()
-        XCTAssertTrue(text.hasPrefix("plan: "), text)
+        let text = words()
+        XCTAssertTrue(text.hasPrefix("plan: meet me at the officeq"), text)
         for words in ["the officeq", "after lunch"] {
             XCTAssertEqual(text.components(separatedBy: words).count, 2, "“\(words)” once: \(text)")
         }

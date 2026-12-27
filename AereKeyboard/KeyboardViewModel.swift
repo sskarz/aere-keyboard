@@ -514,6 +514,7 @@ final class KeyboardViewModel: ObservableObject {
         let hostShowedText: Bool
     }
     private var pendingReturn: PendingReturn?
+    var returnIsPending: Bool { pendingReturn != nil }
     /// Counts pending returns, so a scheduled one never sends a later one early.
     private var pendingReturnID: UInt64 = 0
     /// Runs the block on the next main-loop turn (tests hold it back).
@@ -524,7 +525,7 @@ final class KeyboardViewModel: ObservableObject {
     /// that is exactly a line break: "morning\n" put a new line in the message instead of sending it.
     /// The shadow has the return at once, so everything the keyboard decides from the text already counts it.
     /// Nothing before it can be undone afterwards (`insertCorrection`).
-    private func sendReturnNextTurn(after word: String) {
+    func sendReturnNextTurn(after word: String) {
         pendingReturn = PendingReturn(word: word, document: voice.documentIdentifier?(),
                                       hostShowedText: !(documentContextBeforeInputProvider?() ?? "").isEmpty)
         hostShadow.didInsert("\n", at: CACurrentMediaTime())

@@ -5,18 +5,7 @@ import XCTest
 // Typing while dictating (DictationTyping.swift). The bug: the live words are marked text, and the first key replaced
 // them; at the end the whole recording's text went in on top.
 
-// MARK: - A field with a real cursor, and a recognizer per piece
-
-/// `VoiceTestHost` with a cursor that moves both ways, in UTF-16 units like `adjustTextPosition(byCharacterOffset:)`.
-/// Its `insert` and `deleteBackward` replace marked text, as a text view's do.
-@MainActor
-private func moveCursor(in host: VoiceTestHost, by offset: Int) {
-    host.unmark()
-    let all = (host.text + host.after) as NSString
-    let at = min(max(0, host.text.utf16.count + offset), all.length)
-    host.text = all.substring(to: at)
-    host.after = all.substring(from: at)
-}
+// MARK: - A recognizer per piece
 
 /// One piece's recognizer. `finalText` is what it finishes with (else what it heard last); `holdsFinish` keeps it finishing.
 @MainActor
@@ -182,6 +171,7 @@ final class DictationTypingTests: XCTestCase {
         if vm.isDictationActive { vm.cancelDictation() }
         _ = vm.voiceTakePendingPieces() // or late words still waiting would be held during another test
         HeldDictationStore.removeAll()
+        InProgressRecording.removeAll()
         AppGroupConfig.clearLearnedWords()
         AppGroupConfig.voiceLiveTextEnabled = true
         try await super.tearDown()
@@ -190,7 +180,6 @@ final class DictationTypingTests: XCTestCase {
     private func start(cleanup: DictationPostProcessor? = nil) {
         vm = host.makeViewModel(cleanup: cleanup)
         backends = []
-        vm.adjustTextPositionHandler = { [unowned self] in moveCursor(in: self.host, by: $0) }
         vm.webViewEngine.makeBackend = { [unowned self] _ in
             let backend = PieceBackend()
             backend.holdsFinish = self.newBackendsHold
@@ -401,8 +390,60 @@ final class DictationTypingTests: XCTestCase {
         XCTAssertEqual(host.visible, "Call teh ")
     }
 
+    // What the app gets is one thing, what it tells the keyboard another: these look at the field (`VoiceTestHost`).
+
+    func testAKeyRightAfterACaptionKeepsTheWordsOnce() async throws {
+        host.text = "Plan:"
+        vm.startDictation()
+        speaker.hear("meet me")
+        host.endTurn()
+        speaker.hear("meet me at the office") // in the same turn as the key
+        typeKeys("q")
+        XCTAssertEqual(host.visible.lowercased(), "plan: meet me at the officeq")
+        XCTAssertEqual(host.marked, "")
+        try await waitForPiece(2)
+        clock += 1.2
+        speaker.hear("tomorrow")
+        XCTAssertEqual(host.visible.lowercased(), "plan: meet me at the officeq tomorrow")
+    }
+
+    func testDeleteRightAfterACaption() {
+        host.text = "Plan:"
+        vm.startDictation()
+        speaker.hear("meet me")
+        host.endTurn()
+        speaker.hear("meet me there")
+        vm.beginDeletePress()
+        vm.endDeletePress()
+        XCTAssertEqual(host.visible.lowercased(), "plan: meet me ther")
+        vm.beginDeletePress()
+        vm.endDeletePress()
+        XCTAssertEqual(host.visible.lowercased(), "plan: meet me the")
+    }
+
+    func testDeleteOnAOneLetterWord() {
+        vm.startDictation()
+        speaker.hear("I")
+        host.endTurn()
+        vm.beginDeletePress()
+        vm.endDeletePress()
+        XCTAssertEqual(host.visible, "")
+        typeKeys("a")
+        XCTAssertEqual(host.visible.lowercased(), "a")
+    }
+
+    /// Apps send on a change that is only a line break.
+    func testReturnGoesInOnItsOwnAfterTheWords() async throws {
+        vm.startDictation()
+        speaker.hear("on my way")
+        host.endTurn()
+        typeKeys("\n")
+        try await waitUntil("return") { self.host.changes.last == "\n" }
+        XCTAssertEqual(host.changes.map { $0.lowercased() }, ["on my way", "\n"])
+        XCTAssertEqual(host.text.lowercased(), "on my way\n")
+    }
+
     func testDeleteTakesOneCharacter() async throws {
-        host.losesDeleteAfterMarkedTextIsTakenOut = true
         vm.startDictation()
         speaker.hear("Hello there")
         speaker.finalText = "Hello there."
@@ -477,7 +518,7 @@ final class DictationTypingTests: XCTestCase {
                 XCTAssertEqual(self.host.marked, "", "never while words are marked")
                 count()
             }
-            moveCursor(in: self.host, by: $0)
+            self.host.move(by: $0)
         }
     }
 
@@ -531,7 +572,7 @@ final class DictationTypingTests: XCTestCase {
         var moves: [Int] = []
         vm.adjustTextPositionHandler = { [unowned self] in
             moves.append($0)
-            moveCursor(in: self.host, by: $0)
+            self.host.move(by: $0)
         }
         vm.startDictation()
         speaker.hear("see you their")
@@ -1432,6 +1473,22 @@ final class DictationTypingTests: XCTestCase {
     }
 
     // MARK: Leaving, history
+
+    /// The app no longer gets the edits of a keyboard that is going away: the words stay marked there.
+    func testTypingAfterComingBackKeepsTheWords() async throws {
+        vm.startDictation()
+        speaker.hear("call the plumber")
+        host.endTurn()
+        host.dropsEdits = true
+        vm.interruptDictationForDisappearance()
+        host.endTurn()
+        host.dropsEdits = false
+        XCTAssertEqual(host.marked, "Call the plumber")
+        vm.voiceKeyboardDidAppear()
+        host.endTurn()
+        typeKeys("s")
+        XCTAssertEqual(host.visible.lowercased(), "call the plumbers")
+    }
 
     func testLeavingAfterTypingHoldsNothing() async throws {
         vm.startDictation()

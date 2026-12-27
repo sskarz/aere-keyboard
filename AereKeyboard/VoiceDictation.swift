@@ -750,6 +750,19 @@ final class VoiceSessionState {
     // Host calls (set by the controller).
     var setMarkedText: ((String) -> Void)?
     var unmarkText: (() -> Void)?
+    /// A `setMarkedText` of this main-loop turn, which iOS gives the app only after the turn's other edits
+    /// (`voiceInsertOverMarkedWords`).
+    var markIsOnItsWay = false
+    private(set) var marksSent: UInt64 = 0
+    func didSendMark() -> UInt64 {
+        marksSent &+= 1
+        markIsOnItsWay = true
+        return marksSent
+    }
+    /// The keyboard went away with words marked (`voiceKeyboardDidAppear`).
+    var leftWordsMarked = false
+    /// The dictated text that went in during this main-loop turn: a "send" after it has to wait for the next one.
+    var insertedThisTurn: String?
     var selectedText: (() -> String?)?
     var documentIdentifier: (() -> UUID?)?
 
@@ -886,9 +899,18 @@ extension KeyboardViewModel {
     func voiceKeepLiveTextOnDisappearance() -> Bool {
         guard let live = voice.live, !live.failed, !live.marked.isEmpty else { return voiceEverythingIsInTheField }
         voice.unmarkText?()
+        voice.leftWordsMarked = true
         voice.ledger.record(.dictation, removed: "", added: live.marked, contextAfter: live.startContext + live.marked)
         voice.live = nil
         return true
+    }
+
+    /// An app no longer gets the edits of a keyboard that is going away: words left there stay marked (measured), and the first
+    /// key typed on coming back would replace them.
+    func voiceKeyboardDidAppear() {
+        guard voice.leftWordsMarked else { return }
+        voice.leftWordsMarked = false
+        if !voiceWordsAreMarked { voice.unmarkText?() }
     }
 
     /// The host's text changed while recording: another field (open mic, or any dictation, ends there).
@@ -961,11 +983,34 @@ extension KeyboardViewModel {
         voice.live = live
         voice.typing.lastMarkAt = voice.now()
         lastInternalMutationTime = CACurrentMediaTime()
-        voice.setMarkedText?(display)
+        voiceMarkWords(display)
         voiceUpdateShift(contextBefore: live.startContext + display) // a letter typed next goes on after these words
         if first {
             KeyboardEventChannel.post(.liveWordsShown) // lesson event
         }
+    }
+
+    private func voiceMarkWords(_ text: String) {
+        voice.setMarkedText?(text)
+        let mark = voice.didSendMark()
+        nextTurn { [weak self] in
+            guard let voice = self?.voice, voice.marksSent == mark else { return }
+            voice.markIsOnItsWay = false
+        }
+    }
+
+    /// Commits `text` in place of the marked words. The one way that holds when another edit follows in the same turn of
+    /// the main loop (measured, docs/research/voice-commands-and-live-text.md): iOS sends the app the turn's inserts and
+    /// deletes first and marked text after them, so words left to `unmarkText` are still marked when the next insert
+    /// comes, and it replaces them. The app's context doesn't show that.
+    func voiceInsertOverMarkedWords(_ text: String) {
+        if voice.markIsOnItsWay {
+            // The newest words would be marked again after this insert.
+            voice.markIsOnItsWay = false
+            voice.setMarkedText?("")
+            voice.unmarkText?()
+        }
+        insertTextHandler?(text)
     }
 
     private func voiceAbandonLiveText(_ live: LiveFieldText, why: String) {
@@ -988,9 +1033,10 @@ extension KeyboardViewModel {
             return live.failed || voice.typing.liveNeedsContext ? nil : live.startContext
         }
         lastInternalMutationTime = CACurrentMediaTime()
-        // Measured in a UIKit text view (iOS 27.3 simulator): after taking marked words out, the next `deleteBackward`
-        // the keyboard sends can be lost (tried: empty marked text + unmark, insert "", commit + delete). So a command
-        // is never shown as marked words (`LiveFieldText.display`), and this runs only when real words go.
+        // Measured in a UIKit text view (iOS 27.3 simulator): after taking marked words out, a `deleteBackward` in the
+        // same turn is lost: it reaches the app first and takes the marked words (tried: empty marked text + unmark,
+        // insert "", commit + delete). So a command is never shown as marked words (`LiveFieldText.display`), and this
+        // runs only when real words go.
         voiceOwnEdits {
             voice.setMarkedText?("")
             voice.unmarkText?()
@@ -1006,17 +1052,13 @@ extension KeyboardViewModel {
         return nil
     }
 
-    /// Puts `text` in: over the marked words (one `setMarkedText` + `unmarkText`), or returns false to insert it the
-    /// usual way.
+    /// Puts `text` in over the marked words, or returns false to insert it the usual way.
     func voiceCommitLiveText(_ text: String) -> Bool {
         guard let live = voice.live else { return false }
         voice.live = nil
         guard !live.failed, !live.marked.isEmpty else { return false }
         lastInternalMutationTime = CACurrentMediaTime()
-        voiceOwnEdits {
-            voice.setMarkedText?(text)
-            voice.unmarkText?()
-        }
+        voiceInsertOverMarkedWords(text)
         return true
     }
 
@@ -1024,6 +1066,8 @@ extension KeyboardViewModel {
     func voiceDidInsertDictation(_ inserted: String, context: String) {
         voice.knownContext = nil
         voice.ledger.record(.dictation, removed: "", added: inserted, contextAfter: context + inserted)
+        voice.insertedThisTurn = inserted
+        nextTurn { [weak self] in self?.voice.insertedThisTurn = nil }
     }
 
     // MARK: The final text
@@ -1117,7 +1161,12 @@ extension KeyboardViewModel {
         voiceTypingDidEndDictation()
         if voice.openMicContinues, hasFullAccess, !isPrivacyMode {
             AppGroupConfig.appendLog("Voice", "Open mic: listening again")
-            startDictation()
+            guard returnIsPending else { return startDictation() }
+            // It would send the return at once, in one piece with the text before it.
+            nextTurn { [weak self] in
+                guard let self, self.voice.openMicContinues, !self.isDictationActive else { return }
+                self.startDictation()
+            }
         } else {
             voice.openMic = false
             voice.openMicContinues = false
@@ -1244,7 +1293,16 @@ extension KeyboardViewModel {
             return ""
         case .send:
             guard fieldTraits.returnKeyType == .send else { return "Tap Send to send. “Send” works where return is Send." }
-            voiceInsert("\n", kind: .command(.send))
+            if let text = voice.insertedThisTurn, !fieldTraits.mayBeWebField {
+                // Together with the text it would only be a new line: apps send on a change that is just a return.
+                let context = voiceContext()
+                sendReturnNextTurn(after: text)
+                voice.knownContext = context + "\n"
+                voice.ledger.record(.command(.send), removed: "", added: "\n", contextAfter: context + "\n")
+                voiceDidEditField()
+            } else {
+                voiceInsert("\n", kind: .command(.send))
+            }
             return "Sent"
         }
     }

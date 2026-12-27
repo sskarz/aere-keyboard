@@ -6,8 +6,9 @@ import QuartzCore
 //
 // The live words are marked text in the app, and the next `insertText` or `deleteBackward` replaces marked text. So the
 // first edit by hand ends the words said so far as a piece of their own, before the edit reaches the app: they are
-// committed where they are, the recognizer starts over while the microphone stays open, and the piece's final text later
-// takes the place of exactly those words (or, when they can't be found again, the words stay as they are).
+// committed where they are (`voiceInsertOverMarkedWords`), the recognizer starts over while the microphone stays open, and
+// the piece's final text later takes the place of exactly those words (or, when they can't be found again, the words stay
+// as they are).
 //
 // - `DictationTrail`: what lies between a piece and the cursor, so its place is known without asking the app.
 // - `FollowOnSpeechBackend`: the next piece's recognizer, which keeps the audio until the one before has finished.
@@ -394,8 +395,8 @@ extension KeyboardViewModel {
     // MARK: An edit by hand
 
     /// Every edit by hand calls this before it reads the text or changes it (the proxy calls do too, as a safety net).
-    /// Live words in the field are committed first. Returns true when that already did the edit: a delete takes the last
-    /// character off the marked words instead, because UIKit can lose the first `deleteBackward` after marked text goes.
+    /// Live words in the field are committed first. Returns true when that already did the edit: a delete commits them
+    /// without their last character.
     /// `typing`: the character about to be typed, where it is known.
     @discardableResult
     func voiceHandEditBegins(_ edit: VoiceHandEdit, typing text: String? = nil) -> Bool {
@@ -421,7 +422,7 @@ extension KeyboardViewModel {
         voice.typing.lastHandEditAt = voice.now()
         defer { if state == .recording { voiceScheduleHeldWords(after: VoiceTypingState.typingPause + 0.05) } }
         return state == .recording ? voiceHandEditWhileRecording(edit, typing: text, sinceLast: sinceLast)
-            : voiceHandEditWhileFinishing(edit)
+            : voiceHandEditWhileFinishing(edit, typing: text)
     }
 
     private func voiceHandEditWhileRecording(_ edit: VoiceHandEdit, typing text: String?, sinceLast: CFTimeInterval) -> Bool {
@@ -431,6 +432,7 @@ extension KeyboardViewModel {
                 return false
             }
             let id = voiceCommitMarkedWords(live, takingLastCharacter: edit == .delete)
+            if text == "\n" { voice.typing.wordsBeforeReturn = live.marked }
             voiceStartNextPiece(after: id, shown: live.marked)
             return edit == .delete
         }
@@ -471,11 +473,12 @@ extension KeyboardViewModel {
     }
 
     /// After ✓, while the final text is on its way.
-    private func voiceHandEditWhileFinishing(_ edit: VoiceHandEdit) -> Bool {
+    private func voiceHandEditWhileFinishing(_ edit: VoiceHandEdit, typing text: String?) -> Bool {
         guard voice.typing.finalPiece == nil else { return false }
         if voiceWordsAreMarked, let live = voice.live {
             guard !voiceCursorLeftWords else { return false } // the final text sees to it (`voicePlacesFinalText`)
             voiceFinalPieceBegins(voiceCommitMarkedWords(live, takingLastCharacter: edit == .delete), wasShown: true)
+            if text == "\n" { voice.typing.wordsBeforeReturn = live.marked }
             return edit == .delete
         }
         guard edit == .insert else { return false }
@@ -501,8 +504,8 @@ extension KeyboardViewModel {
         words.settleBeforeTyping()
         let kept = takingLastCharacter ? String(live.marked.dropLast()) : live.marked
         lastInternalMutationTime = CACurrentMediaTime()
-        if takingLastCharacter { voice.setMarkedText?(kept) }
-        voice.unmarkText?()
+        voiceInsertOverMarkedWords(kept.isEmpty ? live.marked : kept) // inserting nothing would leave them marked
+        if kept.isEmpty { deleteBackwardHandler?() }
         voiceWordsWereCommitted(start: live.startContext, marks: live.recent, deletesLast: takingLastCharacter)
         voiceForgetTypedWord()
         voice.ledger.record(.dictation, removed: "", added: kept, contextAfter: live.startContext + kept)
