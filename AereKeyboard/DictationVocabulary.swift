@@ -936,13 +936,21 @@ struct DictationVocabulary: Equatable {
 
     /// Lower-cased single words autocorrect must leave alone: the words of your terms, replacement outputs and
     /// learned fixes.
-    var knownWords: Set<String> {
-        var words = Set<String>()
-        for phrase in terms.map(\.written) + replacements.map(\.write) + learned.map(\.meant) {
+    var knownWords: Set<String> { Set(writtenWords.map { $0.lowercased() }) }
+
+    /// The same words as you write them ("McKenna"), in the order you added them.
+    var writtenWords: [String] {
+        var words: [String] = []
+        for phrase in writtenPhrases {
             for word in DictationText.words(in: phrase) where word.text.count >= 2 {
-                words.insert(word.text.lowercased())
+                words.append(word.text)
             }
         }
         return words
     }
+
+    /// What Slide to Type learns from: the same words, and a double name whole ("Anne-Marie", not only Anne and Marie).
+    var swipeWords: [String] { writtenPhrases + writtenWords }
+
+    private var writtenPhrases: [String] { terms.map(\.written) + replacements.map(\.write) + learned.map(\.meant) }
 }

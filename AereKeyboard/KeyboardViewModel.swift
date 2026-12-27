@@ -356,6 +356,7 @@ final class KeyboardViewModel: ObservableObject {
         predictionEngine.clearCommittedWords()
         predictionEngine.clearLastAutocorrect()
         applyTypingLanguage(announce: true)
+        prepareSwipeWords()
         updateReturnKeyAppearance()
         refreshSuggestionsImmediate()
     }
@@ -662,13 +663,28 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     func updateLexicon(_ lexicon: UILexicon) {
-        predictionEngine.updateLexicon(lexicon)
+        let entries = lexicon.entries.map { (input: $0.userInput, text: $0.documentText) }
+        updateLexicon(entries)
         // Contact names and text-replacement phrases bias dictation toward the user's own words. words: contact
         // names only with Include Contact Names on; My Words go first (`OnDeviceSpeechRuntime.makeBackend`).
         webViewEngine.contextualStrings = DictationVocabulary.lexiconHints(
-            lexicon.entries.map { (input: $0.userInput, text: $0.documentText) },
+            entries,
             includeContacts: AppGroupConfig.includeContactNamesInDictation)
         scheduleSuggestionRefresh()
+    }
+
+    /// The names and shortcuts of the supplementary lexicon, for tapping and swiping. They stay in memory.
+    func updateLexicon(_ entries: [(input: String, text: String)]) {
+        predictionEngine.updateLexicon(entries)
+        prepareSwipeWords()
+    }
+
+    /// Builds the table of the person's own words ahead of the first swipe, or drops it with Slide to Type off.
+    func prepareSwipeWords() {
+        let words = predictionEngine.swipeWords
+        guard keys.slideToTypeEnabled else { return words.unload() }
+        guard keys.swipeTypingEnabled else { return }
+        words.prepare(for: predictionEngine.swipeDecoders(contextBefore: nil).map(\.decoder.model))
     }
 
     // MARK: - Probabilistic Key Resolution Support
@@ -1379,6 +1395,7 @@ final class KeyboardViewModel: ObservableObject {
         if flushPendingSwipe(), !suggestions.contains(suggestion) { return }
         dismissCleanupUndo()
         feedback.playKeyTap()
+        let swipedWord = lastSwipedWord
         lastSwipedWord = nil
         lastInternalMutationTime = CACurrentMediaTime()
         lastSpaceTapTime = 0
@@ -1436,8 +1453,13 @@ final class KeyboardViewModel: ObservableObject {
 
         case .autocorrect, .prediction:
             predictionEngine.clearLastAutocorrect()
-            let currentWord = predictionEngine.currentWord(before: contextBefore)
-            if !currentWord.isEmpty, !isWaitingForFieldSettings, suggestion.text.lowercased() != currentWord.lowercased() {
+            var currentWord = predictionEngine.currentWord(before: contextBefore)
+            // Another reading of the swipe takes the place of the whole swiped word: "Anne-Marie", not its "Marie".
+            let swiped = swipedWord.flatMap { swipeAlternatives.contains(suggestion.text) && contextBefore.hasSuffix($0) ? $0 : nil }
+            if let swiped {
+                currentWord = swiped
+                predictionEngine.noteSwipedWord(suggestion.text)
+            } else if !currentWord.isEmpty, !isWaitingForFieldSettings, suggestion.text.lowercased() != currentWord.lowercased() {
                 predictionEngine.notePersonalFix(typed: currentWord, picked: suggestion.text)
             }
             if !currentWord.isEmpty {
@@ -1472,6 +1494,8 @@ final class KeyboardViewModel: ObservableObject {
 
     /// The word most recently inserted by a swipe (as typed, no separators), cleared by any other input.
     private(set) var lastSwipedWord: String?
+    /// The other readings of that swipe, as the bar shows them.
+    private var swipeAlternatives: [String] = []
 
     /// Filled in on `SwipeDecoder.queue`, read on the main thread once the work is done.
     private final class SwipeResult { var words: [String] = [] }
@@ -1522,20 +1546,24 @@ final class KeyboardViewModel: ObservableObject {
         let perfToken = KeyboardSignpost.begin(.swipeDecode)
         let keyCentersForDecode = centers
         let result = SwipeResult()
+        let ownWords = predictionEngine.swipeWords
         let work = DispatchWorkItem { [weak self] in
+            // The person's own words count once, with the sentence's likelier language.
+            let decoders = decoders.sorted { $0.weight > $1.weight }
+            let extras = ownWords.extras(for: decoders.map(\.decoder))
             if decoders.count == 1 {
                 result.words = decoders[0].decoder.decode(path: path, times: times, keyCenters: keyCentersForDecode, keyWidth: keyWidth,
                                                           prev2: context.prev2, prev1: context.prev1,
-                                                          atSentenceStart: context.atSentenceStart, limit: 3).map(\.word)
+                                                          atSentenceStart: context.atSentenceStart, limit: 3, extra: extras[0]).map(\.word)
             } else {
                 // Both vocabularies: each candidate's score plus its language's weight (ln), best first.
                 // The network reads the swipe once, for both: scores with and without it can't be compared.
                 let reading = decoders[0].decoder.read(path: path, times: times, keyCenters: keyCentersForDecode, keyWidth: keyWidth)
                 var pool: [(word: String, score: Float)] = []
-                for (decoder, weight) in decoders {
+                for ((decoder, weight), extra) in zip(decoders, extras) {
                     for c in decoder.decode(path: path, times: times, keyCenters: keyCentersForDecode, keyWidth: keyWidth,
                                             prev2: context.prev2, prev1: context.prev1,
-                                            atSentenceStart: context.atSentenceStart, limit: 3, reading: .given(reading)) {
+                                            atSentenceStart: context.atSentenceStart, limit: 3, reading: .given(reading), extra: extra) {
                         pool.append((c.word, c.score + Float(log(max(weight, 1e-3)))))
                     }
                 }
@@ -1608,6 +1636,7 @@ final class KeyboardViewModel: ObservableObject {
         let caseApplied = words.map { applySwipeCase($0) }
         let word = caseApplied[0]
         proxyInsert(space + word)
+        predictionEngine.noteSwipedWord(word)
         // Backspace now takes back the swiped word, not a correction before it.
         predictionEngine.clearLastAutocorrect()
         predictionEngine.clearCommittedWords()
@@ -1623,6 +1652,7 @@ final class KeyboardViewModel: ObservableObject {
         suggestionDebounceTask?.cancel()
         suggestionRequestGeneration &+= 1
         let alternatives = caseApplied.dropFirst().prefix(2).map { TextSuggestion(text: $0, kind: .prediction) }
+        swipeAlternatives = alternatives.map(\.text)
         if suggestions != alternatives { suggestions = Array(alternatives) }
     }
 
@@ -3278,7 +3308,7 @@ extension KeyboardViewModel {
     /// know the words.
     func wordsDidAppear() {
         DictationVocabulary.reload(learnedRecords: words.loadRecords())
-        predictionEngine.setVocabularyWords(DictationVocabulary.current.knownWords)
+        predictionEngine.setVocabularyWords(DictationVocabulary.current.knownWords, written: DictationVocabulary.current.swipeWords)
         words.didAppear()
         words.contextProvider = { [weak self] in
             (self?.documentContextBeforeInputProvider?(), self?.documentContextAfterInputProvider?())
@@ -3290,7 +3320,7 @@ extension KeyboardViewModel {
         words.onLearned = { [weak self] in
             guard let self else { return }
             DictationVocabulary.reload(learnedRecords: self.words.loadRecords())
-            self.predictionEngine.setVocabularyWords(DictationVocabulary.current.knownWords)
+            self.predictionEngine.setVocabularyWords(DictationVocabulary.current.knownWords, written: DictationVocabulary.current.swipeWords)
         }
     }
 

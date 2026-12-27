@@ -549,7 +549,7 @@ final class KeysController: KeysGridActions {
 
     private(set) var oneHandedSide: OneHandedSide
     private(set) var isIncognito: Bool
-    private var slideToTypeEnabled = AppGroupConfig.slideToTypeEnabled
+    private(set) var slideToTypeEnabled = AppGroupConfig.slideToTypeEnabled
     private var deleteSwipeEnabled = AppGroupConfig.deleteSwipeEnabled
     private var symbolHintsEnabled = AppGroupConfig.symbolHintsEnabled
     private var shortcodesEnabled = AppGroupConfig.emojiShortcodesEnabled
@@ -592,6 +592,7 @@ final class KeysController: KeysGridActions {
         } else if swipeTypingEnabled {
             SwipeDecoder.queue.async { SwipeNetwork.shared.prewarm() }
         }
+        viewModel.prepareSwipeWords()
     }
 
     func gridConfiguration(emojiSearch: Bool) -> KeysGridConfiguration {

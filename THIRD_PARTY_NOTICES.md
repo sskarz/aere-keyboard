@@ -281,6 +281,17 @@ SOFTWARE.
   Layout-Agnostic Neural Swipe Decoding" (Miller and Kostarevas, 2026, https://arxiv.org/abs/2606.25247). FUTO's models and
   code are not used.
 
+## Common names for swiping (`AereKeyboard/Resources/names.kbnames`)
+
+20,000 first names, last names and places, chosen and put together by `tools/build_swipe_names.py`. The file holds the names and how
+common each is, nothing else from these sources:
+
+- **Frequently Occurring First Names and Last Names in the 2020 Census**, U.S. Census Bureau
+  (https://www.census.gov/topics/population/genealogy/data/2020_names.html). A work of the United States government, not subject to
+  copyright in the United States (17 U.S.C. § 105). The Census Bureau doesn't endorse this app.
+- **Natural Earth**, populated places and countries (https://www.naturalearthdata.com, from
+  https://github.com/nvkelso/natural-earth-vector). In the public domain. Made with Natural Earth.
+
 ## NVIDIA Parakeet TDT 0.6B v2 (speech model, downloaded on demand)
 
 - Source: NVIDIA `nvidia/parakeet-tdt-0.6b-v2` (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), converted to
