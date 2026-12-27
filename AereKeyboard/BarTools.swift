@@ -294,16 +294,16 @@ extension KeyboardViewModel {
     }
 
     /// Aere copied `text` itself (Copy / Cut): it goes in the clipboard panel (unpinned, an hour) unless the field
-    /// is a password / code field or the panel is off.
+    /// is a password / code field (or may be: `FieldTraits.isBlank`) or the panel is off.
     func barNoteOwnCopy(_ text: String) {
-        guard hasFullAccess, !isPrivacyMode, AppGroupConfig.clipboardHistoryEnabled else { return }
+        guard hasFullAccess, !isPrivacyMode, !fieldTraits.isBlank, AppGroupConfig.clipboardHistoryEnabled else { return }
         barTools.clipStore.record(text)
     }
 
     /// The user pasted `text` through a 📋 chip: kept in memory so the clipboard panel can offer to pin it. A copy
     /// marked secret (a password manager's) is never kept.
     func barNotePasted(_ text: String) {
-        guard !barTools.clipboardConcealed, !isPrivacyMode, text.count <= ClipboardHistoryStore.maxLength else { return }
+        guard !barTools.clipboardConcealed, !isPrivacyMode, !fieldTraits.isBlank, text.count <= ClipboardHistoryStore.maxLength else { return }
         barTools.recentPaste = text
     }
 

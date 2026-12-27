@@ -108,7 +108,7 @@ extension FieldTraits {
 /// goes from an app's field to a web page's with the keyboard open (docs/research/smart-features-and-autofill.md).
 struct FieldSettingsCheck {
     /// iOS answers in 1 to 114 ms, but a page's first field can stay blank for longer, so it is asked every `retryAfter`.
-    /// After `answerWait`, typing goes on with what is known.
+    /// After `answerWait`, autocorrect goes on with what is known. Learning doesn't (`keepsNothing`).
     static let answerWait: CFTimeInterval = 1.6
     static let retryAfter: Duration = .milliseconds(300)
 
@@ -122,6 +122,6 @@ struct FieldSettingsCheck {
         return true
     }
 
-    /// Asked and not answered yet: nothing is corrected or learned until then.
+    /// Asked and not answered yet: nothing is corrected until then.
     func isWaiting(now: CFTimeInterval) -> Bool { askedAt.map { now - $0 < Self.answerWait } ?? false }
 }

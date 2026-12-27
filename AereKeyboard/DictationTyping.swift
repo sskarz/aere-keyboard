@@ -975,7 +975,7 @@ extension KeyboardViewModel {
     }
 
     private func voiceNotePiece(_ text: String) {
-        words.didPlacePiece(text, isPrivate: isPrivacyMode || isIncognito)
+        words.didPlacePiece(text, isPrivate: keepsNothing)
     }
 
     // MARK: ✓ after typing

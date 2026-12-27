@@ -77,6 +77,16 @@ final class HeldDictationStoreTests: XCTestCase {
         XCTAssertEqual(HeldDictationStore.current(defaults: defaults)?.text, "the whole thing", "another id changes nothing")
     }
 
+    func testRecordingsStayOutOfBackups() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("held-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) // an older version made it
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = try XCTUnwrap(DictationRecordingFile(directory: folder, sampleRate: 16_000))
+        file.close()
+        let fresh = URL(fileURLWithPath: folder.path, isDirectory: true) // a URL caches what was set through it
+        XCTAssertEqual(try fresh.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+    }
+
     func testForgetLeavesTheRecordingForTheDictationStillWritingIt() throws {
         let rec = try recording()
         let item = HeldDictation(source: .interruptedKeyboard, text: "", audioFileName: rec.fileName)

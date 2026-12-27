@@ -33,14 +33,14 @@ struct TypingSettingsView: View {
                                 isOn: $learnHowIType, identifier: "toggle.learnHowIType")
             }
 
-            StyledSection(title: "Dictionary", footer: "Removes words, fixes and touch adjustments the keyboard learned from you.") {
+            StyledSection(title: "Dictionary", footer: "Removes the words, fixes, word pairs and touch adjustments the keyboard learned from you.") {
                 Button {
                     isConfirmingReset = true
                 } label: {
                     HStack {
                         Text("Reset Keyboard Dictionary")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(settings.learnedWordCount > 0 ? AnyShapeStyle(.brandAccent) : AnyShapeStyle(.inkSecondary))
+                            .foregroundStyle(.brandAccent)
                         Spacer()
                         Text("\(settings.learnedWordCount) \(settings.learnedWordCount == 1 ? "word" : "words")")
                             .font(.subheadline)
@@ -49,7 +49,6 @@ struct TypingSettingsView: View {
                     .rowPadding()
                 }
                 .styledRowButton()
-                .disabled(settings.learnedWordCount == 0)
                 .accessibilityIdentifier("button.resetDictionary")
             }
         }
@@ -57,7 +56,7 @@ struct TypingSettingsView: View {
         .confirmationDialog("Reset Keyboard Dictionary?", isPresented: $isConfirmingReset, titleVisibility: .visible) {
             Button("Reset Dictionary", role: .destructive) { settings.resetLearnedWords() }
         } message: {
-            Text("The keyboard forgets the \(settings.learnedWordCount) words it learned from you.")
+            Text("The keyboard forgets the words, fixes, word pairs and touch adjustments it learned from you.")
         }
         .task {
             // The keyboard learns words while you type, so keep the count fresh while this page is open.

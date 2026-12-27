@@ -144,9 +144,9 @@ struct HeldDictationRecoveryState {
 }
 
 extension KeyboardViewModel {
-    /// Whether this dictation may be held for later: never from a password / code / card field or while Incognito
-    /// is on.
-    var mayHoldDictation: Bool { !isPrivacyMode && !isIncognito }
+    /// Whether this dictation may be recorded and held for later: never from a password / code / card field, one that
+    /// may be (`keepsNothing`), or while Incognito is on.
+    var mayHoldDictation: Bool { !keepsNothing }
 
     /// "Paste" chip's text when it's ready (older callers and tests).
     var recoverableDictation: String? {

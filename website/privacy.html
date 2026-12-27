@@ -50,7 +50,7 @@
       <svg class="doc-art" viewBox="0 0 360 250" data-art="privacy-mini" aria-hidden="true"></svg>
         <article>
           <h1>Privacy Policy</h1>
-          <p class="meta">Effective date: November 30, 2026<br>
+          <p class="meta">Effective date: December 27, 2026<br>
           Applies to the Aere app and the Aere Keyboard extension for iPhone (together, "Aere"), published by Sanskar Thapa ("we", "us").</p>
 
           <div class="card summary">
@@ -79,13 +79,13 @@
           <ul>
             <li>Speech is turned into text <strong>on your iPhone</strong>. Aere uses Apple's on-device speech model (SpeechAnalyzer on iOS 26 and later; Apple's speech recognizer in its on-device-only mode on earlier versions) and, on iPhones that can run it, NVIDIA's Parakeet speech model, which runs inside the keyboard. Aere never sends audio to us, to Apple or to anyone else for recognition.</li>
             <li><strong>The Parakeet model download.</strong> Unless you choose Apple in the app's Dictation settings, the app downloads Parakeet's model files once (about 464 MB, or about 483 MB for the multilingual model once you add a language other than English) from Hugging Face (huggingface.co), the third-party site that hosts them. Like any download, Hugging Face's servers see your IP address and the files requested; nothing you say or type is part of it.</li>
-            <li>Audio is processed in memory while you dictate and is never saved to a file.</li>
+            <li>While you dictate, the keyboard also writes the audio to a temporary file on your iPhone, so nothing is lost if the phone locks or you switch apps. The file is deleted when you finish or cancel. It is never sent anywhere, and there is no file in password, code or card fields or in Incognito. From version 1.0.1 it is also left out of iPhone backups.</li>
             <li>To capture the microphone inside a keyboard, Aere uses an invisible system web view that runs a small page built into the app. It doesn't load anything from the internet.</li>
             <li>On iOS 26, iOS may download Apple's speech model for your language from Apple the first time it's needed, like other system language assets. That download is handled by iOS; no audio or text is part of it.</li>
             <li>iOS asks your permission for the <strong>Microphone</strong> and <strong>Speech Recognition</strong>. You can change either at any time in Settings. With the Automatic microphone setting, Aere uses AirPods, a headset or your car's microphone when one is connected.</li>
             <li><strong>Dictate Anywhere.</strong> You can also dictate from the "Dictate with Aere" shortcut, Control Center, the Lock Screen or the app. The app records while a Live Activity shows, transcribes on your iPhone the same way, and copies the text to your clipboard so you can paste it; the keyboard offers it as a Paste chip.</li>
             <li><strong>Words from the text box.</strong> When you start a dictation, the keyboard reads names and terms around the cursor once, so speech can spell them. They're used in memory for that dictation and not stored. This never happens in password, code or card fields or in Incognito, and you can turn it off in Dictation settings.</li>
-            <li>If a dictation is interrupted before you insert it (for example, the phone locks or you switch apps), Aere keeps that text on your iPhone for up to 15 minutes so it can offer it back to paste. It's deleted when you paste or discard it, or when the 15 minutes pass.</li>
+            <li>If a dictation is interrupted before you insert it (for example, the phone locks or you switch apps), Aere keeps the recording until it is turned into text, and offers the text back for up to 15 minutes. Both stay on your iPhone. They are deleted when you paste or discard the dictation, or the next time the keyboard opens after the 15 minutes.</li>
           </ul>
 
           <h2 id="cleanup">4. Apple Intelligence: cleanup, Fix and Writing Tools</h2>
@@ -97,12 +97,14 @@
           <ul>
             <li><strong>Settings</strong> you choose in the app, such as layout, sounds, haptics, autocorrect and dictation options.</li>
             <li><strong>Learned words.</strong> When you tell Aere to keep a word it was about to correct (by tapping the word in quotes, or the revert chip after an autocorrection), it remembers that word so it stops correcting it. Up to 500 single words are kept, without any surrounding text, and the word is also added to iOS's on-device spell-checking dictionary for Aere. Reset them anytime in <em>Typing &rsaquo; Reset Keyboard Dictionary</em>.</li>
+            <li><strong>What Aere learns from your typing.</strong> Pairs of words you typed one after the other (up to 4,000 for each typing language, and a pair can include a name), word fixes you made, and corrections you turned down. They make suggestions fit you. Nothing is learned in password, code or card fields or in Incognito. Reset it in <em>Typing &rsaquo; Reset Keyboard Dictionary</em>.</li>
+            <li><strong>Where your taps land on the keys</strong>, as an average for each key, so the keyboard can adjust to your fingers. The same reset clears it.</li>
             <li><strong>My Info.</strong> Details you choose to enter about yourself in the app, such as your email address, phone number and address, so the keyboard can offer them as chips in matching fields. You can edit or remove them in the app at any time.</li>
             <li><strong>Emoji recents and skin tones</strong>, so the emoji keyboard shows what you use.</li>
             <li><strong>Setup status</strong>: when the keyboard last appeared and whether it had Full Access, so the app can show whether setup is complete.</li>
             <li><strong>My Words and learned fixes.</strong> Words and replacements you add for dictation, and word fixes Aere learns when you change a dictated word the same way twice. Only the changed words are kept, never the dictation. See or delete them in <em>Dictation &rsaquo; What Aere Learned</em>.</li>
             <li><strong>Dictation history.</strong> Your last 20 dictations for 7 days, so you can paste one again. You can turn it off in <em>Dictation &rsaquo; Dictation History</em>, which deletes it.</li>
-            <li><strong>An interrupted dictation</strong>, for up to 15 minutes, as described above.</li>
+            <li><strong>An interrupted dictation</strong>, as described in <a href="#dictation">section 3</a>.</li>
             <li><strong>Clipboard history</strong>, as described in <a href="#clipboard">section 6</a>.</li>
           </ul>
           <p>Aere does not keep a history of what you type. Learned words are kept per typing language. <strong>Incognito</strong> (in the keyboard's &bull;&bull;&bull; menu) stops Aere from learning words or keeping history while it's on.</p>
