@@ -48,6 +48,7 @@ struct SilenceWatch {
     private var startedAt: Date?
     private var lastSpeechAt: Date?
     private var fired = false
+    var heardSpeech: Bool { lastSpeechAt != nil }
 
     /// Records one audio chunk's level; returns true exactly once, when the dictation should end.
     mutating func record(decibels: Float, floorDecibels: Float, at now: Date, silenceTimeout: TimeInterval,
@@ -319,6 +320,11 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     private var earlierPiece: Task<String, Never>?
     /// Recording: the microphone is open for a dictation.
     var isListening: Bool { isRecording }
+    /// Someone spoke since typing ended the last piece, and no recognizer has had the audio yet.
+    var hasUnheardSpeech: Bool {
+        guard let next = backend as? FollowOnSpeechBackend, next.current == nil else { return false }
+        return silenceWatch.heardSpeech
+    }
     /// Names and words to bias recognition toward (contacts, text replacements), set by the view model.
     var contextualStrings: [String] = []
     /// The recognizer the last dictation used, for logs.

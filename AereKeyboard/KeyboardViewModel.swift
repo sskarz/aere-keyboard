@@ -2657,17 +2657,18 @@ final class KeyboardViewModel: ObservableObject {
     /// failure or timeout inserts the processor's fallback instead; ✕ during cleanup (`cancelDictation`) inserts nothing.
     func finishDictation(with transcript: String) {
         flushPendingSwipe()
-        let rest = voiceWordsLeftBehind() // voice: the cursor was moved away from the words, which stay there
+        let whole = voiceTakeCarry(before: transcript)
+        let rest = voiceWordsLeftBehind(whole) // voice: the cursor was moved away from the words, which stay there
         if rest?.isEmpty == true {
             activePostProcessor = nil
             completeDictation()
             return
         }
-        let transcript = rest ?? voiceTakeCarry(before: transcript)
-        heldRecovery.transcriptInFlight = transcript // kept if the keyboard is stopped during cleanup
-        if voiceFinishesTypedDictation(transcript) { return } // voice: typed after ✓
+        let heard = rest ?? whole
+        heldRecovery.transcriptInFlight = heard // kept if the keyboard is stopped during cleanup
+        if voiceFinishesTypedDictation(heard) { return } // voice: typed after ✓
         // "comma", "new line", … become symbols before cleanup, so the model and Undo both see them.
-        let spoken = DictationTextFormatter.applySpokenCommands(transcript.trimmingCharacters(in: .whitespacesAndNewlines))
+        let spoken = DictationTextFormatter.applySpokenCommands(heard.trimmingCharacters(in: .whitespacesAndNewlines))
         // voice: spoken commands run, an edit by voice, numbers / lists / emails (VoiceDictation.swift).
         let formatted: String
         switch voiceOwnEdits({ voiceRouteFinalText(spoken) }) {
@@ -2850,7 +2851,7 @@ final class KeyboardViewModel: ObservableObject {
         if voicePlacesFinalText(transcript, framing: framing, capitalizes: capitalizes) { return nil }
         // voice: while words are marked in the field, they go after the text that was there before them.
         let context = voiceInsertionContext()
-            ?? (voice.typing.endedPiece ? readContextBefore() : documentContextBeforeInputProvider?()) ?? ""
+            ?? (voice.typing.endedPiece ? voiceKnownContext() : documentContextBeforeInputProvider?()) ?? ""
         // words: your spellings again, after any cleanup.
         let text = Self.composeDictationInsertion(words.finalSpelling(transcript), framing: framing, context: context,
                                                   capitalizes: capitalizes)
@@ -2960,10 +2961,16 @@ extension KeyboardViewModel {
 
     /// The text before the cursor once the host shows every edit the keyboard sent; nil while it is behind.
     func voiceSettledContext() -> String? {
-        let after = documentContextAfterInputProvider?()
-        let resolved = resolveContextBefore(documentContextBeforeInputProvider?(), after: after)
+        let host = documentContextBeforeInputProvider?()
+        if !hostHasShownText, (host ?? "").isEmpty, let known = voice.typing.trail.knownText { return known }
+        let resolved = resolveContextBefore(host, after: documentContextAfterInputProvider?())
         if case .behind = resolved.match { return nil }
         return resolved.text
+    }
+
+    /// The text before the cursor with every edit the keyboard sent, also in an app that never shows its text.
+    func voiceKnownContext() -> String {
+        voiceSettledContext() ?? readContextBefore()
     }
 
     /// The marked words were committed after `start`. `marks`: the marked texts the host may still show, the last one
@@ -3017,7 +3024,7 @@ extension KeyboardViewModel {
     func voiceReplaceBehindCursor(_ old: String, with new: String, before typed: String) -> VoicePlacement {
         let tail = old + typed
         guard let host = documentContextBeforeInputProvider?(), !(host.isEmpty && tail.isEmpty) else { return .never }
-        guard !host.isEmpty else { return .later }
+        guard !host.isEmpty else { return hostHasShownText ? .later : .never }
         switch resolveContextBefore(host, after: documentContextAfterInputProvider?()).match {
         case .caughtUp: break
         case .behind: return .later

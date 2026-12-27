@@ -254,7 +254,7 @@ extension KeyboardViewModel {
             cancelDictation(offeringUndo: false)
             return
         }
-        let heard = partialText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let heard = voiceWithCarry(partialText)
         let fallback = heard.isEmpty ? nil : heard
         let id = heldRecovery.checkpointID ?? UUID()
         heldRecovery.checkpointID = nil
@@ -601,6 +601,7 @@ extension KeyboardViewModel {
         AppGroupConfig.appendLog("KeyboardExt", "Undo: restored a cancelled dictation (\(text.count) chars)")
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             if state == .transcribing { state = .idle }
+            voiceTypingDidEndDictation() // typed meanwhile
             showBarNotice(BarNotice(message: "Nothing was heard"))
             return
         }
@@ -625,7 +626,10 @@ extension KeyboardViewModel {
         heldRecovery.cancelRestoreTimer = nil
         guard let restore = heldRecovery.cancelRestore else { return }
         heldRecovery.cancelRestore = nil
-        if restore.restoreRequested, state == .transcribing { state = .idle }
+        if restore.restoreRequested, state == .transcribing {
+            state = .idle
+            voiceTypingDidEndDictation() // typed meanwhile: no later text belongs to those words
+        }
         if barNotice?.action == .restoreCancelledDictation { dismissBarNotice() }
     }
 }

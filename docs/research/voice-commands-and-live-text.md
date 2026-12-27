@@ -69,6 +69,9 @@ Details:
 - Every way to edit calls the hook before it reads the text: keys, space, return, delete, suggestions, swiped words, the
   trackpad, the editing panel, emoji, paste and the bar's tools. `proxyInsert`, `proxyDeleteBackward` and
   `proxyAdjustPosition` call it too, as a net. The dictation's own edits run in `voiceOwnEdits`.
+- **A caption is always a little behind the speech.** When a piece keeps its live words, the words its recognizer heard
+  after them (`DictationTrail.wordsAfter`) go on with the next words at the cursor, or into Paste Dictation when the field
+  is gone.
 - An end mark the live words didn't show is dropped when typing cut the sentence short ("Meet me at" + " Vercel"), unless a
   line break was typed next.
 - Voice commands in a piece ended by typing never act on the field, except "stop", which ends the dictation.
@@ -80,6 +83,8 @@ Details:
 - A tap in the app's text: `selectionDidChange` / `textDidChange` look at the text around the cursor (twice, 50 ms apart,
   and only in an app that has shown the words where they belong). If the cursor left the words, they stay as they are and
   the dictation goes on at the cursor.
+- An app that respells the marked words (curly apostrophes, its own substitutions) hasn't moved its cursor; one that shows no
+  text at all keeps its live words, and the next ones are spaced from what the keyboard knows it sent.
 - One history entry per piece; nothing is learned from typing between dictated words.
 - **`adjustTextPosition` must never run while words are marked.** Anything that nudges the cursor on its own has to check
   that the state isn't `.recording` and `voiceWordsAreMarked` is false.

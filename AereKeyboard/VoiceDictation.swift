@@ -372,10 +372,12 @@ struct LiveFieldText: Equatable {
     let startContext: String
     /// The start of the text after the cursor then (nil: the host didn't say).
     private let startAfter: String?
+    /// The text before the cursor as the host showed it then, where the keyboard knows better (a host that shows none).
+    private let hostStart: String
     /// What is marked in the host now ("" before the first words).
     private(set) var marked = ""
     /// The caption those words came from.
-    private var markedCaption = ""
+    private(set) var markedCaption = ""
     /// Recent marked strings, for a host whose context lags behind.
     private(set) var recent: [String] = [""]
     private var mismatches = 0
@@ -384,6 +386,8 @@ struct LiveFieldText: Equatable {
     // What the host has shown while words were marked, for telling a moved cursor from a host that shows nothing useful.
     /// It showed the text from before the dictation, with or without the marked words.
     private var everAgreed = false
+    /// Before the first words it showed the text they go after.
+    private var showedStart = false
     private var afterAgreed = false
     private var hadText = false
     /// How many times in a row it left the marked words out.
@@ -394,8 +398,9 @@ struct LiveFieldText: Equatable {
     /// Leaving the words out this often is how the host is, not a lag.
     private static let omitsAfter = 3
 
-    init(startContext: String, startAfter: String? = nil) {
+    init(startContext: String, startAfter: String? = nil, hostStart: String? = nil) {
         self.startContext = startContext
+        self.hostStart = Self.normalized(String((hostStart ?? startContext).suffix(VoiceEditLedger.tailLength)))
         self.startAfter = startAfter.map { String($0.prefix(Self.afterLength)) }
     }
 
@@ -434,7 +439,11 @@ struct LiveFieldText: Equatable {
 
     mutating func check(host: String?, after: String? = nil, hasText: Bool = false) -> HostCheck {
         guard !failed else { return .failed }
-        guard let host, !marked.isEmpty else { return .agrees }
+        guard let host else { return .agrees }
+        guard !marked.isEmpty else {
+            showedStart = !hostStart.isEmpty && showsStart(host)
+            return .agrees
+        }
         let showsWords = showsMarkedWords(host)
         if showsWords || showsStart(host) {
             mismatches = 0
@@ -445,7 +454,7 @@ struct LiveFieldText: Equatable {
             return .agrees
         }
         mismatches += 1
-        if mismatches >= 2, !everAgreed { failed = true }
+        if mismatches >= 2, !everAgreed || rewritesWords(host) { failed = true }
         return failed ? .failed : .unsure
     }
 
@@ -453,9 +462,14 @@ struct LiveFieldText: Equatable {
     /// it is another, the text after it is another (a tap before the words, where a host that leaves them out shows the
     /// same text before the cursor), such a host shows them after all (it has committed them), or the field is empty.
     func cursorLeft(host: String?, after: String?, hasText: Bool) -> Bool {
-        guard !failed, everAgreed, !marked.isEmpty, let host else { return false }
+        guard !failed, !marked.isEmpty, let host else { return false }
         let showsWords = showsMarkedWords(host)
-        guard showsWords || showsStart(host) else { return true }
+        guard showsWords || showsStart(host) else {
+            if rewritesWords(host) { return false }
+            // Never seen with these words up: only when the text they went after isn't there at all.
+            return everAgreed || (showedStart && !Self.normalized(host).contains(hostStart.suffix(24)))
+        }
+        guard everAgreed else { return false }
         if afterAgreed, let after, let startAfter, String(after.prefix(Self.afterLength)) != startAfter { return true }
         if hadText, !hasText { return true }
         return showsWords && omissions >= Self.omitsAfter
@@ -463,14 +477,30 @@ struct LiveFieldText: Equatable {
 
     /// The text from before the dictation, then marked words.
     private func showsMarkedWords(_ host: String) -> Bool {
-        let start = String(startContext.suffix(VoiceEditLedger.tailLength))
-        return recent.contains { !$0.isEmpty && VoiceTextEdits.contextEnds(host, with: start + $0) }
+        let host = Self.normalized(host)
+        return recent.contains { !$0.isEmpty && VoiceTextEdits.contextEnds(host, with: hostStart + Self.normalized($0)) }
     }
 
     /// The text from before the dictation alone.
     private func showsStart(_ host: String) -> Bool {
-        let start = String(startContext.suffix(VoiceEditLedger.tailLength))
-        return start.isEmpty ? host.isEmpty : VoiceTextEdits.contextEnds(host, with: start)
+        hostStart.isEmpty ? host.isEmpty : VoiceTextEdits.contextEnds(Self.normalized(host), with: hostStart)
+    }
+
+    /// The text from before the dictation, then something as long as the marked words but spelled otherwise: the host
+    /// rewrites them (its own substitutions), and its cursor hasn't moved.
+    private func rewritesWords(_ host: String) -> Bool {
+        let host = Self.normalized(host)
+        var length = host.count
+        if !hostStart.isEmpty {
+            guard let start = host.range(of: hostStart.suffix(24), options: .backwards) else { return false }
+            length = host.distance(from: start.upperBound, to: host.endIndex)
+        }
+        return length > 0 && abs(length - marked.count) <= 2
+    }
+
+    /// Hosts may show a no-break space for a space and a curly apostrophe for a straight one.
+    private static func normalized(_ text: String) -> String {
+        text.replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "’", with: "'")
     }
 
     mutating func didMark(_ text: String, caption: String = "") {
@@ -1088,7 +1118,7 @@ extension KeyboardViewModel {
 
     /// The host's text before the cursor; after typing during the dictation, with the edits it hasn't shown yet.
     private func voiceFieldContext() -> String {
-        voice.typing.endedPiece ? keysContextBefore() : documentContextBeforeInputProvider?() ?? ""
+        voice.typing.endedPiece ? voiceKnownContext() : documentContextBeforeInputProvider?() ?? ""
     }
 
     private func voiceDelete(_ count: Int, kind: VoiceEditLedger.Record.Kind) -> String {

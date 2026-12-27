@@ -98,6 +98,23 @@ final class DictationTrailTests: XCTestCase {
         XCTAssertFalse(trail.reachesDictation(wordLength: 6))
     }
 
+    func testWordsAfterTheCaption() {
+        XCTAssertEqual(DictationTrail.wordsAfter("red green", in: "Red, green blue."), "blue.")
+        XCTAssertEqual(DictationTrail.wordsAfter("red green", in: "Red green."), "")
+        XCTAssertEqual(DictationTrail.wordsAfter("send the file", in: "Send the files today"), "today", "its last word changed")
+        XCTAssertEqual(DictationTrail.wordsAfter("meet at five thirty with", in: "Meet at 5:30 with Sam"), "Sam")
+        XCTAssertEqual(DictationTrail.wordsAfter("", in: "hello there"), "hello there")
+        XCTAssertEqual(DictationTrail.wordsAfter("red green", in: "something else"), "", "no way to tell: nothing twice")
+    }
+
+    func testKnownText() {
+        var trail = DictationTrail()
+        XCTAssertNil(trail.knownText)
+        trail.add(" at", context: "Meet")
+        trail.didInsert(" Vercel")
+        XCTAssertEqual(trail.knownText, "Meet at Vercel")
+    }
+
     func testLongTypingEndsTheWait() {
         var trail = DictationTrail()
         trail.add("Hi", context: "")
@@ -480,7 +497,129 @@ final class DictationTypingTests: XCTestCase {
         XCTAssertEqual(host.visible, "Meet me at Vercel")
     }
 
+    // MARK: Words the caption hadn't shown yet
+
+    func testWordsHeardButNotShownBeforeADeleteGoOn() async throws {
+        vm.startDictation()
+        speaker.hear("Hello there")
+        speaker.finalText = "Hello there friend."
+        vm.beginDeletePress()
+        vm.endDeletePress()
+        try await waitForPiece(2)
+        try await waitUntil("carried") { !self.vm.voice.typing.carry.isEmpty }
+        clock += 1.2
+        vm.voiceShowHeldWords()
+        XCTAssertEqual(host.visible, "Hello ther friend.")
+    }
+
+    func testWordsHeardButNotShownBeforeATapGoWhereTheCursorIs() async throws {
+        host.text = "Start"
+        vm.startDictation()
+        speaker.hear("red")
+        clock += 0.5
+        speaker.hear("red green")
+        speaker.finalText = "red green blue"
+        clock += 0.5
+        host.text = "Another paragraph"
+        host.marked = ""
+        vm.voiceCursorMayHaveMoved()
+        try await waitUntil("a new piece") { self.backends.count == 2 }
+        try await waitUntil("carried") { self.vm.voice.typing.carry == "blue" }
+        speaker.hear("yellow")
+        clock += 1.2
+        vm.voiceShowHeldWords()
+        XCTAssertEqual(host.visible, "Another paragraph blue yellow")
+        // The recognizer of this piece never heard "blue": its final text keeps it.
+        speaker.finalText = "yellow."
+        typeKeys("\n")
+        try await waitForPiece(3)
+        XCTAssertEqual(host.text, "Another paragraph blue yellow.\n")
+    }
+
+    /// The tap came right after the first words, before the app was seen with them.
+    func testATapRightAfterTheFirstWords() async throws {
+        host.text = "Start"
+        vm.startDictation()
+        speaker.hear("red")
+        clock += 0.5
+        host.marked = ""
+        host.text = "Another paragraph"
+        speaker.finalText = "red green"
+        clock += 2
+        vm.confirmDictation()
+        try await waitUntil("idle") { self.vm.state == .idle }
+        XCTAssertEqual(host.text, "Another paragraph green", "“red” is where it was said")
+    }
+
+    /// An app with its own substitutions shows the words respelled: the cursor hasn't moved.
+    func testAnAppThatRespellsTheWordsIsNoTap() {
+        var live = LiveFieldText(startContext: "Note:")
+        XCTAssertEqual(live.check(host: "Note:"), .agrees)
+        live.didMark(" don't go")
+        XCTAssertEqual(live.check(host: "Note: don’t go"), .agrees)
+        live.didMark(" don't go now")
+        XCTAssertFalse(live.cursorLeft(host: "Note: Don’t go now", after: "", hasText: true))
+        XCTAssertTrue(live.cursorLeft(host: "Another paragraph", after: "", hasText: true))
+        XCTAssertTrue(live.cursorLeft(host: "No", after: "", hasText: true))
+    }
+
+    /// An app that never shows its text: nothing is replaced, and the next words are spaced after the typing.
+    func testAnAppThatShowsNoText() async throws {
+        vm.documentContextBeforeInputProvider = { nil }
+        vm.documentContextAfterInputProvider = { nil }
+        vm.startDictation()
+        speaker.hear("Meet me at")
+        speaker.finalText = "Meet me there."
+        typeKeys(" Vercel")
+        try await waitForPiece(2)
+        XCTAssertEqual(host.visible, "Meet me at Vercel")
+        clock += 1.2
+        speaker.hear("at nine")
+        XCTAssertEqual(host.visible, "Meet me at Vercel at nine")
+    }
+
+    func testHeldDeleteNeverEatsNewWords() async throws {
+        vm.startDictation()
+        speaker.hear("Hello there")
+        vm.beginDeletePress()
+        try await waitForPiece(2)
+        clock += 1.2
+        speaker.hear("again")
+        XCTAssertEqual(host.marked, "", "the key is still down")
+        vm.endDeletePress()
+    }
+
     // MARK: ✓
+
+    /// ✕ after typing on "Transcribing…" leaves the words, so Undo must not offer to write them again.
+    func testCancelAfterTypingWhileTranscribingOffersNoUndo() {
+        vm.startDictation()
+        speaker.hear("see you there")
+        speaker.holdsFinish = true
+        vm.dictationStartedAt = Date().addingTimeInterval(-60)
+        clock += 2
+        vm.confirmDictation()
+        typeKeys("!")
+        vm.cancelDictation()
+        XCTAssertEqual(host.visible, "See you there!")
+        XCTAssertNil(vm.heldRecovery.cancelRestore)
+        speaker.holdsFinish = false
+    }
+
+    /// "Make it shorter. Send", then a key while the model is still at it: the unedited text isn't sent.
+    func testTypingDuringAnEditByVoiceSendsNothing() async throws {
+        let rewriter = SlowRewriter()
+        vm.voice.rewriterProvider = { rewriter }
+        vm.handleTextDidChange(traits: FieldTraits(returnKeyType: .send))
+        vm.finishDictation(with: "see you there at nine")
+        vm.finishDictation(with: "Make it shorter. Send.")
+        XCTAssertEqual(vm.state, .cleaningUp)
+        typeKeys("!")
+        rewriter.isDone = true
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(host.text, "See you there at nine!")
+        XCTAssertEqual(vm.state, .idle)
+    }
 
     /// ✓ right after typing: the piece and what was said since both get their text.
     func testConfirmWhileAPieceIsFinishing() async throws {
@@ -639,6 +778,15 @@ final class DictationTypingTests: XCTestCase {
         speaker.hear("at nine")
         try await finish()
         XCTAssertEqual(history.map { $0.trimmingCharacters(in: .whitespaces) }, ["Meet me at", "at nine"])
+    }
+}
+
+private final class SlowRewriter: VoiceEditRewriting {
+    var isAvailable = true
+    var isDone = false
+    func rewrite(_ text: String, instruction: String) async throws -> String {
+        while !isDone { try await Task.sleep(nanoseconds: 5_000_000) }
+        return "shorter"
     }
 }
 
