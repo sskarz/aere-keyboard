@@ -995,7 +995,7 @@ final class KeyboardViewModel: ObservableObject {
 
     func handleCharacterTap(_ rawText: String, fromLongPress: Bool = false) {
         flushPendingSwipe()
-        voiceHandEditBegins(.insert)
+        voiceHandEditBegins(.insert, typing: rawText)
         // French AZERTY's apostrophe key: ’ right after a letter, ´ elsewhere (`FrenchApostropheKey`).
         let text = rawText == FrenchApostropheKey.key && typingLayout.language == .french && !fromLongPress
             ? FrenchApostropheKey.typed(after: activeWordPrefix.isEmpty ? nil : activeWordPrefix)
@@ -2628,7 +2628,7 @@ final class KeyboardViewModel: ObservableObject {
                 if stalled { barNotice = BarNotice(message: Self.microphoneStoppedNotice) }
             } catch {
                 if heldDictationReceivedTranscript(nil, serial: serial) { return }
-                if voice.typing.endedPiece {
+                if voice.typing.endedPiece || !voice.typing.carry.isEmpty {
                     // voice: nothing more was said after typing. What was said before is in the field: no error.
                     await voiceWaitForPieces()
                     if heldDictationReceivedTranscript(nil, serial: serial) { return }
@@ -2976,12 +2976,19 @@ extension KeyboardViewModel {
     /// The marked words were committed after `start`. `marks`: the marked texts the host may still show, the last one
     /// being the words; `deletesLast`: without their last character.
     func voiceWordsWereCommitted(start: String, marks: [String], deletesLast: Bool) {
-        let now = CACurrentMediaTime()
-        hostShadow.reset(before: start, after: documentContextAfterInputProvider?())
-        var shown = 0
-        for mark in marks {
-            hostShadow.didReplace(last: shown, with: mark, at: now)
-            shown = mark.count
+        let now = CACurrentMediaTime(), after = documentContextAfterInputProvider?()
+        var shown = marks.first ?? ""
+        hostShadow.reset(before: start + shown, after: after)
+        for mark in marks.dropFirst() where mark != shown {
+            // Only what changed from one to the next: the shadow remembers a few hundred characters.
+            let same = zip(shown, mark).prefix { $0 == $1 }.count
+            let removed = shown.count - same, added = String(mark.dropFirst(same))
+            if max(removed, added.count) <= HostTextShadow.keepCharacters / 2 {
+                hostShadow.didReplace(last: removed, with: added, at: now)
+            } else {
+                hostShadow.reset(before: start + mark, after: after)
+            }
+            shown = mark
         }
         if deletesLast { hostShadow.didDeleteBackward(at: now) }
     }
@@ -3040,6 +3047,9 @@ extension KeyboardViewModel {
         let removed = before.count - prefix - suffix
         let inserted = String(after[prefix..<(after.count - suffix)])
         let kept = String(before.suffix(suffix)) + typed
+        // The shadow alone isn't enough: an app that sent the message on return shows the next one, which looks like a text cut
+        // short at the line break. The app itself must show everything that changes and what follows it.
+        guard HostTextShadow.host(host, endsWith: tail, showing: removed + kept.count + (prefix > 0 ? 1 : 0)) else { return .never }
         let distance = kept.utf16.count
         lastInternalMutationTime = CACurrentMediaTime()
         if distance > 0 { adjustTextPositionHandler?(-distance) }
@@ -3349,6 +3359,13 @@ struct HostTextShadow {
         case "’": return "'"
         default: return c
         }
+    }
+
+    /// Whether the host's own text ends with `text`, or with at least its last `count` characters when it shows less.
+    static func host(_ host: String, endsWith text: String, showing count: Int) -> Bool {
+        let expected = Array(text), shown = Array(host.suffix(expected.count))
+        guard shown.count >= count else { return false }
+        return zip(shown.reversed(), expected.reversed()).allSatisfy { normalized($0) == normalized($1) }
     }
 
     private static func sameStart(_ a: [Character], _ b: [Character]) -> Bool {

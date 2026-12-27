@@ -255,10 +255,14 @@ struct VoiceTypingState {
     var finalPieceWasShown = false
     /// The caption when `finalPiece` began.
     var finalCaption = ""
-    /// Words heard after the cursor was moved away from the live ones, for the next piece.
-    var carry = ""
-    /// Bumped by ✕ and by the keyboard going away: final texts still on their way are dropped, their words stay.
-    var generation: UInt64 = 0
+    /// Words of ended pieces that aren't in the field and go on with the next piece, in the order they were said.
+    var carried: [VoiceCarriedWords] = []
+    var carry: String { carried.text }
+    /// Ended pieces whose final text is still to come. One that is taken out here changes nothing any more.
+    var pending: [VoicePendingPiece] = []
+    var lastNumber = 0
+    /// Bumped by ✕, an error and the keyboard going away: a "stop" said before that ends no later dictation.
+    var session = 0
     /// The last piece's finish, which waits for the ones before it.
     var work: Task<Void, Never>?
     var resumeTimer: Timer?
@@ -276,8 +280,27 @@ struct VoiceTypingState {
     static let markSettles: CFTimeInterval = 0.2
 }
 
+/// Words said in piece `number` that go on with the next one.
+struct VoiceCarriedWords {
+    let number: Int
+    let text: String
+}
+
+extension Array where Element == VoiceCarriedWords {
+    var text: String { map(\.text).joined(separator: " ") }
+
+    /// Pieces can finish after later words were carried: the order stays the one they were said in.
+    mutating func add(_ text: String, from number: Int) {
+        guard !text.isEmpty else { return }
+        insert(VoiceCarriedWords(number: number, text: text), at: firstIndex { $0.number > number } ?? endIndex)
+    }
+}
+
 /// A piece of a dictation that has ended, on its way to its final text.
 struct VoiceEndedPiece {
+    /// Counts up, so pieces can be told apart and put in order.
+    var number = 0
+    var session = 0
     /// Its place in the trail. Nil: its words stay as they are, whatever comes.
     var id: Int?
     /// Its words in the field ("": none, so its final text must still go in somewhere).
@@ -290,6 +313,13 @@ struct VoiceEndedPiece {
     /// ✓ ended it, rather than typing.
     var endsDictation = false
     var document: UUID?
+    /// Said in a password, code or card field.
+    var isPrivate = false
+}
+
+struct VoicePendingPiece {
+    let piece: VoiceEndedPiece
+    let transcript: Task<String, Never>
 }
 
 /// A piece's finished text, before it is spaced and cased for its place.
@@ -332,9 +362,14 @@ extension KeyboardViewModel {
     /// Every edit by hand calls this before it reads the text or changes it (the proxy calls do too, as a safety net).
     /// Live words in the field are committed first. Returns true when that already did the edit: a delete takes the last
     /// character off the marked words instead, because UIKit can lose the first `deleteBackward` after marked text goes.
+    /// `typing`: the character about to be typed, where it is known.
     @discardableResult
-    func voiceHandEditBegins(_ edit: VoiceHandEdit) -> Bool {
-        guard voice.typing.ownEdits == 0, isDictationActive else { return false }
+    func voiceHandEditBegins(_ edit: VoiceHandEdit, typing text: String? = nil) -> Bool {
+        guard voice.typing.ownEdits == 0 else { return false }
+        guard isDictationActive else {
+            voice.typing.lastHandEditAt = voice.now() // a piece ✕ left to finish may still have words to add
+            return false
+        }
         if voice.typing.isRewriting {
             // The model's answer was for the text as it was: it would now delete what is being typed.
             voice.typing.isRewriting = false
@@ -351,10 +386,11 @@ extension KeyboardViewModel {
         let sinceLast = voice.now() - voice.typing.lastHandEditAt
         voice.typing.lastHandEditAt = voice.now()
         defer { if state == .recording { voiceScheduleHeldWords(after: VoiceTypingState.typingPause + 0.05) } }
-        return state == .recording ? voiceHandEditWhileRecording(edit, sinceLast: sinceLast) : voiceHandEditWhileFinishing(edit)
+        return state == .recording ? voiceHandEditWhileRecording(edit, typing: text, sinceLast: sinceLast)
+            : voiceHandEditWhileFinishing(edit)
     }
 
-    private func voiceHandEditWhileRecording(_ edit: VoiceHandEdit, sinceLast: CFTimeInterval) -> Bool {
+    private func voiceHandEditWhileRecording(_ edit: VoiceHandEdit, typing text: String?, sinceLast: CFTimeInterval) -> Bool {
         if voiceWordsAreMarked, let live = voice.live {
             if voiceCursorLeftWords {
                 voiceGoOnAfterLeaving(live)
@@ -382,8 +418,19 @@ extension KeyboardViewModel {
             voiceOwnEdits { proxyInsert(words) }
             voice.ledger.record(.dictation, removed: "", added: words, contextAfter: context + words)
         }
-        voiceStartNextPiece(after: voice.typing.trail.add(words, context: context), shown: words)
+        let id = voice.typing.trail.add(words, context: context)
+        if Self.voiceNeedsSpace(between: words, and: text) {
+            // Nobody saw these words in the field, so nobody chose to type right against them.
+            voiceOwnEdits { proxyInsert(" ") }
+            voice.typing.trail.didInsert(" ")
+        }
+        voiceStartNextPiece(after: id, shown: words)
         return false
+    }
+
+    private static func voiceNeedsSpace(between words: String, and typed: String?) -> Bool {
+        guard let last = words.last, !last.isWhitespace, let next = typed?.first else { return false }
+        return next.isLetter || next.isNumber
     }
 
     /// After ✓, while the final text is on its way.
@@ -427,12 +474,16 @@ extension KeyboardViewModel {
 
     /// The words so far are a piece of their own: the recognizer starts over, and everything that belongs to one piece
     /// (caption, command spotter, recording, ✕'s Undo) with it. `id` nil: the piece keeps its words whatever comes.
-    private func voiceStartNextPiece(after id: Int?, shown: String) {
-        let piece = VoiceEndedPiece(id: id, shown: shown, caption: voiceWithCarry(partialText), carry: voice.typing.carry,
-                                    document: voice.documentIdentifier?())
+    /// Returns its number.
+    @discardableResult
+    private func voiceStartNextPiece(after id: Int?, shown: String) -> Int {
+        var piece = voiceNewEndedPiece(id)
+        piece.shown = shown
+        piece.caption = voiceWithCarry(partialText)
+        piece.carry = voice.typing.carry
         voice.typing.endedPiece = true
         voice.typing.liveNeedsContext = true
-        voice.typing.carry = ""
+        voice.typing.carried = []
         if voice.live?.failed == false { voice.live = LiveFieldText(startContext: "") }
         voice.liveCommand = nil
         if voice.spotter != nil { voice.spotter = LiveCommandSpotter(startedAt: voice.now()) }
@@ -440,9 +491,16 @@ extension KeyboardViewModel {
         dictationPieceDidEnd()
         guard let transcript = webViewEngine.splitDictation() else {
             if let id { voice.typing.trail.settle(id) }
-            return
+            return piece.number
         }
         voiceFinishPiece(piece, transcript: transcript, processor: voiceTakePostProcessor(preparingNext: true))
+        return piece.number
+    }
+
+    private func voiceNewEndedPiece(_ id: Int?) -> VoiceEndedPiece {
+        voice.typing.lastNumber += 1
+        return VoiceEndedPiece(number: voice.typing.lastNumber, session: voice.typing.session, id: id,
+                               document: voice.documentIdentifier?(), isPrivate: isPrivacyMode)
     }
 
     // MARK: Showing the next words
@@ -493,7 +551,7 @@ extension KeyboardViewModel {
     /// The finished transcript with the words carried over in front.
     func voiceTakeCarry(before transcript: String) -> String {
         guard !voice.typing.carry.isEmpty else { return transcript }
-        defer { voice.typing.carry = "" }
+        defer { voice.typing.carried = [] }
         return voiceWithCarry(transcript)
     }
 
@@ -525,8 +583,8 @@ extension KeyboardViewModel {
     private func voiceGoOnAfterLeaving(_ live: LiveFieldText) {
         let rest = live.wordsNotMarked(in: voiceWithCarry(partialText))
         voiceLeaveWords(live)
-        voiceStartNextPiece(after: nil, shown: live.marked)
-        voice.typing.carry = rest
+        let number = voiceStartNextPiece(after: nil, shown: live.marked)
+        voice.typing.carried.add(rest, from: number)
         voice.typing.lastHandEditAt = voice.now()
         voiceScheduleHeldWords(after: VoiceTypingState.typingPause + 0.05)
     }
@@ -547,16 +605,21 @@ extension KeyboardViewModel {
     private func voiceFinishPiece(_ piece: VoiceEndedPiece, transcript: Task<String, Never>, processor: DictationPostProcessor?,
                                   then done: (@MainActor () -> Void)? = nil) {
         let earlier = voice.typing.work
-        let generation = voice.typing.generation
+        voice.typing.pending.append(VoicePendingPiece(piece: piece, transcript: transcript))
         voice.typing.work = Task { @MainActor [weak self] in
             let heard = await transcript.value
             await earlier?.value
-            guard let self, self.voice.typing.generation == generation else { return }
+            guard let self, self.voiceIsPending(piece) else { return }
             await self.voiceSettlePiece(piece, heard: heard, processor: processor)
-            guard self.voice.typing.generation == generation else { return }
+            guard self.voiceIsPending(piece) else { return }
+            self.voice.typing.pending.removeAll { $0.piece.number == piece.number }
             done?()
             self.voiceShowHeldWords()
         }
+    }
+
+    private func voiceIsPending(_ piece: VoiceEndedPiece) -> Bool {
+        voice.typing.pending.contains { $0.piece.number == piece.number }
     }
 
     /// ✓ waits for the pieces before the last one, so the final texts go in one after the other.
@@ -565,33 +628,34 @@ extension KeyboardViewModel {
     }
 
     private func voiceSettlePiece(_ piece: VoiceEndedPiece, heard: String, processor: DictationPostProcessor?) async {
-        let generation = voice.typing.generation
-        var body = DictationTextFormatter.applySpokenCommands(heard.trimmingCharacters(in: .whitespacesAndNewlines))
-        if !piece.carry.isEmpty { body = body.isEmpty ? piece.carry : piece.carry + " " + body }
-        var stops = false
-        if AppGroupConfig.voiceCommandsEnabled {
-            // Commands are taken out, and never act on the field: what they were about is no longer before the cursor.
-            let batches = VoiceCommandParser.batches(body, liveCommand: piece.liveCommand)
-            body = batches.map(\.text).filter { !$0.isEmpty }.joined(separator: " ")
-            stops = batches.last?.after.last == .stop
-        }
+        let (body, stops) = Self.voiceWords(of: piece, heard: heard)
         // Words that can't be replaced any more need no cleanup; ones that never got into the field still do.
         if let id = piece.id {
             if !body.isEmpty, voice.typing.trail.piece(id)?.isPending == true || piece.shown.isEmpty {
                 var finished = await voiceFinalPiece(body, processor: processor)
-                guard voice.typing.generation == generation else { return }
+                guard voiceIsPending(piece) else { return }
                 finished.endsDictation = piece.endsDictation
                 await voicePlace(piece, id: id, finished, heard: body)
-                guard voice.typing.generation == generation else { return }
+                guard voiceIsPending(piece) else { return }
             } else {
                 voiceKeepLiveWords(piece, heard: body)
             }
         } else {
             voiceAddLateWords(DictationTrail.wordsAfter(piece.caption, in: body), of: piece)
         }
-        guard stops else { return }
+        guard stops, piece.session == voice.typing.session else { return }
         voice.openMicContinues = false
         if state == .recording { confirmDictation() }
+    }
+
+    /// What was said in a piece, without its commands: they never act on the field, because what they were about is no longer
+    /// before the cursor. `stops`: the last one was "stop".
+    private static func voiceWords(of piece: VoiceEndedPiece, heard: String) -> (text: String, stops: Bool) {
+        var body = DictationTextFormatter.applySpokenCommands(heard.trimmingCharacters(in: .whitespacesAndNewlines))
+        if !piece.carry.isEmpty { body = body.isEmpty ? piece.carry : piece.carry + " " + body }
+        guard AppGroupConfig.voiceCommandsEnabled else { return (body, false) }
+        let batches = VoiceCommandParser.batches(body, liveCommand: piece.liveCommand)
+        return (batches.map(\.text).filter { !$0.isEmpty }.joined(separator: " "), batches.last?.after.last == .stop)
     }
 
     /// Formatting, My Words and the cleanup for one piece: the same steps as `finishDictation`, without its states.
@@ -621,13 +685,12 @@ extension KeyboardViewModel {
     /// Puts a piece's final text in its place, trying again while the app or a finger is in the way.
     /// `heard`: the piece as it was said, for the words it has more than the live ones.
     private func voicePlace(_ piece: VoiceEndedPiece, id: Int, _ final: VoiceFinalPiece, heard: String) async {
-        let generation = voice.typing.generation
         for _ in 0..<VoiceTypingState.placeAttempts {
             let placement = voiceTryPlace(id, final)
             if placement == .placed { return }
             if placement == .never { break }
             try? await Task.sleep(nanoseconds: UInt64(VoiceTypingState.retryDelay * 1_000_000_000))
-            guard voice.typing.generation == generation else { return }
+            guard voiceIsPending(piece) else { return }
         }
         voiceCouldNotPlace(piece, id: id, final, heard: heard)
     }
@@ -641,8 +704,10 @@ extension KeyboardViewModel {
         let after = voice.typing.trail.textAfter(id)
         let composed = Self.composeDictationInsertion(words.finalSpelling(final.text), framing: final.framing,
                                                       context: piece.context, capitalizes: final.capitalizes)
-        let text = DictationTrail.fitting(composed, live: piece.text, before: after, endsDictation: final.endsDictation)
+        var text = DictationTrail.fitting(composed, live: piece.text, before: after, endsDictation: final.endsDictation)
         guard !text.isEmpty else { return .never }
+        // Typed before these words were in the field: "Hello there" and "ok" are two words.
+        if piece.text.isEmpty, Self.voiceNeedsSpace(between: text, and: after) { text += " " }
         if text != piece.text {
             let placement = voiceReplaceBehindCursor(piece.text, with: text, before: after)
             guard placement == .placed else { return placement }
@@ -682,20 +747,27 @@ extension KeyboardViewModel {
         voiceAddLate(VoiceFinalPiece(text: words, endsDictation: piece.endsDictation), of: piece)
     }
 
-    /// Words of a piece that aren't in the field: with the next words while the dictation goes on, else at the cursor. When
-    /// the field they were said for is gone, they are kept for Paste Dictation.
+    /// Words of a piece that aren't in the field: with the next words while the dictation goes on, else at the cursor once
+    /// nothing is being typed there. When the field they were said for is gone, they are kept for Paste Dictation.
     private func voiceAddLate(_ late: VoiceFinalPiece, of piece: VoiceEndedPiece) {
         if state == .recording || state == .transcribing || voiceWordsAreMarked {
-            // After a tap, `carry` starts with this recognizer's own caption; else it is from after the piece.
-            let parts = piece.id == nil ? [voice.typing.carry, late.text] : [late.text, voice.typing.carry]
-            voice.typing.carry = parts.filter { !$0.isEmpty }.joined(separator: " ")
+            voice.typing.carried.add(late.text, from: piece.number)
             if state == .recording, voiceWordsAreMarked { voiceUpdateLiveText(partialText) }
             return
         }
-        guard canReadHost(), voice.documentIdentifier?() == piece.document else {
+        guard canReadHost(), voice.documentIdentifier?() == piece.document, !isPrivacyMode || piece.isPrivate else {
             guard mayHoldDictation else { return }
             HeldDictationStore.hold(HeldDictation(id: UUID(), source: .interruptedKeyboard, text: late.text,
                                                   duration: nil, createdAt: dictationNow()))
+            return
+        }
+        // The dictation is over (✕): never into a word being typed, or over a selection.
+        if !isDictationActive, voice.now() - voice.typing.lastHandEditAt < VoiceTypingState.typingPause || isTrackpadActive
+            || isDeleteKeyDown || textSelection != nil || !(voice.selectedText?() ?? "").isEmpty {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                self?.voiceAddLate(late, of: piece)
+            }
             return
         }
         voiceInsertAtCursor(late)
@@ -740,9 +812,11 @@ extension KeyboardViewModel {
 
     private func voiceFinalEndedPiece(_ id: Int) -> VoiceEndedPiece {
         let text = voice.typing.trail.piece(id)?.text ?? ""
-        let shown = text.isEmpty ? voice.typing.finalCaption : text
-        return VoiceEndedPiece(id: id, shown: voice.typing.finalPieceWasShown ? shown : "",
-                               caption: voice.typing.finalCaption, endsDictation: true, document: voice.documentIdentifier?())
+        var piece = voiceNewEndedPiece(id)
+        if voice.typing.finalPieceWasShown { piece.shown = text.isEmpty ? voice.typing.finalCaption : text }
+        piece.caption = voice.typing.finalCaption
+        piece.endsDictation = true
+        return piece
     }
 
     /// `finishDictation`, when the cursor was moved away from the live words and nothing had noticed yet: they stay where
@@ -762,7 +836,7 @@ extension KeyboardViewModel {
             voice.live = nil
             // Said after the words that stayed: they go where the cursor is.
             let rest = DictationTrail.wordsAfter(live.markedCaption, in: heldRecovery.transcriptInFlight ?? text)
-            if !rest.isEmpty { voiceInsertAtCursor(VoiceFinalPiece(text: rest, endsDictation: true)) }
+            if !rest.isEmpty, !isPrivacyMode { voiceInsertAtCursor(VoiceFinalPiece(text: rest, endsDictation: true)) }
             return true
         }
         guard let id = voice.typing.finalPiece else { return false }
@@ -779,11 +853,12 @@ extension KeyboardViewModel {
             return true
         case .later:
             let earlier = voice.typing.work
-            let generation = voice.typing.generation
+            voice.typing.pending.append(VoicePendingPiece(piece: piece, transcript: Task { heard }))
             voice.typing.work = Task { @MainActor [weak self] in
                 await earlier?.value
-                guard let self, self.voice.typing.generation == generation else { return }
+                guard let self, self.voiceIsPending(piece) else { return }
                 await self.voicePlace(piece, id: id, final, heard: heard)
+                self.voice.typing.pending.removeAll { $0.piece.number == piece.number }
                 self.voiceShowHeldWords()
             }
             return true
@@ -795,9 +870,9 @@ extension KeyboardViewModel {
     func voiceTypingWillStartDictation() {
         voice.typing.endedPiece = false
         voice.typing.finalPiece = nil
-        voice.typing.carry = ""
+        voice.typing.carried = []
         voice.typing.isRewriting = false
-        // Open mic can start again while a piece of the last dictation still waits for its place.
+        // A piece of the last dictation can still wait for its place (open mic, or ✕ and the microphone again).
         voice.typing.liveNeedsContext = voice.typing.trail.hasPending
         if !voice.typing.trail.hasPending { voice.typing.lastHandEditAt = -.greatestFiniteMagnitude }
     }
@@ -806,21 +881,71 @@ extension KeyboardViewModel {
         voice.typing.resumeTimer?.invalidate()
         voice.typing.resumeTimer = nil
         voice.typing.endedPiece = false
+        // No text comes for it any more, and a piece left waiting would keep the next dictation's words out of the field.
+        if let id = voice.typing.finalPiece { voice.typing.trail.settle(id) }
         voice.typing.finalPiece = nil
-        voice.typing.carry = ""
+        voice.typing.carried = []
         voice.typing.isRewriting = false
         voice.typing.liveNeedsContext = false
     }
 
-    /// ✕, an error or the keyboard going away: the words in the field stay as they are.
-    func voiceDropPieces() {
-        voice.typing.generation &+= 1
-        voice.typing.trail.settleAll()
-        voice.typing.work = nil
+    /// ✕ or an error: what was said since the last edit goes. After ✓ and typing, the words in the field stay as they are.
+    /// The pieces typing ended before are no part of it: they still get their final text.
+    func voiceCancelsTypedDictation() {
+        voice.typing.session += 1
+        if let id = voice.typing.finalPiece { voice.typing.pending.removeAll { $0.piece.id == id } }
         voiceTypingDidEndDictation()
     }
 
-    /// The keyboard is going away: whether everything heard is in the field already, so nothing is held for Paste.
+    // MARK: The keyboard goes away
+
+    /// Takes the pieces typing ended off their way into the field: their live words stay. The one after ✓ (`finalPiece`) is
+    /// left to the caller.
+    func voiceTakePendingPieces() -> [VoicePendingPiece] {
+        let final = voice.typing.finalPiece
+        let pieces = voice.typing.pending.filter { final == nil || $0.piece.id != final }
+        voice.typing.pending = []
+        voice.typing.work = nil
+        voice.typing.trail.settleAll()
+        return pieces
+    }
+
+    /// The piece after ✓, when typing left its words in the field and only what it has more than them is wanted.
+    /// `transcriptIsComing`: it will come without the carried words.
+    func voiceShownFinalPiece(transcriptIsComing: Bool) -> VoiceEndedPiece? {
+        guard let id = voice.typing.finalPiece, voice.typing.finalPieceWasShown else { return nil }
+        var piece = voiceFinalEndedPiece(id)
+        if transcriptIsComing { piece.carry = voice.typing.carry }
+        return piece
+    }
+
+    /// The words of `pieces` that never got into the field, once their recognizers have finished, in the order they were
+    /// said and with the `carried` ones among them.
+    static func voiceLateWords(of pieces: [VoicePendingPiece], with carried: [VoiceCarriedWords] = []) async -> String {
+        var carried = carried
+        for pending in pieces {
+            let heard = await pending.transcript.value
+            let piece = pending.piece
+            let body = voiceWords(of: piece, heard: heard).text
+            let late = piece.id != nil && piece.shown.isEmpty ? body : DictationTrail.wordsAfter(piece.caption, in: body)
+            if late.contains(where: { $0.isLetter || $0.isNumber }) { carried.add(late, from: piece.number) }
+        }
+        return carried.text
+    }
+
+    /// Keeps those words for Paste Dictation, unless something newer is kept by then. The caller checks `mayHoldDictation`.
+    func voiceHoldLateWords(of pieces: [VoicePendingPiece], stoppedAt: Date) {
+        guard !pieces.isEmpty else { return }
+        Task { @MainActor in
+            let text = await Self.voiceLateWords(of: pieces)
+            guard !text.isEmpty else { return }
+            if let newer = HeldDictationStore.current(), newer.createdAt > stoppedAt { return }
+            HeldDictationStore.hold(HeldDictation(source: .interruptedKeyboard, text: text, createdAt: stoppedAt))
+            AppGroupConfig.appendLog("HeldDictation", "Held the last words of a piece typing ended (\(text.count) chars)")
+        }
+    }
+
+    /// Whether everything the caption showed is in the field already, so the dictation itself isn't held for Paste.
     var voiceEverythingIsInTheField: Bool {
         guard voice.typing.endedPiece else { return false }
         if voice.typing.finalPiece != nil { return voice.typing.finalPieceWasShown }

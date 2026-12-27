@@ -320,11 +320,8 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     private var earlierPiece: Task<String, Never>?
     /// Recording: the microphone is open for a dictation.
     var isListening: Bool { isRecording }
-    /// Someone spoke since typing ended the last piece, and no recognizer has had the audio yet.
-    var hasUnheardSpeech: Bool {
-        guard let next = backend as? FollowOnSpeechBackend, next.current == nil else { return false }
-        return silenceWatch.heardSpeech
-    }
+    /// Someone spoke since typing ended the last piece, and no caption has shown it yet.
+    var hasUnheardSpeech: Bool { silenceWatch.heardSpeech && latestPartialText.isEmpty }
     /// Names and words to bias recognition toward (contacts, text replacements), set by the view model.
     var contextualStrings: [String] = []
     /// The recognizer the last dictation used, for logs.
@@ -1138,6 +1135,8 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         let parakeetAudio = self.parakeetAudio
         self.parakeetAudio = nil
         let latest = latestPartialText
+        let earlier = earlierPiece
+        earlierPiece = nil
         let backendName = lastBackendName
         AppGroupConfig.appendLog("WebViewMic", "Stopped capture mid-dictation" + (held.map { String(format: " (%.1f s kept)", $0.duration) } ?? ""))
         let text = Task { @MainActor [weak self] () -> String in
@@ -1151,7 +1150,10 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
             let parakeetPass: Task<String?, Never>? = parakeetAudio.map { audio in
                 let heard = audio.heardSeconds
                 let samples = audio.take()
-                return Task { @MainActor in await KeyboardParakeet.shared.transcribe(samples, heardSeconds: heard) }
+                return Task { @MainActor in
+                    _ = await earlier?.value // a piece typing ended may still be transcribing
+                    return await KeyboardParakeet.shared.transcribe(samples, heardSeconds: heard)
+                }
             }
             let recognized = await backend?.finish(timeout: 2) ?? ""
             let parakeetText = await parakeetPass?.value

@@ -61,7 +61,9 @@ the next caption was marked a second time at the new place.
 3. The piece's final text (Parakeet, formatting, My Words, the cleanup) replaces exactly its own words
    (`voiceReplaceBehindCursor`: back, delete, insert, forward, in one turn of the main loop), and only the characters that
    differ. `DictationTrail` knows what was typed after the piece. If the app's text doesn't end with the piece and that
-   typing (cursor moved, message sent, another field, a delete into the words), the live words stay.
+   typing (cursor moved, message sent, another field, a delete into the words), the live words stay. The app itself must show
+   everything that changes and all that follows: a message sent on return leaves an empty field, which looks like the old
+   text cut short at the line break.
 4. The next words show again once typing has paused for 1 s and no piece still waits for its final text. Until then only
    the bar shows them.
 
@@ -71,19 +73,24 @@ Details:
   `proxyAdjustPosition` call it too, as a net. The dictation's own edits run in `voiceOwnEdits`.
 - **A caption is always a little behind the speech.** When a piece keeps its live words, the words its recognizer heard
   after them (`DictationTrail.wordsAfter`) go on with the next words at the cursor, or into Paste Dictation when the field
-  is gone.
+  is gone. When the keyboard goes away, only those last words are held. Words carried over (`carried`) travel in front of
+  whatever is held, checkpointed or put back by Undo (`HeldDictation.leadingText`).
 - An end mark the live words didn't show is dropped when typing cut the sentence short ("Meet me at" + " Vercel"), unless a
   line break was typed next.
 - Voice commands in a piece ended by typing never act on the field, except "stop", which ends the dictation.
 - Nothing said yet: only the place of the first words is read again.
-- Words only the bar shows (live words off) go in as text before the typing.
+- Words only the bar shows (live words off) go in as text before the typing, with a space before a letter or digit.
 - Typing after ✓ (transcribing, cleaning up) commits the words the same way, and the final text takes their place. No Undo
   Cleanup is offered then.
-- ✕ drops what was said since the last edit; what is in the field stays. An empty rest ends quietly.
+- ✕ drops what was said since the last edit; what is in the field stays, and earlier pieces still get their final text.
+  An empty rest ends quietly.
 - A tap in the app's text: `selectionDidChange` / `textDidChange` look at the text around the cursor (twice, 50 ms apart,
   and only in an app that has shown the words where they belong). If the cursor left the words, they stay as they are and
   the dictation goes on at the cursor.
-- An app that respells the marked words (curly apostrophes, its own substitutions) hasn't moved its cursor; one that shows no
+- An app that leaves marked words out and suddenly shows them has committed them where they are, but only when it left them
+  out for over 1.5 s (`HostTextShadow.maxLagSeconds`) and shows the newest ones: else it is a slow app catching up.
+- An app that respells the marked words (curly apostrophes, its own substitutions) hasn't moved its cursor, as long as the text
+  after the cursor is the same and the words don't just stop early (a tap inside them); one that shows no
   text at all keeps its live words, and the next ones are spaced from what the keyboard knows it sent.
 - One history entry per piece; nothing is learned from typing between dictated words.
 - **`adjustTextPosition` must never run while words are marked.** Anything that nudges the cursor on its own has to check

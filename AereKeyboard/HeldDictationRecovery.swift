@@ -114,9 +114,20 @@ struct HeldDictationRecoveryState {
     /// A dictation held while its text was still being transcribed: the transcript, when it comes, goes to it.
     var pendingID: UUID?
     var pendingFallback: String?
+    /// Words said before that transcript's: the ones known, and (typing while dictating) all of them once earlier pieces
+    /// have finished.
+    var pendingLeading = ""
+    var pendingEarlier: Task<String, Never>?
+    /// The dictation's words are in the field, so only the last ones the transcript has more are held, after those of the
+    /// earlier `pendingPieces`.
+    var pendingFinalPiece: VoiceEndedPiece?
+    var pendingPieces: [VoicePendingPiece] = []
+    var pendingStoppedAt = Date.distantPast
     /// The transcript being finished (cleanup), kept if the keyboard is stopped meanwhile.
     var transcriptInFlight: String?
     var cancelRestore: DictationCancelRestore?
+    /// Carried words that ✕ took along (DictationTyping.swift): Undo puts them in front of its text.
+    var cancelLeading = ""
     var cancelGeneration = 0
     var cancelRestoreTimer: Timer?
     /// Bumped by every dictation start: a ✓ still finishing an earlier dictation never delivers into a later one.
@@ -245,17 +256,27 @@ extension KeyboardViewModel {
     func interruptDictationForDisappearance() {
         dropCancelRestore() // an Undo doesn't outlive the field
         guard state == .recording || state == .transcribing || state == .cleaningUp else { return }
-        // voice: words already in the field stay there (as typed text); nothing to paste back later.
+        let mayHold = mayHoldDictation
+        // voice: words of pieces typing ended that aren't in the field: carried over already, or still to come.
+        let carried = voice.typing.carried
+        let pieces = voiceTakePendingPieces()
+        // voice: words already in the field stay there (as typed text); nothing to paste back later but their last ones.
         if voiceKeepLiveTextOnDisappearance() {
+            if mayHold { holdLateWords(of: pieces) } else { cancelDictation(offeringUndo: false) }
+            return
+        }
+        guard mayHold else {
             cancelDictation(offeringUndo: false)
             return
         }
-        guard mayHoldDictation else {
-            cancelDictation(offeringUndo: false)
-            return
+        let leading = carried.text
+        let earlier: Task<String, Never>? = pieces.isEmpty ? nil : Task { @MainActor in
+            await Self.voiceLateWords(of: pieces, with: carried)
         }
+        let caption = partialText.trimmingCharacters(in: .whitespacesAndNewlines)
         let heard = voiceWithCarry(partialText)
-        let fallback = heard.isEmpty ? nil : heard
+        let fallback = caption.isEmpty ? nil : caption
+        let leadingText = leading.isEmpty ? nil : leading
         let id = heldRecovery.checkpointID ?? UUID()
         heldRecovery.checkpointID = nil
         InProgressRecording.clear(id: id) // held now, below
@@ -267,11 +288,11 @@ extension KeyboardViewModel {
             let interrupted = webViewEngine.interrupt(keepRecording: true)
             let recording = interrupted?.recording
             var held = false
-            if recording != nil || fallback != nil {
+            if recording != nil || !heard.isEmpty {
                 HeldDictationStore.hold(HeldDictation(id: id, source: .interruptedKeyboard, text: recording == nil ? heard : "",
                                                       audioFileName: recording?.fileName,
                                                       duration: recording?.duration ?? duration, createdAt: now,
-                                                      fallbackText: fallback))
+                                                      fallbackText: fallback, leadingText: leadingText))
                 held = true
             }
             AppGroupConfig.appendLog("HeldDictation", "Keyboard stopped mid-dictation: held "
@@ -281,8 +302,9 @@ extension KeyboardViewModel {
                 let item = (id: id, duration: recording?.duration ?? duration, createdAt: now)
                 Task { [weak self] in
                     let text = await task.value
-                    Self.finishHold(id: item.id, text: text, fallback: fallback, held: held, keepsRecordingIfEmpty: true,
-                                    newItem: HeldDictation(id: item.id, source: .interruptedKeyboard, text: text,
+                    let before = await earlier?.value ?? leading
+                    Self.finishHold(id: item.id, text: text, fallback: fallback, leading: before, held: held,
+                                    keepsRecordingIfEmpty: true, newItem: HeldDictation(id: item.id, source: .interruptedKeyboard, text: text,
                                                            duration: item.duration, createdAt: item.createdAt))
                     // Only refresh a chip already up (the keyboard came back meanwhile); otherwise its next
                     // appearance offers it.
@@ -293,13 +315,16 @@ extension KeyboardViewModel {
         case .transcribing:
             // ✓ was tapped: the engine is finishing. Hold the recording until its text comes (`heldDictationReceivedTranscript`).
             let recording = webViewEngine.takeRecording()
-            if recording != nil || fallback != nil {
+            if recording != nil || !heard.isEmpty {
                 HeldDictationStore.hold(HeldDictation(id: id, source: .interruptedKeyboard, text: recording == nil ? heard : "",
                                                       audioFileName: recording?.fileName,
                                                       duration: recording?.duration ?? duration, createdAt: now,
-                                                      fallbackText: fallback))
+                                                      fallbackText: fallback, leadingText: leadingText))
             }
             heldRecovery.pendingID = id
+            heldRecovery.pendingLeading = leading
+            heldRecovery.pendingEarlier = earlier
+            heldRecovery.pendingFinalPiece = nil
             heldRecovery.pendingSerial = heldRecovery.dictationSerial
             heldRecovery.pendingFallback = fallback
             _ = HeldDictationWork.begin(id)
@@ -311,6 +336,14 @@ extension KeyboardViewModel {
             if !text.isEmpty {
                 HeldDictationStore.hold(HeldDictation(id: id, source: .interruptedKeyboard, text: text,
                                                       duration: duration, createdAt: now))
+                if let earlier {
+                    Task { @MainActor in
+                        let before = await earlier.value
+                        if !before.isEmpty { HeldDictationStore.resolve(id: id, text: before + " " + text) }
+                    }
+                }
+            } else {
+                voiceHoldLateWords(of: pieces, stoppedAt: now)
             }
             AppGroupConfig.appendLog("HeldDictation", "Keyboard stopped during cleanup: held the transcript")
             webViewEngine.discardRecording()
@@ -320,14 +353,40 @@ extension KeyboardViewModel {
         }
     }
 
+    /// voice: the dictation's words are in the field. The recognizers may have heard more than was shown when typing ended a
+    /// piece: those last words are held once they are known, and nothing else.
+    private func holdLateWords(of pieces: [VoicePendingPiece]) {
+        let now = dictationNow()
+        if state == .transcribing, let last = voiceShownFinalPiece(transcriptIsComing: true) {
+            // ✓, then typing: the engine is finishing (`heldDictationReceivedTranscript`).
+            heldRecovery.pendingID = UUID()
+            heldRecovery.pendingSerial = heldRecovery.dictationSerial
+            heldRecovery.pendingFallback = nil
+            heldRecovery.pendingFinalPiece = last
+            heldRecovery.pendingPieces = pieces
+            heldRecovery.pendingStoppedAt = now
+            stopHeldWatch()
+            cancelDictation(offeringUndo: false, keepsEngine: true)
+            return
+        }
+        var pieces = pieces
+        if state == .cleaningUp, let text = heldRecovery.transcriptInFlight,
+           let last = voiceShownFinalPiece(transcriptIsComing: false) {
+            pieces.append(VoicePendingPiece(piece: last, transcript: Task { text }))
+        }
+        voiceHoldLateWords(of: pieces, stoppedAt: now)
+        cancelDictation(offeringUndo: false)
+    }
+
     /// The text of a dictation held before it was ready arrived (`text` empty: nothing was heard).
+    /// `leading`: words said before it, which go in front.
     /// `keepsRecordingIfEmpty`: a quick finish that heard nothing (the engines may have run out of time with the
     /// keyboard going away) leaves the recording for the next keyboard to transcribe with time to spare.
-    private static func finishHold(id: UUID, text: String, fallback: String?, held: Bool,
+    private static func finishHold(id: UUID, text: String, fallback: String?, leading: String = "", held: Bool,
                                    keepsRecordingIfEmpty: Bool = false, newItem: HeldDictation) {
         HeldDictationWork.end(id)
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let final = trimmed.isEmpty ? (fallback ?? "") : trimmed
+        let final = joined(leading, trimmed.isEmpty ? (fallback ?? "") : trimmed)
         guard held else {
             // Nothing was held (no audio, no caption yet): hold the text now, if any.
             if !final.isEmpty {
@@ -340,6 +399,7 @@ extension KeyboardViewModel {
         guard let current = HeldDictationStore.current(), current.id == id else { return } // a newer one took its place
         // The recording transcribed with time to spare beats the live caption.
         if trimmed.isEmpty, keepsRecordingIfEmpty, current.needsTranscription {
+            if !leading.isEmpty { HeldDictationStore.lead(id: id, with: leading) }
             AppGroupConfig.appendLog("HeldDictation", "Nothing finished yet: the recording waits for the next keyboard")
             return
         }
@@ -349,6 +409,10 @@ extension KeyboardViewModel {
             HeldDictationStore.resolve(id: id, text: final)
         }
         AppGroupConfig.appendLog("HeldDictation", "Finished a held dictation's text (\(final.count) chars)")
+    }
+
+    private static func joined(_ leading: String, _ text: String) -> String {
+        leading.isEmpty ? text : text.isEmpty ? leading : leading + " " + text
     }
 
     /// Writes the recording's header and the in-progress record (`InProgressRecording`), so a keyboard iOS freezes
@@ -361,8 +425,10 @@ extension KeyboardViewModel {
         let id = heldRecovery.checkpointID ?? UUID()
         heldRecovery.checkpointID = id
         let heard = partialText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let leading = voice.typing.carry
         InProgressRecording(id: id, fileName: recording.fileName, duration: recording.duration,
-                            fallbackText: heard.isEmpty ? nil : heard, at: dictationNow()).save()
+                            fallbackText: heard.isEmpty ? nil : heard, leadingText: leading.isEmpty ? nil : leading,
+                            at: dictationNow()).save()
     }
 
     /// The host is active again: a held dictation is offered if the bar is idle.
@@ -388,8 +454,30 @@ extension KeyboardViewModel {
             heldRecovery.pendingSerial = nil
             let fallback = heldRecovery.pendingFallback
             heldRecovery.pendingFallback = nil
-            Self.finishHold(id: id, text: transcript ?? "", fallback: fallback, held: true, keepsRecordingIfEmpty: true,
-                            newItem: HeldDictation(id: id, source: .interruptedKeyboard, text: transcript ?? ""))
+            if let last = heldRecovery.pendingFinalPiece {
+                let text = transcript ?? ""
+                let pieces = heldRecovery.pendingPieces + [VoicePendingPiece(piece: last, transcript: Task { text })]
+                heldRecovery.pendingFinalPiece = nil
+                heldRecovery.pendingPieces = []
+                if state != .recording { webViewEngine.discardRecording() }
+                voiceHoldLateWords(of: pieces, stoppedAt: heldRecovery.pendingStoppedAt)
+                return true
+            }
+            let leading = heldRecovery.pendingLeading, earlier = heldRecovery.pendingEarlier
+            heldRecovery.pendingLeading = ""
+            heldRecovery.pendingEarlier = nil
+            let item = HeldDictation(id: id, source: .interruptedKeyboard, text: transcript ?? "")
+            if let earlier {
+                Task { [weak self] in
+                    let before = await earlier.value
+                    Self.finishHold(id: id, text: item.text, fallback: fallback, leading: before, held: true,
+                                    keepsRecordingIfEmpty: true, newItem: item)
+                    if let self, self.heldChip?.id == id { self.offerInterruptedDictationIfAny() }
+                }
+            } else {
+                Self.finishHold(id: id, text: item.text, fallback: fallback, leading: leading, held: true,
+                                keepsRecordingIfEmpty: true, newItem: item)
+            }
             if state != .recording { webViewEngine.discardRecording() }
             if heldChip?.id == id { offerInterruptedDictationIfAny() }
             return true
@@ -441,7 +529,8 @@ extension KeyboardViewModel {
         // Already being finished in this process (the quick finish after the keyboard was stopped, or another view).
         guard !HeldDictationWork.isRunning(item.id) else { return }
         guard let url = HeldDictationStore.audioURL(of: item), FileManager.default.fileExists(atPath: url.path) else {
-            Self.finishHold(id: item.id, text: "", fallback: item.fallbackText, held: true, newItem: item)
+            Self.finishHold(id: item.id, text: "", fallback: item.fallbackText, leading: item.leadingText ?? "", held: true,
+                            newItem: item)
             offerInterruptedDictationIfAny()
             return
         }
@@ -451,7 +540,8 @@ extension KeyboardViewModel {
         let strings = webViewEngine.contextualStrings
         Task { [weak self] in
             let text = await transcribe(url, strings)
-            Self.finishHold(id: item.id, text: text, fallback: item.fallbackText, held: true, newItem: item)
+            Self.finishHold(id: item.id, text: text, fallback: item.fallbackText, leading: item.leadingText ?? "", held: true,
+                            newItem: item)
             self?.offerInterruptedDictationIfAny()
         }
     }
@@ -529,6 +619,9 @@ extension KeyboardViewModel {
             dropCancelRestore()
             return false
         }
+        // voice: typed after ✓. The words stay in the field, so Undo would write them twice.
+        if voice.typing.finalPiece != nil, voice.typing.finalPieceWasShown { return false }
+        heldRecovery.cancelLeading = state == .cleaningUp ? "" : voice.typing.carry // a known transcript has them already
         guard DictationCancelRestore.offersUndo(elapsed: elapsedDictationSeconds, isPrivate: !mayHoldDictation),
               let seconds = elapsedDictationSeconds else { return false }
         heldRecovery.cancelGeneration &+= 1
@@ -611,6 +704,8 @@ extension KeyboardViewModel {
 
     func cancelRestoreTextArrived(_ text: String, generation: Int?) {
         guard var restore = heldRecovery.cancelRestore, restore.generation == generation else { return }
+        let text = Self.joined(heldRecovery.cancelLeading, text)
+        heldRecovery.cancelLeading = ""
         if restore.restoreRequested {
             heldRecovery.cancelRestore = nil
             insertRestored(text)

@@ -390,13 +390,14 @@ struct LiveFieldText: Equatable {
     private var showedStart = false
     private var afterAgreed = false
     private var hadText = false
-    /// How many times in a row it left the marked words out.
-    private var omissions = 0
+    /// Since when it has left the marked words out, and for how long it had when last looked at.
+    private var omittedSince: CFTimeInterval?
+    private var omittedFor: CFTimeInterval = 0
 
     private static let recentLimit = 6
     private static let afterLength = 16
-    /// Leaving the words out this often is how the host is, not a lag.
-    private static let omitsAfter = 3
+    /// Leaving the words out for longer than this is how the host is, not a lag.
+    private static let omitsFor = HostTextShadow.maxLagSeconds
 
     init(startContext: String, startAfter: String? = nil, hostStart: String? = nil) {
         self.startContext = startContext
@@ -437,7 +438,7 @@ struct LiveFieldText: Equatable {
     /// (`cursorLeft`).
     enum HostCheck { case agrees, unsure, failed }
 
-    mutating func check(host: String?, after: String? = nil, hasText: Bool = false) -> HostCheck {
+    mutating func check(host: String?, after: String? = nil, hasText: Bool = false, now: CFTimeInterval = 0) -> HostCheck {
         guard !failed else { return .failed }
         guard let host else { return .agrees }
         guard !marked.isEmpty else {
@@ -448,13 +449,20 @@ struct LiveFieldText: Equatable {
         if showsWords || showsStart(host) {
             mismatches = 0
             everAgreed = true
-            omissions = showsWords ? 0 : omissions + 1
+            if showsWords {
+                omittedSince = nil
+                omittedFor = 0
+            } else {
+                let since = omittedSince ?? now
+                omittedSince = since
+                omittedFor = now - since
+            }
             if hasText { hadText = true }
             if let after, let startAfter, String(after.prefix(Self.afterLength)) == startAfter { afterAgreed = true }
             return .agrees
         }
         mismatches += 1
-        if mismatches >= 2, !everAgreed || rewritesWords(host) { failed = true }
+        if mismatches >= 2, !everAgreed || (hasSameTextAfter(after) && rewritesWords(host)) { failed = true }
         return failed ? .failed : .unsure
     }
 
@@ -465,14 +473,23 @@ struct LiveFieldText: Equatable {
         guard !failed, !marked.isEmpty, let host else { return false }
         let showsWords = showsMarkedWords(host)
         guard showsWords || showsStart(host) else {
-            if rewritesWords(host) { return false }
-            // Never seen with these words up: only when the text they went after isn't there at all.
-            return everAgreed || (showedStart && !Self.normalized(host).contains(hostStart.suffix(24)))
+            let sameAfter = hasSameTextAfter(after)
+            if sameAfter, rewritesWords(host) || (after != nil && startAfter != nil && isBehind(host)) { return false }
+            // Never seen with these words up: only when the text around them is another.
+            return everAgreed || (showedStart && (!sameAfter || !Self.normalized(host).contains(hostStart.suffix(24))))
         }
         guard everAgreed else { return false }
         if afterAgreed, let after, let startAfter, String(after.prefix(Self.afterLength)) != startAfter { return true }
         if hadText, !hasText { return true }
-        return showsWords && omissions >= Self.omitsAfter
+        // It left the words out all along and now shows the newest ones: it has committed them, right where the cursor is.
+        // A slow app that catches up has been behind for less, and may show older ones.
+        return omittedFor > Self.omitsFor
+            && VoiceTextEdits.contextEnds(Self.normalized(host), with: hostStart + Self.normalized(marked))
+    }
+
+    /// The text after the cursor is still the one from before the dictation (none and nil are the same: hosts say either).
+    private func hasSameTextAfter(_ after: String?) -> Bool {
+        Self.normalized(String((after ?? "").prefix(Self.afterLength))) == Self.normalized(startAfter ?? "")
     }
 
     /// The text from before the dictation, then marked words.
@@ -486,16 +503,33 @@ struct LiveFieldText: Equatable {
         hostStart.isEmpty ? host.isEmpty : VoiceTextEdits.contextEnds(Self.normalized(host), with: hostStart)
     }
 
-    /// The text from before the dictation, then something as long as the marked words but spelled otherwise: the host
-    /// rewrites them (its own substitutions), and its cursor hasn't moved.
-    private func rewritesWords(_ host: String) -> Bool {
+    /// What the host shows after the text from before the dictation; nil when that isn't there.
+    private func textAfterStart(_ host: String) -> String? {
         let host = Self.normalized(host)
-        var length = host.count
-        if !hostStart.isEmpty {
-            guard let start = host.range(of: hostStart.suffix(24), options: .backwards) else { return false }
-            length = host.distance(from: start.upperBound, to: host.endIndex)
-        }
-        return length > 0 && abs(length - marked.count) <= 2
+        guard !hostStart.isEmpty else { return host }
+        guard let start = host.range(of: hostStart.suffix(24), options: .backwards) else { return nil }
+        return String(host[start.upperBound...])
+    }
+
+    /// The marked words, but spelled a little otherwise: the host rewrites them (its own substitutions). Words that only stop
+    /// early are no respelling: that is a cursor inside them. Ask only when the text after the cursor hasn't changed.
+    private func rewritesWords(_ host: String) -> Bool {
+        guard let text = textAfterStart(host) else { return false }
+        func letters(_ text: String) -> [Character] { Array(text.lowercased()).filter { $0.isLetter || $0.isNumber } }
+        let shown = letters(text), words = letters(marked)
+        guard !shown.isEmpty else { return false }
+        if shown == words { return true }
+        guard !words.starts(with: shown) else { return false }
+        let start = zip(shown, words).prefix { $0 == $1 }.count
+        let end = zip(shown.dropFirst(start).reversed(), words.dropFirst(start).reversed()).prefix { $0 == $1 }.count
+        let longest = max(shown.count, words.count), different = longest - start - end
+        return different <= 3 && different * 2 <= longest
+    }
+
+    /// Only the start of the marked words: a host still catching up, when the text after the cursor is the same.
+    private func isBehind(_ host: String) -> Bool {
+        guard let text = textAfterStart(host), !text.isEmpty else { return false }
+        return Self.normalized(marked).hasPrefix(text)
     }
 
     /// Hosts may show a no-break space for a space and a curly apostrophe for a straight one.
@@ -834,7 +868,7 @@ extension KeyboardViewModel {
     /// ✕, an error, or the keyboard going away: nothing more is inserted; the marked words go.
     func voiceDidCancel() {
         voiceStopSpotting()
-        voiceDropPieces()
+        voiceCancelsTypedDictation()
         voice.editGeneration &+= 1
         voice.openMic = false
         voice.openMicContinues = false
@@ -892,7 +926,8 @@ extension KeyboardViewModel {
         // Diagnostics: skip the host check, to see what a host does with marked text.
         if AppGroupConfig.defaults.bool(forKey: "diagnostics.liveTextSkipHostCheck") { host = nil }
         #endif
-        switch live.check(host: host, after: documentContextAfterInputProvider?(), hasText: hasTextProvider?() ?? false) {
+        switch live.check(host: host, after: documentContextAfterInputProvider?(), hasText: hasTextProvider?() ?? false,
+                          now: voice.now()) {
         case .agrees:
             break
         case .unsure:
