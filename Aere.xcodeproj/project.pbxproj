@@ -46,6 +46,9 @@
 		E1A000000000000000000102 /* SpokenFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000001 /* SpokenFormatting.swift */; };
 		E1A000000000000000000103 /* VoiceDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000002 /* VoiceDictation.swift */; };
 		E1A000000000000000000104 /* VoiceDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000002 /* VoiceDictation.swift */; };
+		E1A000000000000000000111 /* DictationTyping.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000011 /* DictationTyping.swift */; };
+		E1A000000000000000000112 /* DictationTyping.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000011 /* DictationTyping.swift */; };
+		E1A000000000000000000113 /* DictationTypingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000012 /* DictationTypingTests.swift */; };
 		E1A000000000000000000105 /* VoiceSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000003 /* VoiceSettings.swift */; };
 		E1A000000000000000000106 /* VoiceSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000003 /* VoiceSettings.swift */; };
 		E1A000000000000000000107 /* VoiceSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A000000000000000000003 /* VoiceSettings.swift */; };
@@ -498,6 +501,8 @@
 		E2A00000000000000000000F /* MyWordsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyWordsUITests.swift; sourceTree = "<group>"; };
 		E1A000000000000000000001 /* SpokenFormatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpokenFormatting.swift; sourceTree = "<group>"; };
 		E1A000000000000000000002 /* VoiceDictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDictation.swift; sourceTree = "<group>"; };
+		E1A000000000000000000011 /* DictationTyping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationTyping.swift; sourceTree = "<group>"; };
+		E1A000000000000000000012 /* DictationTypingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationTypingTests.swift; sourceTree = "<group>"; };
 		E1A000000000000000000003 /* VoiceSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSettings.swift; sourceTree = "<group>"; };
 		E1A000000000000000000004 /* VoiceSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSettingsSection.swift; sourceTree = "<group>"; };
 		E1A000000000000000000005 /* VoiceDictationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDictationTests.swift; sourceTree = "<group>"; };
@@ -895,6 +900,7 @@
 				D7A500030000000000000003 /* DictationTextFormatter.swift */,
 				5B5E00000000000000000001 /* SpokenSymbols.swift */,
 				E1A000000000000000000002 /* VoiceDictation.swift */,
+				E1A000000000000000000011 /* DictationTyping.swift */,
 				E1A000000000000000000001 /* SpokenFormatting.swift */,
 				D7A500070000000000000007 /* KeyboardSignpost.swift */,
 				D7A500080000000000000008 /* FieldContext.swift */,
@@ -996,6 +1002,7 @@
 				D7A500050000000000000005 /* PerformanceBenchmarks.swift */,
 				5B5E00000000000000000002 /* SpokenSymbolsTests.swift */,
 				E1A000000000000000000005 /* VoiceDictationTests.swift */,
+				E1A000000000000000000012 /* DictationTypingTests.swift */,
 				D7A500090000000000000009 /* FieldPrivacyTests.swift */,
 				D7A500150000000000000009 /* KeyboardBarFeaturesTests.swift */,
 				D7A500160000000000000009 /* TrackpadVerticalTests.swift */,
@@ -1495,6 +1502,7 @@
 				E2A000000000000000000003 /* DictationWords.swift in Sources */,
 				E1A000000000000000000106 /* VoiceSettings.swift in Sources */,
 				E1A000000000000000000103 /* VoiceDictation.swift in Sources */,
+				E1A000000000000000000111 /* DictationTyping.swift in Sources */,
 				E1A000000000000000000101 /* SpokenFormatting.swift in Sources */,
 				9A7E00000000000000000B02 /* ParakeetSpeechModel.swift in Sources */,
 				9A7E00000000000000000B04 /* KeyboardParakeet.swift in Sources */,
@@ -1618,8 +1626,10 @@
 				E2A000000000000000000007 /* DictationVocabulary.swift in Sources */,
 				E2A000000000000000000004 /* DictationWords.swift in Sources */,
 				E1A000000000000000000109 /* VoiceDictationTests.swift in Sources */,
+				E1A000000000000000000113 /* DictationTypingTests.swift in Sources */,
 				E1A000000000000000000107 /* VoiceSettings.swift in Sources */,
 				E1A000000000000000000104 /* VoiceDictation.swift in Sources */,
+				E1A000000000000000000112 /* DictationTyping.swift in Sources */,
 				E1A000000000000000000102 /* SpokenFormatting.swift in Sources */,
 				9A7E00000000000000000B03 /* ParakeetSpeechModel.swift in Sources */,
 				9A7E00000000000000000B05 /* KeyboardParakeet.swift in Sources */,

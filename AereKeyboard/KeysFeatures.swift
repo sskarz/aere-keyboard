@@ -884,6 +884,7 @@ final class KeysController: KeysGridActions {
             closeEditingPanel(notify: true)
             return
         }
+        viewModel.voiceHandEditBegins(.move) // voice: words being dictated are committed before the text is read
         reconcileWithHost()
         guard var model = editing else { return }
         switch action {

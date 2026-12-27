@@ -132,6 +132,8 @@ struct InProgressRecording: Codable, Equatable {
     /// Seconds of audio in the file as of the last checkpoint.
     var duration: TimeInterval
     var fallbackText: String?
+    /// Said before the recording began and not in the field (`HeldDictation.leadingText`).
+    var leadingText: String?
     var at: Date
 
     private static let key = "dictation.recordingInProgress"
@@ -172,7 +174,8 @@ struct InProgressRecording: Codable, Equatable {
         }
         HeldDictationStore.hold(HeldDictation(id: record.id, source: .interruptedKeyboard, text: "",
                                               audioFileName: record.fileName, duration: record.duration,
-                                              createdAt: record.at, fallbackText: record.fallbackText),
+                                              createdAt: record.at, fallbackText: record.fallbackText,
+                                              leadingText: record.leadingText),
                                 defaults: defaults)
         AppGroupConfig.appendLog("HeldDictation", String(format: "Took over a recording a stopped keyboard left (%.1f s)",
                                                          record.duration))

@@ -84,6 +84,7 @@ final class PrivacyModeTests: XCTestCase {
         AppGroupConfig.showPasswordsChip = true
         AppGroupConfig.interruptedDictation = nil
         HeldDictationStore.removeAll()
+        InProgressRecording.removeAll()
         vm = KeyboardViewModel()
         vm.insertTextHandler = { [unowned self] in self.text.append($0) }
         vm.deleteBackwardHandler = { [unowned self] in if !self.text.isEmpty { self.text.removeLast() } }
@@ -97,6 +98,7 @@ final class PrivacyModeTests: XCTestCase {
     override func tearDown() async throws {
         AppGroupConfig.interruptedDictation = nil
         HeldDictationStore.removeAll()
+        InProgressRecording.removeAll()
         try await super.tearDown()
     }
 

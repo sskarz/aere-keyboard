@@ -38,6 +38,8 @@ struct HeldDictation: Codable, Equatable, Sendable, Identifiable {
     var createdAt: Date = Date()
     /// What the live caption showed when the keyboard stopped, pasted if the recording can't be transcribed.
     var fallbackText: String? = nil
+    /// Said before the recording began and not in the field: goes in front of its text (typing while dictating).
+    var leadingText: String? = nil
     /// The bar's chip was shown and stepped aside (typing, a new dictation, the keyboard going): only the ••• menu
     /// offers it now. Optional, so items written before it decode.
     var leftTheBar: Bool? = nil
@@ -93,6 +95,16 @@ enum HeldDictationStore {
         removeAudio(of: item)
         item.text = text
         item.audioFileName = nil
+        item.leadingText = nil
+        guard let encoded = try? JSONEncoder().encode(item) else { return }
+        defaults.set(encoded, forKey: key)
+    }
+
+    /// Words said before the recording of `id`, known only later (`HeldDictation.leadingText`).
+    static func lead(id: UUID, with text: String, defaults: UserDefaults = AppGroupConfig.defaults) {
+        guard let data = defaults.data(forKey: key),
+              var item = try? JSONDecoder().decode(HeldDictation.self, from: data), item.id == id else { return }
+        item.leadingText = text
         guard let encoded = try? JSONEncoder().encode(item) else { return }
         defaults.set(encoded, forKey: key)
     }

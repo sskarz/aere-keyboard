@@ -310,6 +310,13 @@ struct VoiceEditLedger: Equatable {
         return last
     }
 
+    /// A dictated piece got its final text after more was typed or said (`DictationTyping`).
+    mutating func replaceDictation(_ old: String, with new: String, contextAfter: String) {
+        guard let index = records.lastIndex(where: { $0.kind == .dictation && $0.added == old }) else { return }
+        records[index].added = new
+        records[index].tail = String(contextAfter.suffix(Self.tailLength))
+    }
+
     /// "Undo Cleanup" swapped the last dictation's text for what was said.
     mutating func replaceLastAdded(_ old: String, with new: String, contextAfter: String) {
         guard let index = records.indices.last, records[index].added == old else { return }
@@ -363,15 +370,39 @@ struct LiveCommandSpotter {
 struct LiveFieldText: Equatable {
     /// The text before the cursor when recording started (the marked text goes after it).
     let startContext: String
+    /// The start of the text after the cursor then (nil: the host didn't say).
+    private let startAfter: String?
+    /// The text before the cursor as the host showed it then, where the keyboard knows better (a host that shows none).
+    private let hostStart: String
     /// What is marked in the host now ("" before the first words).
     private(set) var marked = ""
-    /// Recent marked strings, for a host whose context lags a step behind.
-    private var recent: [String] = [""]
+    /// The caption those words came from.
+    private(set) var markedCaption = ""
+    /// Recent marked strings, for a host whose context lags behind.
+    private(set) var recent: [String] = [""]
     private var mismatches = 0
     private(set) var failed = false
 
-    init(startContext: String) {
+    // What the host has shown while words were marked, for telling a moved cursor from a host that shows nothing useful.
+    /// It showed the text from before the dictation, with or without the marked words.
+    private var everAgreed = false
+    /// Before the first words it showed the text they go after.
+    private var showedStart = false
+    private var afterAgreed = false
+    private var hadText = false
+    /// Since when it has left the marked words out, and for how long it had when last looked at.
+    private var omittedSince: CFTimeInterval?
+    private var omittedFor: CFTimeInterval = 0
+
+    private static let recentLimit = 6
+    private static let afterLength = 16
+    /// Leaving the words out for longer than this is how the host is, not a lag.
+    private static let omitsFor = HostTextShadow.maxLagSeconds
+
+    init(startContext: String, startAfter: String? = nil, hostStart: String? = nil) {
         self.startContext = startContext
+        self.hostStart = Self.normalized(String((hostStart ?? startContext).suffix(VoiceEditLedger.tailLength)))
+        self.startAfter = startAfter.map { String($0.prefix(Self.afterLength)) }
     }
 
     /// The marked text for a caption: spaced and cased for where it lands (as the final insert will be), numbers and
@@ -402,29 +433,124 @@ struct LiveFieldText: Equatable {
     /// Whether the host's text before the cursor agrees with what was marked (nil context: can't tell): it ends with a
     /// recent marked string, or, in hosts that leave marked text out of `documentContextBeforeInput` (measured: a UIKit
     /// text view in the iOS 27.3 simulator), it is still the text from before the dictation. Anything else (the cursor
-    /// moved, the host committed the words somewhere) twice in a row: `failed`, and the bar caption takes over.
-    mutating func hostAgrees(_ host: String?) -> Bool {
-        guard !failed else { return false }
-        guard let host, !marked.isEmpty else { return true }
-        // The text from before the dictation, then (maybe) the marked words: the cursor hasn't moved.
-        let start = String(startContext.suffix(VoiceEditLedger.tailLength))
-        let agrees = (recent + [""]).contains { candidate in
-            let expected = start + candidate
-            return expected.isEmpty ? host.isEmpty : VoiceTextEdits.contextEnds(host, with: expected)
+    /// moved, the host committed the words somewhere) is `.unsure` once, when nothing more is marked, and twice in a row
+    /// `.failed` for a host that never agreed: the bar caption takes over. One that did has moved its cursor
+    /// (`cursorLeft`).
+    enum HostCheck { case agrees, unsure, failed }
+
+    mutating func check(host: String?, after: String? = nil, hasText: Bool = false, now: CFTimeInterval = 0) -> HostCheck {
+        guard !failed else { return .failed }
+        guard let host else { return .agrees }
+        guard !marked.isEmpty else {
+            showedStart = !hostStart.isEmpty && showsStart(host)
+            return .agrees
         }
-        if agrees {
+        let showsWords = showsMarkedWords(host)
+        if showsWords || showsStart(host) {
             mismatches = 0
-            return true
+            everAgreed = true
+            if showsWords {
+                omittedSince = nil
+                omittedFor = 0
+            } else {
+                let since = omittedSince ?? now
+                omittedSince = since
+                omittedFor = now - since
+            }
+            if hasText { hadText = true }
+            if let after, let startAfter, String(after.prefix(Self.afterLength)) == startAfter { afterAgreed = true }
+            return .agrees
         }
         mismatches += 1
-        if mismatches >= 2 { failed = true }
-        return !failed
+        if mismatches >= 2, !everAgreed || (hasSameTextAfter(after) && rewritesWords(host)) { failed = true }
+        return failed ? .failed : .unsure
     }
 
-    mutating func didMark(_ text: String) {
+    /// Whether the cursor is no longer right after the marked words, for a host that has shown it there: the text before
+    /// it is another, the text after it is another (a tap before the words, where a host that leaves them out shows the
+    /// same text before the cursor), such a host shows them after all (it has committed them), or the field is empty.
+    func cursorLeft(host: String?, after: String?, hasText: Bool) -> Bool {
+        guard !failed, !marked.isEmpty, let host else { return false }
+        let showsWords = showsMarkedWords(host)
+        guard showsWords || showsStart(host) else {
+            let sameAfter = hasSameTextAfter(after)
+            if sameAfter, rewritesWords(host) || (after != nil && startAfter != nil && isBehind(host)) { return false }
+            // Never seen with these words up: only when the text around them is another.
+            return everAgreed || (showedStart && (!sameAfter || !Self.normalized(host).contains(hostStart.suffix(24))))
+        }
+        guard everAgreed else { return false }
+        if afterAgreed, let after, let startAfter, String(after.prefix(Self.afterLength)) != startAfter { return true }
+        if hadText, !hasText { return true }
+        // It left the words out all along and now shows the newest ones: it has committed them, right where the cursor is.
+        // A slow app that catches up has been behind for less, and may show older ones.
+        return omittedFor > Self.omitsFor
+            && VoiceTextEdits.contextEnds(Self.normalized(host), with: hostStart + Self.normalized(marked))
+    }
+
+    /// The text after the cursor is still the one from before the dictation (none and nil are the same: hosts say either).
+    private func hasSameTextAfter(_ after: String?) -> Bool {
+        Self.normalized(String((after ?? "").prefix(Self.afterLength))) == Self.normalized(startAfter ?? "")
+    }
+
+    /// The text from before the dictation, then marked words.
+    private func showsMarkedWords(_ host: String) -> Bool {
+        let host = Self.normalized(host)
+        return recent.contains { !$0.isEmpty && VoiceTextEdits.contextEnds(host, with: hostStart + Self.normalized($0)) }
+    }
+
+    /// The text from before the dictation alone.
+    private func showsStart(_ host: String) -> Bool {
+        hostStart.isEmpty ? host.isEmpty : VoiceTextEdits.contextEnds(Self.normalized(host), with: hostStart)
+    }
+
+    /// What the host shows after the text from before the dictation; nil when that isn't there.
+    private func textAfterStart(_ host: String) -> String? {
+        let host = Self.normalized(host)
+        guard !hostStart.isEmpty else { return host }
+        guard let start = host.range(of: hostStart.suffix(24), options: .backwards) else { return nil }
+        return String(host[start.upperBound...])
+    }
+
+    /// The marked words, but spelled a little otherwise: the host rewrites them (its own substitutions). Words that only stop
+    /// early are no respelling: that is a cursor inside them. Ask only when the text after the cursor hasn't changed.
+    private func rewritesWords(_ host: String) -> Bool {
+        guard let text = textAfterStart(host) else { return false }
+        func letters(_ text: String) -> [Character] { Array(text.lowercased()).filter { $0.isLetter || $0.isNumber } }
+        let shown = letters(text), words = letters(marked)
+        guard !shown.isEmpty else { return false }
+        if shown == words { return true }
+        guard !words.starts(with: shown) else { return false }
+        let start = zip(shown, words).prefix { $0 == $1 }.count
+        let end = zip(shown.dropFirst(start).reversed(), words.dropFirst(start).reversed()).prefix { $0 == $1 }.count
+        let longest = max(shown.count, words.count), different = longest - start - end
+        return different <= 3 && different * 2 <= longest
+    }
+
+    /// Only the start of the marked words: a host still catching up, when the text after the cursor is the same.
+    private func isBehind(_ host: String) -> Bool {
+        guard let text = textAfterStart(host), !text.isEmpty else { return false }
+        return Self.normalized(marked).hasPrefix(text)
+    }
+
+    /// Hosts may show a no-break space for a space and a curly apostrophe for a straight one.
+    private static func normalized(_ text: String) -> String {
+        text.replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "’", with: "'")
+    }
+
+    mutating func didMark(_ text: String, caption: String = "") {
         marked = text
+        markedCaption = caption
         recent.append(text)
-        if recent.count > 2 { recent.removeFirst() }
+        if recent.count > Self.recentLimit { recent.removeFirst() }
+    }
+
+    /// The marked words stand for this longer caption too (a command at its end isn't shown).
+    mutating func didShow(_ caption: String) { markedCaption = caption }
+
+    /// The words of `caption` said after the ones marked last.
+    func wordsNotMarked(in caption: String) -> String {
+        let shown = markedCaption.split(whereSeparator: \.isWhitespace).count
+        return caption.split(whereSeparator: \.isWhitespace).dropFirst(shown).joined(separator: " ")
     }
 
     mutating func fail() { failed = true }
@@ -618,10 +744,39 @@ final class VoiceSessionState {
     var documentID: UUID?
     /// Fields where marked text misbehaved this session: the bar caption only.
     var liveTextDisabledDocuments: Set<UUID> = []
+    /// Typing while dictating (DictationTyping.swift).
+    var typing = VoiceTypingState()
 
     // Host calls (set by the controller).
     var setMarkedText: ((String) -> Void)?
     var unmarkText: (() -> Void)?
+    /// A `setMarkedText` of this main-loop turn, which iOS gives the app only after the turn's other edits
+    /// (`voiceInsertOverMarkedWords`).
+    var markIsOnItsWay = false
+    private(set) var marksSent: UInt64 = 0
+    func didSendMark() -> UInt64 {
+        marksSent &+= 1
+        markIsOnItsWay = true
+        return marksSent
+    }
+    /// The field `voiceUnmarkLeftWords` last looked at.
+    var lookedForLeftWordsIn: UUID?
+    /// Text went in or out during this main-loop turn: a "send" after it has to wait for the next one.
+    private(set) var editedThisTurn = false
+    private var editsMade: UInt64 = 0
+    /// Returns what to call on the next turn.
+    func didEdit() -> () -> Void {
+        editsMade &+= 1
+        editedThisTurn = true
+        return { [weak self, made = editsMade] in
+            if self?.editsMade == made { self?.editedThisTurn = false }
+        }
+    }
+    /// "Clear all" goes on in the background while the app shows more text (`voiceContinueClearAll`).
+    enum ClearAll { case idle, running, cutShort }
+    var clearAll = ClearAll.idle
+    /// New text went in or is on its way: what the app shows from here on isn't old text to clear.
+    func newTextComes() { if clearAll == .running { clearAll = .cutShort } }
     var selectedText: (() -> String?)?
     var documentIdentifier: (() -> UUID?)?
 
@@ -634,6 +789,24 @@ final class VoiceSessionState {
     static let doubleTapWindow: CFTimeInterval = 0.45
     static let spotInterval: TimeInterval = 0.25
     static let editTimeout: TimeInterval = 10
+}
+
+/// Words left marked in a field: an app gets nothing more from a keyboard that is going away, and keeps them marked (measured,
+/// docs/research/voice-commands-and-live-text.md), so the first key typed on coming back would replace them. Noted in the App
+/// Group, because iOS makes a new controller for almost every appearance, and sometimes a new process. For an hour and not for
+/// one field, because `documentIdentifier` is another one each time the same field is opened.
+enum VoiceLeftWords {
+    static let lifetime: TimeInterval = 60 * 60
+    private static let key = "voice.leftWordsMarkedAt"
+
+    static func note(now: Date = Date()) { AppGroupConfig.defaults.set(now, forKey: key) }
+
+    static func mayBeThere(now: Date = Date()) -> Bool {
+        guard let at = AppGroupConfig.defaults.object(forKey: key) as? Date else { return false }
+        return abs(now.timeIntervalSince(at)) < lifetime
+    }
+
+    static func forget() { AppGroupConfig.defaults.removeObject(forKey: key) }
 }
 
 // MARK: - View model wiring
@@ -662,6 +835,7 @@ extension KeyboardViewModel {
         webViewEngine.keepsCaptureOpen = false
         applyOpenMicTimeouts()
         voiceBeginLiveText()
+        voiceTypingWillStartDictation()
         voice.spotTimer?.invalidate()
         voice.spotter = nil
         if AppGroupConfig.voiceCommandsEnabled, !voice.explicitEdit {
@@ -702,7 +876,7 @@ extension KeyboardViewModel {
         return true
     }
 
-    private func voiceStopSpotting() {
+    func voiceStopSpotting() {
         voice.spotTimer?.invalidate()
         voice.spotTimer = nil
         voice.spotter = nil
@@ -718,6 +892,7 @@ extension KeyboardViewModel {
     }
 
     func voiceTick() {
+        voiceShowHeldWords()
         guard state == .recording, var spotter = voice.spotter else {
             voiceStopSpotting()
             return
@@ -738,6 +913,7 @@ extension KeyboardViewModel {
     /// ✕, an error, or the keyboard going away: nothing more is inserted; the marked words go.
     func voiceDidCancel() {
         voiceStopSpotting()
+        voiceCancelsTypedDictation()
         voice.editGeneration &+= 1
         voice.openMic = false
         voice.openMicContinues = false
@@ -745,6 +921,7 @@ extension KeyboardViewModel {
         voice.editRequest = nil
         voice.knownContext = nil
         voice.pendingAfter = []
+        if voice.clearAll == .cutShort { voice.clearAll = .idle }
         webViewEngine.keepsCaptureOpen = false
         applyOpenMicTimeouts()
         voiceClearLiveText()
@@ -753,18 +930,36 @@ extension KeyboardViewModel {
     /// The keyboard is going away mid-dictation. With words in the field, they stay there (committed as typed text);
     /// returns true so nothing is saved for "Paste Dictation".
     func voiceKeepLiveTextOnDisappearance() -> Bool {
-        guard let live = voice.live, !live.failed, !live.marked.isEmpty else { return false }
+        guard let live = voice.live, !live.failed, !live.marked.isEmpty else { return voiceEverythingIsInTheField }
         voice.unmarkText?()
+        voiceNoteLeftWords()
         voice.ledger.record(.dictation, removed: "", added: live.marked, contextAfter: live.startContext + live.marked)
         voice.live = nil
         return true
+    }
+
+    /// Words may stay marked in a field from now on.
+    func voiceNoteLeftWords() {
+        VoiceLeftWords.note()
+        voice.lookedForLeftWordsIn = nil
+    }
+
+    /// Commits the words a keyboard may have left marked in this field (`VoiceLeftWords`), before a key can replace them. Called
+    /// as the keyboard appears, and when the field changes. In a field with nothing marked it changes nothing (measured).
+    func voiceUnmarkLeftWords(isAppearing: Bool = false) {
+        guard !isDictationActive, VoiceLeftWords.mayBeThere() else { return }
+        let document = voice.documentIdentifier?()
+        guard isAppearing || document != voice.lookedForLeftWordsIn else { return }
+        voice.lookedForLeftWordsIn = document
+        voice.unmarkText?()
     }
 
     /// The host's text changed while recording: another field (open mic, or any dictation, ends there).
     func voiceFieldMayHaveChanged() {
         guard state == .recording, let started = voice.documentID, let now = voice.documentIdentifier?(), now != started else { return }
         AppGroupConfig.appendLog("Voice", "The field changed while dictating: stopping")
-        // The old field committed its marked words when it lost focus: leave them, and don't type into the new one.
+        // Leave the marked words in the old field, and don't type into the new one.
+        if voiceWordsAreMarked { voiceNoteLeftWords() }
         voice.live = nil
         interruptDictationForDisappearance()
     }
@@ -778,17 +973,31 @@ extension KeyboardViewModel {
         if let id = voice.documentID, voice.liveTextDisabledDocuments.contains(id) { return }
         // Marked text would replace a selection, which an edit by voice may want to work on.
         if let selected = voice.selectedText?(), !selected.isEmpty { return }
-        voice.live = LiveFieldText(startContext: documentContextBeforeInputProvider?() ?? "")
+        voice.live = LiveFieldText(startContext: documentContextBeforeInputProvider?() ?? "",
+                                   startAfter: documentContextAfterInputProvider?())
     }
 
-    func voiceUpdateLiveText(_ caption: String) {
-        guard state == .recording, var live = voice.live, !live.failed else { return }
+    func voiceUpdateLiveText(_ heard: String) {
+        guard state == .recording, voice.live?.failed == false, voiceRefreshLiveStart(), var live = voice.live else { return }
+        let caption = voiceWithCarry(heard)
+        // The cursor was moved away from the words: marking them again would write them a second time, there.
+        guard !voiceCursorLeftWords else {
+            voiceCursorMayHaveMoved()
+            return
+        }
         var host = documentContextBeforeInputProvider?()
         #if DEBUG
         // Diagnostics: skip the host check, to see what a host does with marked text.
         if AppGroupConfig.defaults.bool(forKey: "diagnostics.liveTextSkipHostCheck") { host = nil }
         #endif
-        guard live.hostAgrees(host) else {
+        switch live.check(host: host, after: documentContextAfterInputProvider?(), hasText: hasTextProvider?() ?? false,
+                          now: voice.now()) {
+        case .agrees:
+            break
+        case .unsure:
+            voice.live = live
+            return
+        case .failed:
             #if DEBUG
             AppGroupConfig.appendLog("Voice", "Debug: host context ends \((host ?? "nil").suffix(30).debugDescription), marked \(live.marked.debugDescription)")
             #endif
@@ -807,17 +1016,45 @@ extension KeyboardViewModel {
                                    commands: AppGroupConfig.voiceCommandsEnabled)
         // Never back to empty marked text (see `voiceClearLiveText`): the words stay until the final text.
         guard display != live.marked, !display.isEmpty else {
+            if !display.isEmpty { live.didShow(caption) }
             voice.live = live
             return
         }
         let first = live.marked.isEmpty
-        live.didMark(display)
+        live.didMark(display, caption: caption)
         voice.live = live
+        voice.typing.lastMarkAt = voice.now()
         lastInternalMutationTime = CACurrentMediaTime()
-        voice.setMarkedText?(display)
+        if first { voiceNoteLeftWords() } // already now: the keyboard can be stopped at any time
+        voiceMarkWords(display)
+        voiceUpdateShift(contextBefore: live.startContext + display) // a letter typed next goes on after these words
         if first {
             KeyboardEventChannel.post(.liveWordsShown) // lesson event
         }
+    }
+
+    private func voiceMarkWords(_ text: String) {
+        voice.newTextComes()
+        voice.setMarkedText?(text)
+        let mark = voice.didSendMark()
+        nextTurn { [weak self] in
+            guard let voice = self?.voice, voice.marksSent == mark else { return }
+            voice.markIsOnItsWay = false
+        }
+    }
+
+    /// Commits `text` in place of the marked words. The one way that holds when another edit follows in the same turn of
+    /// the main loop (measured, docs/research/voice-commands-and-live-text.md): iOS sends the app the turn's inserts and
+    /// deletes first and marked text after them, so words left to `unmarkText` are still marked when the next insert
+    /// comes, and it replaces them. The app's context doesn't show that.
+    func voiceInsertOverMarkedWords(_ text: String) {
+        if voice.markIsOnItsWay {
+            // The newest words would be marked again after this insert.
+            voice.markIsOnItsWay = false
+            voice.setMarkedText?("")
+            voice.unmarkText?()
+        }
+        insertTextHandler?(text)
     }
 
     private func voiceAbandonLiveText(_ live: LiveFieldText, why: String) {
@@ -832,17 +1069,28 @@ extension KeyboardViewModel {
     }
 
     /// Takes the marked words out of the field (nothing is inserted). Returns the context before them, if they were.
+    /// `editsFollow`: deletes or inserts may come in this same turn.
     @discardableResult
-    func voiceClearLiveText() -> String? {
+    func voiceClearLiveText(editsFollow: Bool = false) -> String? {
         guard let live = voice.live else { return nil }
         voice.live = nil
-        guard !live.failed, !live.marked.isEmpty else { return live.failed ? nil : live.startContext }
+        guard !live.failed, !live.marked.isEmpty else {
+            return live.failed || voice.typing.liveNeedsContext ? nil : live.startContext
+        }
         lastInternalMutationTime = CACurrentMediaTime()
-        // Measured in a UIKit text view (iOS 27.3 simulator): after taking marked words out, the next `deleteBackward`
-        // the keyboard sends can be lost (tried: empty marked text + unmark, insert "", commit + delete). So a command
-        // is never shown as marked words (`LiveFieldText.display`), and this runs only when real words go.
-        voice.setMarkedText?("")
-        voice.unmarkText?()
+        voiceOwnEdits {
+            if editsFollow {
+                // Emptied marked text reaches the app after this turn's deletes, and the first of those would only take
+                // the marked words. A letter over the words, and its delete, go in order (see `voiceInsertOverMarkedWords`).
+                voiceInsertOverMarkedWords("x")
+                deleteBackwardHandler?()
+                nextTurn(voice.didEdit())
+            } else {
+                voice.setMarkedText?("")
+                voice.unmarkText?()
+            }
+        }
+        voiceUpdateShift(contextBefore: live.startContext)
         return live.startContext
     }
 
@@ -853,15 +1101,13 @@ extension KeyboardViewModel {
         return nil
     }
 
-    /// Puts `text` in: over the marked words (one `setMarkedText` + `unmarkText`), or returns false to insert it the
-    /// usual way.
+    /// Puts `text` in over the marked words, or returns false to insert it the usual way.
     func voiceCommitLiveText(_ text: String) -> Bool {
         guard let live = voice.live else { return false }
         voice.live = nil
         guard !live.failed, !live.marked.isEmpty else { return false }
         lastInternalMutationTime = CACurrentMediaTime()
-        voice.setMarkedText?(text)
-        voice.unmarkText?()
+        voiceInsertOverMarkedWords(text)
         return true
     }
 
@@ -869,6 +1115,7 @@ extension KeyboardViewModel {
     func voiceDidInsertDictation(_ inserted: String, context: String) {
         voice.knownContext = nil
         voice.ledger.record(.dictation, removed: "", added: inserted, contextAfter: context + inserted)
+        nextTurn(voice.didEdit())
     }
 
     // MARK: The final text
@@ -898,7 +1145,11 @@ extension KeyboardViewModel {
             let hasCommands = batches != [VoiceBatch(text: text.trimmingCharacters(in: .whitespacesAndNewlines))]
             if hasCommands {
                 // The marked words go first: the commands work on what was in the field before them.
-                let before = voiceClearLiveText() ?? documentContextBeforeInputProvider?() ?? ""
+                // Text that comes first replaces them by itself, unless it is an instruction to edit.
+                let textIsFirst = batches.first.map {
+                    $0.before.isEmpty && !$0.text.isEmpty && VoiceEditInstruction.parse($0.text, explicit: false) == nil
+                } ?? false
+                let before = voiceClearLiveText(editsFollow: !textIsFirst) ?? voiceFieldContext()
                 voice.knownContext = before
                 var notices: [String] = []
                 for (index, batch) in batches.enumerated() {
@@ -955,19 +1206,27 @@ extension KeyboardViewModel {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.voiceDebugLog("0.3 s after the end") }
         #endif
         voiceRunPendingAfter()
+        if voice.clearAll == .cutShort { voice.clearAll = .idle }
         voice.knownContext = nil
         voice.explicitEdit = false
         voice.editRequest = nil
         voiceClearLiveText()
+        voiceTypingDidEndDictation()
         if voice.openMicContinues, hasFullAccess, !isPrivacyMode {
             AppGroupConfig.appendLog("Voice", "Open mic: listening again")
-            startDictation()
+            guard returnIsPending else { return startDictation() }
+            // It would send the return at once, in one piece with the text before it.
+            nextTurn { [weak self] in
+                guard let self, self.voice.openMicContinues, !self.isDictationActive else { return }
+                self.startDictation()
+            }
         } else {
             voice.openMic = false
             voice.openMicContinues = false
             webViewEngine.keepsCaptureOpen = false
             webViewEngine.releaseHeldCapture()
             applyOpenMicTimeouts()
+            if voice.typing.heldLate != nil { offerInterruptedDictationIfAny() } // kept while it was recording
         }
     }
 
@@ -996,7 +1255,12 @@ extension KeyboardViewModel {
 
     /// The text before the cursor for a command: what Aere knows it to be, else the host's.
     private func voiceContext() -> String {
-        voice.knownContext ?? documentContextBeforeInputProvider?() ?? ""
+        voice.knownContext ?? voiceFieldContext()
+    }
+
+    /// The host's text before the cursor; after typing during the dictation, with the edits it hasn't shown yet.
+    private func voiceFieldContext() -> String {
+        voice.typing.endedPiece ? voiceKnownContext() : documentContextBeforeInputProvider?() ?? ""
     }
 
     private func voiceDelete(_ count: Int, kind: VoiceEditLedger.Record.Kind) -> String {
@@ -1082,7 +1346,22 @@ extension KeyboardViewModel {
             return ""
         case .send:
             guard fieldTraits.returnKeyType == .send else { return "Tap Send to send. “Send” works where return is Send." }
-            voiceInsert("\n", kind: .command(.send))
+            switch voice.clearAll {
+            case .idle: break
+            case .running: return "Nothing to send"
+            case .cutShort: return "Tap Send to send. Some of the old text may still be there."
+            }
+            flushPendingReturn() // of a "send" before this one
+            if voice.editedThisTurn, !fieldTraits.mayBeWebField {
+                // Together with the edit it would only be a new line: apps send on a change that is just a return.
+                let context = voiceContext()
+                sendReturnNextTurn(after: String(context.suffix(20)))
+                voice.knownContext = context + "\n"
+                voice.ledger.record(.command(.send), removed: "", added: "\n", contextAfter: context + "\n")
+                voiceDidEditField()
+            } else {
+                voiceInsert("\n", kind: .command(.send))
+            }
             return "Sent"
         }
     }
@@ -1104,22 +1383,30 @@ extension KeyboardViewModel {
         voice.knownContext = ""
         voice.ledger.record(.command(.clearAll), removed: before, added: "", contextAfter: "")
         voiceDidEditField()
+        voice.clearAll = .running
         voiceContinueClearAll(lastSeen: before, rounds: 0)
         return "Cleared all" + Self.undoSuffix
     }
 
     private func voiceContinueClearAll(lastSeen: String, rounds: Int) {
-        guard rounds < 25 else { return }
+        guard rounds < 25 else {
+            voice.clearAll = .idle
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
-            guard let self, self.hasTextProvider?() == true,
-                  let more = self.documentContextBeforeInputProvider?(), !more.isEmpty else { return }
+            guard let self, self.voice.clearAll == .running else { return }
+            guard self.hasTextProvider?() == true,
+                  let more = self.documentContextBeforeInputProvider?(), !more.isEmpty else {
+                self.voice.clearAll = .idle
+                return
+            }
             // The same text again is a host that hasn't caught up yet, not more text.
             guard !lastSeen.hasSuffix(more) else {
                 self.voiceContinueClearAll(lastSeen: lastSeen, rounds: rounds + 1)
                 return
             }
             self.lastInternalMutationTime = CACurrentMediaTime()
-            for _ in 0..<more.count { self.proxyDeleteBackward() }
+            self.voiceOwnEdits { for _ in 0..<more.count { self.proxyDeleteBackward() } }
             self.voice.ledger.prependToLastRemoved(more)
             self.voiceDidEditField()
             self.voiceContinueClearAll(lastSeen: more, rounds: rounds + 1)
@@ -1188,7 +1475,8 @@ extension KeyboardViewModel {
         if let selected = voice.selectedText?(), !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return .hostSelection(selected)
         }
-        if let last = voice.ledger.lastDictation(context: voiceContext()) { return .lastDictation(last.added) }
+        // With words marked: the text before them.
+        if let last = voice.ledger.lastDictation(context: voiceInsertionContext() ?? voiceContext()) { return .lastDictation(last.added) }
         return nil
     }
 
@@ -1202,7 +1490,7 @@ extension KeyboardViewModel {
         }
         let original = target.text
         if let edited = instruction.applied(to: original) {
-            voiceClearLiveText()
+            voiceClearLiveText(editsFollow: true)
             voiceApplyEdit(edited, to: target)
             return .done
         }
@@ -1223,6 +1511,7 @@ extension KeyboardViewModel {
         voice.editGeneration &+= 1
         let generation = voice.editGeneration
         voiceSetPostProcessLabel("Editing…")
+        voice.typing.isRewriting = true
         state = .cleaningUp
         let work = Task { [weak self] in
             let edited = try? await rewriter.rewrite(original, instruction: request)
@@ -1240,9 +1529,11 @@ extension KeyboardViewModel {
     private func voiceFinishEdit(generation: UInt64, edited: String?, target: EditTargetResolved) {
         guard voice.editGeneration == generation, state == .cleaningUp else { return }
         voice.editGeneration &+= 1
+        voice.typing.isRewriting = false
         if let edited, edited != target.text {
-            voiceApplyEdit(edited, to: target)
+            voiceOwnEdits { voiceApplyEdit(edited, to: target) }
         } else {
+            if edited == nil { voice.pendingAfter.removeAll { $0 != .stop } } // "send" was for the edited text
             voiceShowNotice(edited == nil ? "Couldn't edit that. Try again." : "Nothing to change")
         }
         completeDictation()

@@ -868,10 +868,19 @@ final class DictationWordsSession {
     /// The finished transcript, before cleanup: remembers what was heard and applies My Words and learned fixes.
     func prepare(_ transcript: String) -> String {
         pendingHeard = transcript
+        settleTracked()
+        return spelled(transcript)
+    }
+
+    private func settleTracked() {
         if tracker.isTracking, let context = contextProvider?(), context.before != nil || context.after != nil {
             let hasText = !(context.before ?? "").isEmpty || !(context.after ?? "").isEmpty
             tracker.settleBeforeNextDictation(.init(before: context.before, after: context.after, hasText: hasText))
         }
+    }
+
+    /// My Words, learned fixes and the field's words, for a transcript that isn't followed for fixes.
+    func spelled(_ transcript: String) -> String {
         let result = DictationVocabulary.current.applyReporting(to: transcript)
         if result.usedMyWords {
             KeyboardEventChannel.post(.vocabularyWordUsed) // lesson event
@@ -910,6 +919,27 @@ final class DictationWordsSession {
         failedLanding = nil
         if historyEnabled() { appendHistory(text, date) }
         scheduleLandingCheck(inserted: inserted, before: before)
+    }
+
+    /// Typing is about to go in during a dictation: the dictation before it is settled, and nothing is followed until the
+    /// next whole one, so what is typed between dictated words is never taken for a fix.
+    func settleBeforeTyping() {
+        settleTracked()
+        tracker.reset()
+        pendingHeard = nil
+    }
+
+    /// A piece of a dictation that typing ended has its text: history and Paste Last, one entry each. Nothing is learned
+    /// from it, and there is no landing check (its words were in the field all along).
+    func didPlacePiece(_ text: String, isPrivate: Bool) {
+        pendingHeard = nil
+        tracker.reset()
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isPrivate, !text.isEmpty else { return }
+        let date = now()
+        last = Dictation(text: text, at: date, serial: appearanceSerial)
+        failedLanding = nil
+        if historyEnabled() { appendHistory(text, date) }
     }
 
     /// The field changed (typing, the host, a cursor move).
