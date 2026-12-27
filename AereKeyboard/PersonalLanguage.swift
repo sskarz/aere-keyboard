@@ -77,11 +77,13 @@ final class PersonalLanguage {
         for store in languageStores.values { store.forgetInMemory() }
     }
 
+    private static let unlearnQueue = DispatchQueue(label: "com.sanskarthapa.aere.personal.unlearn", qos: .utility)
+
     /// Takes the words of a reset out of iOS's spell checker too, off the main thread (each is a call to another process).
     /// The list goes last: a keyboard that iOS ends halfway starts over.
     private static func unlearnResetWords() {
         guard !AppGroupConfig.wordsToUnlearn.isEmpty else { return }
-        saveQueue.async {
+        unlearnQueue.async { // not `saveQueue`: the main thread waits for that one
             let words = AppGroupConfig.wordsToUnlearn
             for word in words { // kept in lower case, taught as they were typed
                 for spelling in [word, word.capitalized, word.uppercased()] { UITextChecker.unlearnWord(spelling) }
