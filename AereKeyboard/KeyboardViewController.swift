@@ -369,6 +369,7 @@ final class KeyboardViewController: UIInputViewController {
         platterProbeDone = false
         // Warm the speech model up only where the mic can be used (Full Access, not a password field).
         viewModel.webViewEngine.prepareRecognizer(warmUp: hasFullAccess && !viewModel.isPrivacyMode)
+        viewModel.voiceUnmarkLeftWords(isAppearing: true) // voice: here too, because viewDidAppear can be late or missing
         viewModel.offerInterruptedDictationIfAny()
         heldDictationKeyboardWillAppear(viewModel) // KeyboardViewController+HeldDictation.swift
         // The clipboard check is a synchronous round trip to the pasteboard service: keep it off the first frame.
@@ -391,7 +392,7 @@ final class KeyboardViewController: UIInputViewController {
             self.launchToken = nil
         }
         configureTouchDeliveryChain(reason: "viewDidAppear")
-        viewModel.voiceKeyboardDidAppear()
+        viewModel.voiceUnmarkLeftWords(isAppearing: true)
         viewModel.shareDictationState() // before the warm-up, which loads nothing while dictating
         scheduleDeferredWarmup()
         checkViewHealthAfterAppearance()
@@ -933,6 +934,7 @@ final class KeyboardViewController: UIInputViewController {
         endEmojiSearchIfHostChanged(resync: false)
         let wasPrivate = viewModel.isPrivacyMode
         viewModel.voiceFieldMayHaveChanged() // voice: leaving the field ends a dictation
+        viewModel.voiceUnmarkLeftWords()
         viewModel.voiceCursorMayHaveMoved()
         viewModel.handleTextDidChange(traits: currentFieldTraits())
         refreshClipboardOffer()

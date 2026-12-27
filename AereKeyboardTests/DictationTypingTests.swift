@@ -164,6 +164,7 @@ final class DictationTypingTests: XCTestCase {
         host = VoiceTestHost()
         clock = 10
         newBackendsHold = false
+        VoiceLeftWords.forget()
         start()
     }
 
@@ -172,6 +173,7 @@ final class DictationTypingTests: XCTestCase {
         _ = vm.voiceTakePendingPieces() // or late words still waiting would be held during another test
         HeldDictationStore.removeAll()
         InProgressRecording.removeAll()
+        VoiceLeftWords.forget()
         AppGroupConfig.clearLearnedWords()
         AppGroupConfig.voiceLiveTextEnabled = true
         try await super.tearDown()
@@ -1484,7 +1486,29 @@ final class DictationTypingTests: XCTestCase {
         host.endTurn()
         host.dropsEdits = false
         XCTAssertEqual(host.marked, "Call the plumber")
-        vm.voiceKeyboardDidAppear()
+        start() // iOS makes a new keyboard for almost every appearance
+        vm.voiceUnmarkLeftWords(isAppearing: true)
+        host.endTurn()
+        typeKeys("s")
+        XCTAssertEqual(host.visible.lowercased(), "call the plumbers")
+    }
+
+    /// A tap in another field while dictating, and back: the keyboard stays up all along.
+    func testComingBackFromAnotherFieldKeepsTheWords() async throws {
+        let first = host.document
+        vm.startDictation()
+        speaker.hear("call the plumber")
+        host.endTurn()
+        host.document = UUID()
+        host.dropsEdits = true // what reaches the first field from here on
+        vm.voiceFieldMayHaveChanged()
+        vm.voiceUnmarkLeftWords()
+        host.endTurn()
+        XCTAssertEqual(vm.state, .idle)
+        host.document = first
+        host.dropsEdits = false
+        vm.voiceFieldMayHaveChanged()
+        vm.voiceUnmarkLeftWords()
         host.endTurn()
         typeKeys("s")
         XCTAssertEqual(host.visible.lowercased(), "call the plumbers")

@@ -759,8 +759,8 @@ final class VoiceSessionState {
         markIsOnItsWay = true
         return marksSent
     }
-    /// The keyboard went away with words marked (`voiceKeyboardDidAppear`).
-    var leftWordsMarked = false
+    /// The field `voiceUnmarkLeftWords` last looked at.
+    var lookedForLeftWordsIn: UUID?
     /// The dictated text that went in during this main-loop turn: a "send" after it has to wait for the next one.
     var insertedThisTurn: String?
     var selectedText: (() -> String?)?
@@ -775,6 +775,24 @@ final class VoiceSessionState {
     static let doubleTapWindow: CFTimeInterval = 0.45
     static let spotInterval: TimeInterval = 0.25
     static let editTimeout: TimeInterval = 10
+}
+
+/// Words left marked in a field: an app gets nothing more from a keyboard that is going away, and keeps them marked (measured,
+/// docs/research/voice-commands-and-live-text.md), so the first key typed on coming back would replace them. Noted in the App
+/// Group, because iOS makes a new controller for almost every appearance, and sometimes a new process. For an hour and not for
+/// one field, because `documentIdentifier` is another one each time the same field is opened.
+enum VoiceLeftWords {
+    static let lifetime: TimeInterval = 60 * 60
+    private static let key = "voice.leftWordsMarkedAt"
+
+    static func note(now: Date = Date()) { AppGroupConfig.defaults.set(now, forKey: key) }
+
+    static func mayBeThere(now: Date = Date()) -> Bool {
+        guard let at = AppGroupConfig.defaults.object(forKey: key) as? Date else { return false }
+        return abs(now.timeIntervalSince(at)) < lifetime
+    }
+
+    static func forget() { AppGroupConfig.defaults.removeObject(forKey: key) }
 }
 
 // MARK: - View model wiring
@@ -899,25 +917,28 @@ extension KeyboardViewModel {
     func voiceKeepLiveTextOnDisappearance() -> Bool {
         guard let live = voice.live, !live.failed, !live.marked.isEmpty else { return voiceEverythingIsInTheField }
         voice.unmarkText?()
-        voice.leftWordsMarked = true
+        VoiceLeftWords.note()
         voice.ledger.record(.dictation, removed: "", added: live.marked, contextAfter: live.startContext + live.marked)
         voice.live = nil
         return true
     }
 
-    /// An app no longer gets the edits of a keyboard that is going away: words left there stay marked (measured), and the first
-    /// key typed on coming back would replace them.
-    func voiceKeyboardDidAppear() {
-        guard voice.leftWordsMarked else { return }
-        voice.leftWordsMarked = false
-        if !voiceWordsAreMarked { voice.unmarkText?() }
+    /// Commits the words a keyboard may have left marked in this field (`VoiceLeftWords`), before a key can replace them. Called
+    /// as the keyboard appears, and when the field changes. In a field with nothing marked it changes nothing (measured).
+    func voiceUnmarkLeftWords(isAppearing: Bool = false) {
+        guard !isDictationActive, VoiceLeftWords.mayBeThere() else { return }
+        let document = voice.documentIdentifier?()
+        guard isAppearing || document != voice.lookedForLeftWordsIn else { return }
+        voice.lookedForLeftWordsIn = document
+        voice.unmarkText?()
     }
 
     /// The host's text changed while recording: another field (open mic, or any dictation, ends there).
     func voiceFieldMayHaveChanged() {
         guard state == .recording, let started = voice.documentID, let now = voice.documentIdentifier?(), now != started else { return }
         AppGroupConfig.appendLog("Voice", "The field changed while dictating: stopping")
-        // The old field committed its marked words when it lost focus: leave them, and don't type into the new one.
+        // Leave the marked words in the old field, and don't type into the new one.
+        if voiceWordsAreMarked { VoiceLeftWords.note() }
         voice.live = nil
         interruptDictationForDisappearance()
     }

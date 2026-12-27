@@ -96,6 +96,7 @@ in a row happens in one turn of the main loop unless it says later. The same in 
 | any edit once the field has lost its focus | nothing arrives; in the three app fields the words stay marked |
 | coming back to it, insert "q" | app fields: "Plan:q", the words are gone |
 | coming back to it, `unmarkText`, later insert "q" | "Plan: meet meq" |
+| `unmarkText` with nothing marked, before, between and after other edits, also with the cursor in the middle | nothing changes |
 
 - **A turn's inserts, deletes and moves reach the app first, together, and marked text after them.** The next turn is a
   `DispatchQueue.main.async` from the call; a block that was queued already is still the same turn.
@@ -103,7 +104,7 @@ in a row happens in one turn of the main loop unless it says later. The same in 
   ("Plan: meet meq" while the field holds "Plan:q"), so only the field itself tells. `VoiceTestHost` in the tests works the
   same way: 40 tests fail on the `unmarkText` version.
 - So a caption in the same turn as a key is taken back before the words go in (`markIsOnItsWay`), and words left marked in a
-  field the keyboard went away from are unmarked when it comes back (`voiceKeyboardDidAppear`).
+  field the keyboard went away from are unmarked when it comes back (`VoiceLeftWords`).
 - In a web field the words and a return are still one change: a page that sends on the Enter key gets a new line instead. A
   return on its own would overtake the words there (`mayBeWebField`).
 
