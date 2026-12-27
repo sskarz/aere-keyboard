@@ -3,7 +3,8 @@
 Tier A items A1, A2, A3 and A11 and open mic from `docs/research/capabilities/00-master-list.md`. Code:
 `AereKeyboard/VoiceDictation.swift` (A1, A2, A3, open mic), `AereKeyboard/SpokenFormatting.swift` (A11),
 `Shared/VoiceSettings.swift` (settings), `Aere/VoiceSettingsSection.swift` (Settings › Dictation). Tests:
-`AereKeyboardTests/VoiceDictationTests.swift` (43), `AereKeyboardUITests/VoiceDictationUITests.swift` (4).
+`AereKeyboardTests/VoiceDictationTests.swift` (43), `AereKeyboardUITests/VoiceDictationUITests.swift` (5). Typing while
+dictating: `AereKeyboard/DictationTyping.swift`, `AereKeyboardTests/DictationTypingTests.swift`.
 
 ## Where it sits in the pipeline
 
@@ -41,6 +42,47 @@ idempotent. While recording, the live caption also goes to the field (A1) and to
   When the field changes (`documentIdentifier`), the dictation ends.
 - Not in password, code or card fields (no dictation there). Not over a host selection, which an edit may want.
 - Setting: Settings › Dictation › While You Speak › **Show Words in the Text Box** (on).
+
+## Typing while dictating (2026-12-26)
+
+**The bug (1.0.1):** the live words are marked text, and in every app the next `insertText` or `deleteBackward` replaces
+marked text. The key handlers never looked at the dictation, so the first key typed while dictating erased the words, and at
+the end the whole recording's text went in on top. After a tap elsewhere in the text, the app had committed the words and
+the next caption was marked a second time at the new place.
+
+**Now** the first edit by hand ends the words said so far as a *piece*, before the edit reaches the app
+(`voiceHandEditBegins`):
+1. The marked words are committed where they are (`unmarkText`). For a delete, the words minus their last character are
+   marked first, so no `deleteBackward` follows a commit (UIKit can lose it). The shadow, the trail and the undo ledger
+   learn the text; autocorrect forgets the word before the cursor, so it never changes dictated words.
+2. `WebViewDictationEngine.splitDictation` ends that recognizer while the microphone and the bar stay as they are.
+   `FollowOnSpeechBackend` keeps the audio until the old recognizer has finished, then makes the next one and hands it
+   over. Recognizers never overlap, and nothing said is lost.
+3. The piece's final text (Parakeet, formatting, My Words, the cleanup) replaces exactly its own words
+   (`voiceReplaceBehindCursor`: back, delete, insert, forward, in one turn of the main loop), and only the characters that
+   differ. `DictationTrail` knows what was typed after the piece. If the app's text doesn't end with the piece and that
+   typing (cursor moved, message sent, another field, a delete into the words), the live words stay.
+4. The next words show again once typing has paused for 1 s and no piece still waits for its final text. Until then only
+   the bar shows them.
+
+Details:
+- Every way to edit calls the hook before it reads the text: keys, space, return, delete, suggestions, swiped words, the
+  trackpad, the editing panel, emoji, paste and the bar's tools. `proxyInsert`, `proxyDeleteBackward` and
+  `proxyAdjustPosition` call it too, as a net. The dictation's own edits run in `voiceOwnEdits`.
+- An end mark the live words didn't show is dropped when typing cut the sentence short ("Meet me at" + " Vercel"), unless a
+  line break was typed next.
+- Voice commands in a piece ended by typing never act on the field, except "stop", which ends the dictation.
+- Nothing said yet: only the place of the first words is read again.
+- Words only the bar shows (live words off) go in as text before the typing.
+- Typing after ✓ (transcribing, cleaning up) commits the words the same way, and the final text takes their place. No Undo
+  Cleanup is offered then.
+- ✕ drops what was said since the last edit; what is in the field stays. An empty rest ends quietly.
+- A tap in the app's text: `selectionDidChange` / `textDidChange` look at the text around the cursor (twice, 50 ms apart,
+  and only in an app that has shown the words where they belong). If the cursor left the words, they stay as they are and
+  the dictation goes on at the cursor.
+- One history entry per piece; nothing is learned from typing between dictated words.
+- **`adjustTextPosition` must never run while words are marked.** Anything that nudges the cursor on its own has to check
+  that the state isn't `.recording` and `voiceWordsAreMarked` is false.
 
 ## A2 Voice commands
 
@@ -147,6 +189,9 @@ Demos are in `build/demos/voice/` (gitignored).
 
 ## Needs a device
 
+- **Typing while dictating**, in Notes, Messages and Safari (text fields and web editors): the words stay on the first key;
+  the first and a held delete; the final text landing back in place (`adjustTextPosition` + deletes in one turn, on a web
+  page too); a tap elsewhere; memory with a cleanup and a Parakeet pass per piece.
 - **The host matrix for marked text** (05 §2.7): Messages, Mail, Notes, Safari, WhatsApp, Slack, Gmail, Notion,
   Google Docs. Does the context leave marked text out there too, and is the lost-delete quirk the same?
 - **Commands from real speech:** the false-trigger rate, and whether DictationTranscriber's caption is quiet enough at

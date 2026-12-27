@@ -515,6 +515,7 @@ extension KeyboardViewModel {
     @discardableResult
     func applyRewrite(_ target: RewriteTarget, with text: String, notice: String) -> Bool {
         flushPendingSwipe() // the model's answer can come at any time
+        voiceHandEditBegins(.insert) // voice: words being dictated count as text now, so a target before them has changed
         switch target.source {
         case .sentence:
             guard barContextBefore.hasSuffix(target.text + target.trailing) else {
@@ -541,6 +542,7 @@ extension KeyboardViewModel {
     func undoBarReplacement() {
         guard let record = barTools.lastReplacement else { return }
         barTools.lastReplacement = nil
+        voiceHandEditBegins(.insert)
         guard record.canUndo(contextBefore: barContextBefore) else { return }
         feedback.playKeyTap()
         barTools.checkedSentence = record.original // don't offer Fix again for the sentence just restored

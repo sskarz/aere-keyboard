@@ -315,6 +315,10 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     /// Which engine wrote the last dictation's final text, for logs and tests.
     private(set) var lastFinalTextEngine: String = ""
     private var latestPartialText: String = ""
+    /// The last piece typing ended (`splitDictation`), while its text is being finished.
+    private var earlierPiece: Task<String, Never>?
+    /// Recording: the microphone is open for a dictation.
+    var isListening: Bool { isRecording }
     /// Names and words to bias recognition toward (contacts, text replacements), set by the view model.
     var contextualStrings: [String] = []
     /// The recognizer the last dictation used, for logs.
@@ -512,17 +516,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
 
         do {
             let backend = try makeBackend(contextualStrings)
-            backend.onPartial = { [weak self] text in
-                guard let self, self.isRecording || !text.isEmpty else { return }
-                if !text.isEmpty, let token = self.firstPartialToken {
-                    KeyboardSignpost.end(.firstPartial, token)
-                    self.firstPartialToken = nil
-                }
-                self.latestPartialText = text
-                // The caption shows "?" and 😂 as soon as "question mark" / "laughing emoji" is heard, the same way the
-                // final text will (the final pass, `applySpokenCommands`, runs on the raw transcript again).
-                self.onPartialText?(SpokenSymbols.apply(text, loadsCatalog: false))
-            }
+            showPartials(of: backend)
             self.backend = backend
             lastBackendName = backend.name
             AppGroupConfig.appendLog("WebViewMic", "Recognizer: \(backend.name)")
@@ -563,6 +557,79 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
             pendingStart = true
             AppGroupConfig.appendLog("WebViewMic", "Waiting for hidden WKWebView page load…")
         }
+    }
+
+    private func showPartials(of backend: any SpeechRecognitionBackend) {
+        backend.onPartial = { [weak self] text in
+            guard let self, self.isRecording || !text.isEmpty else { return }
+            if !text.isEmpty, let token = self.firstPartialToken {
+                KeyboardSignpost.end(.firstPartial, token)
+                self.firstPartialToken = nil
+            }
+            self.latestPartialText = text
+            // The caption shows "?" and 😂 as soon as "question mark" / "laughing emoji" is heard, the same way the
+            // final text will (the final pass, `applySpokenCommands`, runs on the raw transcript again).
+            self.onPartialText?(SpokenSymbols.apply(text, loadsCatalog: false))
+        }
+    }
+
+    /// Ends the words heard so far as a piece of their own while the microphone stays open: typing during a dictation
+    /// (DictationTyping.swift). Audio from here on goes to a new recognizer, made once this one has finished
+    /// (`FollowOnSpeechBackend` keeps it until then), so nothing said is lost and nothing late from the old one shows up
+    /// in the new caption. Returns the piece's final text; "" when nothing was heard. Nil when not recording.
+    func splitDictation() -> Task<String, Never>? {
+        guard isRecording, let old = backend else { return nil }
+        old.onPartial = nil
+        let caption = latestPartialText
+        latestPartialText = ""
+        silenceWatch = SilenceWatch()
+        // The piece's words are in the field: a recording kept for a stopped keyboard starts again after them.
+        discardRecording()
+        let kept = parakeetAudio.map { (heard: $0.heardSeconds, samples: $0.take()) }
+        if parakeetAudio != nil { parakeetAudio = ParakeetAudioBuffer() }
+
+        let finishing = Task { @MainActor () -> String in await old.finish(timeout: 2.5) }
+        let next = FollowOnSpeechBackend(name: old.name, after: finishing) { [weak self] in
+            guard let self else { throw CancellationError() }
+            return try self.makeBackend(self.contextualStrings)
+        }
+        next.onFailure = { [weak self] error in
+            guard let self, self.isRecording else { return } // after ✓ it only has nothing to add
+            AppGroupConfig.appendLog("WebViewMic", "No recognizer for the words after typing: \(error.localizedDescription)")
+            self.cancel()
+            self.onError?(error.localizedDescription)
+        }
+        showPartials(of: next)
+        backend = next
+
+        let earlier = earlierPiece
+        let piece = Task { @MainActor [weak self] () -> String in
+            let recognized = await finishing.value
+            // Parakeet transcribes one recording at a time.
+            _ = await earlier?.value
+            var parakeetText: String?
+            if let kept { parakeetText = await KeyboardParakeet.shared.transcribe(kept.samples, heardSeconds: kept.heard) }
+            let apple = (recognized.isEmpty ? caption : recognized).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let self else { return apple }
+            return await self.finalText(parakeet: parakeetText, apple: apple, samples: kept?.samples)
+        }
+        earlierPiece = piece
+        AppGroupConfig.appendLog("WebViewMic", "Typing ended a piece (\(caption.count) caption chars); still listening")
+        return piece
+    }
+
+    /// The text a recording ends with: Parakeet's, Apple's, or Apple's two readings merged.
+    private func finalText(parakeet: String?, apple appleText: String, samples: [Float]?) async -> String {
+        var (finalText, usedParakeet) = KeyboardFinalTextRoute.finalText(parakeet: parakeet, apple: appleText)
+        lastFinalTextEngine = usedParakeet ? "Parakeet" : lastBackendName
+        // Two-language dictation without Parakeet: Apple's two readings, merged per phrase.
+        if !usedParakeet, !appleText.isEmpty, let samples,
+           let merged = await TwoLanguageDictation.finalText(samples: samples, vocabulary: contextualStrings) {
+            finalText = merged
+            lastFinalTextEngine = "Apple (two languages)"
+        }
+        AppGroupConfig.appendLog("WebViewMic", "Speech transcript (\(finalText.count) chars, \(usedParakeet ? "Parakeet" : "Apple"))")
+        return finalText
     }
 
     func stopAndTranscribe() async throws -> String {
@@ -613,8 +680,13 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         if self.parakeetAudio === parakeetAudio { self.parakeetAudio = nil }
         // Also kept for two-language dictation's second Apple reading below.
         let kept = parakeetAudio.map { (heard: $0.heardSeconds, samples: $0.take()) }
+        let earlier = earlierPiece
+        earlierPiece = nil
         let parakeetPass: Task<String?, Never>? = kept.map { kept in
-            Task { @MainActor in await KeyboardParakeet.shared.transcribe(kept.samples, heardSeconds: kept.heard) }
+            Task { @MainActor in
+                _ = await earlier?.value // a piece typing ended may still be transcribing
+                return await KeyboardParakeet.shared.transcribe(kept.samples, heardSeconds: kept.heard)
+            }
         }
         let recognized = await backend?.finish(timeout: 2.5) ?? ""
         let parakeetText = await parakeetPass?.value
@@ -624,16 +696,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         OnDeviceSpeechRuntime.prewarm()
         let appleText = (recognized.isEmpty ? latestPartialText : recognized)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        var (finalText, usedParakeet) = KeyboardFinalTextRoute.finalText(parakeet: parakeetText, apple: appleText)
-        lastFinalTextEngine = usedParakeet ? "Parakeet" : lastBackendName
-        // Two-language dictation without Parakeet: Apple's two readings, merged per phrase.
-        if !usedParakeet, !appleText.isEmpty, let samples = kept?.samples,
-           let merged = await TwoLanguageDictation.finalText(samples: samples, vocabulary: contextualStrings) {
-            finalText = merged
-            lastFinalTextEngine = "Apple (two languages)"
-        }
-
-        AppGroupConfig.appendLog("WebViewMic", "Speech transcript (\(finalText.count) chars, \(usedParakeet ? "Parakeet" : "Apple"))")
+        let finalText = await self.finalText(parakeet: parakeetText, apple: appleText, samples: kept?.samples)
         guard !finalText.isEmpty else {
             throw DictationEngineError.noTranscript
         }
@@ -1055,7 +1118,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         #if DEBUG
         stopSyntheticLevels()
         stopInjectedClip()
-        let freezes = (backend as? SyntheticSpeechBackend)?.freezesWhenStopped ?? false
+        let freezes = syntheticNow?.freezesWhenStopped ?? false
         #endif
         webView?.evaluateJavaScript("window.stopCapture(); 0;", completionHandler: nil)
         if replacesPageAfterStop {
@@ -1169,6 +1232,10 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     }
 
     private var syntheticLevelTimer: Timer?
+    /// The synthetic recognizer, also behind a piece's follow-on.
+    private var syntheticNow: SyntheticSpeechBackend? {
+        (backend as? SyntheticSpeechBackend) ?? ((backend as? FollowOnSpeechBackend)?.current as? SyntheticSpeechBackend)
+    }
 
     private func startSyntheticLevels() {
         AppGroupConfig.appendLog("WebViewMic", "Debug: synthetic speech instead of the microphone")
@@ -1176,7 +1243,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         syntheticLevelTimer?.invalidate()
         let timer = Timer(timeInterval: 1.0 / 20.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, let backend = self.backend as? SyntheticSpeechBackend else { return }
+                guard let self, let backend = self.syntheticNow else { return }
                 let t = CACurrentMediaTime() - start
                 self.onLevel?(backend.isSpeaking ? Float(0.35 + 0.45 * abs(sin(t * 2 * .pi * 2.2))) : 0.12)
                 // Quiet audio for the recording kept for a stopped dictation (16 kHz, 50 ms a tick).

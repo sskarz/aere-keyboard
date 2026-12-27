@@ -182,6 +182,7 @@ final class KeyboardViewModel: ObservableObject {
     private var keysDeletedOnPress: String?
 
     func keysInsert(_ text: String) {
+        voiceHandEditBegins(.insert)
         lastInternalMutationTime = CACurrentMediaTime()
         lastInsertionAppendedAutoSpace = false
         proxyInsert(text)
@@ -449,20 +450,27 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     /// Every edit goes through these, so the shadow sees them in the order the host will apply them.
+    /// Live dictated words in the field are committed first: the host would replace them with the edit.
     func proxyInsert(_ text: String) {
         flushPendingReturn()
+        voiceHandEditBegins(.insert)
+        if voice.typing.ownEdits == 0 { voice.typing.trail.didInsert(text) }
         hostShadow.didInsert(text, at: CACurrentMediaTime())
         insertTextHandler?(text)
     }
 
     func proxyDeleteBackward() {
         flushPendingReturn()
+        if voiceHandEditBegins(.delete) { return } // it took the last character off the dictated words
+        if voice.typing.ownEdits == 0 { voice.typing.trail.didDelete() }
         hostShadow.didDeleteBackward(at: CACurrentMediaTime())
         deleteBackwardHandler?()
     }
 
     func proxyAdjustPosition(_ offset: Int) {
         flushPendingReturn()
+        voiceHandEditBegins(.move)
+        voice.typing.trail.invalidate()
         hostShadow.invalidate()
         lastAdjustTime = CACurrentMediaTime()
         adjustTextPositionHandler?(offset)
@@ -491,6 +499,7 @@ final class KeyboardViewModel: ObservableObject {
         pendingReturn = PendingReturn(word: word, document: voice.documentIdentifier?(),
                                       hostShowedText: !(documentContextBeforeInputProvider?() ?? "").isEmpty)
         hostShadow.didInsert("\n", at: CACurrentMediaTime())
+        voice.typing.trail.didInsert("\n")
         pendingReturnID &+= 1
         let id = pendingReturnID
         nextTurn { [weak self] in
@@ -767,6 +776,7 @@ final class KeyboardViewModel: ObservableObject {
         if heldChip != nil { heldChip = nil }
         if heldMenuChip != nil { heldMenuChip = nil }
         voice.ledger.reset() // voice: undo never reaches into another field
+        voice.typing.trail.invalidate()
         lastShiftTapTime = 0 // a shift tapped in the last field
         fieldDocument = voice.documentIdentifier?()
         let initialContext = documentContextBeforeInputProvider?()
@@ -829,6 +839,7 @@ final class KeyboardViewModel: ObservableObject {
         if !isTrackpadActive { clearTextSelection() }
         // The cursor moved or the text changed from outside: the swiped word belonged to the old position.
         lastSwipedWord = nil
+        voice.typing.trail.invalidate() // dictated words waiting for their final text keep what they show
         // So does one still being worked out, unless the host says this is the same field.
         if let pending = pendingSwipe, pending.document == nil || pending.document != voice.documentIdentifier?() { dropPendingSwipe() }
         lastInsertionAppendedAutoSpace = false
@@ -984,6 +995,7 @@ final class KeyboardViewModel: ObservableObject {
 
     func handleCharacterTap(_ rawText: String, fromLongPress: Bool = false) {
         flushPendingSwipe()
+        voiceHandEditBegins(.insert)
         // French AZERTY's apostrophe key: ’ right after a letter, ´ elsewhere (`FrenchApostropheKey`).
         let text = rawText == FrenchApostropheKey.key && typingLayout.language == .french && !fromLongPress
             ? FrenchApostropheKey.typed(after: activeWordPrefix.isEmpty ? nil : activeWordPrefix)
@@ -1121,6 +1133,7 @@ final class KeyboardViewModel: ObservableObject {
 
     func handleSpaceTap() {
         flushPendingSwipe()
+        voiceHandEditBegins(.insert)
         dismissCleanupUndo()
         let spaceGeometry = pendingSpaceGeometry
         pendingSpaceGeometry = nil
@@ -1222,6 +1235,7 @@ final class KeyboardViewModel: ObservableObject {
     func handleReturnTap() {
         flushPendingReturn()
         let swiped = flushPendingSwipe() ? lastSwipedWord : nil
+        voiceHandEditBegins(.insert)
         lastSwipedWord = nil
         dismissCleanupUndo()
         lastInternalMutationTime = CACurrentMediaTime()
@@ -1271,6 +1285,8 @@ final class KeyboardViewModel: ObservableObject {
         }
         let typed = activeWordPrefix.isEmpty ? hostWord : activeWordPrefix
         guard !typed.isEmpty else { return (false, "") }
+        // Words dictated just before the typing are never corrected or learned ("Meet me at" + space).
+        if voice.typing.trail.reachesDictation(wordLength: max(hostWord.count, typed.count)) { return (false, "") }
         let taps: [[Character: Double]]? = (activeWordTaps.count == typed.count &&
             !activeWordTaps.contains(where: { $0.isEmpty })) ? activeWordTaps : nil
 
@@ -1351,6 +1367,7 @@ final class KeyboardViewModel: ObservableObject {
         flushPendingReturn()
         // Tapped before the swiped word was in: it belonged to the text before that word, and would now replace it.
         if flushPendingSwipe(), !suggestions.contains(suggestion) { return }
+        voiceHandEditBegins(.insert)
         dismissCleanupUndo()
         feedback.playKeyTap()
         lastSwipedWord = nil
@@ -1410,7 +1427,9 @@ final class KeyboardViewModel: ObservableObject {
 
         case .autocorrect, .prediction:
             predictionEngine.clearLastAutocorrect()
-            let currentWord = predictionEngine.currentWord(before: contextBefore)
+            let word = predictionEngine.currentWord(before: contextBefore)
+            let currentWord = voiceTypedPart(of: word) // voice: never the words being dictated
+            let leadingSpace = currentWord.isEmpty && !word.isEmpty ? " " : ""
             if !currentWord.isEmpty, suggestion.text.lowercased() != currentWord.lowercased() {
                 predictionEngine.notePersonalFix(typed: currentWord, picked: suggestion.text)
             }
@@ -1428,7 +1447,7 @@ final class KeyboardViewModel: ObservableObject {
                 trigger: " "
             )
             let needsSpace = !(contextAfter?.hasPrefix(" ") ?? false)
-            proxyInsert(needsSpace ? (suggestion.text + " ") : suggestion.text)
+            proxyInsert(leadingSpace + (needsSpace ? (suggestion.text + " ") : suggestion.text))
             lastInsertionAppendedAutoSpace = needsSpace
         }
 
@@ -1468,6 +1487,7 @@ final class KeyboardViewModel: ObservableObject {
                      keyWidth: CGFloat) {
         flushPendingReturn()
         flushPendingSwipe()
+        voiceHandEditBegins(.insert) // the word is read against the text it goes in after
         let contextAfter = documentContextAfterInputProvider?()
         let resolved = resolveContextBefore(documentContextBeforeInputProvider?(), after: contextAfter)
         var (contextBefore, endsTypedWord) = textBeforeSwipe(resolved.text, hostMatch: resolved.match, contextAfter: contextAfter)
@@ -1562,6 +1582,7 @@ final class KeyboardViewModel: ObservableObject {
     func commitSwipe(words: [String]) {
         flushPendingReturn()
         guard !words.isEmpty else { return }
+        voiceHandEditBegins(.insert)
         dismissCleanupUndo()
         let tappedShift = lastShiftTapTime > 0 && shiftTapMutationMark == lastInternalMutationTime // since the last edit
         lastInternalMutationTime = CACurrentMediaTime()
@@ -1652,6 +1673,8 @@ final class KeyboardViewModel: ObservableObject {
 
     func beginDeletePress() {
         flushPendingEdits()
+        let dictatedWords = voiceWordsAreMarked ? voice.live?.marked : nil
+        let tookDictated = voiceHandEditBegins(.delete) // voice: the last character of the words being dictated
         dismissCleanupUndo()
         feedback.playModifierTap()
         lastInternalMutationTime = CACurrentMediaTime()
@@ -1659,13 +1682,13 @@ final class KeyboardViewModel: ObservableObject {
         deleteDidRepeat = false
         deleteRevertedAutocorrect = false
 
-        if tryRevertLastAutocorrect() {
+        if !tookDictated, tryRevertLastAutocorrect() {
             deleteRevertedAutocorrect = true
             return
         }
 
         // Delete Slide-to-Type by Word: one backspace right after a swipe removes the whole swiped word.
-        if let swiped = lastSwipedWord {
+        if !tookDictated, let swiped = lastSwipedWord {
             lastSwipedWord = nil
             if readContextBefore().hasSuffix(swiped) {
                 for _ in 0..<swiped.count { proxyDeleteBackward() }
@@ -1678,8 +1701,9 @@ final class KeyboardViewModel: ObservableObject {
             }
         }
 
-        keysDeletedOnPress = AppGroupConfig.deleteSwipeEnabled ? readContextBefore().last.map(String.init) : nil // keys
-        deleteSingleCharacter(isRepeat: false)
+        let deleted = tookDictated ? dictatedWords?.last : readContextBefore().last
+        keysDeletedOnPress = AppGroupConfig.deleteSwipeEnabled ? deleted.map(String.init) : nil // keys
+        deleteSingleCharacter(isRepeat: false, alreadyDeleted: tookDictated)
 
         deleteRepeatTask?.cancel()
         deleteRepeatTask = Task { [weak self] in
@@ -1732,12 +1756,12 @@ final class KeyboardViewModel: ObservableObject {
         refreshSuggestionsImmediate(contextBefore: contextBefore)
     }
 
-    private func deleteSingleCharacter(isRepeat: Bool) {
+    private func deleteSingleCharacter(isRepeat: Bool, alreadyDeleted: Bool = false) {
         lastInternalMutationTime = CACurrentMediaTime()
         lastInsertionAppendedAutoSpace = false
         shiftWasManuallyTapped = false
         predictionEngine.clearLastAutocorrect()
-        proxyDeleteBackward()
+        if !alreadyDeleted { proxyDeleteBackward() }
         if !activeWordPrefix.isEmpty {
             activeWordPrefix.removeLast()
         }
@@ -1817,6 +1841,7 @@ final class KeyboardViewModel: ObservableObject {
     func beginTrackpadMode() {
         guard !isTrackpadActive else { return }
         flushPendingSwipe()
+        voiceHandEditBegins(.move)
         dismissCleanupUndo()
         isTrackpadActive = true
         lastInsertionAppendedAutoSpace = false
@@ -2593,6 +2618,9 @@ final class KeyboardViewModel: ObservableObject {
                 let transcript = try await webViewEngine.stopAndTranscribe()
                 // The keyboard was stopped meanwhile (the text is held for later), or ✕ kept it for Undo.
                 if heldDictationReceivedTranscript(transcript, serial: serial) { return }
+                // voice: the words said before typing get their final text first.
+                await voiceWaitForPieces()
+                if heldDictationReceivedTranscript(transcript, serial: serial) { return }
                 // ✕ while transcribing already reset the bar; don't insert behind the user's back.
                 guard state == .transcribing else { return }
                 finishDictation(with: transcript)
@@ -2600,6 +2628,15 @@ final class KeyboardViewModel: ObservableObject {
                 if stalled { barNotice = BarNotice(message: Self.microphoneStoppedNotice) }
             } catch {
                 if heldDictationReceivedTranscript(nil, serial: serial) { return }
+                if voice.typing.endedPiece {
+                    // voice: nothing more was said after typing. What was said before is in the field: no error.
+                    await voiceWaitForPieces()
+                    if heldDictationReceivedTranscript(nil, serial: serial) { return }
+                    guard state == .transcribing else { return }
+                    finishDictation(with: "")
+                    if stalled { barNotice = BarNotice(message: Self.microphoneStoppedNotice) }
+                    return
+                }
                 guard state == .transcribing else { return }
                 dictationDidEnd()
                 activePostProcessor = nil
@@ -2620,12 +2657,20 @@ final class KeyboardViewModel: ObservableObject {
     /// failure or timeout inserts the processor's fallback instead; ✕ during cleanup (`cancelDictation`) inserts nothing.
     func finishDictation(with transcript: String) {
         flushPendingSwipe()
+        let rest = voiceWordsLeftBehind() // voice: the cursor was moved away from the words, which stay there
+        if rest?.isEmpty == true {
+            activePostProcessor = nil
+            completeDictation()
+            return
+        }
+        let transcript = rest ?? voiceTakeCarry(before: transcript)
         heldRecovery.transcriptInFlight = transcript // kept if the keyboard is stopped during cleanup
+        if voiceFinishesTypedDictation(transcript) { return } // voice: typed after ✓
         // "comma", "new line", … become symbols before cleanup, so the model and Undo both see them.
         let spoken = DictationTextFormatter.applySpokenCommands(transcript.trimmingCharacters(in: .whitespacesAndNewlines))
         // voice: spoken commands run, an edit by voice, numbers / lists / emails (VoiceDictation.swift).
         let formatted: String
-        switch voiceRouteFinalText(spoken) {
+        switch voiceOwnEdits({ voiceRouteFinalText(spoken) }) {
         case .insert(let text): formatted = text
         case .done:
             activePostProcessor = nil
@@ -2801,8 +2846,11 @@ final class KeyboardViewModel: ObservableObject {
     func insertDictatedTranscript(_ transcript: String, framing: DictationFraming = .init(),
                                           capitalizes: Bool = true) -> (inserted: String, context: String)? {
         flushPendingSwipe() // a cleanup ends long after `finishDictation`
+        // voice: typed since ✓, so the text doesn't belong at the cursor.
+        if voicePlacesFinalText(transcript, framing: framing, capitalizes: capitalizes) { return nil }
         // voice: while words are marked in the field, they go after the text that was there before them.
-        let context = voiceInsertionContext() ?? documentContextBeforeInputProvider?() ?? ""
+        let context = voiceInsertionContext()
+            ?? (voice.typing.endedPiece ? readContextBefore() : documentContextBeforeInputProvider?()) ?? ""
         // words: your spellings again, after any cleanup.
         let text = Self.composeDictationInsertion(words.finalSpelling(transcript), framing: framing, context: context,
                                                   capitalizes: capitalizes)
@@ -2815,8 +2863,9 @@ final class KeyboardViewModel: ObservableObject {
         if voiceCommitLiveText(text) {
             hostShadow.reset(before: context + text, after: documentContextAfterInputProvider?())
         } else {
-            proxyInsert(text)
+            voiceOwnEdits { proxyInsert(text) }
         }
+        voice.typing.trail.invalidate()
         voiceDidInsertDictation(text, context: context)
         KeyboardEventChannel.post(.dictationInserted) // onboarding: lesson event
         wordsDidInsert(text, before: context) // words: history, learning, landing check
@@ -2895,6 +2944,7 @@ extension KeyboardViewModel {
     /// After a voice command or edit changed the field: the same resync as after a selection's delete.
     func voiceDidEditField() {
         hostShadow.invalidate()
+        voice.typing.trail.invalidate()
         predictionEngine.clearCommittedWords()
         let contextBefore = voice.knownContext ?? documentContextBeforeInputProvider?()
         activeWordPrefix = predictionEngine.currentWord(before: contextBefore)
@@ -2902,6 +2952,97 @@ extension KeyboardViewModel {
         updateReturnKeyAppearance(hasText: hasTextProvider?() ?? true)
         onGridStateChanged?()
         refreshSuggestionsImmediate(contextBefore: contextBefore)
+    }
+
+    // Typing while dictating (DictationTyping.swift).
+
+    var isDeleteKeyDown: Bool { deleteRepeatTask != nil }
+
+    /// The text before the cursor once the host shows every edit the keyboard sent; nil while it is behind.
+    func voiceSettledContext() -> String? {
+        let after = documentContextAfterInputProvider?()
+        let resolved = resolveContextBefore(documentContextBeforeInputProvider?(), after: after)
+        if case .behind = resolved.match { return nil }
+        return resolved.text
+    }
+
+    /// The marked words were committed after `start`. `marks`: the marked texts the host may still show, the last one
+    /// being the words; `deletesLast`: without their last character.
+    func voiceWordsWereCommitted(start: String, marks: [String], deletesLast: Bool) {
+        let now = CACurrentMediaTime()
+        hostShadow.reset(before: start, after: documentContextAfterInputProvider?())
+        var shown = 0
+        for mark in marks {
+            hostShadow.didReplace(last: shown, with: mark, at: now)
+            shown = mark.count
+        }
+        if deletesLast { hostShadow.didDeleteBackward(at: now) }
+    }
+
+    /// Dictated words stand before the cursor now: no correction, swiped word or auto-space from before them applies.
+    func voiceForgetTypedWord() {
+        activeWordPrefix = ""
+        resetTapGeometry()
+        lastSwipedWord = nil
+        lastInsertionAppendedAutoSpace = false
+        lastSpaceTapTime = 0
+        predictionEngine.clearLastAutocorrect()
+        predictionEngine.clearCommittedWords()
+    }
+
+    /// The cursor is somewhere else than the keyboard's own edits left it.
+    func voiceForgetTextBeforeCursor() {
+        hostShadow.invalidate()
+        voiceForgetTypedWord()
+    }
+
+    /// Shift follows the words being dictated, so a letter typed after "Meet me at" isn't a capital.
+    func voiceUpdateShift(contextBefore: String) {
+        let before = shiftState
+        updateAutoCapitalization(contextBefore: contextBefore)
+        if shiftState != before { onGridStateChanged?() }
+    }
+
+    /// This piece's post-processor; `preparingNext`: the words said from here on get one of their own.
+    func voiceTakePostProcessor(preparingNext: Bool) -> DictationPostProcessor? {
+        let processor = activePostProcessor ?? postProcessorProvider()
+        activePostProcessor = preparingNext ? postProcessorProvider() : nil
+        activePostProcessor?.prepare()
+        return processor
+    }
+
+    /// Puts `new` in place of `old`, which stands before `typed`, which ends at the cursor: back, the characters that
+    /// differ, and forward again, in one turn. Only when the host shows exactly that text. The cursor moves in UTF-16
+    /// units, `deleteBackward` in characters.
+    func voiceReplaceBehindCursor(_ old: String, with new: String, before typed: String) -> VoicePlacement {
+        let tail = old + typed
+        guard let host = documentContextBeforeInputProvider?(), !(host.isEmpty && tail.isEmpty) else { return .never }
+        guard !host.isEmpty else { return .later }
+        switch resolveContextBefore(host, after: documentContextAfterInputProvider?()).match {
+        case .caughtUp: break
+        case .behind: return .later
+        case .unknown, .diverged: return .never
+        }
+        let known = hostShadow.expectedText
+        guard known.count >= min(tail.count, HostTextShadow.keepCharacters), VoiceTextEdits.contextEnds(known, with: tail) else {
+            return .never
+        }
+        let before = Array(old), after = Array(new)
+        let prefix = zip(before, after).prefix { $0 == $1 }.count
+        let suffix = zip(before.dropFirst(prefix).reversed(), after.dropFirst(prefix).reversed()).prefix { $0 == $1 }.count
+        let removed = before.count - prefix - suffix
+        let inserted = String(after[prefix..<(after.count - suffix)])
+        let kept = String(before.suffix(suffix)) + typed
+        let distance = kept.utf16.count
+        lastInternalMutationTime = CACurrentMediaTime()
+        if distance > 0 { adjustTextPositionHandler?(-distance) }
+        for _ in 0..<removed { deleteBackwardHandler?() }
+        if !inserted.isEmpty { insertTextHandler?(inserted) }
+        if distance > 0 { adjustTextPositionHandler?(distance) }
+        hostShadow.didReplace(last: removed + kept.count, with: inserted + kept, at: CACurrentMediaTime())
+        // The end of the text changed only if nothing but spaces was typed after it.
+        if typed.allSatisfy(\.isWhitespace) { voiceUpdateShift(contextBefore: hostShadow.expectedText) }
+        return .placed
     }
 
     /// "Editing…" in the bar while an edit by voice runs.
@@ -3089,6 +3230,8 @@ struct HostTextShadow {
     private enum Edit {
         case insert(Int)
         case delete(Character)
+        /// The last characters were swapped for this many others.
+        case replace([Character], Int)
     }
 
     private var expected: [Character]?
@@ -3143,6 +3286,16 @@ struct HostTextShadow {
         trim()
     }
 
+    /// The last `count` characters became `text`, in one step (marked words that grew, a dictation's final text).
+    mutating func didReplace(last count: Int, with text: String, at now: CFTimeInterval) {
+        guard let known = expected else { return }
+        guard known.count >= count else { return invalidate() }
+        expected = known.dropLast(count) + Array(text)
+        edits.append(.replace(Array(known.suffix(count)), text.count))
+        lastEditTime = now
+        trim()
+    }
+
     private mutating func trim() {
         if edits.count > Self.maxEdits { edits.removeFirst(edits.count - Self.maxEdits) }
         if expected!.count > 2 * Self.keepCharacters {
@@ -3174,6 +3327,10 @@ struct HostTextShadow {
                 state.removeLast(n)
             case .delete(let c):
                 state.append(c)
+            case .replace(let old, let n):
+                guard state.count >= n else { return .diverged }
+                state.removeLast(n)
+                state.append(contentsOf: old)
             }
         }
     }
@@ -3229,6 +3386,10 @@ extension KeyboardViewModel {
     /// inserts `text`, and brings the keyboard's state (word
     /// shadow, shift, return key, suggestions) up to date, like a chip tap.
     func barReplace(deleting count: Int, with text: String) {
+        let wordsWereUp = voiceWordsAreMarked
+        voiceHandEditBegins(.insert)
+        // voice: `count` was for the text before the words being dictated; they stand in between now.
+        if wordsWereUp, count > 0 { return }
         dismissCleanupUndo()
         lastInternalMutationTime = CACurrentMediaTime()
         lastInsertionAppendedAutoSpace = false

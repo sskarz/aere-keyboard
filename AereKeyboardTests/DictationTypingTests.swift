@@ -1,0 +1,653 @@
+import AVFoundation
+import UIKit
+import XCTest
+
+// Typing while dictating (DictationTyping.swift). The bug: the live words are marked text, and the first key replaced
+// them; at the end the whole recording's text went in on top.
+
+// MARK: - A field with a real cursor, and a recognizer per piece
+
+/// `VoiceTestHost` with a cursor that moves both ways, in UTF-16 units like `adjustTextPosition(byCharacterOffset:)`.
+/// Its `insert` and `deleteBackward` replace marked text, as a text view's do.
+@MainActor
+private func moveCursor(in host: VoiceTestHost, by offset: Int) {
+    host.unmark()
+    let all = (host.text + host.after) as NSString
+    let at = min(max(0, host.text.utf16.count + offset), all.length)
+    host.text = all.substring(to: at)
+    host.after = all.substring(from: at)
+}
+
+/// One piece's recognizer. `finalText` is what it finishes with (else what it heard last); `holdsFinish` keeps it finishing.
+@MainActor
+private final class PieceBackend: SpeechRecognitionBackend {
+    let name = "Fake"
+    var onPartial: ((String) -> Void)?
+    var finalText: String?
+    var holdsFinish = false
+    private(set) var buffers = 0
+    private(set) var isFinished = false
+    private var heard = ""
+
+    func append(_ buffer: AVAudioPCMBuffer) { buffers += 1 }
+
+    func finish(timeout: TimeInterval) async -> String {
+        while holdsFinish { try? await Task.sleep(nanoseconds: 2_000_000) }
+        isFinished = true
+        return finalText ?? heard
+    }
+
+    func cancel() {}
+
+    func hear(_ text: String) {
+        heard = text
+        onPartial?(text)
+    }
+}
+
+// MARK: - The trail
+
+final class DictationTrailTests: XCTestCase {
+    func testTextAfterAPieceIsWhatWasTypedAndDictatedSince() {
+        var trail = DictationTrail()
+        trail.didInsert("before") // nothing dictated yet: not followed
+        XCTAssertTrue(trail.isEmpty)
+        let first = trail.add("Meet me at", context: "")
+        trail.didInsert(" Ver")
+        trail.didInsert("cel")
+        let second = trail.add(" at nine", context: "Meet me at Vercel")
+        trail.didInsert("!")
+        XCTAssertEqual(trail.textAfter(first), " Vercel at nine!")
+        XCTAssertEqual(trail.textAfter(second), "!")
+        trail.settle(second, as: " at 9")
+        XCTAssertEqual(trail.textAfter(first), " Vercel at 9!")
+        XCTAssertTrue(trail.hasPending)
+        trail.settle(first)
+        XCTAssertFalse(trail.hasPending)
+        XCTAssertEqual(trail.piece(first)?.text, "Meet me at", "it kept its live words")
+    }
+
+    func testDeletingIntoAPieceKeepsWhatIsLeftOfIt() {
+        var trail = DictationTrail()
+        let id = trail.add("Hello", context: "")
+        trail.didInsert("ab")
+        trail.didDelete()
+        trail.didDelete()
+        XCTAssertEqual(trail.piece(id)?.isPending, true, "only typed text went")
+        trail.didDelete()
+        XCTAssertEqual(trail.piece(id)?.text, "Hell")
+        XCTAssertEqual(trail.piece(id)?.isPending, false, "its final text can't bring the deleted letter back")
+    }
+
+    func testADeleteGoesPastAPieceWithNoWords() {
+        var trail = DictationTrail()
+        let first = trail.add("Hi", context: "")
+        trail.add("", context: "Hi")
+        trail.didDelete()
+        XCTAssertEqual(trail.piece(first)?.text, "H")
+    }
+
+    func testReachesDictation() {
+        var trail = DictationTrail()
+        XCTAssertFalse(trail.reachesDictation(wordLength: 4))
+        trail.add("Meet me at", context: "")
+        XCTAssertTrue(trail.reachesDictation(wordLength: 2))
+        trail.didInsert("x")
+        XCTAssertTrue(trail.reachesDictation(wordLength: 3), "“atx”")
+        trail.didInsert(" Vercel")
+        XCTAssertFalse(trail.reachesDictation(wordLength: 6))
+    }
+
+    func testLongTypingEndsTheWait() {
+        var trail = DictationTrail()
+        trail.add("Hi", context: "")
+        trail.didInsert(String(repeating: "a", count: DictationTrail.typedLimit + 1))
+        XCTAssertFalse(trail.hasPending)
+    }
+
+    func testFittingAFinalTextBetweenTheTextAroundIt() {
+        XCTAssertEqual(DictationTrail.fitting("Meet me at.", live: "Meet me at", before: " Vercel"), "Meet me at")
+        XCTAssertEqual(DictationTrail.fitting("Meet me at.", live: "Meet me at", before: "\n"), "Meet me at.")
+        XCTAssertEqual(DictationTrail.fitting("Is it on?", live: "Is it on?", before: " Yes"), "Is it on?", "the live words had it")
+        XCTAssertEqual(DictationTrail.fitting("See you.", live: "See you", before: "", endsDictation: true), "See you.")
+        XCTAssertEqual(DictationTrail.fitting("See you.", live: "See you", before: ""), "See you", "more is being said")
+        XCTAssertEqual(DictationTrail.fitting("Room 5.30", live: "Room five thirty", before: " ok"), "Room 5.30")
+    }
+}
+
+// MARK: - The shadow's one-step replacement
+
+final class ShadowReplacementTests: XCTestCase {
+    func testAHostStillShowingAnOlderTextIsBehindNotElsewhere() {
+        var shadow = HostTextShadow()
+        shadow.reset(before: "Plan:", after: "")
+        shadow.didReplace(last: 0, with: " dinner", at: 1)
+        shadow.didReplace(last: 7, with: " dinner with", at: 1)
+        shadow.didInsert("!", at: 1)
+        XCTAssertEqual(shadow.expectedText, "Plan: dinner with!")
+        XCTAssertEqual(shadow.locate(host: "Plan: dinner with!", after: "", now: 1.1), .caughtUp)
+        XCTAssertEqual(shadow.locate(host: "Plan: dinner with", after: "", now: 1.1), .behind(1))
+        XCTAssertEqual(shadow.locate(host: "Plan: dinner", after: "", now: 1.1), .behind(2))
+        XCTAssertEqual(shadow.locate(host: "Plan:", after: "", now: 1.1), .behind(3))
+        XCTAssertEqual(shadow.locate(host: "Another paragraph", after: "", now: 1.1), .diverged)
+    }
+}
+
+// MARK: - Typing while dictating
+
+@MainActor
+final class DictationTypingTests: XCTestCase {
+    private var host: VoiceTestHost!
+    private var vm: KeyboardViewModel!
+    private var backends: [PieceBackend] = []
+    private var clock: CFTimeInterval = 10
+    /// New recognizers finish only when told to.
+    private var newBackendsHold = false
+
+    override func setUp() async throws {
+        try await super.setUp()
+        AppGroupConfig.clearLearnedWords()
+        AppGroupConfig.autocorrectEnabled = true
+        host = VoiceTestHost()
+        clock = 10
+        newBackendsHold = false
+        start()
+    }
+
+    override func tearDown() async throws {
+        if vm.isDictationActive { vm.cancelDictation() }
+        AppGroupConfig.clearLearnedWords()
+        AppGroupConfig.voiceLiveTextEnabled = true
+        try await super.tearDown()
+    }
+
+    private func start(cleanup: DictationPostProcessor? = nil) {
+        vm = host.makeViewModel(cleanup: cleanup)
+        backends = []
+        vm.adjustTextPositionHandler = { [unowned self] in moveCursor(in: self.host, by: $0) }
+        vm.webViewEngine.makeBackend = { [unowned self] _ in
+            let backend = PieceBackend()
+            backend.holdsFinish = self.newBackendsHold
+            self.backends.append(backend)
+            return backend
+        }
+        vm.voice.now = { [unowned self] in self.clock }
+    }
+
+    private var speaker: PieceBackend { backends[backends.count - 1] }
+
+    private func typeKeys(_ text: String) {
+        for character in text {
+            switch character {
+            case " ": vm.handleSpaceTap()
+            case "\n": vm.handleReturnTap()
+            default: vm.handleCharacterTap(String(character))
+            }
+        }
+    }
+
+    private func waitUntil(_ what: String, timeout: TimeInterval = 3, file: StaticString = #filePath, line: UInt = #line,
+                      until condition: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() && Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertTrue(condition(), what, file: file, line: line)
+    }
+
+    /// The recognizer for the words after typing is up, and the piece before them has its final text.
+    private func waitForPiece(_ count: Int, file: StaticString = #filePath, line: UInt = #line) async throws {
+        try await waitUntil("recognizer \(count)", file: file, line: line) { self.backends.count == count }
+        try await waitUntil("piece settled", file: file, line: line) { !self.vm.voice.typing.trail.hasPending }
+    }
+
+    private func finish(file: StaticString = #filePath, line: UInt = #line) async throws {
+        clock += 2
+        vm.confirmDictation()
+        try await waitUntil("idle", file: file, line: line) { self.vm.state == .idle }
+        XCTAssertEqual(host.marked, "", file: file, line: line)
+    }
+
+    // MARK: The bug
+
+    /// Reported on 1.0.1: typing during a dictation erased the dictated words.
+    func testTypingKeepsTheDictatedWords() {
+        vm.startDictation()
+        speaker.hear("Meet me at")
+        XCTAssertEqual(host.marked, "Meet me at")
+        typeKeys(" Vercel")
+        XCTAssertEqual(host.visible, "Meet me at Vercel")
+        XCTAssertEqual(host.marked, "", "committed, not marked any more")
+        XCTAssertEqual(vm.state, .recording, "still listening")
+    }
+
+    func testTheWholeDictationGoesInOnceAroundTheTyping() async throws {
+        vm.startDictation()
+        speaker.hear("Meet me at")
+        speaker.finalText = "Meet me at."
+        typeKeys(" Vercel")
+        try await waitForPiece(2)
+        XCTAssertEqual(host.visible, "Meet me at Vercel", "no period in the middle of the sentence")
+        clock += 1.2
+        speaker.hear("at nine")
+        XCTAssertEqual(host.marked, " at nine", "the next words show after what was typed")
+        speaker.finalText = "at nine."
+        try await finish()
+        XCTAssertEqual(host.text, "Meet me at Vercel at nine.")
+    }
+
+    func testTheFinalTextReplacesExactlyItsWords() async throws {
+        host.text = "Note:"
+        vm.startDictation()
+        speaker.hear("call jon")
+        speaker.finalText = "Call John tomorrow."
+        typeKeys("\n")
+        typeKeys("ok")
+        try await waitForPiece(2)
+        XCTAssertEqual(host.text, "Note: Call John tomorrow.\nok", "a line break was typed next, so the period stays")
+        XCTAssertEqual(host.after, "", "the cursor is back at the end")
+    }
+
+    /// The cursor moves in UTF-16 units and deletes go by characters.
+    func testEmojiTypedAfterTheWords() async throws {
+        vm.startDictation()
+        speaker.hear("on my weigh")
+        speaker.finalText = "On my way."
+        vm.barInsert("👨‍👩‍👧")
+        vm.barInsert("🇳🇵")
+        try await waitForPiece(2)
+        XCTAssertEqual(host.text, "On my way👨‍👩‍👧🇳🇵")
+        XCTAssertEqual(host.after, "")
+    }
+
+    // MARK: Every way to edit
+
+    func testEveryKindOfInsertKeepsTheWords() {
+        let edits: [(name: String, edit: () -> Void, expected: String)] = [
+            ("character", { self.vm.handleCharacterTap("x") }, "Hi therex"),
+            ("space", { self.vm.handleSpaceTap() }, "Hi there "),
+            ("punctuation", { self.vm.handleCharacterTap(",") }, "Hi there,"),
+            ("swiped word", { self.vm.commitSwipe(words: ["friend"]) }, "Hi there friend"),
+            ("emoji and paste", { self.vm.barInsert("👋") }, "Hi there👋"),
+            ("editing panel", { self.vm.keysInsert("pasted") }, "Hi therepasted"),
+            ("proxy", { self.vm.proxyInsert("!") }, "Hi there!"),
+        ]
+        for (name, edit, expected) in edits {
+            host.text = ""
+            start()
+            vm.startDictation()
+            speaker.hear("Hi there")
+            edit()
+            XCTAssertEqual(host.visible, expected, name)
+            XCTAssertEqual(host.marked, "", name)
+            XCTAssertEqual(vm.state, .recording, name)
+            vm.cancelDictation()
+            XCTAssertEqual(host.visible, expected, "\(name): ✕ leaves what is in the field")
+        }
+    }
+
+    /// A swiped word is read on another queue: the words are committed when the finger lifts, and the swiped word goes in after
+    /// them, before their final text looks for its place.
+    func testASwipeStillBeingRead() async throws {
+        vm.startDictation()
+        speaker.hear("see you their")
+        speaker.finalText = "See you there."
+        let grid = KeyboardTestLayout.phone.makeGrid()
+        let path = syntheticPath("hello", centers: grid.letterKeyCenters)
+        vm.handleSwipe(path: path, times: path.indices.map { Double($0) * 0.012 }, keyPositions: grid.letterKeyPositions,
+                       keyWidth: grid.letterKeyWidth)
+        XCTAssertEqual(host.text, "See you their", "committed at once")
+        XCTAssertEqual(host.marked, "")
+        try await waitForPiece(2)
+        try await waitUntil("the swiped word") { self.host.text != "See you there" && self.host.text != "See you their" }
+        XCTAssertTrue(host.text.hasPrefix("See you there "), host.text)
+    }
+
+    func testASuggestionGoesInAfterTheWords() {
+        vm.startDictation()
+        speaker.hear("Meet me at")
+        vm.applySuggestion(TextSuggestion(text: "the", kind: .prediction))
+        XCTAssertEqual(host.visible, "Meet me at the ", "it replaced no dictated word")
+    }
+
+    func testASuggestionReplacesOnlyTheTypedPartOfAWord() {
+        vm.startDictation()
+        speaker.hear("Meet me at")
+        typeKeys("th")
+        vm.applySuggestion(TextSuggestion(text: "the", kind: .prediction))
+        XCTAssertEqual(host.visible, "Meet me atthe ")
+    }
+
+    /// A key typed right after dictated words never corrects them.
+    func testAutocorrectLeavesDictatedWordsAlone() {
+        vm.startDictation()
+        speaker.hear("Call teh")
+        typeKeys(" ")
+        XCTAssertEqual(host.visible, "Call teh ")
+    }
+
+    func testDeleteTakesOneCharacter() async throws {
+        host.losesDeleteAfterMarkedTextIsTakenOut = true
+        vm.startDictation()
+        speaker.hear("Hello there")
+        speaker.finalText = "Hello there."
+        vm.beginDeletePress()
+        vm.endDeletePress()
+        XCTAssertEqual(host.visible, "Hello ther")
+        vm.beginDeletePress()
+        vm.endDeletePress()
+        XCTAssertEqual(host.visible, "Hello the", "the next one works too")
+        try await waitForPiece(2)
+        XCTAssertEqual(host.visible, "Hello the", "the final text brings nothing back")
+    }
+
+    func testTheTrackpadCommitsTheWords() async throws {
+        vm.startDictation()
+        speaker.hear("Hello there")
+        speaker.finalText = "Hello, there."
+        vm.beginTrackpadMode()
+        XCTAssertEqual(host.text, "Hello there")
+        XCTAssertEqual(host.marked, "")
+        vm.proxyAdjustPosition(-5)
+        vm.endTrackpadMode()
+        try await waitForPiece(2)
+        XCTAssertEqual(host.visible, "Hello there", "the cursor moved, so the live words stay")
+        XCTAssertEqual(host.after, "there", "and the cursor stays where it was put")
+    }
+
+    func testShiftIsNoEdit() {
+        vm.startDictation()
+        speaker.hear("Hello there")
+        vm.handleShiftTap()
+        XCTAssertEqual(host.marked, "Hello there")
+        XCTAssertEqual(backends.count, 1)
+    }
+
+    // MARK: When words may be marked
+
+    /// Asking the app for its field's settings nudges the cursor, which must never happen while words are marked. The check for
+    /// it reads `voice.live`: whatever the state, marked text in the app shows there.
+    func testMarkedTextInTheFieldAlwaysShowsInTheLiveState() async throws {
+        func check(_ step: String) {
+            XCTAssertEqual(host.marked.isEmpty, vm.voice.live?.marked.isEmpty != false, step)
+        }
+        vm.startDictation(); check("started")
+        speaker.hear("one"); check("live")
+        newBackendsHold = true
+        backends[0].holdsFinish = true
+        typeKeys(" two"); check("typed")
+        XCTAssertTrue(vm.voice.typing.trail.hasPending)
+        XCTAssertEqual(host.marked, "", "nothing is marked while a piece is being finished")
+        backends[0].holdsFinish = false
+        try await waitForPiece(2); check("settled")
+        clock += 1.2
+        speaker.hear("three"); check("next words")
+        XCTAssertFalse(host.marked.isEmpty)
+        clock += 2
+        vm.confirmDictation(); check("finishing")
+        typeKeys("!"); check("typed while finishing")
+        speaker.holdsFinish = false
+        try await waitUntil("idle") { self.vm.state == .idle }
+        check("done")
+    }
+
+    func testWordsWaitWhileTypingAndWhileAPieceIsFinishing() async throws {
+        vm.startDictation()
+        speaker.hear("Meet me at")
+        backends[0].holdsFinish = true
+        typeKeys(" V")
+        XCTAssertEqual(backends.count, 1, "the next recognizer waits for this one to finish")
+        backends[0].holdsFinish = false
+        try await waitForPiece(2)
+        speaker.hear("and")
+        XCTAssertEqual(host.marked, "", "never inside a word being typed")
+        typeKeys("ercel")
+        XCTAssertEqual(host.visible, "Meet me at Vercel")
+        clock += 1.2
+        vm.voiceTick()
+        XCTAssertEqual(host.marked, " and", "shown once typing paused, without a new caption")
+    }
+
+    /// The old recognizer's late words belong to the piece it heard.
+    func testLateWordsFromTheFinishedRecognizerStayOutOfTheNextPiece() async throws {
+        vm.startDictation()
+        speaker.hear("Meet me at")
+        typeKeys(" Vercel")
+        backends[0].onPartial?("Meet me at the")
+        XCTAssertEqual(vm.partialText, "")
+        try await waitForPiece(2)
+        clock += 1.2
+        vm.voiceTick()
+        XCTAssertEqual(host.visible, "Meet me at Vercel")
+    }
+
+    /// Typing before anything was heard changes nothing about the recording, only where the words go.
+    func testTypingBeforeAnyWordsMovesTheirStart() async throws {
+        vm.startDictation()
+        typeKeys("Hi ")
+        XCTAssertEqual(backends.count, 1)
+        clock += 1.2
+        speaker.hear("there")
+        XCTAssertEqual(host.visible, "Hi there")
+        speaker.finalText = "there."
+        try await finish()
+        XCTAssertEqual(host.text, "Hi there.")
+    }
+
+    // MARK: Keeping the live words
+
+    func testAFinalTextIsNeverWrittenOverAnotherText() async throws {
+        vm.startDictation()
+        speaker.hear("send the file")
+        speaker.finalText = "Send the files."
+        backends[0].holdsFinish = true
+        typeKeys(" now")
+        host.text = "Something else" // sent, or another field's text
+        backends[0].holdsFinish = false
+        try await waitForPiece(2)
+        XCTAssertEqual(host.text, "Something else", "nothing is written over text it doesn't know")
+    }
+
+    func testNothingMoreSaidEndsQuietly() async throws {
+        vm.startDictation()
+        speaker.hear("Meet me at")
+        typeKeys(" Vercel")
+        try await waitForPiece(2)
+        try await finish()
+        XCTAssertEqual(host.text, "Meet me at Vercel")
+        XCTAssertNil(vm.barNotice)
+    }
+
+    func testCancelDropsOnlyWhatWasSaidSince() async throws {
+        vm.startDictation()
+        speaker.hear("Meet me at")
+        typeKeys(" Vercel")
+        try await waitForPiece(2)
+        clock += 1.2
+        speaker.hear("no wait")
+        XCTAssertEqual(host.visible, "Meet me at Vercel no wait")
+        vm.cancelDictation()
+        XCTAssertEqual(host.visible, "Meet me at Vercel")
+    }
+
+    func testCancelWhileAPieceIsFinishingLeavesItsWords() async throws {
+        vm.startDictation()
+        speaker.hear("Meet me at")
+        speaker.finalText = "Meet me there."
+        backends[0].holdsFinish = true
+        typeKeys(" Vercel")
+        vm.cancelDictation()
+        backends[0].holdsFinish = false
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertEqual(host.visible, "Meet me at Vercel")
+    }
+
+    // MARK: ✓
+
+    /// ✓ right after typing: the piece and what was said since both get their text.
+    func testConfirmWhileAPieceIsFinishing() async throws {
+        vm.startDictation()
+        speaker.hear("Meet me at")
+        speaker.finalText = "Meet me at."
+        backends[0].holdsFinish = true
+        typeKeys(" Vercel")
+        clock += 2
+        vm.confirmDictation()
+        backends[0].holdsFinish = false
+        try await waitUntil("idle") { self.vm.state == .idle }
+        XCTAssertEqual(host.text, "Meet me at Vercel")
+        XCTAssertEqual(backends.count, 2, "the audio since was given to a recognizer")
+    }
+
+    func testTypingAfterConfirmKeepsTheWordsAndTheFinalTextTakesTheirPlace() async throws {
+        vm.startDictation()
+        speaker.hear("see you their")
+        speaker.finalText = "See you there."
+        speaker.holdsFinish = true
+        clock += 2
+        vm.confirmDictation()
+        XCTAssertEqual(vm.state, .transcribing)
+        typeKeys(" ok")
+        XCTAssertEqual(host.visible, "See you their ok")
+        speaker.holdsFinish = false
+        try await waitUntil("idle") { self.vm.state == .idle }
+        XCTAssertEqual(host.text, "See you there ok")
+    }
+
+    func testTypingDuringTheCleanup() async throws {
+        let cleanup = SlowCleanup()
+        start(cleanup: cleanup)
+        vm.startDictation()
+        speaker.hear("um see you")
+        clock += 2
+        vm.confirmDictation()
+        try await waitUntil("cleaning up") { self.vm.state == .cleaningUp }
+        typeKeys(" ok")
+        XCTAssertEqual(host.visible, "Um see you ok")
+        cleanup.answer = "See you."
+        try await waitUntil("idle") { self.vm.state == .idle }
+        try await waitUntil("placed") { self.host.text == "See you ok" }
+        XCTAssertNil(vm.cleanupUndo, "no Undo Cleanup: it could not find its text")
+    }
+
+    func testEachPieceIsCleanedUp() async throws {
+        start(cleanup: VoiceUpperCleanup())
+        vm.startDictation()
+        speaker.hear("first")
+        typeKeys("\n")
+        try await waitForPiece(2)
+        XCTAssertEqual(host.text, "First (cleaned)\n")
+        XCTAssertNil(vm.cleanupUndo)
+    }
+
+    // MARK: Commands
+
+    func testCommandsInAPieceEndedByTypingNeverActOnTheField() async throws {
+        host.text = "Keep this."
+        vm.startDictation()
+        speaker.hear("delete that")
+        XCTAssertEqual(host.marked, "")
+        typeKeys(" ok")
+        try await waitForPiece(2)
+        clock += 1.2
+        vm.voiceTick()
+        XCTAssertEqual(host.visible, "Keep this. ok")
+        try await finish()
+        XCTAssertEqual(host.text, "Keep this. ok")
+    }
+
+    func testStopInAPieceEndedByTypingEndsTheDictation() async throws {
+        vm.startDictation()
+        speaker.hear("All done. Stop")
+        speaker.finalText = "All done. Stop."
+        typeKeys("\n")
+        try await waitUntil("idle") { self.vm.state == .idle }
+        XCTAssertEqual(host.text, "All done.\n")
+    }
+
+    // MARK: Live words off
+
+    func testWithLiveWordsOffTheCaptionGoesInBeforeTheTyping() async throws {
+        AppGroupConfig.voiceLiveTextEnabled = false
+        vm.startDictation()
+        speaker.hear("Meet me at")
+        speaker.finalText = "Meet me at."
+        XCTAssertEqual(host.visible, "", "only the bar shows them")
+        typeKeys(" Vercel")
+        XCTAssertEqual(host.visible, "Meet me at Vercel")
+        try await waitForPiece(2)
+        speaker.finalText = "at nine."
+        try await finish()
+        XCTAssertEqual(host.text, "Meet me at Vercel at nine.")
+    }
+
+    // MARK: A tap in the app's text
+
+    func testATapElsewhereLeavesTheWordsAndGoesOnThere() async throws {
+        host.text = "Start"
+        vm.startDictation()
+        speaker.hear("red")
+        clock += 0.5
+        speaker.hear("red green")
+        clock += 0.5
+        // The app commits the marked words where they are, and the cursor is in another paragraph.
+        host.unmark()
+        XCTAssertEqual(host.text, "Start red green")
+        host.text = "Another paragraph"
+        vm.voiceCursorMayHaveMoved()
+        try await waitUntil("a new piece") { self.backends.count == 2 }
+        clock += 1.2
+        speaker.hear("blue")
+        XCTAssertEqual(host.visible, "Another paragraph blue", "the words before the tap aren't written twice")
+        try await finish()
+        XCTAssertEqual(host.text, "Another paragraph blue")
+    }
+
+    func testOurOwnCommitIsNoTap() async throws {
+        vm.startDictation()
+        speaker.hear("red")
+        clock += 0.5
+        speaker.hear("red green")
+        clock += 0.5
+        vm.voiceCursorMayHaveMoved()
+        typeKeys("!")
+        vm.voiceCursorMayHaveMoved()
+        vm.handleTextDidChange(traits: FieldTraits())
+        try await waitForPiece(2)
+        XCTAssertEqual(host.text, "Red green!")
+        XCTAssertEqual(backends.count, 2, "one new piece, for the typing")
+    }
+
+    // MARK: Leaving, history
+
+    func testLeavingAfterTypingHoldsNothing() async throws {
+        vm.startDictation()
+        speaker.hear("call the plumber")
+        typeKeys(" now")
+        vm.interruptDictationForDisappearance()
+        XCTAssertEqual(host.text, "Call the plumber now")
+        XCTAssertNil(HeldDictationStore.current(), "the words are in the field")
+    }
+
+    func testEachPieceIsOneHistoryEntry() async throws {
+        var history: [String] = []
+        vm.words.historyEnabled = { true }
+        vm.words.appendHistory = { text, _ in history.append(text) }
+        vm.startDictation()
+        speaker.hear("Meet me at")
+        typeKeys(" Vercel")
+        try await waitForPiece(2)
+        clock += 1.2
+        speaker.hear("at nine")
+        try await finish()
+        XCTAssertEqual(history.map { $0.trimmingCharacters(in: .whitespaces) }, ["Meet me at", "at nine"])
+    }
+}
+
+/// Cleanup that answers when the test says so.
+private final class SlowCleanup: DictationPostProcessor {
+    var answer: String?
+    func process(_ transcript: String) async throws -> String {
+        while answer == nil { try await Task.sleep(nanoseconds: 5_000_000) }
+        return answer ?? transcript
+    }
+    func fallback(for transcript: String) -> String { transcript }
+}

@@ -178,6 +178,15 @@ extension KeyboardViewModel {
         dictationStartedAt = nil
     }
 
+    /// Typing ended a piece of the dictation: its words are in the field, so its recording's record goes and ✕'s Undo
+    /// is about what is said from here on (DictationTyping.swift; the engine drops the recording itself).
+    func dictationPieceDidEnd() {
+        dictationStartedAt = dictationNow()
+        guard let id = heldRecovery.checkpointID else { return }
+        heldRecovery.checkpointID = nil
+        InProgressRecording.clear(id: id)
+    }
+
     // MARK: The freeze watch
 
     /// Every `watchInterval` while recording: a checkpoint every `checkpointInterval`, and a keyboard iOS froze
