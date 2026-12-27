@@ -222,7 +222,17 @@ final class DictationTypingTests: XCTestCase {
     /// The recognizer for the words after typing is up, and the piece before them has its final text.
     private func waitForPiece(_ count: Int, file: StaticString = #filePath, line: UInt = #line) async throws {
         try await waitUntil("recognizer \(count)", file: file, line: line) { self.backends.count == count }
-        try await waitUntil("piece settled", file: file, line: line) { !self.vm.voice.typing.trail.hasPending }
+        try await waitUntil("piece settled", file: file, line: line) {
+            !self.vm.voice.typing.trail.hasPending && self.vm.voice.typing.pending.isEmpty
+        }
+    }
+
+    /// The recognizers of the ended pieces have finished, and their late words are where they belong. Not `trail.hasPending`
+    /// alone: a delete or a cursor move clears that at once.
+    private func waitUntilNothingIsLeft(file: StaticString = #filePath, line: UInt = #line) async throws {
+        try await waitUntil("nothing left", timeout: 8, file: file, line: line) {
+            self.vm.voice.typing.pending.isEmpty && self.vm.voice.typing.late.isEmpty
+        }
     }
 
     private func finish(file: StaticString = #filePath, line: UInt = #line) async throws {
@@ -677,6 +687,7 @@ final class DictationTypingTests: XCTestCase {
         vm.cancelDictation()
         typeKeys("e")
         backends[0].holdsFinish = false
+        try await waitUntil("waiting") { !self.vm.voice.typing.late.isEmpty }
         try await Task.sleep(nanoseconds: 300_000_000)
         XCTAssertEqual(host.visible, "Hello there", "still typing")
         clock += 1.2
@@ -694,6 +705,7 @@ final class DictationTypingTests: XCTestCase {
         vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: FieldTraits(isSecureTextEntry: true))
         clock += 1.2
         backends[0].holdsFinish = false
+        try await waitUntilNothingIsLeft()
         try await Task.sleep(nanoseconds: 300_000_000)
         XCTAssertEqual(host.visible, "Hello ther")
         XCTAssertNil(HeldDictationStore.current())
@@ -709,7 +721,7 @@ final class DictationTypingTests: XCTestCase {
         vm.cancelDictation()
         vm.startDictation()
         backends[0].holdsFinish = false
-        try await waitUntil("settled") { !self.vm.voice.typing.trail.hasPending }
+        try await waitUntilNothingIsLeft()
         try await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(vm.state, .recording)
     }
@@ -880,6 +892,7 @@ final class DictationTypingTests: XCTestCase {
         vm.endDeletePress()
         typeKeys("e")
         backends[0].holdsFinish = false
+        try await waitUntil("waiting") { !self.vm.voice.typing.late.isEmpty }
         try await Task.sleep(nanoseconds: 300_000_000)
         XCTAssertEqual(host.visible, "Hello there", "still typing")
         clock += 1.2
@@ -893,6 +906,7 @@ final class DictationTypingTests: XCTestCase {
         clock += 1.2
         host.selected = "!"
         backends[0].holdsFinish = false
+        try await waitUntil("waiting") { !self.vm.voice.typing.late.isEmpty }
         try await Task.sleep(nanoseconds: 300_000_000)
         XCTAssertEqual(host.visible, "Hello ther!")
         XCTAssertEqual(host.selected, "!")
@@ -977,6 +991,7 @@ final class DictationTypingTests: XCTestCase {
         XCTAssertFalse(vm.isIncognito)
         vm.interruptDictationForDisappearance()
         backends[0].holdsFinish = false
+        try await waitUntil("finished") { self.backends[0].isFinished }
         try await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertNil(HeldDictationStore.current())
     }
@@ -1034,9 +1049,7 @@ final class DictationTypingTests: XCTestCase {
             host.text = ""
             clock += 1.2
             backends[0].holdsFinish = false
-            try await waitUntil("late words", timeout: 8) {
-                !self.vm.voice.typing.trail.hasPending && self.vm.voice.typing.late.isEmpty
-            }
+            try await waitUntilNothingIsLeft()
             XCTAssertEqual(history.contains("friend."), keepsHistory)
             XCTAssertEqual(HeldDictationStore.current()?.text, "An earlier note")
             XCTAssertEqual(host.visible, "")
@@ -1469,6 +1482,7 @@ final class DictationTypingTests: XCTestCase {
         typeKeys(" now")
         vm.interruptDictationForDisappearance()
         backends[0].holdsFinish = false
+        try await waitUntil("finished") { self.backends[0].isFinished }
         try await Task.sleep(nanoseconds: 150_000_000)
         XCTAssertNil(HeldDictationStore.current())
     }
