@@ -991,8 +991,10 @@ extension KeyboardViewModel {
         // Measured in a UIKit text view (iOS 27.3 simulator): after taking marked words out, the next `deleteBackward`
         // the keyboard sends can be lost (tried: empty marked text + unmark, insert "", commit + delete). So a command
         // is never shown as marked words (`LiveFieldText.display`), and this runs only when real words go.
-        voice.setMarkedText?("")
-        voice.unmarkText?()
+        voiceOwnEdits {
+            voice.setMarkedText?("")
+            voice.unmarkText?()
+        }
         voiceUpdateShift(contextBefore: live.startContext)
         return live.startContext
     }
@@ -1011,8 +1013,10 @@ extension KeyboardViewModel {
         voice.live = nil
         guard !live.failed, !live.marked.isEmpty else { return false }
         lastInternalMutationTime = CACurrentMediaTime()
-        voice.setMarkedText?(text)
-        voice.unmarkText?()
+        voiceOwnEdits {
+            voice.setMarkedText?(text)
+            voice.unmarkText?()
+        }
         return true
     }
 

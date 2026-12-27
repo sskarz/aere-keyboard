@@ -255,6 +255,49 @@ as "tragic"). Touch times help there too (96.76% without them). Part of it is th
 stroke, and strokes across the gap are longer. With the network the two are about even: 97.58% split, 97.78% full
 (`testSplitSwipesInDetail`).
 
+## Names and your own words
+
+The dictionary lacks most names (even Amy, Keith and Tim), and it can't grow: the neural model's vocabulary maps to it. So the
+decoder searches a second, small table the same way (`SwipeWords.swift`), with a fixed cost for each word in place of the language
+model's. Without one, it reads exactly as before.
+
+- **The person's own words**, in every typing language: contacts' names (the supplementary lexicon iOS gives every keyboard, no
+  permission asked), My Words and learned words. The contacts list is kept in memory, never stored or logged; what the person
+  swipes is learned from as if tapped (word pairs), except in Incognito and private fields. A word the dictionary has is left to it,
+  but a name it has comes out as the person writes it and doesn't pay the rare-name cost. Text Replacement shortcuts are left out.
+- **20,000 common names** (`names.kbnames`, 179 KB, mapped; `tools/build_swipe_names.py`), English only: 2020 Census first and last
+  names, and Natural Earth's cities and countries. Rarer names cost more.
+- **After the swipe** a name no dictionary has is left alone by the next key, by later words and by the bar. The keyboard remembers
+  the last 32 of them, in memory only.
+- **Two languages:** the person's words go with the sentence's likelier language, once.
+
+Tuned on dev with the network (51,607 swipes; the 2,574 of words the dictionary lacks, of any kind, and the 49,033 of words it has):
+
+| | All right at once | Words it has | Missing words won | Dictionary words lost |
+|---|---|---|---|---|
+| Before | 91.14% | 95.64% | | |
+| 5,000 names | 91.42% | 95.62% | 150 | 9 |
+| 10,000 names | 91.49% | 95.61% | 192 | 14 |
+| **20,000 names (shipped)** | 91.60% | 95.60% | 253 | 18 |
+| 40,000 names | 91.72% | 95.59% | 321 | 23 |
+| 20,000 names and 1,726 "contacts" | 94.18% | 95.54% | 1,613 | 49 |
+
+- The "contacts" are dev's own missing capitalised words: what a full address book of just the right names could do, and a hard test
+  of what so many do to ordinary words.
+- 40,000 names took 15 to 23% more time per swipe, 20,000 take 7 to 12% (median, this Mac), so 20,000. The dev text is
+  Wikipedia's, with far rarer names than messages have.
+- Costs: 12 for the person's own words (dev's best total is at 10, but its text is full of names, so fewer lost words counted for
+  more), 13 and up for the bundled ones. Without the network 14 and 15: geometry tells words apart less well.
+- A bonus for the person's names that the dictionary has ("Paul") won names but lost common words ("took", "high"), so there is none.
+- The words lost on dev are nearly all other names ("Schwartz" as "Schwarz").
+
+**Test slice, once** (5,000 swipes, 20,000 names, no contacts): 91.04% → 91.42% of all, 95.29% → 95.27% of the words the dictionary
+has (one word), 20 of the 240 others won.
+
+A name with the path of a common word stays second: "Amy" swiped types "any", with Amy in the bar.
+
+`scripts/check-contact-names.sh` adds made-up contacts to a simulator and prints what the lexicon and the bar make of them.
+
 ## 4. What's left
 
 - **Touch timestamps: shipped.** The grid hands on each point's time (`onTimedSwipeCompleted`), and both the network and the geometry's pause evidence use them. With the synthetic finger and geometry alone they added 0.9 points (typical, 95.66 → 96.54) and 2.2 (sloppy, 84.04 → 86.26) on dev, which is optimistic: that finger slows into keys by construction.
@@ -264,6 +307,5 @@ stroke, and strokes across the gap are longer. With the network the two are abou
   - a live preview while swiping (decoded every 70 ms);
   - three alternatives with the likeliest in the centre;
   - a slid tap coming back to its own key typing its letter;
-  - a pending space after a swiped word;
-  - your own words (`PersonalLanguage`) as extra entries with their own cost.
+  - a pending space after a swiped word.
 - **Device numbers.** All timings here are Debug builds in the simulator. A Release build on a device will be several times faster.

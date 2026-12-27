@@ -333,6 +333,47 @@ final class DictationTypingTests: XCTestCase {
         XCTAssertEqual(host.visible, "Meet me atthe ")
     }
 
+    /// The bar's other reading replaces the whole swiped word, and nothing of the dictated ones before it.
+    func testAnotherReadingOfASwipeAfterDictatedWords() async throws {
+        vm.startDictation()
+        speaker.hear("Meet me at")
+        speaker.finalText = "Meet me there."
+        vm.commitSwipe(words: ["Anne-Marit", "Helo"])
+        XCTAssertEqual(host.visible, "Meet me at Anne-Marit")
+        vm.applySuggestion(vm.suggestions[0])
+        XCTAssertEqual(host.visible, "Meet me at Helo ")
+        try await waitForPiece(2)
+        XCTAssertEqual(host.visible, "Meet me there Helo ")
+    }
+
+    /// Dictated words came after the swipe: its other reading goes in after them, and replaces neither.
+    func testAnotherReadingOfASwipeBeforeDictatedWords() {
+        vm.commitSwipe(words: ["Anne-Marit", "Helo"])
+        let other = vm.suggestions[0]
+        vm.startDictation()
+        speaker.hear("tomorrow")
+        vm.applySuggestion(other)
+        XCTAssertEqual(host.visible, "Anne-Marit tomorrow Helo ")
+    }
+
+    func testASwipedNameAfterDictatedWordsIsNotCorrected() {
+        vm.startDictation()
+        speaker.hear("ask")
+        vm.commitSwipe(words: ["helo"])
+        XCTAssertEqual(host.visible, "Ask helo")
+        typeKeys(" ")
+        XCTAssertEqual(host.visible, "Ask helo ")
+    }
+
+    func testAWordThatIsPartlyDictatedIsNotLearned() {
+        vm.startDictation()
+        speaker.hear("Meet me at")
+        typeKeys("zqx")
+        vm.applySuggestion(TextSuggestion(text: "atzqx", kind: .literal))
+        XCTAssertEqual(host.visible, "Meet me atzqx ")
+        XCTAssertFalse(vm.barIsKnownWord("atzqx"))
+    }
+
     /// A key typed right after dictated words never corrects them.
     func testAutocorrectLeavesDictatedWordsAlone() {
         vm.startDictation()
@@ -404,6 +445,90 @@ final class DictationTypingTests: XCTestCase {
         speaker.holdsFinish = false
         try await waitUntil("idle") { self.vm.state == .idle }
         check("done")
+    }
+
+    // Asking iOS for a blank field's settings (`FieldSettingsCheck`) moves the cursor by nothing, which would commit marked words.
+
+    private let blankField = FieldTraits(keyboardAppearance: .default)
+
+    /// Counts the questions; in the host they end marked text, as any cursor move does.
+    private func countFieldQuestions(_ count: @escaping () -> Void) {
+        vm.adjustTextPositionHandler = { [unowned self] in
+            if $0 == 0 {
+                XCTAssertEqual(self.host.marked, "", "never while words are marked")
+                count()
+            }
+            moveCursor(in: self.host, by: $0)
+        }
+    }
+
+    func testAskingForFieldSettingsWaitsForMarkedWords() async throws {
+        var asked = 0
+        countFieldQuestions { asked += 1 }
+        vm.startDictation()
+        speaker.hear("see you their")
+        speaker.finalText = "See you there."
+        vm.handleTextDidChange(traits: blankField)
+        XCTAssertEqual(asked, 0, "recording")
+        speaker.holdsFinish = true
+        clock += 2
+        vm.confirmDictation()
+        XCTAssertEqual(host.marked, "See you their")
+        vm.handleTextDidChange(traits: blankField)
+        XCTAssertEqual(asked, 0, "✓, and the words are still marked")
+        speaker.holdsFinish = false
+        try await waitUntil("idle") { self.vm.state == .idle }
+        XCTAssertEqual(host.text, "See you there.")
+        vm.handleTextDidChange(traits: blankField)
+        XCTAssertEqual(asked, 1, "nothing in the way any more")
+    }
+
+    /// While a piece waits for its final text nothing is marked. The question may go out after ✓, and changes nothing.
+    func testAskingForFieldSettingsLeavesAWaitingPieceAlone() async throws {
+        var asked = 0
+        countFieldQuestions { asked += 1 }
+        vm.startDictation()
+        speaker.hear("see you their")
+        speaker.finalText = "See you there."
+        backends[0].holdsFinish = true
+        typeKeys(" ok")
+        vm.handleTextDidChange(traits: blankField)
+        XCTAssertEqual(asked, 0, "still recording")
+        clock += 2
+        vm.confirmDictation()
+        let lastEdit = vm.voice.typing.lastHandEditAt
+        vm.handleTextDidChange(traits: blankField)
+        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(vm.voice.typing.lastHandEditAt, lastEdit, "no edit by hand")
+        XCTAssertTrue(vm.voice.typing.trail.hasPending, "the piece's place is still known")
+        XCTAssertNil(vm.voice.typing.finalPiece)
+        backends[0].holdsFinish = false
+        try await waitUntil("idle") { self.vm.state == .idle }
+        XCTAssertEqual(host.visible, "See you there ok")
+    }
+
+    /// A final text goes in with a move back, deletes, an insert and a move forward. No question in between.
+    func testAskingForFieldSettingsNeverSplitsAReplacement() async throws {
+        var moves: [Int] = []
+        vm.adjustTextPositionHandler = { [unowned self] in
+            moves.append($0)
+            moveCursor(in: self.host, by: $0)
+        }
+        vm.startDictation()
+        speaker.hear("see you their")
+        speaker.finalText = "See you there."
+        backends[0].holdsFinish = true
+        typeKeys(" ok")
+        vm.cancelDictation() // the piece still gets its final text, and the state no longer says "recording"
+        vm.deleteBackwardHandler = { [unowned self] in
+            self.host.deleteBackward()
+            self.vm.handleTextDidChange(traits: self.blankField) // an app that answers at once
+        }
+        backends[0].holdsFinish = false
+        try await waitUntil("final text") { self.host.visible == "See you there ok" }
+        XCTAssertEqual(moves, [-3, 3])
+        vm.handleTextDidChange(traits: blankField)
+        XCTAssertEqual(moves, [-3, 3, 0], "afterwards it may")
     }
 
     func testWordsWaitWhileTypingAndWhileAPieceIsFinishing() async throws {

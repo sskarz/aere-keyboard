@@ -94,7 +94,11 @@ Details:
   text at all keeps its live words, and the next ones are spaced from what the keyboard knows it sent.
 - One history entry per piece; nothing is learned from typing between dictated words.
 - **`adjustTextPosition` must never run while words are marked.** Anything that nudges the cursor on its own has to check
-  that the state isn't `.recording` and `voiceWordsAreMarked` is false.
+  that the state isn't `.recording`, `voiceWordsAreMarked` is false and `voice.typing.ownEdits` is 0 (a final text on its way
+  in moves the cursor back and forth). `canAskForFieldSettings` does. It calls the app directly, not `proxyAdjustPosition`,
+  so asking is no edit by hand and a waiting piece keeps its place.
+- A swiped word's other readings replace the swiped word only while it stands right before the cursor and after the dictated
+  words. A swiped name after dictated words is left alone like any other.
 
 ## A2 Voice commands
 

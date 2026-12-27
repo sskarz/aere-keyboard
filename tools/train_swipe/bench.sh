@@ -8,7 +8,7 @@ cd "$(dirname "$0")/../.."
 OUT="${SWIPE_BENCH_DIR:-$HOME/aere-swipe-data/bench}"
 mkdir -p "$OUT"
 SOURCES=(tools/train_swipe/bench/main.swift tools/train_swipe/bench/AppGroupConfig.swift
-         AereKeyboard/SwipeDecoder.swift AereKeyboard/SwipePlane.swift AereKeyboard/SwipeNetwork.swift
+         AereKeyboard/SwipeDecoder.swift AereKeyboard/SwipePlane.swift AereKeyboard/SwipeNetwork.swift AereKeyboard/SwipeWords.swift
          AereKeyboard/LanguageModel.swift AereKeyboard/LanguageFolding.swift Shared/KeyboardLanguages.swift)
 if [[ ! -x "$OUT/bench" ]] || [[ -n "$(find "${SOURCES[@]}" -newer "$OUT/bench")" ]]; then
   xcrun swiftc -O -swift-version 5 "${SOURCES[@]}" -o "$OUT/bench"

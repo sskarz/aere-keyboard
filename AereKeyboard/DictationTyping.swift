@@ -779,6 +779,7 @@ extension KeyboardViewModel {
                                                   capitalizes: final.capitalizes)
         guard !text.isEmpty else { return }
         lastInternalMutationTime = CACurrentMediaTime()
+        voiceForgetTypedWord() // a swiped word before them, or its other readings
         voiceOwnEdits { proxyInsert(text) }
         voice.typing.trail.invalidate()
         voice.ledger.record(.dictation, removed: "", added: text, contextAfter: context + text)

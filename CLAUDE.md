@@ -52,6 +52,7 @@ The file imported above has the original architecture notes (the hidden WKWebVie
   - **Memory:** it loads after the keyboard appears and only with 40 MB free, never while dictating, and goes at a memory warning until the keyboard next appears. It isn't loaded with Slide to Type off, or when no typing language has English's letter layout (`KeysFeatures.prepareSwipeNetwork`).
   - **Order:** a swipe's word is worked out off the main thread. Anything new that reads or edits the text, or leaves the field, calls `flushPendingSwipe()` (or `flushPendingEdits()`) first.
   - Trained by us on FUTO's MIT recordings (`tools/train_swipe/`). Never use FUTO's own weights, outputs or code. The recordings stay out of the repo.
+- **Names and your own words** (`SwipeWords.swift`): a small table beside the dictionary, which can't grow. It holds contacts' names (iOS's lexicon; never ask for the contacts permission, never store or log them), My Words, learned words, and 20,000 common names (`names.kbnames`, built by `tools/build_swipe_names.py`). A name must never beat a common word: retune with `bench.sh --names --own` on dev.
 - **Accuracy numbers for real swipes** come from the recorded test slice (`testFutoRealHumanSwipes`, `tools/train_swipe/bench.sh`), not from the synthetic finger, and can't be set beside the December 2026 Hex comparison: another sample.
 
 **Space-bar trackpad** (`AereKeyboard/TrackpadLineNavigator.swift`, `docs/research/vertical-trackpad.md`): hold space and drag to move the cursor, up and down as well as sideways, since 2026-11-25.

@@ -227,7 +227,7 @@ final class TextPredictionEngine {
     // MARK: - Curated Apple-Parity Dictionaries
 
     /// Unambiguous contractions & high-frequency typos that Apple always autocorrects immediately.
-    private static let unconditionalFixes: [String: String] = [
+    static let unconditionalFixes: [String: String] = [
         // Contractions (unambiguous — not standard standalone English words)
         "im": "I'm",
         "ive": "I've",
@@ -876,12 +876,12 @@ final class TextPredictionEngine {
         invalidateCache()
     }
 
-    func updateLexicon(_ lexicon: UILexicon) {
+    func updateLexicon(_ entries: [(input: String, text: String)]) {
         var shortcuts: [String: String] = [:]
         var words: Set<String> = []
-        for entry in lexicon.entries {
-            let input = entry.userInput.trimmingCharacters(in: .whitespacesAndNewlines)
-            let output = entry.documentText.trimmingCharacters(in: .whitespacesAndNewlines)
+        for entry in entries {
+            let input = entry.input.trimmingCharacters(in: .whitespacesAndNewlines)
+            let output = entry.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !input.isEmpty, !output.isEmpty else { continue }
             if input.lowercased() != output.lowercased() {
                 shortcuts[input.lowercased()] = output
@@ -907,6 +907,30 @@ final class TextPredictionEngine {
         invalidateCache()
     }
 
+    // MARK: - Swiped names
+
+    /// The last names swiped that no dictionary has (lower case): the next key, a later word or the bar never corrects them. Not
+    /// learned: they aren't stored, and aren't offered as completions.
+    private var swipedNames: [String] = []
+    private static let maxSwipedNames = 32
+
+    /// `word` was swiped, and the keyboard only knows it from the names beside its dictionary.
+    func noteSwipedName(_ word: String) {
+        // As `currentWord` will read it back: "Anne-Marie" ends in Marie, and French "D'Angelo" in Angelo.
+        for part in word.split(separator: "-") {
+            let key = wordKey(currentWord(before: String(part)))
+            swipedNames.removeAll { $0 == key }
+            swipedNames.append(key)
+        }
+        swipedNames.removeFirst(max(0, swipedNames.count - Self.maxSwipedNames))
+        invalidateCache()
+    }
+
+    private func isLexiconOrSwiped(_ lower: String) -> Bool { lexiconWords.contains(lower) || swipedNames.contains(lower) }
+
+    /// Words the user taught the keyboard, lower case.
+    var learnedWordSet: Set<String> { learnedWords }
+
     func invalidateCache() {
         lastContextKey = nil
     }
@@ -918,6 +942,7 @@ final class TextPredictionEngine {
             if isPrivate {
                 clearCommittedWords()
                 clearAllAutocorrectHistory()
+                swipedNames = []
                 activeTapWord = ""
                 activeTapGeometry = nil
             }
@@ -927,7 +952,9 @@ final class TextPredictionEngine {
 
     /// Incognito (the keyboard's ••• switch, `AppGroupConfig.isIncognitoActive`): suggestions and autocorrect work, but
     /// nothing typed is learned (dictionary words, personal fixes, word pairs).
-    var isIncognito = false
+    var isIncognito = false {
+        didSet { if isIncognito != oldValue { swipedNames = [] } }
+    }
 
     /// Memory warning: drop everything that can be recomputed.
     func releaseCaches() {
@@ -1226,7 +1253,7 @@ final class TextPredictionEngine {
     /// Known word without any `UITextChecker` IPC: vocabulary, everyday list, learned, lexicon, or a cached verdict.
     private func isKnownWordWithoutIPC(_ lower: String) -> Bool {
         if languageModel?.contains(lower) == true { return true }
-        if (english && Self.commonWords.contains(lower)) || learnedWords.contains(lower) || lexiconWords.contains(lower) { return true }
+        if (english && Self.commonWords.contains(lower)) || learnedWords.contains(lower) || isLexiconOrSwiped(lower) { return true }
         return validWordCache[lower] == true
     }
 
@@ -1266,7 +1293,7 @@ final class TextPredictionEngine {
         let key = analysisKey(lower, ctx)
         let needsAnalysis = decoder != nil && word.count >= 2 && analysisCache[key] == nil
         let needsValidity = word.count >= 2 && validWordCache[checkTarget] == nil &&
-            !learnedWords.contains(lower) && !lexiconWords.contains(lower) && languageModel?.contains(lower) != true
+            !learnedWords.contains(lower) && !isLexiconOrSwiped(lower) && languageModel?.contains(lower) != true
 
         guard let decoder, needsAnalysis || needsValidity else {
             completion(suggestions(forContextBeforeInput: context, contextAfterInput: contextAfter,
@@ -1507,7 +1534,7 @@ final class TextPredictionEngine {
     func loneLetterFix(_ word: String, contextBefore context: String?) -> String? {
         let lower = word.lowercased()
         guard word.count == 1, lower != "a", lower != "i", lexiconShortcuts[lower] == nil,
-              !sessionIgnoredWords.contains(lower), !learnedWords.contains(lower), !lexiconWords.contains(lower),
+              !sessionIgnoredWords.contains(lower), !learnedWords.contains(lower), !isLexiconOrSwiped(lower),
               !isNonProseContext(beforeWord: word, in: context), !followsNumber(word, in: context) else { return nil }
         let ctx = decodeContext(before: context, activeWord: word)
         guard !isCapitalizedMidSentence(word, context: ctx) else { return nil }
@@ -1605,7 +1632,7 @@ final class TextPredictionEngine {
         }
 
         let isIgnored = sessionIgnoredWords.contains(lower) || learnedWords.contains(lower)
-        let isLexiconWord = lexiconWords.contains(lower)
+        let isLexiconWord = isLexiconOrSwiped(lower)
         let inNonProse = isNonProseContext(beforeWord: word, in: fullContext)
 
         // 0. Never autocorrect URLs, @handles, #tags, file paths, or alphanumeric tokens
@@ -2326,7 +2353,7 @@ final class TextPredictionEngine {
         let typed1 = wordKey(w1.typed)
         let inserted1 = wordKey(w1.inserted)
         let typed2 = wordKey(currentTyped)
-        for w in [typed1, inserted1] where sessionIgnoredWords.contains(w) || learnedWords.contains(w) || lexiconWords.contains(w) {
+        for w in [typed1, inserted1] where sessionIgnoredWords.contains(w) || learnedWords.contains(w) || isLexiconOrSwiped(w) {
             return nil
         }
         let ctx0 = decodeContext(before: x, activeWord: "")
@@ -2348,7 +2375,7 @@ final class TextPredictionEngine {
         //    have been autocorrected on its own ("wh" → "who"), the merge wins.
         func isFragment(_ s: String) -> Bool {
             if s.count == 1 { return s != "a" && s != "i" }
-            if lm.contains(s) || learnedWords.contains(s) || lexiconWords.contains(s) { return false }
+            if lm.contains(s) || learnedWords.contains(s) || isLexiconOrSwiped(s) { return false }
             // UITextChecker accepts many short fragments ("th", "ing"); trust the vocabulary for those.
             return s.count <= 3 || !isValidDictionaryWord(s)
         }
@@ -2489,7 +2516,7 @@ final class TextPredictionEngine {
             ? (analysis(for: typed2, context: ctx1Shown)?.splits.first(where: { $0.word == final2 })?.channelCost ?? 1.0)
             : qwertyEditCost(from: typed2, to: final2, taps: currentTaps)))
         let currentProtected = sessionIgnoredWords.contains(typed2) || learnedWords.contains(typed2) ||
-            lexiconWords.contains(typed2) || currentTyped.first?.isUppercase == true || Self.unconditionalFixes[typed2] != nil ||
+            isLexiconOrSwiped(typed2) || currentTyped.first?.isUppercase == true || Self.unconditionalFixes[typed2] != nil ||
             typed2.count < 2
         if !currentProtected {
             if final2 != typed2 { addSecond(typed2, channel: 0) }
@@ -2708,7 +2735,7 @@ final class TextPredictionEngine {
         guard let slot = Self.spaceAsLetter(w1.spaceTap), currentTyped.allSatisfy({ $0.isLetter }),
               w1.typed.allSatisfy({ $0.isLetter }) else { return nil }
         // A protected current word (kept, learned, a contact, a capitalised name) stays as typed.
-        if sessionIgnoredWords.contains(typed2) || learnedWords.contains(typed2) || lexiconWords.contains(typed2) ||
+        if sessionIgnoredWords.contains(typed2) || learnedWords.contains(typed2) || isLexiconOrSwiped(typed2) ||
             currentTyped.first?.isUppercase == true { return nil }
         guard let key = Self.spaceMergeKey(typed1: typed1, taps1: w1.taps, typed2: typed2, taps2: currentTaps,
                                            slot: slot, context: ctx0) else { return nil }
