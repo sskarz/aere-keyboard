@@ -72,8 +72,13 @@ Details:
   trackpad, the editing panel, emoji, paste and the bar's tools. `proxyInsert`, `proxyDeleteBackward` and
   `proxyAdjustPosition` call it too, as a net. The dictation's own edits run in `voiceOwnEdits`.
 - **A caption is always a little behind the speech.** When a piece keeps its live words, the words its recognizer heard
-  after them (`DictationTrail.wordsAfter`) go on with the next words at the cursor, or into Paste Dictation when the field
-  is gone. When the keyboard goes away, only those last words are held. Words carried over (`carried`) travel in front of
+  after them (`DictationTrail.wordsAfter`) are late words. While their dictation is listening they go on with its next words.
+  Everything else goes through one check (`voiceLateStep`): into the field only when the same field still shows the end of
+  the piece and all that was typed after it before the cursor, and nobody has typed for 1 s, holds delete or the trackpad,
+  or has selected text. After a message was sent, after a tap elsewhere, in an app that shows no text, or after 5 s of
+  waiting, they are kept for Paste Dictation instead, never written on a guess. What was said in Incognito or a private
+  field is never kept, also when that has changed since. ✕ doesn't drop late words from before the last edit; while it offers
+  Undo they wait for that. When the keyboard goes away, only those last words are held. Words carried over (`carried`) travel in front of
   whatever is held, checkpointed or put back by Undo (`HeldDictation.leadingText`).
 - An end mark the live words didn't show is dropped when typing cut the sentence short ("Meet me at" + " Vercel"), unless a
   line break was typed next.

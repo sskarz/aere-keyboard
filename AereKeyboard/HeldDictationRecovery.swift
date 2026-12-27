@@ -128,6 +128,8 @@ struct HeldDictationRecoveryState {
     var cancelRestore: DictationCancelRestore?
     /// Carried words that ✕ took along (DictationTyping.swift): Undo puts them in front of its text.
     var cancelLeading = ""
+    /// The same words, for when Undo isn't used: they were said before the last edit, so ✕ doesn't drop them.
+    var cancelCarried: [VoiceCarriedWords] = []
     var cancelGeneration = 0
     var cancelRestoreTimer: Timer?
     /// Bumped by every dictation start: a ✓ still finishing an earlier dictation never delivers into a later one.
@@ -255,8 +257,15 @@ extension KeyboardViewModel {
     /// the capture, hold the recording and what the caption showed, and finish the text while the keyboard can.
     func interruptDictationForDisappearance() {
         dropCancelRestore() // an Undo doesn't outlive the field
-        guard state == .recording || state == .transcribing || state == .cleaningUp else { return }
-        let mayHold = mayHoldDictation
+        guard state == .recording || state == .transcribing || state == .cleaningUp else {
+            // voice: pieces left to finish after ✕, and last words waiting for typing to pause: they can't go in any more.
+            let pieces = voiceTakePendingPieces()
+            if mayHoldDictation { voiceHoldLateWords(of: pieces, stoppedAt: dictationNow()) }
+            return
+        }
+        // voice: nor what was said in Incognito before it was turned off.
+        let mayHold = mayHoldDictation && (voice.typing.mayHold || !voice.typing.endedPiece)
+        voice.typing.carried.removeAll { !$0.piece.mayHold }
         // voice: words of pieces typing ended that aren't in the field: carried over already, or still to come.
         let carried = voice.typing.carried
         let pieces = voiceTakePendingPieces()
@@ -425,7 +434,7 @@ extension KeyboardViewModel {
         let id = heldRecovery.checkpointID ?? UUID()
         heldRecovery.checkpointID = id
         let heard = partialText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let leading = voice.typing.carry
+        let leading = voice.typing.carried.filter(\.piece.mayHold).text
         InProgressRecording(id: id, fileName: recording.fileName, duration: recording.duration,
                             fallbackText: heard.isEmpty ? nil : heard, leadingText: leading.isEmpty ? nil : leading,
                             at: dictationNow()).save()
@@ -691,6 +700,7 @@ extension KeyboardViewModel {
     }
 
     private func insertRestored(_ text: String) {
+        heldRecovery.cancelCarried = [] // they are in `text`
         AppGroupConfig.appendLog("KeyboardExt", "Undo: restored a cancelled dictation (\(text.count) chars)")
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             if state == .transcribing { state = .idle }
@@ -726,5 +736,8 @@ extension KeyboardViewModel {
             voiceTypingDidEndDictation() // typed meanwhile: no later text belongs to those words
         }
         if barNotice?.action == .restoreCancelledDictation { dismissBarNotice() }
+        let earlier = heldRecovery.cancelCarried
+        heldRecovery.cancelCarried = []
+        voiceAddCarriedLate(earlier) // voice
     }
 }

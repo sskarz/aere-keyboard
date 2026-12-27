@@ -2723,13 +2723,12 @@ final class KeyboardViewModel: ObservableObject {
     func finishDictation(with transcript: String) {
         flushPendingSwipe()
         let whole = voiceTakeCarry(before: transcript)
-        let rest = voiceWordsLeftBehind(whole) // voice: the cursor was moved away from the words, which stay there
-        if rest?.isEmpty == true {
+        if voiceWordsLeftBehind(whole) { // voice: the cursor was moved away from the words, which stay there
             activePostProcessor = nil
             completeDictation()
             return
         }
-        let heard = rest ?? whole
+        let heard = whole
         heldRecovery.transcriptInFlight = heard // kept if the keyboard is stopped during cleanup
         if voiceFinishesTypedDictation(heard) { return } // voice: typed after ✓
         // "comma", "new line", … become symbols before cleanup, so the model and Undo both see them.
@@ -2843,6 +2842,7 @@ final class KeyboardViewModel: ObservableObject {
         #if DEBUG
         if stopSyntheticDictation() { return }
         #endif
+        let earlier = offeringUndo ? voiceCarriedAtCancel() : [] // voice: said before the last edit
         let keptForUndo = offeringUndo && keepCancelledDictationForUndo()
         feedback.playModifierTap()
         cancelCleanup()
@@ -2853,7 +2853,12 @@ final class KeyboardViewModel: ObservableObject {
         state = .idle
         partialText = ""
         waveformBars = Array(repeating: 0.14, count: 28)
-        if keptForUndo { showCancelRestoreNotice() }
+        if keptForUndo {
+            heldRecovery.cancelCarried = earlier // Undo puts them in with the rest
+            showCancelRestoreNotice()
+        } else {
+            voiceAddCarriedLate(earlier)
+        }
     }
 
     func dismissError() {

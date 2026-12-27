@@ -105,6 +105,11 @@ final class DictationTrailTests: XCTestCase {
         XCTAssertEqual(DictationTrail.wordsAfter("meet at five thirty with", in: "Meet at 5:30 with Sam"), "Sam")
         XCTAssertEqual(DictationTrail.wordsAfter("", in: "hello there"), "hello there")
         XCTAssertEqual(DictationTrail.wordsAfter("red green", in: "something else"), "", "no way to tell: nothing twice")
+        // The caption's last word can also stand earlier in it, and the final text leave the last one out.
+        XCTAssertEqual(DictationTrail.wordsAfter("I want to go to", in: "I want to go."), "")
+        XCTAssertEqual(DictationTrail.wordsAfter("meet me at the cafe at", in: "Meet me at the cafe."), "")
+        XCTAssertEqual(DictationTrail.wordsAfter("I want to go to", in: "I want to go to Rome."), "Rome.")
+        XCTAssertEqual(DictationTrail.wordsAfter("to be or not to", in: "To be or not to be."), "be.")
     }
 
     func testKnownText() {
@@ -173,6 +178,8 @@ final class DictationTypingTests: XCTestCase {
 
     override func tearDown() async throws {
         if vm.isDictationActive { vm.cancelDictation() }
+        _ = vm.voiceTakePendingPieces() // or late words still waiting would be held during another test
+        HeldDictationStore.removeAll()
         AppGroupConfig.clearLearnedWords()
         AppGroupConfig.voiceLiveTextEnabled = true
         try await super.tearDown()
@@ -705,6 +712,247 @@ final class DictationTypingTests: XCTestCase {
         XCTAssertEqual(vm.state, .recording)
     }
 
+    // MARK: Late words: heard, but not in the field
+
+    /// Dictates "Hello there friend." with "friend." not shown yet, and deletes a letter, so the live words stay. The
+    /// recognizer goes on until `backends[0].holdsFinish` is false.
+    private func dictateWithLateWord() {
+        vm.startDictation()
+        speaker.hear("Hello there")
+        speaker.finalText = "Hello there friend."
+        backends[0].holdsFinish = true
+        vm.beginDeletePress()
+        vm.endDeletePress()
+        XCTAssertEqual(host.visible, "Hello ther")
+    }
+
+    private func waitUntilHeld(_ text: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+        // A final text looks for its place for 2 seconds first.
+        try await waitUntil("held", timeout: 8, file: file, line: line) { HeldDictationStore.current()?.text == text }
+    }
+
+    /// Return after ✓ sent the message: its last words are for no other one.
+    func testLateWordsNeverGoIntoTheNextMessageAfterConfirm() async throws {
+        for next in ["", "Ok"] {
+            HeldDictationStore.removeAll()
+            host.text = ""
+            start()
+            vm.startDictation()
+            speaker.hear("see you there")
+            speaker.finalText = "See you there friend."
+            backends[0].holdsFinish = true
+            clock += 2
+            vm.confirmDictation()
+            typeKeys("\n")
+            host.text = ""
+            typeKeys(next)
+            clock += 1.2
+            backends[0].holdsFinish = false
+            try await waitUntilHeld("friend.")
+            XCTAssertEqual(host.visible, next)
+            XCTAssertEqual(vm.state, .idle)
+        }
+    }
+
+    func testLateWordsNeverGoIntoTheNextMessageAfterCancel() async throws {
+        vm.startDictation()
+        speaker.hear("see you there")
+        speaker.finalText = "See you there friend."
+        backends[0].holdsFinish = true
+        typeKeys("\n")
+        vm.cancelDictation()
+        host.text = ""
+        clock += 1.2
+        backends[0].holdsFinish = false
+        try await waitUntilHeld("friend.")
+        XCTAssertEqual(host.visible, "")
+    }
+
+    /// Live words off: the whole text is still to come when Return sends what was typed.
+    func testATextThatWasNeverShownNeverGoesIntoTheNextMessage() async throws {
+        AppGroupConfig.voiceLiveTextEnabled = false
+        vm.startDictation()
+        speaker.hear("hello there")
+        speaker.finalText = "Hello there."
+        speaker.holdsFinish = true
+        clock += 2
+        vm.confirmDictation()
+        typeKeys("ok\n")
+        host.text = ""
+        clock += 1.2
+        speaker.holdsFinish = false
+        try await waitUntilHeld("Hello there.")
+        XCTAssertEqual(host.visible, "")
+    }
+
+    /// The same after ✓ and during its cleanup, which has its own way in.
+    func testATextStillBeingCleanedUpNeverGoesIntoTheNextMessage() async throws {
+        AppGroupConfig.voiceLiveTextEnabled = false
+        let cleanup = SlowCleanup()
+        start(cleanup: cleanup)
+        vm.startDictation()
+        speaker.hear("um hello there")
+        clock += 2
+        vm.confirmDictation()
+        try await waitUntil("cleaning up") { self.vm.state == .cleaningUp }
+        typeKeys("ok\n")
+        host.text = ""
+        clock += 1.2
+        cleanup.answer = "Hello there."
+        try await waitUntilHeld("Hello there.")
+        XCTAssertEqual(host.visible, "")
+    }
+
+    /// `testCancelKeepsTheLastWordsOfAnEarlierPiece` with ✓.
+    func testConfirmKeepsTheLastWordsOutOfAWordBeingTyped() async throws {
+        vm.startDictation()
+        speaker.hear("Hello there")
+        speaker.finalText = "Hello there friend."
+        backends[0].holdsFinish = true
+        clock += 2
+        vm.confirmDictation()
+        vm.beginDeletePress()
+        vm.endDeletePress()
+        typeKeys("e")
+        backends[0].holdsFinish = false
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(host.visible, "Hello there", "still typing")
+        clock += 1.2
+        try await waitUntil("last word") { self.host.visible == "Hello there friend." }
+        XCTAssertNil(HeldDictationStore.current())
+    }
+
+    func testLateWordsNeverReplaceASelection() async throws {
+        dictateWithLateWord()
+        vm.cancelDictation()
+        clock += 1.2
+        host.selected = "!"
+        backends[0].holdsFinish = false
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(host.visible, "Hello ther!")
+        XCTAssertEqual(host.selected, "!")
+        host.selected = nil
+        try await waitUntil("last word") { self.host.visible == "Hello ther friend." }
+    }
+
+    func testLateWordsThatCannotGoInAreHeldAfterAWhile() async throws {
+        dictateWithLateWord()
+        vm.cancelDictation()
+        backends[0].holdsFinish = false
+        try await waitUntil("waiting") { !self.vm.voice.typing.late.isEmpty } // the clock stands still: still typing
+        vm.voice.typing.late[0].tries = VoiceTypingState.lateAttempts
+        try await waitUntilHeld("friend.")
+        XCTAssertEqual(host.visible, "Hello ther")
+        XCTAssertTrue(vm.voice.typing.late.isEmpty)
+    }
+
+    func testLateWordsStayOutOfADictationInAnotherField() async throws {
+        dictateWithLateWord()
+        vm.cancelDictation()
+        host.document = UUID()
+        host.text = "Another field"
+        vm.startDictation()
+        backends[0].holdsFinish = false
+        try await waitUntilHeld("friend.")
+        XCTAssertEqual(vm.voice.typing.carry, "")
+        XCTAssertEqual(host.visible, "Another field")
+        XCTAssertEqual(vm.state, .recording)
+    }
+
+    /// The next dictation goes on right after the text they belong to.
+    func testLateWordsGoOnWithTheNextDictationInTheSamePlace() async throws {
+        dictateWithLateWord()
+        vm.cancelDictation()
+        vm.startDictation()
+        backends[0].holdsFinish = false
+        try await waitUntil("shown") { self.host.visible == "Hello ther friend." }
+        XCTAssertNil(HeldDictationStore.current())
+    }
+
+    /// The same place in the same field, but the message was sent in between.
+    func testLateWordsStayOutOfADictationOfTheNextMessage() async throws {
+        dictateWithLateWord()
+        vm.cancelDictation()
+        host.text = ""
+        vm.startDictation()
+        backends[0].holdsFinish = false
+        try await waitUntilHeld("friend.")
+        XCTAssertEqual(vm.voice.typing.carry, "")
+        XCTAssertEqual(host.visible, "")
+    }
+
+    func testLeavingAfterCancelHoldsTheLastWords() async throws {
+        dictateWithLateWord()
+        vm.cancelDictation()
+        vm.interruptDictationForDisappearance()
+        XCTAssertNil(HeldDictationStore.current(), "nothing yet")
+        backends[0].holdsFinish = false
+        try await waitUntilHeld("friend.")
+        XCTAssertEqual(host.visible, "Hello ther")
+    }
+
+    func testLeavingWhileLastWordsWaitHoldsThem() async throws {
+        dictateWithLateWord()
+        vm.cancelDictation()
+        backends[0].holdsFinish = false
+        try await waitUntil("waiting") { !self.vm.voice.typing.late.isEmpty }
+        vm.interruptDictationForDisappearance()
+        try await waitUntilHeld("friend.")
+        clock += 1.2
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(host.visible, "Hello ther", "held, so not in the field as well")
+    }
+
+    /// Whether words may be held is decided when they are said.
+    func testWordsSaidInIncognitoAreNotHeldOnceItIsOff() async throws {
+        vm.keys.toggleIncognito()
+        defer { if vm.isIncognito { vm.keys.toggleIncognito() } }
+        dictateWithLateWord()
+        vm.keys.toggleIncognito()
+        XCTAssertFalse(vm.isIncognito)
+        vm.interruptDictationForDisappearance()
+        backends[0].holdsFinish = false
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertNil(HeldDictationStore.current())
+    }
+
+    /// ✕ drops what was said since the last edit ("again"), not a word from before it that was waiting to go in.
+    func testCancelKeepsCarriedWords() async throws {
+        try await dictateWithCarriedWord()
+        clock += 1.2
+        vm.cancelDictation()
+        try await waitUntil("carried word") { self.host.visible == "Hello ther friend." }
+    }
+
+    /// With Undo on offer they wait for it: Undo puts them in with the rest, and they go in alone when it is over.
+    func testCarriedWordsGoInOnceUndoIsOver() async throws {
+        try await dictateWithCarriedWord()
+        vm.dictationStartedAt = vm.dictationNow().addingTimeInterval(-60)
+        clock += 1.2
+        vm.cancelDictation()
+        XCTAssertNotNil(vm.heldRecovery.cancelRestore)
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(host.visible, "Hello ther")
+        vm.dropCancelRestore()
+        try await waitUntil("carried word") { self.host.visible == "Hello ther friend." }
+    }
+
+    /// One thing is kept for Paste Dictation at a time: a dictation's later last words join the earlier ones.
+    func testLateWordsHeldOneAfterTheOtherStayTogether() async throws {
+        dictateWithLateWord()
+        vm.cancelDictation()
+        host.text = ""
+        clock += 1.2
+        backends[0].holdsFinish = false
+        try await waitUntilHeld("friend.")
+        let id = HeldDictationStore.current()?.id
+        let session = try XCTUnwrap(vm.voice.typing.heldLate?.session)
+        vm.voiceHoldLateWords(of: [VoicePendingPiece(piece: VoiceEndedPiece(number: 9, session: session, caption: "red"),
+                                                     transcript: Task { "red green" })], stoppedAt: Date())
+        try await waitUntilHeld("friend. green")
+        XCTAssertEqual(HeldDictationStore.current()?.id, id)
+    }
+
     // MARK: Words the caption hadn't shown yet
 
     func testWordsHeardButNotShownBeforeADeleteGoOn() async throws {
@@ -756,7 +1004,8 @@ final class DictationTypingTests: XCTestCase {
         clock += 2
         vm.confirmDictation()
         try await waitUntil("idle") { self.vm.state == .idle }
-        XCTAssertEqual(host.text, "Another paragraph green", "“red” is where it was said")
+        try await waitUntil("held") { HeldDictationStore.current()?.text == "green" }
+        XCTAssertEqual(host.text, "Another paragraph", "nothing says that “green” belongs here")
     }
 
     /// An app with its own substitutions shows the words respelled: the cursor hasn't moved.
@@ -1180,10 +1429,11 @@ final class DictationTypingTests: XCTestCase {
     /// Two pieces can be on their way at once: what they had left over keeps the order it was said in.
     func testCarriedWordsKeepTheirOrder() {
         var carried: [VoiceCarriedWords] = []
-        carried.add("later", from: 2)
-        carried.add("first", from: 1)
-        carried.add("on", from: 2)
-        carried.add("", from: 1)
+        let first = VoiceEndedPiece(number: 1), second = VoiceEndedPiece(number: 2)
+        carried.add("later", from: second)
+        carried.add("first", from: first)
+        carried.add("on", from: second)
+        carried.add("", from: first)
         XCTAssertEqual(carried.text, "first later on")
     }
 
