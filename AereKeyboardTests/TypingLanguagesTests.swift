@@ -827,7 +827,15 @@ final class TypingLanguagesTests: XCTestCase {
         let keys = ["personal.language.v1"] + KeyboardLanguage.allCases.filter { $0 != .english }
             .map { "personal.language.v1.\($0.rawValue)" }
         for key in keys { AppGroupConfig.defaults.set(Data([1]), forKey: key) }
+        let words = KeyboardLanguage.allCases.map { "zqvreset\($0.rawValue)" }
+        for (language, word) in zip(KeyboardLanguage.allCases, words) {
+            AppGroupConfig.defaults.set([word], forKey: AppGroupConfig.learnedWordsKey(for: language))
+        }
+        XCTAssertEqual(TypingLanguageProfile(language: .spanish).learnedWords, ["zqvresetes"])
+        XCTAssertEqual(AppGroupConfig.learnedWordCount, words.count)
         AppGroupConfig.clearLearnedWords()
+        XCTAssertEqual(AppGroupConfig.learnedWordCount, 0)
+        XCTAssertTrue(Set(words).isSubset(of: AppGroupConfig.wordsToUnlearn), "the keyboard takes them out of iOS's spell checker")
         for key in keys { XCTAssertNil(AppGroupConfig.defaults.object(forKey: key), key) }
     }
 
@@ -842,10 +850,13 @@ final class TypingLanguagesTests: XCTestCase {
         spanish.save()
         PersonalLanguage.shared.save()
         XCTAssertEqual(spanish.frequentNext(after: "una"), ["cerveza"])
+        TouchModelStore.shared.add(letter: "q", layout: "resetTest", dx: 0.1, dy: 0.1)
 
         AppGroupConfig.clearLearnedWords() // the app
         PersonalLanguage.forgetIfResetInTheApp() // the keyboard's next appearance
         XCTAssertEqual(spanish.frequentNext(after: "una"), [])
+        TouchModelStore.shared.save()
+        XCTAssertNil(AppGroupConfig.defaults.object(forKey: "touch.model.v1"), "nor the taps")
         XCTAssertEqual(PersonalLanguage.shared.frequentNext(after: "see").contains("youuu"), false)
         spanish.notePair("hola", "amigo")
         spanish.save()

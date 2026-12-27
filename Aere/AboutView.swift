@@ -96,7 +96,7 @@ struct PrivacyView: View {
         Item(symbol: "lock.open.fill", title: "Full Access",
              detail: "iOS asks for Full Access before a keyboard can use the microphone or share settings with its app. \(AppBrand.appName) uses it only for dictation, the clipboard chips, Apple Intelligence (cleanup, Fix, Writing Tools) and to read the settings you choose here."),
         Item(symbol: "text.book.closed", title: "What's stored",
-             detail: "Words the keyboard learns from you, word fixes, pairs of words you typed one after the other, and where your taps land on the keys, as averages. They make corrections and suggestions fit you. Nothing is learned in password, code or card fields or in Incognito. Reset it all in Typing."),
+             detail: "Words the keyboard learns from you, word fixes, pairs of words you typed one after the other, and where your taps land on the keys, as averages. They make corrections and suggestions fit you. Nothing is learned in password, code or card fields, as far as iOS tells the keyboard what a field is for, or in Incognito. Reset it all in Typing."),
         Item(symbol: "doc.on.clipboard", title: "Clipboard",
              detail: "With Full Access, the keyboard checks what kind of thing you copied without reading it, and reads it only when you tap a 📋 chip. The ••• Clipboard keeps text you copy with Aere's Copy or Cut and clips you pin, on this iPhone only. Unpinned clips are deleted after an hour. It never keeps passwords, copies an app marks as secret, or anything from password and code fields. Turn it off in Smart Suggestions to delete it all."),
         Item(symbol: AereFixMark.symbolName, title: "Fix, Writing Tools and Scan Text",

@@ -55,18 +55,18 @@
 
           <div class="card summary">
             <span class="label band">The short version</span>
-            <div class="row"><span class="tile" aria-hidden="true">&#x2300;</span><div><h3>Nothing leaves your iPhone</h3><p>Aere has no servers and the keyboard has no network code. We never receive what you type or say.</p></div></div>
+            <div class="row"><span class="tile" aria-hidden="true">&#x2300;</span><div><h3>Nothing leaves your iPhone</h3><p>Aere has no servers and the keyboard makes no network requests. We never receive what you type or say.</p></div></div>
             <div class="row"><span class="tile" aria-hidden="true">&#x2205;</span><div><h3>No accounts, analytics or tracking</h3><p>No sign-up, no ads, no analytics or crash-reporting SDKs, no tracking across apps. We don't collect data, so we can't sell or share it.</p></div></div>
             <div class="row"><span class="tile" aria-hidden="true">&#x25CF;</span><div><h3>Dictation and cleanup run on device</h3><p>Speech recognition (Apple's, or the Parakeet model Aere downloads once) and Apple Intelligence run on your iPhone.</p></div></div>
             <div class="row"><span class="tile" aria-hidden="true">&#x25A3;</span><div><h3>You stay in control</h3><p>What Aere keeps (settings, learned words, My Words, recent dictations, clipboard clips) stays in the app's storage on your iPhone. Reset it in the app, or delete the app to erase it.</p></div></div>
           </div>
 
           <h2 id="collect">1. What we collect</h2>
-          <p>Nothing. Aere does not send any information to us or to any third party. There are no user accounts, no analytics, no advertising identifiers, no crash reporters and no third-party SDKs. Because we never receive your data, we have nothing to sell, share, rent or use for advertising.</p>
+          <p>Nothing. Aere does not send any information to us or to any third party. There are no user accounts, no analytics, no advertising identifiers, no crash reporters and no third-party analytics or advertising SDKs. Because we never receive your data, we have nothing to sell, share, rent or use for advertising.</p>
           <p>In App Store terms, Aere's privacy label is <strong>Data Not Collected</strong>.</p>
 
           <h2 id="full-access">2. "Allow Full Access" and why Aere asks for it</h2>
-          <p>iOS keeps third-party keyboards in a tight sandbox. When you turn on <strong>Allow Full Access</strong>, iOS shows a general warning that a keyboard <em>could</em> transmit what you type. Aere doesn't: the keyboard contains no networking code. It needs Full Access only for these things:</p>
+          <p>iOS keeps third-party keyboards in a tight sandbox. When you turn on <strong>Allow Full Access</strong>, iOS shows a general warning that a keyboard <em>could</em> transmit what you type. Aere doesn't: the keyboard makes no network requests. It needs Full Access only for these things:</p>
           <ul>
             <li><strong>The microphone, for dictation.</strong> A keyboard can't use the microphone without Full Access. Aere turns the microphone on only after you tap or hold the mic in the suggestion bar, and turns it off when you finish or cancel.</li>
             <li><strong>The shared App Group container.</strong> This is private storage on your iPhone shared only between the Aere app and its keyboard. It's how settings you choose in the app reach the keyboard, how the keyboard remembers words it learned, how it reads the My Info details you entered, and how the app can tell that the keyboard is set up.</li>
@@ -79,7 +79,7 @@
           <ul>
             <li>Speech is turned into text <strong>on your iPhone</strong>. Aere uses Apple's on-device speech model (SpeechAnalyzer on iOS 26 and later; Apple's speech recognizer in its on-device-only mode on earlier versions) and, on iPhones that can run it, NVIDIA's Parakeet speech model, which runs inside the keyboard. Aere never sends audio to us, to Apple or to anyone else for recognition.</li>
             <li><strong>The Parakeet model download.</strong> Unless you choose Apple in the app's Dictation settings, the app downloads Parakeet's model files once (about 464 MB, or about 483 MB for the multilingual model once you add a language other than English) from Hugging Face (huggingface.co), the third-party site that hosts them. Like any download, Hugging Face's servers see your IP address and the files requested; nothing you say or type is part of it.</li>
-            <li>While you dictate, the keyboard also writes the audio to a temporary file on your iPhone, so nothing is lost if the phone locks or you switch apps. The file is deleted when you finish or cancel. It is never sent anywhere, and there is no file in password, code or card fields or in Incognito. From version 1.0.1 it is also left out of iPhone backups.</li>
+            <li>While you dictate, the keyboard also writes the audio to a temporary file on your iPhone, so nothing is lost if the phone locks or you switch apps. The file is deleted when you finish or cancel. It is never sent anywhere, and there is no file in password, code or card fields (see <a href="#privacy-mode">section 7</a>) or in Incognito. From version 1.0.1 it is also left out of iPhone backups.</li>
             <li>To capture the microphone inside a keyboard, Aere uses an invisible system web view that runs a small page built into the app. It doesn't load anything from the internet.</li>
             <li>On iOS 26, iOS may download Apple's speech model for your language from Apple the first time it's needed, like other system language assets. That download is handled by iOS; no audio or text is part of it.</li>
             <li>iOS asks your permission for the <strong>Microphone</strong> and <strong>Speech Recognition</strong>. You can change either at any time in Settings. With the Automatic microphone setting, Aere uses AirPods, a headset or your car's microphone when one is connected.</li>
@@ -96,8 +96,8 @@
           <p>Aere keeps a small amount of information in its App Group container and its own app storage, <strong>only on your iPhone</strong>. It isn't uploaded anywhere by Aere. (If you back up your iPhone to iCloud or a computer, this storage can be part of that backup, under Apple's backup terms, like any app's data.)</p>
           <ul>
             <li><strong>Settings</strong> you choose in the app, such as layout, sounds, haptics, autocorrect and dictation options.</li>
-            <li><strong>Learned words.</strong> When you tell Aere to keep a word it was about to correct (by tapping the word in quotes, or the revert chip after an autocorrection), it remembers that word so it stops correcting it. Up to 500 single words are kept, without any surrounding text, and the word is also added to iOS's on-device spell-checking dictionary for Aere. Reset them anytime in <em>Typing &rsaquo; Reset Keyboard Dictionary</em>.</li>
-            <li><strong>What Aere learns from your typing.</strong> Pairs of words you typed one after the other (up to 4,000 for each typing language, and a pair can include a name), word fixes you made, and corrections you turned down. They make suggestions fit you. Nothing is learned in password, code or card fields or in Incognito. Reset it in <em>Typing &rsaquo; Reset Keyboard Dictionary</em>.</li>
+            <li><strong>Learned words.</strong> When you tell Aere to keep a word it was about to correct (by tapping the word in quotes, or the revert chip after an autocorrection), it remembers that word so it stops correcting it. Up to 500 single words are kept (up to 2,000 for each typing language other than English), without any surrounding text, and the word is also added to iOS's on-device spell-checking dictionary for Aere. Reset them anytime in <em>Typing &rsaquo; Reset Keyboard Dictionary</em>.</li>
+            <li><strong>What Aere learns from your typing.</strong> Pairs of words you typed one after the other (up to 4,000 for each typing language, and a pair can include a name), word fixes you made, and corrections you turned down. They make suggestions fit you. Nothing is learned in password, code or card fields (see <a href="#privacy-mode">section 7</a>) or in Incognito. Reset it in <em>Typing &rsaquo; Reset Keyboard Dictionary</em>.</li>
             <li><strong>Where your taps land on the keys</strong>, as an average for each key, so the keyboard can adjust to your fingers. The same reset clears it.</li>
             <li><strong>My Info.</strong> Details you choose to enter about yourself in the app, such as your email address, phone number and address, so the keyboard can offer them as chips in matching fields. You can edit or remove them in the app at any time.</li>
             <li><strong>Emoji recents and skin tones</strong>, so the emoji keyboard shows what you use.</li>
@@ -121,14 +121,14 @@
             <li>no dictation (the mic is hidden);</li>
             <li>nothing from the field goes into dictation or clipboard history.</li>
           </ul>
-          <p>There is one exception. Some chat apps label their ordinary message box as a one-time code field. When that label is the only sign of a code, and the field is otherwise set up like a message box, Aere treats it as a normal text field.</p>
+          <p>There are two exceptions. Some chat apps label their ordinary message box as a one-time code field. When that label is the only sign of a code, and the field is otherwise set up like a message box, Aere treats it as a normal text field. And on some web pages, when you go straight from one field to another, iOS doesn't tell keyboards that the field changed. Aere then treats the new field like the one before it. Close and reopen the keyboard, or turn on Incognito, before you type something private there.</p>
           <p>Keyboards from other developers can't show iOS AutoFill. In sign-in and code fields Aere offers a <em>Passwords</em> (or <em>AutoFill Code</em>) chip that switches to the next keyboard, usually Apple's, so iOS can fill in your saved passwords. Aere never sees your saved passwords.</p>
 
           <h2 id="contacts">8. Contact names and text replacements</h2>
           <p>iOS gives every keyboard a list of words to help with suggestions, called the supplementary lexicon. It includes the names of people in your Contacts and your Text Replacements. Aere uses it only in memory, on your iPhone, to suggest and correct those words, to type them when you swipe, and to spell them in dictation. It doesn't request access to your Contacts and doesn't copy or store the list.</p>
 
           <h2 id="diagnostics">9. Diagnostics</h2>
-          <p>The App Store and TestFlight versions of Aere contain no diagnostic or logging tools. Aere doesn't use crash-reporting or analytics SDKs. If you've agreed in iOS to share analytics with app developers, Apple may share crash reports with us under Apple's terms; they don't contain what you type or say.</p>
+          <p>Aere keeps a short technical log on your iPhone (the last 50 lines, such as when the keyboard opened or that a dictation finished). It doesn't contain what you type or say, and it isn't sent anywhere. Aere doesn't use crash-reporting or analytics SDKs. If you've agreed in iOS to share analytics with app developers, Apple may share crash reports with us under Apple's terms; they don't contain what you type or say.</p>
 
           <h2 id="contact-us">10. If you contact us</h2>
           <p>If you email us, we receive your email address and whatever you write. We use it only to reply, and we don't add you to any list.</p>

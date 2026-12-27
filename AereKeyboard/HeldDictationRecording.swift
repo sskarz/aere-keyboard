@@ -196,12 +196,19 @@ extension HeldDictationStore {
     /// Deletes recordings no held dictation names (a keyboard ended before holding, or before deleting its own).
     /// A file younger than `strayAudioAge` may be another keyboard's recording in progress, and is left.
     static func removeStrayAudio(defaults: UserDefaults = AppGroupConfig.defaults, now: Date = Date()) {
+        let temporary = (try? FileManager.default.contentsOfDirectory(at: FileManager.default.temporaryDirectory,
+                                                                      includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        removeOld(temporary.filter { $0.lastPathComponent.hasPrefix(TwoLanguageDictation.filePrefix) }, now: now)
         guard let dir = audioDirectory,
               let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])
         else { return }
         let kept: Set<String?> = [current(defaults: defaults, now: now)?.audioFileName,
                                   InProgressRecording.load(defaults: defaults)?.fileName]
-        for file in files where !kept.contains(file.lastPathComponent) {
+        removeOld(files.filter { !kept.contains($0.lastPathComponent) }, now: now)
+    }
+
+    private static func removeOld(_ files: [URL], now: Date) {
+        for file in files {
             let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
             if now.timeIntervalSince(modified) > strayAudioAge {
                 try? FileManager.default.removeItem(at: file)

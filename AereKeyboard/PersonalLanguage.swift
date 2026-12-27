@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// What Aere learns from how this user types (after Hex's "Learn how I type" and Gboard's personal LM):
 ///
@@ -61,17 +62,34 @@ final class PersonalLanguage {
     nonisolated(unsafe) private static var seenResetCount: Int?
 
     /// The app's "Reset learned words" while this keyboard process was running: every store this process holds
-    /// (`shared` and the other languages') forgets what it learned in memory, so its next save can't write it back.
+    /// (`shared` and the other languages') and the touch model forget what they learned in memory, so the next save can't
+    /// write it back.
     /// Called on each keyboard appearance; one integer read when nothing changed. The first call only notes the count
     /// (stores loaded after a reset load the cleared defaults).
     static func forgetIfResetInTheApp(resetCount: Int = AppGroupConfig.learnedWordsResetCount) {
         languageStoresLock.lock()
         defer { languageStoresLock.unlock() }
         defer { seenResetCount = resetCount }
+        unlearnResetWords()
         guard let seen = seenResetCount, seen != resetCount else { return }
         shared.forgetInMemory()
+        TouchModelStore.shared.forgetInMemory()
         for store in languageStores.values { store.forgetInMemory() }
     }
+
+    /// Takes the words of a reset out of iOS's spell checker too, off the main thread (each is a call to another process).
+    /// The list goes last: a keyboard that iOS ends halfway starts over.
+    private static func unlearnResetWords() {
+        guard !AppGroupConfig.wordsToUnlearn.isEmpty else { return }
+        saveQueue.async {
+            let words = AppGroupConfig.wordsToUnlearn
+            for word in words { // kept in lower case, taught as they were typed
+                for spelling in [word, word.capitalized, word.uppercased()] { UITextChecker.unlearnWord(spelling) }
+            }
+            AppGroupConfig.wordsToUnlearn.removeAll(where: Set(words).contains)
+        }
+    }
+
     private var state = State()
     private var unsaved = 0
     /// The suggestible `state.pairs` (seen at least `pairsToSuggest` times) indexed by the previous word

@@ -490,14 +490,37 @@ public enum AppGroupConfig {
     /// memory (`PersonalLanguage`) and would write it back on its next save, so it forgets it when this changes.
     public static var learnedWordsResetCount: Int { defaults.integer(forKey: "personal.resetCount") }
 
+    /// Where the words learned while typing `language` are kept.
+    static func learnedWordsKey(for language: KeyboardLanguage) -> String {
+        language == .english ? Keys.learnedWords : "\(Keys.learnedWords).\(language.rawValue)"
+    }
+
+    private static var everyLanguagesLearnedWords: [String] {
+        KeyboardLanguage.allCases.flatMap { defaults.stringArray(forKey: learnedWordsKey(for: $0)) ?? [] }
+    }
+
+    /// Learned words in every typing language.
+    static var learnedWordCount: Int { everyLanguagesLearnedWords.count }
+
+    /// Words a reset cleared that iOS's spell checker still knows. Only the keyboard can take them out there
+    /// (`PersonalLanguage.forgetIfResetInTheApp`): it was the one that added them.
+    static var wordsToUnlearn: [String] {
+        get { defaults.stringArray(forKey: "personal.wordsToUnlearn") ?? [] }
+        set {
+            if newValue.isEmpty { defaults.removeObject(forKey: "personal.wordsToUnlearn") }
+            else { defaults.set(newValue, forKey: "personal.wordsToUnlearn") }
+        }
+    }
+
     public static func clearLearnedWords() {
         defaults.set(learnedWordsResetCount + 1, forKey: "personal.resetCount")
-        defaults.removeObject(forKey: Keys.learnedWords)
+        wordsToUnlearn += everyLanguagesLearnedWords
         // Everything else learned from typing (personal fixes, word pairs, touch offsets).
         defaults.removeObject(forKey: "personal.language.v1")
         // Each other typing language learns in its own store (`PersonalLanguage.forLanguage`).
-        for language in KeyboardLanguage.allCases where language != .english {
-            defaults.removeObject(forKey: "personal.language.v1.\(language.rawValue)")
+        for language in KeyboardLanguage.allCases {
+            defaults.removeObject(forKey: learnedWordsKey(for: language))
+            if language != .english { defaults.removeObject(forKey: "personal.language.v1.\(language.rawValue)") }
         }
         defaults.removeObject(forKey: "touch.model.v1")
     }

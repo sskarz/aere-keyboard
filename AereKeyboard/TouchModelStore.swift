@@ -73,9 +73,14 @@ final class TouchModelStore {
         if let data = try? JSONEncoder().encode(stats) { defaults.set(data, forKey: Self.storageKey) }
     }
 
-    func reset() {
+    /// Forgets the taps, and doesn't touch what is stored (a reset in the app cleared that).
+    func forgetInMemory() {
         stats = [:]
         unsavedChanges = 0
+    }
+
+    func reset() {
+        forgetInMemory()
         defaults?.removeObject(forKey: Self.storageKey)
     }
 

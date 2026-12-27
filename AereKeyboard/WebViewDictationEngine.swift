@@ -591,6 +591,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         let kept = parakeetAudio.map { (heard: $0.heardSeconds, samples: $0.take()) }
         if parakeetAudio != nil { parakeetAudio = ParakeetAudioBuffer() }
 
+        let mayWriteFile = recordsForRecovery
         let finishing = Task { @MainActor () -> String in await old.finish(timeout: 2.5) }
         let next = FollowOnSpeechBackend(name: old.name, after: finishing) { [weak self] in
             guard let self else { throw CancellationError() }
@@ -614,14 +615,15 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
             if let kept { parakeetText = await KeyboardParakeet.shared.transcribe(kept.samples, heardSeconds: kept.heard) }
             let apple = (recognized.isEmpty ? caption : recognized).trimmingCharacters(in: .whitespacesAndNewlines)
             guard let self else { return apple }
-            return await self.finalText(parakeet: parakeetText, apple: apple, samples: kept?.samples)
+            return await self.finalText(parakeet: parakeetText, apple: apple, samples: mayWriteFile ? kept?.samples : nil)
         }
         earlierPiece = piece
         AppGroupConfig.appendLog("WebViewMic", "Typing ended a piece (\(caption.count) caption chars); still listening")
         return piece
     }
 
-    /// The text a recording ends with: Parakeet's, Apple's, or Apple's two readings merged.
+    /// The text a recording ends with: Parakeet's, Apple's, or Apple's two readings merged. Those read `samples` from a
+    /// temporary file, so there are none for a dictation that may not be written to one (`recordsForRecovery`).
     private func finalText(parakeet: String?, apple appleText: String, samples: [Float]?) async -> String {
         var (finalText, usedParakeet) = KeyboardFinalTextRoute.finalText(parakeet: parakeet, apple: appleText)
         lastFinalTextEngine = usedParakeet ? "Parakeet" : lastBackendName
@@ -651,6 +653,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         // page stops (✕ kept the dictation for Undo, then 🎤) must not take the next dictation's.
         let parakeetAudio = self.parakeetAudio
         let recording = self.recording
+        let mayWriteFile = recordsForRecovery
         isStopping = true
         #if DEBUG
         stopInjectedClip()
@@ -699,7 +702,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         OnDeviceSpeechRuntime.prewarm()
         let appleText = (recognized.isEmpty ? latestPartialText : recognized)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalText = await self.finalText(parakeet: parakeetText, apple: appleText, samples: kept?.samples)
+        let finalText = await self.finalText(parakeet: parakeetText, apple: appleText, samples: mayWriteFile ? kept?.samples : nil)
         guard !finalText.isEmpty else {
             throw DictationEngineError.noTranscript
         }

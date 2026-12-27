@@ -42,7 +42,7 @@ struct TypingLanguageProfile {
 
     // MARK: Learned words (English: `AppGroupConfig.learnedWords`, unchanged)
 
-    private var learnedKey: String { "keyboard.learnedWords.\(language.rawValue)" }
+    private var learnedKey: String { AppGroupConfig.learnedWordsKey(for: language) }
 
     var learnedWords: [String] {
         if isEnglish { return AppGroupConfig.learnedWords }
