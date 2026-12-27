@@ -1124,6 +1124,7 @@ extension KeyboardViewModel {
             webViewEngine.keepsCaptureOpen = false
             webViewEngine.releaseHeldCapture()
             applyOpenMicTimeouts()
+            if voice.typing.heldLate != nil { offerInterruptedDictationIfAny() } // kept while it was recording
         }
     }
 

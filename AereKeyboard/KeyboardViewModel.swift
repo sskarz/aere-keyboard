@@ -465,7 +465,7 @@ final class KeyboardViewModel: ObservableObject {
     /// Whether the host's text can be read: only while the keyboard is shown (set by the controller).
     var canReadHost: () -> Bool = { true }
     /// Whether this field has shown any text (some apps never do).
-    private var hostHasShownText = false
+    private(set) var hostHasShownText = false
     /// The field the shadow is about, as far as iOS has said.
     private var fieldDocument: UUID?
 
@@ -480,7 +480,10 @@ final class KeyboardViewModel: ObservableObject {
     func proxyInsert(_ text: String) {
         flushPendingReturn()
         voiceHandEditBegins(.insert)
-        if voice.typing.ownEdits == 0 { voice.typing.trail.didInsert(text) }
+        if voice.typing.ownEdits == 0 {
+            voice.typing.trail.didInsert(text)
+            if text.contains("\n") { voice.typing.returnAfter = voice.typing.lastNumber }
+        }
         hostShadow.didInsert(text, at: CACurrentMediaTime())
         insertTextHandler?(text)
     }
@@ -526,6 +529,7 @@ final class KeyboardViewModel: ObservableObject {
                                       hostShowedText: !(documentContextBeforeInputProvider?() ?? "").isEmpty)
         hostShadow.didInsert("\n", at: CACurrentMediaTime())
         voice.typing.trail.didInsert("\n")
+        voice.typing.returnAfter = voice.typing.lastNumber
         pendingReturnID &+= 1
         let id = pendingReturnID
         nextTurn { [weak self] in
@@ -3439,6 +3443,11 @@ struct HostTextShadow {
         let expected = Array(text), shown = Array(host.suffix(expected.count))
         guard shown.count >= count else { return false }
         return zip(shown.reversed(), expected.reversed()).allSatisfy { normalized($0) == normalized($1) }
+    }
+
+    /// Whether the host's text has `text` anywhere.
+    static func host(_ host: String, contains text: String) -> Bool {
+        String(host.map { normalized($0) }).contains(String(text.map { normalized($0) }))
     }
 
     private static func sameStart(_ a: [Character], _ b: [Character]) -> Bool {

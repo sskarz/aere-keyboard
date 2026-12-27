@@ -768,6 +768,48 @@ final class DictationTypingTests: XCTestCase {
         XCTAssertEqual(host.visible, "")
     }
 
+    /// Return sent the message and the dictation goes on: its last words don't join the next one.
+    func testLateWordsNeverGoIntoTheNextMessageWhileRecording() async throws {
+        vm.startDictation()
+        speaker.hear("see you there")
+        speaker.finalText = "See you there friend."
+        backends[0].holdsFinish = true
+        typeKeys("\n")
+        host.text = ""
+        typeKeys("Ok")
+        backends[0].holdsFinish = false
+        try await waitUntilHeld("friend.")
+        try await waitForPiece(2)
+        clock += 1.2
+        speaker.hear("next")
+        XCTAssertEqual(host.visible, "Ok next")
+        XCTAssertEqual(vm.state, .recording)
+    }
+
+    /// They were waiting to go on already when Return sent the message.
+    func testCarriedWordsNeverGoIntoTheNextMessage() async throws {
+        try await dictateWithCarriedWord()
+        typeKeys("\n")
+        host.text = ""
+        typeKeys("Ok")
+        clock += 1.2
+        vm.voiceShowHeldWords()
+        XCTAssertEqual(host.visible, "Ok again")
+        XCTAssertEqual(HeldDictationStore.current()?.text, "friend.")
+    }
+
+    /// A Return that only makes a new line changes nothing: the words go on.
+    func testLateWordsGoOnAfterANewLine() async throws {
+        dictateWithLateWord()
+        typeKeys("\n")
+        backends[0].holdsFinish = false
+        try await waitUntil("carried") { self.vm.voice.typing.carry == "friend." }
+        clock += 1.2
+        vm.voiceShowHeldWords()
+        XCTAssertEqual(host.visible.lowercased(), "hello ther\nfriend.")
+        XCTAssertNil(HeldDictationStore.current())
+    }
+
     /// Live words off: the whole text is still to come when Return sends what was typed.
     func testATextThatWasNeverShownNeverGoesIntoTheNextMessage() async throws {
         AppGroupConfig.voiceLiveTextEnabled = false

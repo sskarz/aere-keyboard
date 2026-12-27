@@ -72,7 +72,8 @@ Details:
   trackpad, the editing panel, emoji, paste and the bar's tools. `proxyInsert`, `proxyDeleteBackward` and
   `proxyAdjustPosition` call it too, as a net. The dictation's own edits run in `voiceOwnEdits`.
 - **A caption is always a little behind the speech.** When a piece keeps its live words, the words its recognizer heard
-  after them (`DictationTrail.wordsAfter`) are late words. While their dictation is listening they go on with its next words.
+  after them (`DictationTrail.wordsAfter`) are late words. While their dictation is listening they go on with its next words,
+  unless Return was typed after them and the app no longer shows the piece (`voiceWasSent`): then they are kept, too.
   Everything else goes through one check (`voiceLateStep`): into the field only when the same field still shows the end of
   the piece and all that was typed after it before the cursor, and nobody has typed for 1 s, holds delete or the trackpad,
   or has selected text. After a message was sent, after a tap elsewhere, in an app that shows no text, or after 5 s of

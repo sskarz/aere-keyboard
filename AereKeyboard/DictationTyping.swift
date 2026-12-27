@@ -277,6 +277,8 @@ struct VoiceTypingState {
     /// Ended pieces whose final text is still to come. One that is taken out here changes nothing any more.
     var pending: [VoicePendingPiece] = []
     var lastNumber = 0
+    /// The last piece a line break was typed after: it, and those before it, may have been sent (`voiceWasSent`).
+    var returnAfter = 0
     /// Bumped by ✕, an error, the keyboard going away and a new dictation (open mic goes on with the same one): a "stop" said
     /// before that ends no later dictation, and late words don't simply go on with it.
     var session = 0
@@ -434,6 +436,7 @@ extension KeyboardViewModel {
         // Words only the bar shows (live words off, a piece still finishing) go in before typed text. A delete or a move
         // is about the text that is there, and the words follow the cursor as they always did.
         guard edit == .insert, webViewEngine.isListening else { return false }
+        voiceHoldSentCarry()
         let caption = voiceWithCarry(partialText)
         guard !caption.isEmpty else { return false }
         let context = voiceKnownContext()
@@ -558,6 +561,7 @@ extension KeyboardViewModel {
         voice.live = LiveFieldText(startContext: context, startAfter: documentContextAfterInputProvider?(),
                                    hostStart: documentContextBeforeInputProvider?() ?? "")
         voice.typing.liveNeedsContext = false
+        voiceHoldSentCarry() // the app has had time to send the message
         return true
     }
 
@@ -587,6 +591,7 @@ extension KeyboardViewModel {
 
     /// The finished transcript with the words carried over in front.
     func voiceTakeCarry(before transcript: String) -> String {
+        voiceHoldSentCarry()
         guard !voice.typing.carry.isEmpty else { return transcript }
         voice.typing.taken = voice.typing.carried
         if !voice.typing.carried.allSatisfy(\.piece.mayHold) { voice.typing.mayHold = false }
@@ -827,6 +832,7 @@ extension KeyboardViewModel {
             case .carry:
                 let isNew = late.piece.session != voice.typing.session
                 voice.typing.carried.add(late.final.text, from: late.piece)
+                voiceHoldSentCarry()
                 if state == .recording, voiceWordsAreMarked || isNew { voiceUpdateLiveText(partialText) }
             case .wait where late.tries < VoiceTypingState.lateAttempts:
                 late.tries += 1
@@ -866,6 +872,26 @@ extension KeyboardViewModel {
         let known = place.text.isEmpty ? place.context : place.text, after = voice.typing.trail.textAfter(id)
         let needed = min(known.count, 12) + after.count
         return needed > 0 && HostTextShadow.host(host, endsWith: known + after, showing: needed) ? .insert : .hold
+    }
+
+    /// Return was typed after the piece and the app shows it no more: it was the message that Return sent.
+    private func voiceWasSent(_ piece: VoiceEndedPiece) -> Bool {
+        guard piece.number <= voice.typing.returnAfter, hostHasShownText, voiceShowsPlace(of: piece) == .hold else { return false }
+        // The cursor may be further on by now, and the end of the words deleted.
+        let text = (documentContextBeforeInputProvider?() ?? "") + (documentContextAfterInputProvider?() ?? "")
+        let words = piece.shown.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return true }
+        return !HostTextShadow.host(text, contains: String(words.prefix(min(12, (words.count + 1) / 2))))
+            && !HostTextShadow.host(text, contains: String(words.suffix(12)))
+    }
+
+    /// Carried words of a message that was sent don't go on into the next one.
+    private func voiceHoldSentCarry() {
+        guard !voice.typing.carried.isEmpty else { return }
+        let sent = voice.typing.carried.filter { voiceWasSent($0.piece) }
+        guard !sent.isEmpty else { return }
+        voice.typing.carried.removeAll { words in sent.contains { $0.piece.number == words.piece.number } }
+        for words in sent { voiceHoldLate(VoiceLateWords(piece: words.piece, final: VoiceFinalPiece(text: words.text))) }
     }
 
     /// Never what was said in a private field or Incognito, nor while one of them is on.
