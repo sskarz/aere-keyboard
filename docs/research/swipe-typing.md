@@ -296,7 +296,9 @@ has (one word), 20 of the 240 others won.
 
 A name with the path of a common word stays second: "Amy" swiped types "any", with Amy in the bar.
 
-`scripts/check-contact-names.sh` adds made-up contacts to a simulator and prints what the lexicon and the bar make of them.
+`scripts/check-contact-names.sh` adds made-up contacts to a simulator and prints what the lexicon and the bar make of them. iOS (27.3
+simulator) hands contacts over word by word, first and last names, nicknames and companies, with their capitals and accents. A double name
+comes apart: a contact's Anne-Marie arrives as Anne and Marie, so swiped in one go it is the dictionary's Annemarie. In My Words it stays whole.
 
 ## 4. What's left
 

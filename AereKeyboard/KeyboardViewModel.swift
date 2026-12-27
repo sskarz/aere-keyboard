@@ -3526,7 +3526,7 @@ extension KeyboardViewModel {
     /// know the words.
     func wordsDidAppear() {
         DictationVocabulary.reload(learnedRecords: words.loadRecords())
-        predictionEngine.setVocabularyWords(DictationVocabulary.current.knownWords, written: DictationVocabulary.current.writtenWords)
+        predictionEngine.setVocabularyWords(DictationVocabulary.current.knownWords, written: DictationVocabulary.current.swipeWords)
         words.didAppear()
         words.contextProvider = { [weak self] in
             (self?.documentContextBeforeInputProvider?(), self?.documentContextAfterInputProvider?())
@@ -3538,7 +3538,7 @@ extension KeyboardViewModel {
         words.onLearned = { [weak self] in
             guard let self else { return }
             DictationVocabulary.reload(learnedRecords: self.words.loadRecords())
-            self.predictionEngine.setVocabularyWords(DictationVocabulary.current.knownWords, written: DictationVocabulary.current.writtenWords)
+            self.predictionEngine.setVocabularyWords(DictationVocabulary.current.knownWords, written: DictationVocabulary.current.swipeWords)
         }
     }
 

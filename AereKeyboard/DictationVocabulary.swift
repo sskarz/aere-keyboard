@@ -941,11 +941,16 @@ struct DictationVocabulary: Equatable {
     /// The same words as you write them ("McKenna"), in the order you added them.
     var writtenWords: [String] {
         var words: [String] = []
-        for phrase in terms.map(\.written) + replacements.map(\.write) + learned.map(\.meant) {
+        for phrase in writtenPhrases {
             for word in DictationText.words(in: phrase) where word.text.count >= 2 {
                 words.append(word.text)
             }
         }
         return words
     }
+
+    /// What Slide to Type learns from: the same words, and a double name whole ("Anne-Marie", not only Anne and Marie).
+    var swipeWords: [String] { writtenPhrases + writtenWords }
+
+    private var writtenPhrases: [String] { terms.map(\.written) + replacements.map(\.write) + learned.map(\.meant) }
 }
