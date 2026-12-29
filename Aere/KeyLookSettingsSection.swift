@@ -265,15 +265,20 @@ private struct SwipeTrailLayerView: UIViewRepresentable {
     let theme: KeyColorTheme
     let dark: Bool
 
+    @MainActor final class Coordinator { var trail: (any SwipeTrailing)? }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
         view.isUserInteractionEnabled = false
-        if let trail = SwipeTrail.make(style) { view.layer.addSublayer(trail) }
+        context.coordinator.trail = style.makeTrail(scale: 0.62)
+        context.coordinator.trail?.attach(to: view)
         return view
     }
 
     func updateUIView(_ view: UIView, context: Context) {
-        (view.layer.sublayers?.first as? SwipeTrail)?.show(SwipeTrailPreview.points, theme: theme, dark: dark)
+        context.coordinator.trail?.showStill(SwipeTrailPreview.points, theme: theme, dark: dark)
     }
 }
 

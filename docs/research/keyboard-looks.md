@@ -48,16 +48,26 @@ every key. A keyboard at rest shows one to three of them. The cache is limited t
 | Trail | |
 |---|---|
 | Ink | a pen stroke, thin at its tail, uneven like a hand, with the red nib at the finger |
-| Glass | a translucent tube with light along its top |
+| Glass Drop | clear glass: a 42 pt head at the finger, a tail over the last 0.23 s (112 pt at most) that flows back into it |
+| Glass Ribbon | clear glass, 16 pt wide, along the last 0.52 s, thin where it starts |
 | Line | the trail as it was |
 | Fine | a thin line |
 | None | nothing, and no layer |
 
-Never picked: Glass under Liquid Glass, otherwise Ink. Appearance shows the choice only while Slide to Type is on.
+Never picked: Glass Drop under Liquid Glass, otherwise Ink. Appearance shows the choice only while Slide to Type is on.
 
 - Each move draws the last 48 points, as before, in the same layers. The only animation is the fade (none with Reduce Motion).
 - The pen's unevenness hangs on a point's place in the swipe, not in the window. By place in the window, the ink would
   crawl under the finger.
+- The first glass trail, a drawn blue tube, was turned down by the owner (2026-12-29): not Apple's glass. Offered the drop and
+  the ribbon, they wanted both to choose from. A stored `glass` is the drop.
+- Both are real glass (`GlassSwipeTrail.swift`): capsules with `UIGlassEffect(style: .clear)` in one `UIGlassContainerEffect`, 8
+  for the drop and 14 for the ribbon, made at the first swipe and moved. `GlassTrailPath` works out the capsules from the
+  points and the time, so a late frame is still right. The ribbon's joints lie at fixed distances along the swipe, so it
+  doesn't crawl. A display link steps them, with a timer behind it, and both stop as soon as nothing changes.
+- When the finger lifts the glass thins to nothing in 0.26 s. It can't fade: a `UIVisualEffectView` below full alpha breaks.
+- Reduce Motion: the drop is its head alone, and both go at once. Reduce Transparency, or less than 16 MB free (provisional):
+  the Fine line. Below iOS 26: a drawn clear trail with a bright rim.
 - Dark ink on dark coloured keys over a light platter: no one colour shows on both, so the pen gets a hairline in the
   letters' colour there.
 
@@ -74,5 +84,6 @@ Never picked: Glass under Liquid Glass, otherwise Ink. Appearance shows the choi
 
 - `KeyboardLookTests`: what follows from a look, contrast, the bar's controls against the ranges the tap layer uses, the glass
   cache, no hand-drawn path or icon in Liquid Glass, no glass in its dictation bar, and contact sheets of every look (`TEST_RUNNER_KEYLOOK_DIR`).
+- `GlassSwipeTrailTests`: where the capsules lie, the flow back, which trail is used when, and the views.
 - `SwipeTrailTests`: the window, the steady hand, visibility on every look, and the cost of a move against the old trail.
 - `KeyColorsAndFlicksTests`, `KeyLookRenderTests`: the keys; `KeyLookUITests`: the live keyboard.

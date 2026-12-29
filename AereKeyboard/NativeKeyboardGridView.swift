@@ -157,8 +157,8 @@ final class NativeKeyboardGridView: UIView {
     /// its case (its touch may have begun during the swipe). Normally a few ms, and nothing without a pending swipe.
     var onFlushPendingSwipe: (() -> Void)?
     private var lastTapCommitTime: TimeInterval = 0
-    /// The trail behind a swipe, made by the first one that shows it (SwipeTrail.swift).
-    private(set) var swipeTrail: SwipeTrail?
+    /// The trail behind a swipe, made by the first one that shows it (SwipeTrail.swift, GlassSwipeTrail.swift).
+    private(set) var swipeTrail: (any SwipeTrailing)?
 
     /// Every centre of each rendered letter key (lowercase), left to right: the split keyboard draws G and V in both
     /// halves. What a swipe reports; `SwipePlane` makes one keyboard of them for the decoder.
@@ -192,12 +192,12 @@ final class NativeKeyboardGridView: UIView {
         return widths[widths.count / 2] + 6
     }
 
-    private func updateSwipeTrail(_ points: [CGPoint]) {
-        if swipeTrail == nil, let trail = SwipeTrail.make(keysConfig.swipeTrail) {
-            layer.addSublayer(trail)
+    private func updateSwipeTrail(_ points: [CGPoint], times: [TimeInterval]) {
+        if swipeTrail == nil, let trail = keysConfig.swipeTrail.makeTrail() {
+            trail.attach(to: self)
             swipeTrail = trail
         }
-        swipeTrail?.show(points, theme: keysConfig.keyColors, dark: isDarkMode)
+        swipeTrail?.show(points, times: times, theme: keysConfig.keyColors, dark: isDarkMode)
     }
 
     private func fadeSwipeTrail() {
@@ -206,7 +206,7 @@ final class NativeKeyboardGridView: UIView {
 
     /// Another trail was picked, the keyboard goes away or memory is short: the next swipe makes it again.
     func releaseSwipeTrail() {
-        swipeTrail?.removeFromSuperlayer()
+        swipeTrail?.detach()
         swipeTrail = nil
     }
 
@@ -414,6 +414,7 @@ final class NativeKeyboardGridView: UIView {
 
     /// Glass keys, and the glass faces of the editing panel and the one-handed rail, turn solid (SwiftUI's follow by themselves).
     @objc private func reduceTransparencyChanged() {
+        releaseSwipeTrail()
         guard keysConfig.keyColors == .glass else { return }
         refreshKeyAppearance()
         func layOutAgain(_ view: UIView) {
@@ -2402,7 +2403,7 @@ final class NativeKeyboardGridView: UIView {
                         state.swipeTimes.append(t.timestamp)
                     }
                     activeTouches[touchID] = state
-                    updateSwipeTrail(state.swipePoints)
+                    updateSwipeTrail(state.swipePoints, times: state.swipeTimes)
                     continue
                 }
                 // Key flicks: follow the pull first, so the swipe check below knows whether to wait.
@@ -2429,7 +2430,7 @@ final class NativeKeyboardGridView: UIView {
                         state.flick?.cancel()
                         beginSwipe(&state, touchID: touchID, travel: displacement, sinceLastTap: sinceLastTap)
                         activeTouches[touchID] = state
-                        updateSwipeTrail(state.swipePoints)
+                        updateSwipeTrail(state.swipePoints, times: state.swipeTimes)
                         continue
                     }
                 }

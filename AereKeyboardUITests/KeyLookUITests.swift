@@ -61,7 +61,7 @@ final class KeyLookUITests: XCTestCase {
 
     /// Every trail can be picked, stays picked, and swiping still types with it.
     func testEverySwipeTrailCanBePickedAndSwipedWith() throws {
-        for style in ["glass", "line", "fine", "none", "ink"] {
+        for style in ["glass", "glassRibbon", "line", "fine", "none", "ink"] {
             let app = open(page: "appearance")
             let tile = app.buttons["swipeTrail.\(style)"]
             scrollTo(tile, in: app)

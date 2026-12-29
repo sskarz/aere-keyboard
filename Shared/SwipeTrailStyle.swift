@@ -1,12 +1,14 @@
 import Foundation
 
 /// How the trail behind a finger that slides from letter to letter is drawn (Settings › Appearance › Swipe Trail;
-/// AereKeyboard/SwipeTrail.swift).
+/// AereKeyboard/SwipeTrail.swift, GlassSwipeTrail.swift).
 enum SwipeTrailStyle: String, CaseIterable, Identifiable, Sendable {
     /// Aere's: a pen stroke that swells and tapers, with the cursor's red nib at the finger.
     case ink
-    /// A translucent tube with a highlight along it.
-    case glass
+    /// Clear glass: a drop at the finger whose tail flows after it. (Stored as the one glass trail there was at first.)
+    case glassDrop = "glass"
+    /// Clear glass: an even ribbon along the last half second.
+    case glassRibbon
     /// One even line in the look's colour.
     case line
     /// The same, thin and quiet.
@@ -19,7 +21,8 @@ enum SwipeTrailStyle: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .ink: return "Ink"
-        case .glass: return "Glass"
+        case .glassDrop: return "Glass Drop"
+        case .glassRibbon: return "Glass Ribbon"
         case .line: return "Line"
         case .fine: return "Fine"
         case .off: return "None"
@@ -29,7 +32,7 @@ enum SwipeTrailStyle: String, CaseIterable, Identifiable, Sendable {
 
 extension KeyColorTheme {
     /// The trail until the person picks one.
-    var defaultSwipeTrail: SwipeTrailStyle { self == .glass ? .glass : .ink }
+    var defaultSwipeTrail: SwipeTrailStyle { self == .glass ? .glassDrop : .ink }
 }
 
 extension AppGroupConfig {

@@ -67,7 +67,7 @@ final class KeyboardLookTests: XCTestCase {
             AppGroupConfig.keyColorTheme = theme
             XCTAssertNil(AppGroupConfig.chosenDictationVisualStyle)
             XCTAssertEqual(AppGroupConfig.dictationVisualStyle, KeyboardLook(theme).isDrawn ? .scribble : .glow, theme.rawValue)
-            XCTAssertEqual(AppGroupConfig.swipeTrailStyle, theme == .glass ? .glass : .ink)
+            XCTAssertEqual(AppGroupConfig.swipeTrailStyle, theme == .glass ? .glassDrop : .ink)
         }
         AppGroupConfig.dictationVisualStyle = .scribble
         AppGroupConfig.chosenSwipeTrailStyle = .ink
@@ -83,7 +83,7 @@ final class KeyboardLookTests: XCTestCase {
         XCTAssertEqual(settings.dictationVisualStyle, .scribble)
         settings.keyboardLook = .glass
         XCTAssertEqual(settings.dictationVisualStyle, .glow, "the picker follows the look until something is picked")
-        XCTAssertEqual(settings.swipeTrailStyle, .glass)
+        XCTAssertEqual(settings.swipeTrailStyle, .glassDrop)
         XCTAssertNil(AppGroupConfig.chosenDictationVisualStyle, "showing it isn't picking it")
         XCTAssertNil(AppGroupConfig.chosenSwipeTrailStyle)
         settings.dictationVisualStyle = .bars

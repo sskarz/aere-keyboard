@@ -1,7 +1,7 @@
 import UIKit
 
 // The trail behind a slide from letter to letter (`SwipeTrailStyle`), as a layer the key grid adds on the first swipe that
-// shows one. Drawing it is on the touch path, so each move costs one path over the last `window` points however long the
+// shows one. The glass trails are the system's glass where it can be had (GlassSwipeTrail.swift) and drawn here where not. Drawing it is on the touch path, so each move costs one path over the last `window` points however long the
 // swipe is; the layers, colours and the pen's wobble are made once. The only animation is the fade when the finger lifts.
 
 enum SwipeTrailPath {
@@ -45,9 +45,11 @@ enum SwipeTrailPath {
         return (w.side * 0.7, 1 + w.width * 0.22)
     }
 
-    /// The outline of a pen stroke: thin at its tail, full towards the finger. `first` is the place of the slice's first
-    /// point in the whole swipe. `left` and `right` are scratch space, reused between calls.
-    static func pen(_ points: ArraySlice<CGPoint>, first: Int, left: inout [CGPoint], right: inout [CGPoint]) -> CGPath {
+    /// The outline of a stroke: thin at its tail, full (`halfWidth`) from `fullAt` of the way to the finger. `first` is the
+    /// place of the slice's first point in the whole swipe. `isGlass`: no hand in it, and a round end at the finger. `left`
+    /// and `right` are scratch space, reused between calls.
+    static func pen(_ points: ArraySlice<CGPoint>, first: Int, halfWidth: CGFloat = penHalfWidth, fullAt: CGFloat = 0.55,
+                    isGlass: Bool = false, left: inout [CGPoint], right: inout [CGPoint]) -> CGPath {
         left.removeAll(keepingCapacity: true)
         right.removeAll(keepingCapacity: true)
         let path = CGMutablePath()
@@ -59,10 +61,10 @@ enum SwipeTrailPath {
             let a = points[start + max(0, i - 1)], b = points[start + min(count - 1, i + 1)]
             let dx = b.x - a.x, dy = b.y - a.y, length = hypot(dx, dy)
             if length > 0.01 { normal = CGVector(dx: -dy / length, dy: dx / length) }
-            let rise = min(1, CGFloat(i) / (CGFloat(count - 1) * 0.55))
+            let rise = min(1, CGFloat(i) / (CGFloat(count - 1) * fullAt))
             let taper = 0.12 + 0.88 * rise * (2 - rise)
-            let hand = penWobble(at: first + i)
-            let half = penHalfWidth * taper * hand.width
+            let hand = isGlass ? (side: CGFloat(0), width: CGFloat(1)) : penWobble(at: first + i)
+            let half = halfWidth * taper * hand.width
             let centre = CGPoint(x: p.x + normal.dx * hand.side * taper, y: p.y + normal.dy * hand.side * taper)
             left.append(CGPoint(x: centre.x + normal.dx * half, y: centre.y + normal.dy * half))
             right.append(CGPoint(x: centre.x - normal.dx * half, y: centre.y - normal.dy * half))
@@ -72,6 +74,11 @@ enum SwipeTrailPath {
             path.addQuadCurve(to: CGPoint(x: (left[i - 1].x + left[i].x) / 2, y: (left[i - 1].y + left[i].y) / 2), control: left[i - 1])
         }
         path.addLine(to: left[count - 1])
+        if isGlass {
+            // `normal` is a quarter turn ahead of the way the finger goes.
+            let angle = atan2(normal.dy, normal.dx)
+            path.addArc(center: points[points.endIndex - 1], radius: halfWidth, startAngle: angle, endAngle: angle - .pi, clockwise: true)
+        }
         path.addLine(to: right[count - 1])
         for i in stride(from: count - 2, through: 0, by: -1) {
             path.addQuadCurve(to: CGPoint(x: (right[i + 1].x + right[i].x) / 2, y: (right[i + 1].y + right[i].y) / 2),
@@ -86,10 +93,10 @@ enum SwipeTrailPath {
 /// The colours of a trail on one look, in light or dark.
 struct SwipeTrailColors: Equatable {
     let body: UIColor
-    /// The pen's nib; the glass tube's highlight.
+    /// The pen's nib; the drawn glass's bright rim.
     let accent: UIColor
     /// A hairline round the pen's stroke in the letters' colour, where dark ink runs over dark keys on the light platter:
-    /// no one colour shows on both.
+    /// no one colour shows on both. The drawn glass's shadow.
     var edge: UIColor?
 
     init(_ style: SwipeTrailStyle, theme: KeyColorTheme, dark: Bool) {
@@ -101,9 +108,11 @@ struct SwipeTrailColors: Equatable {
             body = ((theme == .card ? set?.labelColor : look) ?? NativeKeyboardPalette.label(dark: dark)).withAlphaComponent(0.86)
             if !dark, [.ink, .red, .blue, .green].contains(theme) { edge = set?.labelColor }
             accent = dark ? UIColor(red: 1, green: 0.42, blue: 0.42, alpha: 1) : UIColor(red: 0.79, green: 0.16, blue: 0.16, alpha: 1)
-        case .glass:
-            body = (look ?? (dark ? .white : KeyColorPalette.glass.light.trailColor)).withAlphaComponent(dark ? 0.5 : 0.65)
-            accent = UIColor(white: 1, alpha: 0.95)
+        case .glassDrop, .glassRibbon:
+            // Clear in every look.
+            body = UIColor(white: 1, alpha: dark ? 0.16 : 0.24)
+            accent = UIColor(white: 1, alpha: dark ? 0.75 : 0.95)
+            edge = UIColor(white: 0, alpha: dark ? 0.45 : 0.34)
         case .line, .fine, .off:
             body = (look ?? (dark ? .white : .systemBlue)).withAlphaComponent(style == .line ? 0.55 : 0.85)
             accent = .clear
@@ -116,7 +125,7 @@ final class SwipeTrail: CALayer {
     let trailStyle: SwipeTrailStyle
 
     private let stroke = CAShapeLayer()
-    /// The pen's nib, or the tube's highlight and its glint below.
+    /// The pen's nib, or the drawn glass's shadow.
     private var extras: [CAShapeLayer] = []
     private var shown: (theme: KeyColorTheme, dark: Bool)?
     private var left: [CGPoint] = []
@@ -143,19 +152,18 @@ final class SwipeTrail: CALayer {
             let nib = CAShapeLayer()
             nib.path = CGPath(ellipseIn: CGRect(x: -4, y: -4, width: 8, height: 8), transform: nil)
             extras = [nib]
-        case .glass:
-            stroke.lineWidth = 10
-            // The same path, moved up and down: light along the top of the tube, a glint along its lower edge.
-            extras = [(1.6, CGPoint(x: -0.8, y: -2.6)), (1, CGPoint(x: 0.8, y: 3.4))].map { width, offset in
-                let l = CAShapeLayer()
-                l.fillColor = nil
-                l.lineCap = .round
-                l.lineJoin = .round
-                l.lineWidth = width
-                l.position = offset
-                return l
-            }
-            extras[1].opacity = 0.45
+        case .glassDrop, .glassRibbon:
+            stroke.lineWidth = 1.2
+            left.reserveCapacity(SwipeTrailPath.window)
+            right.reserveCapacity(SwipeTrailPath.window)
+            let shadow = CAShapeLayer()
+            shadow.fillColor = nil
+            shadow.lineJoin = .round
+            shadow.lineWidth = 2.6
+            shadow.position = CGPoint(x: 0, y: 0.8)
+            insertSublayer(shadow, below: stroke)
+            extras = [shadow]
+            return
         }
         extras.forEach(addSublayer)
     }
@@ -181,19 +189,25 @@ final class SwipeTrail: CALayer {
                 stroke.fillColor = colors.body.cgColor
                 stroke.strokeColor = colors.edge?.cgColor
                 extras.first?.fillColor = colors.accent.cgColor
+            } else if trailStyle.glassShape != nil {
+                stroke.fillColor = colors.body.cgColor
+                stroke.strokeColor = colors.accent.cgColor
+                extras.first?.strokeColor = colors.edge?.cgColor
             } else {
                 stroke.strokeColor = colors.body.cgColor
-                extras.forEach { $0.strokeColor = colors.accent.cgColor }
             }
         }
         let recent = points.suffix(SwipeTrailPath.window)
         if trailStyle == .ink {
             stroke.path = SwipeTrailPath.pen(recent, first: points.count - recent.count, left: &left, right: &right)
             if let last = points.last { extras.first?.position = last }
+        } else if let shape = trailStyle.glassShape {
+            let tail = shape == .drop ? recent.suffix(24) : recent
+            stroke.path = SwipeTrailPath.pen(tail, first: 0, halfWidth: shape == .drop ? 13 : GlassTrailPath.ribbonWidth / 2,
+                                             fullAt: shape == .drop ? 1 : 0.4, isGlass: true, left: &left, right: &right)
+            extras.first?.path = stroke.path
         } else {
-            let path = SwipeTrailPath.line(recent)
-            stroke.path = path
-            extras.forEach { $0.path = path }
+            stroke.path = SwipeTrailPath.line(recent)
         }
     }
 
@@ -211,4 +225,14 @@ final class SwipeTrail: CALayer {
         }
         opacity = 0
     }
+}
+
+extension SwipeTrail: SwipeTrailing {
+    func attach(to view: UIView) { view.layer.addSublayer(self) }
+
+    func show(_ points: [CGPoint], times: [TimeInterval], theme: KeyColorTheme, dark: Bool) { show(points, theme: theme, dark: dark) }
+
+    func showStill(_ points: [CGPoint], theme: KeyColorTheme, dark: Bool) { show(points, theme: theme, dark: dark) }
+
+    func detach() { removeFromSuperlayer() }
 }

@@ -112,9 +112,9 @@ final class SwipeTrailTests: XCTestCase {
         }
     }
 
-    /// Ink and Glass stand out from the keys and from what lies between them, on every look: the stroke itself, or its edge
-    /// or highlight.
-    func testInkAndGlassTrailsCanBeSeenOnEveryLook() {
+    /// Ink and the drawn glass stand out from the keys and from what lies between them, on every look: the stroke itself, or
+    /// its edge, rim or shadow. The glass is clear, so it needs less.
+    func testInkAndDrawnGlassTrailsCanBeSeenOnEveryLook() {
         func hex(_ color: UIColor, over base: UInt32) -> UInt32 {
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
             color.getRed(&r, green: &g, blue: &b, alpha: &a)
@@ -127,12 +127,12 @@ final class SwipeTrailTests: XCTestCase {
             for dark in [false, true] {
                 let face = theme.palette?.colors(dark: dark).face ?? (dark ? 0x464646 : 0xFDFDFD)
                 let behind = KeyColorContrast.platter(dark: dark)
-                for style in [SwipeTrailStyle.ink, .glass] {
+                for style in [SwipeTrailStyle.ink, .glassDrop, .glassRibbon] {
                     let c = SwipeTrailColors(style, theme: theme, dark: dark)
                     for (what, base) in [("key", face), ("gap", behind)] {
-                        let seen = ([c.body, c.edge] + (style == .glass ? [c.accent] : [])).compactMap { $0 }
+                        let seen = ([c.body, c.edge] + (style == .ink ? [] : [c.accent])).compactMap { $0 }
                         let best = seen.map { KeyColorContrast.ratio(hex($0, over: base), base) }.max() ?? 0
-                        XCTAssertGreaterThanOrEqual(best, 2.5, "\(theme.rawValue) \(dark ? "dark" : "light") \(style.rawValue) on a \(what)")
+                        XCTAssertGreaterThanOrEqual(best, style == .ink ? 2.5 : 1.8, "\(theme.rawValue) \(dark ? "dark" : "light") \(style.rawValue) on a \(what)")
                     }
                 }
             }
@@ -142,7 +142,7 @@ final class SwipeTrailTests: XCTestCase {
     func testAnotherTrailDoesntRebuildTheKeys() throws {
         let grid = KeyboardTestLayout.phone.makeGrid()
         let caps = grid.subviews.compactMap { $0 as? KeycapView }
-        grid.keysConfig.swipeTrail = .glass
+        grid.keysConfig.swipeTrail = .glassDrop
         grid.layoutIfNeeded()
         XCTAssertEqual(grid.subviews.compactMap { $0 as? KeycapView }, caps)
         XCTAssertNil(grid.swipeTrail)
@@ -150,7 +150,9 @@ final class SwipeTrailTests: XCTestCase {
 
     func testPicturesOfEveryStyleCanBeMade() {
         for style in SwipeTrailStyle.allCases { XCTAssertFalse(style.title.isEmpty) }
-        XCTAssertEqual(SwipeTrailStyle.allCases.map(\.rawValue), ["ink", "glass", "line", "fine", "none"], "stored values")
+        XCTAssertEqual(SwipeTrailStyle.allCases.map(\.rawValue), ["ink", "glass", "glassRibbon", "line", "fine", "none"],
+                       "stored values, in the order Settings shows them")
+        XCTAssertEqual(SwipeTrailStyle(rawValue: "glass"), .glassDrop, "the one glass trail there was at first")
     }
 
     // MARK: Cost
