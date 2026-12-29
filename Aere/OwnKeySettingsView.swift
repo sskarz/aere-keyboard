@@ -110,7 +110,7 @@ struct CleanupProviderView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .font(.body)
-                        .styledInputField()
+                        .styledInputField(seed: "ownKey.field")
                         .rowPadding()
                         .accessibilityIdentifier("ownKey.field")
                     Link(destination: provider.keyPageURL) {
@@ -249,7 +249,7 @@ private struct CleanupModelView: View {
                         TextField("Search", text: $search)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                            .styledInputField()
+                            .styledInputField(seed: "ownKey.modelSearch")
                             .rowPadding()
                     }
                     ForEach(shown.prefix(60), id: \.self) { row($0) }
