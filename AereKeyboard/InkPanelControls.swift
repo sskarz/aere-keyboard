@@ -331,7 +331,7 @@ struct InkFace: View {
         if look.isDrawn {
             drawnBody
         } else {
-            SmoothFace(kind: kind, cornerRadius: cornerRadius, isPressed: isPressed, isInBar: kind == .chip)
+            SmoothFace(kind: kind, cornerRadius: cornerRadius, isPressed: isPressed)
         }
     }
 

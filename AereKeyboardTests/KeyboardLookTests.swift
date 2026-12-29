@@ -62,6 +62,33 @@ final class KeyboardLookTests: XCTestCase {
         XCTAssertEqual(KeyboardGlass.cachedCount, 0, "no glass in it")
     }
 
+    /// The switch for the system's glass: off for now, and with it on a panel's buttons and tiles need no drawn glass.
+    func testSystemGlassTakesOverThePanelsWhenItIsOn() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("needs the system's glass") }
+        let before = KeyboardGlass.systemGlassOverride
+        defer { KeyboardGlass.systemGlassOverride = before }
+        KeyboardGlass.systemGlassOverride = nil
+        XCTAssertFalse(KeyboardGlass.usesSystemGlass, "off until its memory has been measured")
+        func drawnForTheMenu(_ on: Bool) throws -> Int {
+            KeyboardGlass.systemGlassOverride = on
+            let h = try KeyboardLookHarness(theme: .glass, dark: false, width: 402)
+            defer { h.tearDown() }
+            h.settle(0.3)
+            KeyboardLookCaches.removeAll()
+            h.viewModel.barTools.panel = .menu
+            h.settle(0.4)
+            return KeyboardGlass.cachedCount
+        }
+        XCTAssertGreaterThan(try drawnForTheMenu(false), 0)
+        XCTAssertEqual(try drawnForTheMenu(true), 0)
+    }
+
+    func testSystemGlassNeedsRoom() {
+        XCTAssertTrue(KeyboardGlass.hasRoomForSystemGlass(freeBytes: 0), "no limit, in the simulator")
+        XCTAssertTrue(KeyboardGlass.hasRoomForSystemGlass(freeBytes: KeyboardGlass.freeBytesForSystemGlass))
+        XCTAssertFalse(KeyboardGlass.hasRoomForSystemGlass(freeBytes: KeyboardGlass.freeBytesForSystemGlass - 1))
+    }
+
     func testNeverPickedAndPickedScribbleAreKeptApart() {
         for theme in KeyColorTheme.allCases {
             AppGroupConfig.keyColorTheme = theme

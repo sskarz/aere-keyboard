@@ -121,6 +121,7 @@ struct KeyboardView: View {
                     idleBar
                 }
             }
+            .systemGlassGroup() // not the dictation bar, which is never glass
             // Scribble: the suggestions come back once the ink's outro (words pulled into the cursor, or the
             // scribble-out) has mostly played, instead of on top of it.
             .transition(isScribble ? Self.scribbleIdleTransition : .opacity)

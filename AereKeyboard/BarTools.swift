@@ -658,6 +658,7 @@ struct BarPanelView: View {
             case nil: Color.clear
             }
         }
+        .systemGlassGroup()
         .padding(.horizontal, sidePad)
         .padding(.top, 2)
         .padding(.bottom, 8)

@@ -320,7 +320,7 @@ struct InkChipBackground: View {
         if look.isDrawn {
             drawnBody
         } else {
-            SmoothFace(kind: active ? .selected : .chip, cornerRadius: cornerRadius, isInBar: true)
+            SmoothFace(kind: active ? .selected : .chip, cornerRadius: cornerRadius)
                 .padding(0.75)
         }
     }

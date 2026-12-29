@@ -73,7 +73,6 @@ struct SmoothFace: View {
     let kind: InkFaceKind
     let cornerRadius: CGFloat?
     var isPressed = false
-    var isInBar = false
 
     @Environment(\.keyboardLook) private var look
     @Environment(\.colorScheme) private var colorScheme
@@ -85,7 +84,7 @@ struct SmoothFace: View {
         let shape = SmoothShape(cornerRadius: cornerRadius)
         Group {
             if let glass = style.glass {
-                GlassFace(tone: glass, cornerRadius: cornerRadius, isInBar: isInBar)
+                GlassFace(tone: glass, cornerRadius: cornerRadius)
             } else {
                 shape.fill(Color(uiColor: style.fill))
                     .overlay { if let tint = style.tint { shape.fill(Color(uiColor: tint)) } }
@@ -199,7 +198,7 @@ struct SmoothRoundButton: View {
         let label = kind == .confirm ? UIColor.white : NativeKeyboardPalette.label(dark: colorScheme == .dark)
         ZStack {
             if isEnabled {
-                SmoothFace(kind: kind == .confirm ? .prominent : .chip, cornerRadius: nil, isPressed: isPressed, isInBar: true)
+                SmoothFace(kind: kind == .confirm ? .prominent : .chip, cornerRadius: nil, isPressed: isPressed)
                     .padding(1)
                 Image(systemName: symbol)
                     .font(.system(size: (size * 0.42).rounded(), weight: .semibold))

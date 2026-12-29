@@ -39,9 +39,11 @@ lower edge, a soft shadow. That is one small nine-part image per tone and corner
 every key. A keyboard at rest shows one to three of them. The cache is limited to 640 KB, counted as width × height × 4.
 
 - Reduce Transparency: solid faces. Increase Contrast: a dark or light outline.
-- The system's own `glassEffect` for the bar's controls is written (iOS 26 and later) and off,
-  `KeyboardGlass.usesSystemGlassInBar`. It may only go on if it is measured to fit the memory limit. `debug.systemGlass`
-  turns it on in Debug builds, to measure.
+- The system's own `glassEffect` for the bar's chips and for the buttons and tiles of the ••• menu and its panels is written
+  (iOS 26 and later) and off, `KeyboardGlass.usesSystemGlass`. It may only go on if it is measured to fit the memory limit.
+  `debug.systemGlass` turns it on in Debug builds, to measure. `systemGlassGroup()` puts what is seen together in one
+  `GlassEffectContainer`; outside a group a face is always drawn. With Reduce Transparency or less than 16 MB free it is
+  drawn too. The keys, the editing panel and the one-handed rail (UIKit) stay drawn, and the dictation bar is no glass.
 
 ## Swipe trails
 

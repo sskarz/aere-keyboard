@@ -176,13 +176,9 @@ extension SwipeTrailStyle {
     func drawing(systemHasGlass: Bool, reduceTransparency: Bool, freeBytes: Int) -> Drawing {
         if self == .off { return .nothing }
         guard let glassShape else { return .drawn(self) }
-        // 0 where iOS sets no limit (the simulator).
-        if reduceTransparency || (freeBytes > 0 && freeBytes < Self.freeBytesForGlass) { return .drawn(.fine) }
+        if reduceTransparency || !KeyboardGlass.hasRoomForSystemGlass(freeBytes: freeBytes) { return .drawn(.fine) }
         return systemHasGlass ? .glass(glassShape) : .drawn(self)
     }
-
-    /// Provisional, until the glass has been measured in the keyboard (docs/research/keyboard-looks.md).
-    static let freeBytesForGlass = 16 * 1_048_576
 
     /// This style's trail as things stand; nil for none. `scale`: for Settings' small picture.
     @MainActor func makeTrail(scale: CGFloat = 1) -> (any SwipeTrailing)? {

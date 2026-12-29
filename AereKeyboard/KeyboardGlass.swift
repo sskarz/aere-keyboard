@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 import UIKit
 
@@ -60,9 +61,10 @@ struct GlassSpec: Hashable {
 }
 
 enum KeyboardGlass {
-    /// Real `glassEffect` for the bar's chips and round buttons (iOS 26 and later); false draws them like the keys.
-    /// Off until the extension's memory has been measured with it (docs/research/keyboard-looks.md).
-    static var usesSystemGlassInBar: Bool {
+    /// The system's own glass for the bar's chips and the panels' buttons and tiles (`systemGlassGroup`, iOS 26 and
+    /// later); false draws them like the keys, which are always drawn. Off until the extension's memory has been measured
+    /// with it (docs/research/keyboard-looks.md).
+    static var usesSystemGlass: Bool {
         #if DEBUG
         if let forced = systemGlassOverride { return forced }
         #endif
@@ -73,6 +75,14 @@ enum KeyboardGlass {
     nonisolated(unsafe) static var systemGlassOverride: Bool? =
         AppGroupConfig.defaults.object(forKey: "debug.systemGlass") as? Bool
     #endif
+
+    /// Room for the system's glass, in the controls or behind a swipe. Provisional, until it has been measured.
+    static let freeBytesForSystemGlass = 16 * 1_048_576
+
+    /// `os_proc_available_memory()` is 0 where iOS sets no limit (the simulator): that counts as enough.
+    static func hasRoomForSystemGlass(freeBytes: Int = Int(os_proc_available_memory())) -> Bool {
+        freeBytes <= 0 || freeBytes >= freeBytesForSystemGlass
+    }
 
     // MARK: Colours
 
@@ -248,19 +258,16 @@ struct GlassFace: View {
     let tone: GlassTone
     /// nil: a capsule or circle.
     let cornerRadius: CGFloat?
-    /// In the suggestion or dictation bar, where the system's own glass can take over (`usesSystemGlassInBar`).
-    var isInBar = false
 
+    @Environment(\.isInSystemGlassGroup) private var isInSystemGlassGroup
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        if #available(iOS 26.0, *), isInBar, KeyboardGlass.usesSystemGlassInBar, !reduceTransparency {
-            let blue = Color(uiColor: KeyColorPalette.glass.light.actionFillColor)
-            let glass: Glass = tone == .action || tone == .actionPressed || tone == .selected ? .regular.tint(blue) : .regular
-            Color.clear.glassEffect(glass, in: SmoothShape(cornerRadius: cornerRadius))
+        if #available(iOS 26.0, *), isInSystemGlassGroup {
+            systemFace
         } else {
             GeometryReader { geo in
                 // Half a point less than a full capsule leaves the stretchable middle its point.
@@ -273,6 +280,62 @@ struct GlassFace: View {
                                resizingMode: .stretch)
                     .padding(-GlassSpec.margin)
             }
+        }
+    }
+}
+
+@available(iOS 26.0, *)
+private extension GlassFace {
+    /// The system's glass, saying the same as the drawn face: turned on has a blue edge, the main action is blue.
+    var systemFace: some View {
+        let colors = KeyColorPalette.glass.colors(dark: colorScheme == .dark)
+        let blue = colors.actionFillColor
+        let tint: UIColor?
+        switch tone {
+        case .clear: tint = nil
+        case .pressed: tint = UIColor(white: 1, alpha: colorScheme == .dark ? 0.22 : 0.6)
+        case .selected: tint = colors.selectedFillColor.withAlphaComponent(0.2)
+        case .action: tint = blue
+        case .actionPressed: tint = UIColor.black.keyboardBlend(0.2, over: blue)
+        }
+        let shape = SmoothShape(cornerRadius: cornerRadius)
+        let glass = tint.map { Glass.regular.tint(Color(uiColor: $0)) } ?? .regular
+        return Color.clear
+            .glassEffect(glass, in: shape)
+            .overlay {
+                if contrast == .increased {
+                    shape.stroke(Color(uiColor: NativeKeyboardPalette.label(dark: colorScheme == .dark)).opacity(0.75), lineWidth: 1).padding(0.5)
+                } else if tone == .selected {
+                    shape.stroke(Color(uiColor: colors.selectedFillColor), lineWidth: 1.5).padding(0.75)
+                }
+            }
+    }
+}
+
+extension EnvironmentValues {
+    /// The faces in here are the system's glass (`systemGlassGroup`).
+    @Entry var isInSystemGlassGroup = false
+}
+
+extension View {
+    /// Around controls that are seen together: in Liquid Glass their faces may be the system's glass, all in one container,
+    /// where `KeyboardGlass.usesSystemGlass` says so. Otherwise it changes nothing.
+    func systemGlassGroup() -> some View { modifier(SystemGlassGroup()) }
+}
+
+private struct SystemGlassGroup: ViewModifier {
+    @Environment(\.keyboardLook) private var look
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// Settled when the controls first show, so that they don't change under the finger.
+    @State private var hasRoom = KeyboardGlass.hasRoomForSystemGlass()
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 26.0, *), KeyboardGlass.usesSystemGlass, look.chrome == .glass, hasRoom, !reduceTransparency {
+            // No spacing: neighbours don't run into each other.
+            GlassEffectContainer(spacing: 0) { content }
+                .environment(\.isInSystemGlassGroup, true)
+        } else {
+            content
         }
     }
 }
