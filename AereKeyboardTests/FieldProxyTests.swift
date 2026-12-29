@@ -529,6 +529,34 @@ final class FieldProxyTests: XCTestCase {
         XCTAssertEqual(made, ["I \"a\""])
     }
 
+    /// Letters are dropped because the cursor is in a password field now: the touch log (Debug) ends there, whichever notice says so.
+    func testTheTouchLogEndsInAPasswordField() async throws {
+        let wasEnabled = AppGroupConfig.touchTelemetryEnabled
+        AppGroupConfig.touchTelemetryEnabled = true
+        defer {
+            AppGroupConfig.touchTelemetryEnabled = wasEnabled
+            TouchTelemetry.shared.refreshEnabled(sessionInfo: "")
+        }
+        for ends in [true, false] {
+            app = AppField()
+            app.keyboardAppearance = .light
+            let controller = KeyboardViewController()
+            controller.field = FieldProxy(proxy: { [unowned self] in app }, needsInputModeSwitchKey: { false })
+            controller.loadViewIfNeeded()
+            controller.beginAppearanceTransition(true, animated: false)
+            XCTAssertTrue(TouchTelemetry.shared.isEnabled)
+            controller.textWillChange(nil)
+            controller.field.insert("a")
+            app.document = UUID()
+            app.isSecureTextEntry = true
+            if ends { controller.textDidChange(nil) } else { try await Task.sleep(nanoseconds: UInt64((FieldProxy.patience + 0.1) * 1_000_000_000)) }
+            XCTAssertEqual(app.before, "")
+            XCTAssertFalse(TouchTelemetry.shared.isEnabled, ends ? "textDidChange" : "no textDidChange")
+            controller.beginAppearanceTransition(false, animated: false)
+            controller.endAppearanceTransition()
+        }
+    }
+
     /// Code that goes around `FieldProxy` can crash the keyboard again. This reads the keyboard's own sources.
     func testNothingElseUsesTheProxy() throws {
         let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("AereKeyboard")

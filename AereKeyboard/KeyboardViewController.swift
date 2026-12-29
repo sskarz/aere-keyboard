@@ -971,13 +971,17 @@ final class KeyboardViewController: UIInputViewController {
         telemetry.record("TX textDidChange")
         // The view model resyncs just below.
         endEmojiSearchIfHostChanged(resync: false)
-        let wasPrivate = viewModel.isPrivacyMode
         viewModel.voiceFieldMayHaveChanged() // voice: leaving the field ends a dictation
         viewModel.voiceUnmarkLeftWords()
         viewModel.voiceCursorMayHaveMoved()
-        viewModel.handleTextDidChange(traits: field.traits)
+        passTextChangeOn()
         refreshClipboardOffer()
         refreshBarToolTraits()
+    }
+
+    private func passTextChangeOn(editsWereDropped: Bool = false) {
+        let wasPrivate = viewModel.isPrivacyMode
+        viewModel.handleTextDidChange(traits: field.traits, editsWereDropped: editsWereDropped)
         if viewModel.isPrivacyMode != wasPrivate {
             // Moved between a normal and a password / code field without the keyboard reappearing.
             if viewModel.isPrivacyMode { telemetry.suspend() } else { telemetry.refreshEnabled(sessionInfo: self.telemetrySessionInfo()) }
@@ -1010,7 +1014,7 @@ final class KeyboardViewController: UIInputViewController {
         field.canEdit = { [weak self] in self?.canWriteToHost ?? false }
         field.onDrop = { [weak self] in
             guard let self, self.isShownOrAppearing else { return }
-            self.viewModel.handleTextDidChange(traits: self.field.traits, editsWereDropped: true)
+            self.passTextChangeOn(editsWereDropped: true)
         }
         field.timed = { [weak self] label, edit in
             guard let self else { return edit() }
