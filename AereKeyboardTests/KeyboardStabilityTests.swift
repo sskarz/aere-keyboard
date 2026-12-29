@@ -367,6 +367,25 @@ final class KeyboardStabilityTests: XCTestCase {
         for _ in 0..<200 where parakeet.isLoading { try await Task.sleep(nanoseconds: 10_000_000) }
     }
 
+    /// The keyboard appears during a dictation (rotation, split view): the model it uses stays, whatever the plan says now.
+    func testTheModelStaysDuringADictation() async throws {
+        let suite = "KeyboardStabilityTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let allowedCPU = KeyboardParakeetSettings().allowsCPUForTesting
+        KeyboardParakeetSettings().allowsCPUForTesting = true // the simulator has no Neural Engine
+        defer { KeyboardParakeetSettings().allowsCPUForTesting = allowedCPU }
+        let parakeet = try speechModel { _ in }
+        parakeet.startLoad(.v2, settings: KeyboardParakeetSettings(defaults: defaults), memory: ProcessMemory(footprint: 45 * mb))
+        for _ in 0..<200 where parakeet.isLoading { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(parakeet.isLoaded)
+        XCTAssertFalse(KeyboardParakeetPlan.current(settings: KeyboardParakeetSettings()).keyboardLoads, "nothing is downloaded here: it would go")
+        parakeet.warmUp(isDictating: true)
+        XCTAssertTrue(parakeet.isLoaded)
+        parakeet.warmUp()
+        XCTAssertFalse(parakeet.isLoaded, "after the dictation")
+    }
+
     // MARK: Photos
 
     func testAPhotoIsShrunkToTheMemoryThereIs() {
