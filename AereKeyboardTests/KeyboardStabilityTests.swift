@@ -407,11 +407,21 @@ final class KeyboardStabilityTests: XCTestCase {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene), controller = KeyboardViewController()
         XCTAssertFalse(controller.canWriteToHost)
+        controller.loadViewIfNeeded()
+        var made: [String] = []
+        controller.field.timed = { label, _ in made.append(label()) }
+        func typeAndDelete() {
+            controller.viewModelForTesting.insertTextHandler?("a")
+            controller.viewModelForTesting.deleteBackwardHandler?()
+        }
         window.frame = CGRect(x: 0, y: 300, width: 402, height: 300)
         window.rootViewController = controller
         window.isHidden = false
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         XCTAssertTrue(controller.canWriteToHost)
+        made = []
+        typeAndDelete()
+        XCTAssertEqual(made, ["I \"a\"", "D deleteBackward"])
         controller.beginAppearanceTransition(false, animated: false)
         controller.endAppearanceTransition()
         XCTAssertTrue(controller.canWriteToHost, "in its window still")
@@ -420,8 +430,57 @@ final class KeyboardStabilityTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         XCTAssertNil(controller.view.window)
         XCTAssertFalse(controller.canWriteToHost)
-        controller.viewModelForTesting.insertTextHandler?("late")
-        controller.viewModelForTesting.deleteBackwardHandler?()
+        made = []
+        typeAndDelete()
+        XCTAssertEqual(made, [], "gone")
+    }
+
+    /// iOS can take the keyboard off the screen without `viewWillDisappear`, and put it back.
+    func testAKeyboardThatLostItsWindowWritesNothing() throws {
+        final class Silent: UIViewController {
+            override var shouldAutomaticallyForwardAppearanceMethods: Bool { false }
+        }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene), parent = Silent(), controller = KeyboardViewController()
+        window.rootViewController = parent
+        window.isHidden = false
+        defer {
+            window.rootViewController = nil
+            window.isHidden = true
+        }
+        parent.addChild(controller)
+        controller.loadViewIfNeeded()
+        var made: [String] = []
+        controller.field.timed = { label, _ in made.append(label()) }
+        func writes() -> Bool {
+            made = []
+            controller.viewModelForTesting.insertTextHandler?("a")
+            controller.viewModelForTesting.deleteBackwardHandler?()
+            controller.viewModelForTesting.voice.setMarkedText?("live")
+            XCTAssertEqual(controller.viewModelForTesting.canReadHost(), !made.isEmpty)
+            XCTAssertTrue(made.isEmpty || made.count == 3)
+            return !made.isEmpty
+        }
+        XCTAssertFalse(writes())
+        controller.beginAppearanceTransition(true, animated: false)
+        XCTAssertTrue(writes(), "before its first window")
+        parent.view.addSubview(controller.view)
+        controller.endAppearanceTransition()
+        XCTAssertTrue(writes())
+        controller.view.removeFromSuperview()
+        XCTAssertNil(controller.view.window)
+        XCTAssertFalse(writes(), "and nothing said so")
+        parent.view.addSubview(controller.view)
+        XCTAssertTrue(writes(), "back, as after a fold")
+        controller.beginAppearanceTransition(false, animated: false)
+        controller.endAppearanceTransition()
+        controller.view.removeFromSuperview()
+        XCTAssertFalse(writes())
+        controller.beginAppearanceTransition(true, animated: false)
+        XCTAssertTrue(writes(), "a new appearance, before its window")
+        controller.endAppearanceTransition()
+        controller.beginAppearanceTransition(false, animated: false)
+        controller.endAppearanceTransition()
     }
 
     /// Split view can take a keyboard away without saying so. A dictation that ends then isn't written, and isn't lost.

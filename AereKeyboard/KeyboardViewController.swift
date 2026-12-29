@@ -295,13 +295,17 @@ final class KeyboardViewController: UIInputViewController {
     private(set) lazy var field = FieldProxy(proxy: { [unowned self] in textDocumentProxy },
                                              needsInputModeSwitchKey: { [unowned self] in needsInputModeSwitchKey })
 
-    /// Work that ends late (Clear All, a held delete) must not reach for a host that is gone. A window alone is enough: in
-    /// split view a keyboard can be on screen without `viewWillAppear`, and it has to type. So is `viewWillDisappear`, where the
-    /// last edits go in.
-    var canWriteToHost: Bool { isShownOrAppearing || isLeaving || view.window != nil }
-    /// During `viewWillDisappear`: the host is still connected.
+    /// Work that ends late (Clear All, a held delete, a dictation) must not reach for a host that is gone. iOS can take the keyboard
+    /// away without `viewWillDisappear`, so once it was in a window it has to be in one. Before that (`viewWillAppear`), and during
+    /// `viewWillDisappear`, where the last edits go in, the host is there too.
+    var canWriteToHost: Bool {
+        if view.window != nil { hadWindow = true }
+        return view.window != nil || isLeaving || (isShownOrAppearing && !hadWindow)
+    }
+    /// Whether the view was in a window since it began to appear.
+    private var hadWindow = false
+    /// During `viewWillDisappear`.
     private var isLeaving = false
-
     /// The keyboard's view is in a window but its content was taken out (`viewDidDisappear` ran) and no
     /// `viewWillAppear` followed: put the bar and grid back, so the platter is never left empty.
     private func restoreContentIfShownWithoutIt(reason: String) {
@@ -365,6 +369,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         trace("willAppear")
         isShownOrAppearing = true
+        hadWindow = false
         KeyboardRunRecord.shared.appeared(self)
         PersonalLanguage.forgetIfResetInTheApp()
         installKeyboardContent()
@@ -410,6 +415,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         trace("didAppear")
+        if view.window != nil { hadWindow = true }
         if let launchToken {
             KeyboardSignpost.end(.launch, launchToken)
             self.launchToken = nil
@@ -431,6 +437,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
+        if view.window != nil { hadWindow = true }
         if view.bounds.size != lastTracedSize {
             lastTracedSize = view.bounds.size
             trace("layout")
@@ -1019,7 +1026,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         // Only while the keyboard is (being) shown: after that there is no field of ours. (The crash in `documentContextAfterInput`
         // that this was first for has another cause: FieldProxy.swift.)
-        viewModel.canReadHost = { [weak self] in self?.isShownOrAppearing ?? false }
+        viewModel.canReadHost = { [weak self] in self.map { $0.isShownOrAppearing && $0.canWriteToHost } ?? false }
         viewModel.canWriteHost = { [weak self] in self?.canWriteToHost ?? false }
         viewModel.documentContextBeforeInputProvider = { [weak self] in
             guard let self, self.isShownOrAppearing else { return nil }
@@ -1918,10 +1925,12 @@ extension KeyboardViewController {
     func wireVoiceCallbacks() {
         let voice = viewModel.voice
         voice.setMarkedText = { [weak self] text in
-            self?.field.setMarked(text)
+            guard let self, self.canWriteToHost else { return }
+            self.field.setMarked(text)
         }
         voice.unmarkText = { [weak self] in
-            self?.field.unmark()
+            guard let self, self.canWriteToHost else { return }
+            self.field.unmark()
         }
         // Only while shown (see the context providers).
         voice.selectedText = { [weak self] in
