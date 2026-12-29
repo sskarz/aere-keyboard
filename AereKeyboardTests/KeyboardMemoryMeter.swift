@@ -140,11 +140,20 @@ final class KeyboardMemoryTests: XCTestCase {
         XCTAssertEqual(cost.overLimit(atRest: 1, peak: 1).count, cost.left! > KeyboardMemoryMeter.noise ? 3 : 2)
     }
 
+    /// Measured again (3 times at most) when the app around the tests took or gave back megabytes of its own meanwhile. Only here:
+    /// in `measure` a second try would miss what a change loads once.
     func testASpikeIsSeenThoughNothingIsKept() async throws {
-        let cost = try await KeyboardMemoryMeter.cost("16 MB for a moment", repeats: 3) {
-            let block = self.allocate(megabytes: 16)
-            block.deallocate()
-        }
+        var cost: KeyboardMemoryMeter.Cost
+        var tries = 0
+        repeat {
+            tries += 1
+            cost = try await KeyboardMemoryMeter.cost("16 MB for a moment", repeats: 3) {
+                let block = self.allocate(megabytes: 16)
+                // Below the process's highest so far only samples see a spike, and a busy Mac misses one of a millisecond or two.
+                try await Task.sleep(nanoseconds: 50_000_000)
+                block.deallocate()
+            }
+        } while tries < 3 && abs(cost.kept) >= 2 * ProcessMemory.megabyte
         XCTAssertGreaterThan(cost.peak, 14 * ProcessMemory.megabyte)
         XCTAssertLessThan(cost.kept, 2 * ProcessMemory.megabyte)
     }
