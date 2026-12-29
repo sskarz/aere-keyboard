@@ -568,13 +568,15 @@ final class OwnKeyCleaner: DictationPostProcessor {
                 return nil
             }
             settings.note(.answered, for: configuration)
-            guard let text = checked(answer, input: input) else {
+            let staysOnOneLine = await addsNoLineBreaks()
+            guard let text = checked(answer, input: input, staysOnOneLine: staysOnOneLine) else {
                 log(configuration, "answer not used", since: start)
                 return nil
             }
             log(configuration, "200", since: start)
             source = .provider(configuration.provider)
-            return await addsNoLineBreaks() ? OwnKeyAnswer.withoutAddedLineBreaks(text, input: input) : text
+            // Again: finishing a bullet list puts every bullet on its own line.
+            return staysOnOneLine ? OwnKeyAnswer.withoutAddedLineBreaks(text, input: input) : text
         } catch let failure as OwnKeyFailure {
             settings.note(failure.outcome, for: configuration)
             log(configuration, failure.status == 0 ? "no key" : "\(failure.status)", since: start)
@@ -599,10 +601,14 @@ final class OwnKeyCleaner: DictationPostProcessor {
         return OwnKeyConnection.permit
     }
 
-    /// The provider's answer as text that may replace the words. Only the styles that rewrite add line breaks.
-    private func checked(_ answer: String, input: String) -> String? {
+    /// The provider's answer as text that may replace the words. Only the styles that rewrite add line breaks, and not in a
+    /// field where one may send. They go before the text is finished, which starts every line with a capital.
+    private func checked(_ answer: String, input: String, staysOnOneLine: Bool) -> String? {
         guard var text = OwnKeyAnswer.plainText(answer, input: input) else { return nil }
-        if !DictationCleanupInstructions.restructures(local.style) { text = OwnKeyAnswer.withoutAddedLineBreaks(text, input: input) }
+        let isList = local.style == .bulletList // needs its lines to be checked as one
+        if !DictationCleanupInstructions.restructures(local.style) || (staysOnOneLine && !isList) {
+            text = OwnKeyAnswer.withoutAddedLineBreaks(text, input: input)
+        }
         return local.accepted(text, input: input)
     }
 

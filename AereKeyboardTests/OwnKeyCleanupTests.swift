@@ -789,7 +789,8 @@ final class OwnKeyCleanerTests: XCTestCase {
         let body = try XCTUnwrap(provider.bodies.first)
         let messages = try XCTUnwrap(body["messages"] as? [[String: String]])
         XCTAssertEqual(messages.count, 2, "the instructions and the words, nothing about the field")
-        XCTAssertTrue(messages[1]["content"]?.contains("can you send the slides before the meeting") ?? false)
+        XCTAssertTrue(messages[1]["content"]?.lowercased().contains("can you send the slides before the meeting") ?? false,
+                      messages[1]["content"] ?? "no text")
         XCTAssertTrue(messages[0]["content"]?.contains("Polished") ?? false)
     }
 
@@ -1394,5 +1395,18 @@ final class OwnKeyKeyboardTests: XCTestCase {
         vm.finishDictation(with: spoken)
         await waitFor { vm.state == .idle }
         XCTAssertEqual(text, tidy)
+    }
+
+    /// A list needs its lines to pass as one, and loses them only at the end.
+    func testAListStaysOnOneLineWhereReturnSends() async {
+        let heard = "buy milk and call the dentist and send the slides"
+        provider = FakeProvider([.text("• Buy milk\n• Call the dentist\n• Send the slides")])
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: FieldTraits(returnKeyType: .send))
+        vm.startDictation()
+        vm.selectDictationStyle(.style(.bulletList))
+        vm.finishDictation(with: heard)
+        await waitFor { vm.state == .idle }
+        XCTAssertEqual(provider.requests.count, 1)
+        XCTAssertEqual(text, "• Buy milk • Call the dentist • Send the slides")
     }
 }

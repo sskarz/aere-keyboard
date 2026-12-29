@@ -3709,6 +3709,9 @@ extension KeyboardViewModel {
     /// caption (`debug.syntheticCaption`), ✓ inserts the caption the way a finished dictation is inserted (My Words,
     /// history, learning; no cleanup, so the text is known). The simulator can't run Apple's speech models.
     static let wordsInsertCaptionKey = "debug.syntheticInsertCaption"
+    /// With this too, the caption takes the whole way of a real dictation, with the cleanup in use (e.g. a provider played by
+    /// `diagnostics.ownKeyServer`).
+    static let wordsCleanCaptionKey = "debug.syntheticCleanup"
 
     /// With `wordsInsertCaptionKey` set, the mic starts the fake session again (instead of the microphone, which
     /// the simulator lacks), so dictation after dictation can be tested in one field.
@@ -3723,6 +3726,14 @@ extension KeyboardViewModel {
     func wordsInsertSyntheticCaption() {
         guard AppGroupConfig.defaults.bool(forKey: Self.wordsInsertCaptionKey),
               let caption = AppGroupConfig.defaults.string(forKey: "debug.syntheticCaption"), !caption.isEmpty else { return }
+        if AppGroupConfig.defaults.bool(forKey: Self.wordsCleanCaptionKey) {
+            dictationIsPrivate = keepsNothing
+            activePostProcessor = makePostProcessor()
+            activePostProcessor?.prepare()
+            state = .transcribing
+            finishDictation(with: caption)
+            return
+        }
         let formatted = DictationTextFormatter.applySpokenCommands(caption)
         insertDictatedTranscript(words.prepare(formatted))
     }
