@@ -292,8 +292,8 @@ final class KeyboardViewController: UIInputViewController {
     /// Between `viewWillAppear` and `viewWillDisappear`: the keyboard is (being) shown.
     private var isShownOrAppearing = false
     /// The field, for every read and edit (FieldProxy.swift).
-    private(set) lazy var field = FieldProxy(proxy: { [unowned self] in textDocumentProxy },
-                                             needsInputModeSwitchKey: { [unowned self] in needsInputModeSwitchKey })
+    lazy var field = FieldProxy(proxy: { [unowned self] in textDocumentProxy },
+                                needsInputModeSwitchKey: { [unowned self] in needsInputModeSwitchKey })
 
     /// Work that ends late (Clear All, a held delete, a dictation) must not reach for a host that is gone. iOS can take the keyboard
     /// away without `viewWillDisappear`, so once it was in a window it has to be in one. Before that (`viewWillAppear`), and during
@@ -1008,7 +1008,6 @@ final class KeyboardViewController: UIInputViewController {
         wireBarTools()
         viewModel.advanceToNextInputModeHandler = { [weak self] in self?.switchKeyboard() }
         field.canEdit = { [weak self] in self?.canWriteToHost ?? false }
-        field.isOurText = { [weak self] in self?.viewModel.isOurText($0) ?? false }
         field.onDrop = { [weak self] in
             guard let self, self.isShownOrAppearing else { return }
             self.viewModel.handleTextDidChange(traits: self.field.traits, editsWereDropped: true)

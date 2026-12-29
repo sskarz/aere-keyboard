@@ -849,11 +849,6 @@ final class KeyboardViewModel: ObservableObject {
         refreshSuggestionsImmediate(contextBefore: initialContext)
     }
 
-    /// Whether the text before the cursor is what this keyboard wrote, late or not.
-    func isOurText(_ before: String?) -> Bool {
-        hostShadow.locate(host: before ?? "", after: nil, now: CACurrentMediaTime()) != .diverged
-    }
-
     /// `editsWereDropped`: some of the keyboard's own edits never reached the field (FieldProxy.swift), so nothing it knows of the
     /// text holds.
     func handleTextDidChange(traits: FieldTraits, editsWereDropped: Bool = false) {
