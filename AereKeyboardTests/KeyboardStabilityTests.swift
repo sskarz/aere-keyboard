@@ -484,6 +484,36 @@ final class KeyboardStabilityTests: XCTestCase {
         XCTAssertEqual(container.subviews.count, 0, "cancelled instead")
     }
 
+    // MARK: Nothing waits on the main thread
+
+    /// Holds up a load where it asks for the free memory, 2 s at most, so that a wait for it fails the test and doesn't hang it.
+    private final class SlowLoad: @unchecked Sendable {
+        let begun = DispatchSemaphore(value: 0), goOn = DispatchSemaphore(value: 0)
+        func availableMemory() -> Int {
+            guard !Thread.isMainThread else { return 0 }
+            begun.signal()
+            _ = goOn.wait(timeout: .now() + 2)
+            return 0
+        }
+    }
+
+    /// Hiding the keyboard writes the [Perf] line: a load on the model's queue must not hold it up.
+    func testHidingDoesNotWaitForTheNextWordModel() throws {
+        try XCTSkipUnless(NeuralPredictor.shared.isAvailable, "neural model not bundled")
+        let predictor = NeuralPredictor(bundle: Bundle(for: NeuralPredictor.self)), slow = SlowLoad()
+        let saved = NeuralPredictor.availableMemory
+        defer { NeuralPredictor.availableMemory = saved }
+        NeuralPredictor.availableMemory = slow.availableMemory
+        predictor.prewarm()
+        XCTAssertEqual(slow.begun.wait(timeout: .now() + 5), .success)
+        let start = CACurrentMediaTime()
+        _ = predictor.summary()
+        predictor.unload(backOff: true)
+        XCTAssertLessThan(CACurrentMediaTime() - start, 0.5)
+        slow.goOn.signal()
+        _ = predictor.loadMetrics() // the queue is done
+    }
+
     /// A pass that was asked for before a memory warning must not load the model again after it.
     func testAMemoryWarningKeepsTheNextWordModelAway() throws {
         try XCTSkipUnless(NeuralPredictor.shared.isAvailable, "neural model not bundled")
