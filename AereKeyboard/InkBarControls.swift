@@ -30,12 +30,23 @@ struct InkBarColors {
     let card: Color
     /// The tick on the ✓ face.
     let onInk: Color
+    /// Red words (Delete, an error) in the smooth looks; nil in the hand-drawn ones, which keep the reds they had.
+    let danger: Color?
+
+    /// `danger` in light and dark: 4.5:1 or more on the platter, the faces and the red error note.
+    static let dangerHex: (light: UInt32, dark: UInt32) = (0xA81018, 0xFF9A94)
+    /// How much of the label colour the smooth looks' quiet text has: 4.5:1 on the platter and every face.
+    static let smoothSecondaryAlpha: (light: CGFloat, dark: CGFloat) = (0.62, 0.72)
 
     init(dark: Bool, look: KeyboardLook = .iPhone) {
         ink = dark ? .white : .black
-        // On the smooth looks' translucent faces the quiet text needs a little more to stay at 4.5:1.
-        secondary = look.isDrawn ? (dark ? Color.white.opacity(0.62) : Color.black.opacity(0.5))
-            : (dark ? Color.white.opacity(0.72) : Color.black.opacity(0.62))
+        if look.isDrawn {
+            secondary = dark ? Color.white.opacity(0.62) : Color.black.opacity(0.5)
+            danger = nil
+        } else {
+            secondary = dark ? Color.white.opacity(Self.smoothSecondaryAlpha.dark) : Color.black.opacity(Self.smoothSecondaryAlpha.light)
+            danger = Color(uiColor: KeyColorSet.color(dark ? Self.dangerHex.dark : Self.dangerHex.light))
+        }
         faint = dark ? Color.white.opacity(0.36) : Color.black.opacity(0.3)
         if look.isDrawn {
             accent = dark ? Color(red: 1, green: 0.42, blue: 0.42) : Color(red: 0.79, green: 0.16, blue: 0.16)

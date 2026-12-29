@@ -132,6 +132,7 @@ final class SmoothFaceLayer: CALayer {
     override func action(forKey event: String) -> CAAction? { nil }
 
     func layout(in rect: CGRect, cornerRadius: CGFloat?) {
+        guard !rect.isNull, !rect.isEmpty else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         frame = rect

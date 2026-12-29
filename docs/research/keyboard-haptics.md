@@ -82,4 +82,7 @@ slider with a mark at each old setting. A setting made before is read as its mar
 intensity and sharpness it had (`HapticStrengthTests` holds the old table). Between the marks both run in a straight line;
 below Light they go down to a tap that can just be felt, above Strong up to Core Haptics' maximum.
 
+UIKit's fallback scales its impact generator. The selection and notification ones have no strength, so off their marks a
+medium tick and a result are played on the impact generator too, with the pattern's own intensities.
+
 The values below Light and at 100% were chosen on paper and have to be felt on a phone.

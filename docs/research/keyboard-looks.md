@@ -34,11 +34,14 @@ Frames are the same in every look, because the bar's taps are matched by positio
 iOS draws the platter around the keyboard and the strip with the globe and the dictation key. An extension can't paint
 there. So the black has to end on purpose, and `KeyboardBackdropEdge` holds how: corner radii, an inset, a fade at the bottom.
 
-- On a dark platter: round top corners, and the last 22 points fade into the platter.
-- On a light platter: a black panel with round corners all round.
+- `fade`: round top corners, and the last 22 points fade into the platter. The bottom row lies over the fade, so the gaps
+  between its keys turn the platter's grey.
+- `panel`: a black panel with round corners at the top and the bottom.
 
-These numbers are a first guess, to be tuned against screenshots. `debug.backdropEdge` (`fade` or `panel`, Debug builds)
-forces either one.
+`KeyboardBackdropEdge.choice` picks one, for now by the platter: the fade on a dark one, the panel on a light one. The edge
+follows when the app behind the keyboard goes light or dark. Up to iOS 18 the platter's top corners are square, so the
+black's are too. The numbers are a first guess, to be tuned against screenshots. `debug.backdropEdge` (`fade` or `panel`,
+Debug builds) forces either one.
 
 The look is dark in light mode too. The input view's style is overridden, so labels, status colours and panels follow.
 
@@ -75,12 +78,16 @@ Never picked: Glass under Liquid Glass, otherwise Ink. Appearance shows the choi
 ## Memory
 
 - Nothing is made for a look or a trail that isn't chosen, and the trail's layers come with the first swipe.
-- `KeyboardLookCaches` gives everything back at a memory warning and when the keyboard hides.
+- `KeyboardLookCaches` gives everything back at a memory warning. When the keyboard hides only the glass images go; the
+  pen's paths and icons stay, or every appearance would draw them again.
+- The glass cache is bounded by bytes. The path caches (`InkPathCache`, `KeyInkPaths`) are bounded by count, 512 and 600
+  entries: they hold short vector paths, not images.
 - Limit for all of this together: 1 MB more at rest, 4 MB at the peak. Not measured yet.
 
 ## Tests
 
-- `KeyboardLookTests`: what follows from a look, contrast, the glass cache, the backdrop, no hand-drawn path or icon in the
+- `KeyboardLookTests`: what follows from a look, contrast, the bar's controls against the ranges the tap layer uses, the glass
+  cache, the backdrop, no hand-drawn path or icon in the
   smooth looks, and contact sheets of every look (`TEST_RUNNER_KEYLOOK_DIR`).
 - `SwipeTrailTests`: the window, the steady hand, visibility on every look, and the cost of a move against the old trail.
 - `KeyColorsAndFlicksTests`, `KeyLookRenderTests`: the keys; `KeyLookUITests`: the live keyboard.

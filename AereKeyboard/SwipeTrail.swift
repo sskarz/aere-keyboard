@@ -112,7 +112,8 @@ struct SwipeTrailColors: Equatable {
 }
 
 final class SwipeTrail: CALayer {
-    let style: SwipeTrailStyle
+    /// (`style` is taken: CALayer has one.)
+    let trailStyle: SwipeTrailStyle
 
     private let stroke = CAShapeLayer()
     /// The pen's nib, or the tube's highlight and its glint below.
@@ -125,7 +126,7 @@ final class SwipeTrail: CALayer {
     static func make(_ style: SwipeTrailStyle) -> SwipeTrail? { style == .off ? nil : SwipeTrail(style: style) }
 
     private init(style: SwipeTrailStyle) {
-        self.style = style
+        trailStyle = style
         super.init()
         zPosition = 50
         addSublayer(stroke)
@@ -160,7 +161,7 @@ final class SwipeTrail: CALayer {
     }
 
     override init(layer: Any) {
-        style = (layer as? SwipeTrail)?.style ?? .line
+        trailStyle = (layer as? SwipeTrail)?.trailStyle ?? .line
         super.init(layer: layer)
     }
 
@@ -175,8 +176,8 @@ final class SwipeTrail: CALayer {
         opacity = 1
         if shown?.theme != theme || shown?.dark != dark {
             shown = (theme, dark)
-            let colors = SwipeTrailColors(style, theme: theme, dark: dark)
-            if style == .ink {
+            let colors = SwipeTrailColors(trailStyle, theme: theme, dark: dark)
+            if trailStyle == .ink {
                 stroke.fillColor = colors.body.cgColor
                 stroke.strokeColor = colors.edge?.cgColor
                 extras.first?.fillColor = colors.accent.cgColor
@@ -186,7 +187,7 @@ final class SwipeTrail: CALayer {
             }
         }
         let recent = points.suffix(SwipeTrailPath.window)
-        if style == .ink {
+        if trailStyle == .ink {
             stroke.path = SwipeTrailPath.pen(recent, first: points.count - recent.count, left: &left, right: &right)
             if let last = points.last { extras.first?.position = last }
         } else {

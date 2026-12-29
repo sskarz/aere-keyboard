@@ -26,6 +26,7 @@ enum KeyInkPaths {
     }
 
     /// A few dozen key sizes per layout; folds, rotations and the number row add more. Never grows past this.
+    /// A count, not bytes: the entries are short vector paths, not images.
     static let limit = 600
     nonisolated(unsafe) private static var store: [Key: Paths] = [:]
     nonisolated(unsafe) private static var callouts: [String: CGPath] = [:]

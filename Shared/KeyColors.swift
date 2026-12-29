@@ -136,7 +136,7 @@ extension KeyColorPalette {
     static let actionBlue: UInt32 = 0x0A64D6
 
     static let black: KeyColorPalette = {
-        let colors = KeyColorSet(face: 0x1C1C1E, pressed: 0x3A3A3C, label: 0xFFFFFF, hint: 0x98989D, outline: 0x48484A,
+        let colors = KeyColorSet(face: 0x1C1C1E, pressed: 0x3A3A3C, label: 0xFFFFFF, hint: 0xA8A8AD, outline: 0x48484A,
                                  shadow: 0x000000, callout: 0x2C2C2E, selectedFill: actionBlue, selectedLabel: 0xFFFFFF,
                                  actionFill: actionBlue, actionLabel: 0xFFFFFF, trail: 0xFFFFFF)
         return KeyColorPalette(light: colors, dark: colors, finish: .flat)

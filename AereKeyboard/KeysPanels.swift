@@ -22,8 +22,9 @@ final class PanelKeyButton: UIView {
 
     private let label = UILabel()
     private let icon = UIImageView()
-    /// The look the icon was made for.
-    private var shownLook = KeyboardLook.iPhone
+    /// The look the icon was made for; nil until the first layout, when the button is in the keyboard and knows its look.
+    private var iconLook: KeyboardLook?
+    private var faceLook = KeyboardLook.iPhone
     /// The hand-drawn face (scribble), or the smooth one of the clean and glass looks.
     private(set) var inkLayers: InkFaceLayers?
     private var isPressed = false { didSet { applyColors() } }
@@ -48,9 +49,7 @@ final class PanelKeyButton: UIView {
         icon.contentMode = .center
         addSubview(label)
         addSubview(icon)
-        if let symbol = action.systemImage {
-            // scribble: the hand-drawn icon (`InkIcon`), else the symbol.
-            icon.image = InkIcon.image(symbol, size: 18, lineWidth: 1.6, look: shownLook)
+        if action.systemImage != nil {
             label.isHidden = true
         } else {
             label.text = action.title
@@ -69,10 +68,20 @@ final class PanelKeyButton: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if faceLook != traitCollection.keyboardLook { applyColors() }
+        showIcon()
         inkLayers?.layout(in: bounds)
         label.frame = bounds.insetBy(dx: 4, dy: 0)
         icon.frame = bounds
         applyPush()
+    }
+
+    /// scribble: the hand-drawn icon (`InkIcon`), else the symbol.
+    private func showIcon() {
+        let look = traitCollection.keyboardLook
+        guard let symbol = action.systemImage, iconLook?.isDrawn != look.isDrawn else { return }
+        icon.image = InkIcon.image(symbol, size: 18, lineWidth: 1.6, look: look)
+        iconLook = look
     }
 
     private func applyPush() {
@@ -99,10 +108,8 @@ final class PanelKeyButton: UIView {
         }
         let pressed = isPressed && isEnabled
         let look = traitCollection.keyboardLook
-        if look.isDrawn != shownLook.isDrawn, let symbol = action.systemImage {
-            icon.image = InkIcon.image(symbol, size: 18, lineWidth: 1.6, look: look)
-        }
-        shownLook = look
+        faceLook = look
+        if iconLook != nil { showIcon() }
         inkLayers?.apply(isOn ? .selected : .card, pressed: pressed, dark: dark,
                          highContrast: traitCollection.accessibilityContrast == .high, faceColor: fill,
                          scale: max(1, traitCollection.displayScale), look: look)
@@ -267,7 +274,8 @@ final class OneHandedRailView: UIView {
     private let chevron = CAShapeLayer()
     private var keysOn: OneHandedSide = .right
     private var chevronSide: OneHandedSide?
-    private var shownLook = KeyboardLook.iPhone
+    /// The look the glyphs were made for; nil until the first layout.
+    private var shownLook: KeyboardLook?
     private var contentTop: CGFloat = 0
     private var contentHeight: CGFloat = 0
     static let ringSize: CGFloat = 40
@@ -289,7 +297,6 @@ final class OneHandedRailView: UIView {
         swapButton.layer.addSublayer(chevron)
         swapButton.addAction(UIAction { [weak self] _ in self?.onSwap?() }, for: .touchUpInside)
         fullButton.addAction(UIAction { [weak self] _ in self?.onFullWidth?() }, for: .touchUpInside)
-        fullButton.setImage(Self.fullImage(shownLook), for: .normal)
         fullButton.accessibilityLabel = "Full-width keyboard"
         fullButton.accessibilityIdentifier = "keyboard.oneHanded.full"
         swapButton.accessibilityIdentifier = "keyboard.oneHanded.swap"
@@ -318,12 +325,7 @@ final class OneHandedRailView: UIView {
         let dark = traitCollection.userInterfaceStyle == .dark
         let high = traitCollection.accessibilityContrast == .high
         let look = traitCollection.keyboardLook
-        if look.isDrawn != shownLook.isDrawn {
-            fullButton.setImage(Self.fullImage(look), for: .normal)
-            chevronSide = nil // drawn again at the next layout
-            setNeedsLayout()
-        }
-        shownLook = look
+        if let shownLook, shownLook != look { setNeedsLayout() } // the glyphs are drawn at layout
         for (button, ink) in [(swapButton, swapInk), (fullButton, fullInk)] {
             // Smooth, a ring with no outline would be nothing: the bar's chip face instead.
             ink.apply(look.isDrawn ? .quiet : .chip, pressed: button.isHighlighted, dark: dark, highContrast: high,
@@ -338,6 +340,13 @@ final class OneHandedRailView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        let look = traitCollection.keyboardLook
+        if shownLook != look {
+            shownLook = look
+            applyColors()
+            fullButton.setImage(Self.fullImage(look), for: .normal)
+            chevronSide = nil
+        }
         let h = contentHeight > 0 ? contentHeight : bounds.height
         let mid = contentTop + h / 2
         let size = CGSize(width: bounds.width, height: 56)
@@ -354,7 +363,7 @@ final class OneHandedRailView: UIView {
             chevronSide = keysOn
             let glyph = CGRect(x: ring.midX - 3.5, y: ring.midY - 7, width: 7, height: 14)
             let box = CGRect(origin: .zero, size: glyph.size)
-            let base = (shownLook.isDrawn ? InkChevron(seed: 107).path(in: box) : SmoothLines.chevron.path(in: box)).cgPath
+            let base = (look.isDrawn ? InkChevron(seed: 107).path(in: box) : SmoothLines.chevron.path(in: box)).cgPath
             // ‹ when the keys will go left: the › mirrored.
             var t = keysOn == .right
                 ? CGAffineTransform(translationX: glyph.maxX, y: glyph.minY).scaledBy(x: -1, y: 1)
@@ -376,8 +385,13 @@ struct KeysBarView: View {
     var chipFrame: (height: CGFloat, top: CGFloat) = (30, 0)
 
     private var keyText: Color { isDark ? .white : .black }
-    private var secondaryText: Color { isDark ? Color.white.opacity(0.62) : Color.black.opacity(0.5) }
-    private var doomedColor: Color { isDark ? Color(red: 1.0, green: 0.45, blue: 0.42) : Color(red: 0.85, green: 0.12, blue: 0.1) }
+    @Environment(\.keyboardLook) private var look
+
+    private var colors: InkBarColors { InkBarColors(dark: isDark, look: look) }
+    private var secondaryText: Color { colors.secondary }
+    private var doomedColor: Color {
+        colors.danger ?? (isDark ? Color(red: 1.0, green: 0.45, blue: 0.42) : Color(red: 0.85, green: 0.12, blue: 0.1))
+    }
 
     var body: some View {
         switch content {

@@ -408,6 +408,19 @@ final class NativeKeyboardGridView: UIView {
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: NativeKeyboardGridView, _) in
             self.refreshKeyAppearance()
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(reduceTransparencyChanged),
+                                               name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
+    }
+
+    /// Glass keys, and the glass faces of the editing panel and the one-handed rail, turn solid (SwiftUI's follow by themselves).
+    @objc private func reduceTransparencyChanged() {
+        guard keysConfig.keyColors == .glass else { return }
+        refreshKeyAppearance()
+        func layOutAgain(_ view: UIView) {
+            view.setNeedsLayout()
+            view.subviews.forEach(layOutAgain)
+        }
+        layOutAgain(self)
     }
 
     required init?(coder: NSCoder) {

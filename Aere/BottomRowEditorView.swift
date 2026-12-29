@@ -621,7 +621,6 @@ final class KeycapPreviewView: UIView {
                     cap = existing
                 } else {
                     cap = KeycapView(kind: key.kind, cornerRadius: cornerRadius, isGhost: false, keyColors: keyColors)
-                    if keyColors != nil { cap.layer.cornerRadius = cornerRadius } // the selection ring's corners
                     cap.frame = key.frame
                     self.addSubview(cap)
                     self.caps[key.id] = cap
@@ -631,8 +630,7 @@ final class KeycapPreviewView: UIView {
                 cap.center = CGPoint(x: key.frame.midX, y: key.frame.midY)
                 cap.alpha = key.locked ? 0.55 : 1
                 cap.layer.zPosition = key.lifted ? 10 : 0
-                cap.layer.borderWidth = key.selected ? 2 : 0
-                cap.layer.borderColor = ScribbleKit.Swatch.accent.resolved(dark ? .dark : .light).cgColor
+                Self.showRing(key.selected, on: cap, cornerRadius: cornerRadius, dark: dark)
                 Self.configure(cap, kind: key.kind, dark: dark, letterSize: letterSize)
             }
         }
@@ -641,6 +639,25 @@ final class KeycapPreviewView: UIView {
         } else {
             changes()
         }
+    }
+
+    /// The ring round the selected key, a layer of its own: the key's border is Increase Contrast's in the Black look.
+    private static func showRing(_ shown: Bool, on cap: KeycapView, cornerRadius: CGFloat, dark: Bool) {
+        let name = "selection"
+        let existing = cap.layer.sublayers?.first { $0.name == name }
+        guard shown else { existing?.removeFromSuperlayer(); return }
+        let ring = existing ?? {
+            let l = CALayer()
+            l.name = name
+            l.zPosition = 1
+            l.borderWidth = 2
+            l.cornerCurve = .continuous
+            cap.layer.addSublayer(l)
+            return l
+        }()
+        ring.frame = cap.bounds
+        ring.cornerRadius = cornerRadius
+        ring.borderColor = ScribbleKit.Swatch.accent.resolved(dark ? .dark : .light).cgColor
     }
 
     /// The hatched shadow under hand-drawn keys, at their resting frames (none for the other looks).

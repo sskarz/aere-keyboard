@@ -245,7 +245,6 @@ final class KeyboardViewController: UIInputViewController {
         suggestionTapLayer = nil
         removeBarPanelHost()
         gridView.removeFromSuperview()
-        KeyboardLookCaches.removeAll()
     }
 
     /// Defensive: whatever happened while the keyboard was away (a disappearance mid emoji panel, a memory
@@ -332,7 +331,6 @@ final class KeyboardViewController: UIInputViewController {
             grid.removeFromSuperview()
             emoji?.removeFromSuperview()
             engine.releaseCapture()
-            KeyboardLookCaches.removeAll()
             KeyboardLifecycleLog.logger.info("Keyboard controller freed; content torn down")
         }
         if Thread.isMainThread {
@@ -813,7 +811,7 @@ final class KeyboardViewController: UIInputViewController {
         gridView.discardPendingTaps()
         // On a plain dismiss this is the last call the controller gets (`viewDidDisappear` often never comes).
         gridView.releaseSwipeTrail()
-        KeyboardLookCaches.removeAll()
+        KeyboardLookCaches.keyboardHid()
         let perf = KeyboardPerfStats.shared.report()
         AppGroupConfig.appendLog("Perf", (perf.isEmpty ? "" : perf + "; ") + EmojiMemoryProbe.summary() + "; " +
                                  NeuralPredictor.shared.summary() + "; " + SwipeNetwork.shared.summary())
@@ -1580,11 +1578,12 @@ final class KeyboardViewController: UIInputViewController {
     private var shownLook = KeyboardLook.iPhone
     /// The Black look's background; nil in every other look.
     private(set) var backdrop: KeyboardBackdropView?
+    private var followsHostStyle = false
 
-    /// The platter follows the host, not our own forced dark: ask the view we are in (none yet: the screen).
+    /// The platter follows the host, not our own forced dark. That is set on `view`, and a controller's own traits come from
+    /// outside its view, so `traitCollection` here still says what the host is.
     private func updateBackdropEdge() {
-        let platter = view.superview?.traitCollection ?? UITraitCollection.current
-        let isDark = textDocumentProxy.keyboardAppearance == .dark || platter.userInterfaceStyle == .dark
+        let isDark = textDocumentProxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
         let edge = KeyboardBackdropEdge.inUse(platterIsDark: isDark)
         if let backdrop {
             backdrop.edge = edge
@@ -1593,6 +1592,11 @@ final class KeyboardViewController: UIInputViewController {
             view.insertSubview(backdrop, at: 0)
             self.backdrop = backdrop
             backdrop.layout(in: view.bounds)
+            guard !followsHostStyle else { return }
+            followsHostStyle = true
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: KeyboardViewController, _) in
+                if self.backdrop != nil { self.updateBackdropEdge() }
+            }
         }
     }
 

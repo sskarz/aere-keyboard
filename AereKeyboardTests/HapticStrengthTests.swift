@@ -23,14 +23,20 @@ final class HapticStrengthTests: XCTestCase {
     }
 
     /// What every haptic played at Light, Medium and Strong before the slider (intensity, sharpness), written out.
-    private static let before: [HapticIntensity: [HapticKind: [(Float, Float)]]] = [
-        .light: [.key: [(0.62 * 0.62, 0.2)], .modifier: [(0.78 * 0.62, 0.2)], .tick: [(0.42 * 0.62, 0.2)],
-                 .longPress: [(0.62, 0.2)], .dictationStart: [(0.95 * 0.62, 0.2)]],
-        .medium: [.key: [(0.84 * 0.66, 0.5)], .modifier: [(0.96 * 0.66, 0.5)], .tick: [(0.42, 0.7)],
-                  .longPress: [(0.66, 0.5)], .dictationStart: [(0.95 * 0.66, 0.5)]],
-        .strong: [.key: [(0.90 * 0.8, 0.85)], .modifier: [(0.8, 0.85)], .tick: [(0.68 * 0.8, 0.85)],
-                  .longPress: [(0.8, 0.85)], .dictationStart: [(0.95 * 0.8, 0.85)]],
+    private typealias Table = [HapticKind: [(Float, Float)]]
+    private static let light: Table = [
+        .key: [(0.3844, 0.2)], .modifier: [(0.4836, 0.2)], .tick: [(0.2604, 0.2)], .longPress: [(0.62, 0.2)],
+        .dictationStart: [(0.589, 0.2)],
     ]
+    private static let medium: Table = [
+        .key: [(0.5544, 0.5)], .modifier: [(0.6336, 0.5)], .tick: [(0.42, 0.7)], .longPress: [(0.66, 0.5)],
+        .dictationStart: [(0.627, 0.5)],
+    ]
+    private static let strong: Table = [
+        .key: [(0.72, 0.85)], .modifier: [(0.8, 0.85)], .tick: [(0.544, 0.85)], .longPress: [(0.8, 0.85)],
+        .dictationStart: [(0.76, 0.85)],
+    ]
+    private static let before: [HapticIntensity: Table] = [.light: light, .medium: medium, .strong: strong]
 
     func testTheOldSettingsPlayExactlyWhatTheyDid() {
         for (tier, kinds) in Self.before {
@@ -126,6 +132,51 @@ final class HapticStrengthTests: XCTestCase {
         XCTAssertLessThan(HapticKind.key.scale(strength: 0.4), 1)
         XCTAssertLessThan(HapticKind.key.scale(strength: 0.05), 0.5)
         XCTAssertGreaterThan(HapticKind.key.scale(strength: 0.05), 0)
+    }
+
+    /// UIKit's selection and notification generators can't be scaled: off the marks the impact one plays in their place.
+    func testTheFallbackScalesTicksAndResultsToo() {
+        final class Impact: ImpactHapticGenerator {
+            var played: [CGFloat] = []
+            func prepare() {}
+            func impactOccurred(intensity: CGFloat) { played.append(intensity) }
+        }
+        final class Selection: SelectionHapticGenerator {
+            var played = 0
+            func prepare() {}
+            func selectionChanged() { played += 1 }
+        }
+        final class Notification: NotificationHapticGenerator {
+            var played = 0
+            func prepare() {}
+            func notificationOccurred(_ type: UINotificationFeedbackGenerator.FeedbackType) { played += 1 }
+        }
+        func play(_ strength: Double, _ body: (KeyboardFeedbackEngine) -> Void) -> (impacts: [CGFloat], selections: Int, notifications: Int) {
+            let impact = Impact(), selection = Selection(), notification = Notification()
+            AppGroupConfig.hapticStrength = strength
+            let engine = KeyboardFeedbackEngine(factory: HapticGeneratorFactory(impact: { _ in impact }, selection: { selection },
+                                                                                notification: { notification }))
+            engine.soundEnabled = false
+            body(engine)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3)) // a result's later pulses
+            return (impact.played, selection.played, notification.played)
+        }
+        let atMark = play(0.5) { $0.playSelectionTick(); $0.playDictationSuccess() }
+        XCTAssertEqual(atMark.selections, 1)
+        XCTAssertEqual(atMark.notifications, 1)
+        XCTAssertEqual(atMark.impacts, [])
+
+        let ticks = [0.4, 0.45, 0.55, 0.6].map { play($0) { $0.playSelectionTick() } }
+        XCTAssertEqual(ticks.map(\.selections), [0, 0, 0, 0])
+        XCTAssertEqual(ticks.flatMap(\.impacts).count, 4)
+        XCTAssertEqual(ticks.flatMap(\.impacts), ticks.flatMap(\.impacts).sorted(), "firmer with the strength")
+
+        XCTAssertEqual(play(0.6) { $0.playDictationError() }.notifications, 1, "the same from Light to Strong")
+        let faint = play(0.1) { $0.playDictationSuccess() }, firm = play(1) { $0.playDictationSuccess() }
+        XCTAssertEqual([faint.notifications, firm.notifications], [0, 0])
+        XCTAssertEqual([faint.impacts.count, firm.impacts.count], [2, 2])
+        XCTAssertLessThan(faint.impacts[0], firm.impacts[0])
+        XCTAssertEqual(play(1) { $0.playDictationError() }.impacts, [1, 1, 1])
     }
 
     private final class Driver: HapticEngineDriver {

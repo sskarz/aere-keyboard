@@ -24,7 +24,8 @@ enum InkPathCache {
         let outline: Bool
     }
 
-    /// Plenty for every control on screen at once (the menu, a panel, the bar); past it the cache starts over.
+    /// Plenty for every control on screen at once (the menu, a panel, the bar); past it the cache starts over. A count, not
+    /// bytes: the entries are short vector paths, not images.
     static let limit = 512
 
     nonisolated(unsafe) private static var paths: [Key: CGPath] = [:]
@@ -973,6 +974,8 @@ final class InkFaceLayers {
 
     func layout(in bounds: CGRect) {
         self.bounds = bounds
+        // Before its first layout a view is empty, and an empty rect inset is the null rect: no frame for a layer.
+        guard bounds.width > 1.5, bounds.height > 1.5 else { return }
         if let smooth {
             smooth.layout(in: bounds.insetBy(dx: 0.75, dy: 0.75), cornerRadius: cornerRadius)
             applyLast?()
@@ -1015,7 +1018,7 @@ final class InkFaceLayers {
                 push.isHidden = true
                 shadow.isHidden = true
                 smooth = l
-                l.layout(in: bounds.insetBy(dx: 0.75, dy: 0.75), cornerRadius: cornerRadius)
+                l.layout(in: bounds.insetBy(dx: 0.75, dy: 0.75), cornerRadius: cornerRadius) // nothing while empty
                 return l
             }()
             let style = SmoothFaceStyle(kind, look: look, dark: dark, pressed: pressed, highContrast: highContrast, face: faceColor)

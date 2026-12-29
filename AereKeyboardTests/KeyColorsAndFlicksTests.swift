@@ -53,7 +53,10 @@ final class KeyColorsAndFlicksTests: XCTestCase {
                 check(c.label, c.callout, "callout letter")
                 check(c.selectedLabel, c.selectedFill, "chosen alternate")
                 check(c.actionLabel, c.actionFill, "return key with an action")
-                guard palette.finish == .ink else { continue }
+                guard palette.finish == .ink else {
+                    check(c.hint, c.pressed, "hints and flicks on a pressed key")
+                    continue
+                }
                 let platter = KeyColorContrast.platter(dark: dark)
                 let boundary = max(KeyColorContrast.ratio(c.face, platter), KeyColorContrast.ratio(c.outline, platter))
                 XCTAssertGreaterThanOrEqual(boundary, 3, "\(name): the key must stand off the platter")

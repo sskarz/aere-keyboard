@@ -69,6 +69,7 @@ struct KeyboardView: View {
     /// ✕ (cancel dictation) in the recording and progress bars.
     private var cancelButtonLabel: some View {
         InkRoundButton(kind: .cancel, isPressed: viewModel.pressedBarControl == .cancel, colors: ink)
+            .barControlFrame("cancel")
     }
 
     var body: some View {
@@ -500,7 +501,7 @@ struct KeyboardView: View {
                 ForEach(actions, id: \.self) { action in
                     Text(action.title)
                         .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(action == .delete ? Color.red : keyText)
+                        .foregroundStyle(action == .delete ? InkBarColors(dark: isDark, look: look).danger ?? .red : keyText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity)
@@ -588,6 +589,7 @@ struct KeyboardView: View {
     private var styleTrayChip: some View {
         trayChipLabel(viewModel.styleChoice.title, systemImage: "wand.and.stars",
                       isActive: viewModel.styleChoice != .asSaid, width: Self.styleChipWidth)
+            .barControlFrame("style")
             .accessibilityLabel("Cleanup style: \(viewModel.styleChoice.title)")
             .accessibilityIdentifier("keyboard.dictation.styleChip")
     }
@@ -598,6 +600,7 @@ struct KeyboardView: View {
         return trayChipLabel(target.map { "→ " + DictationTranslation.shortLabel($0) } ?? "As is",
                              systemImage: target == nil ? "globe" : nil,
                              isActive: target != nil, width: Self.languageChipWidth)
+            .barControlFrame("language")
             .accessibilityLabel(target.map { "Translating into \(DictationTranslation.displayName($0))" } ?? "Not translating")
             .accessibilityIdentifier("keyboard.dictation.languageChip")
     }
@@ -611,6 +614,7 @@ struct KeyboardView: View {
             let items = viewModel.trayPageItems
             HStack(spacing: Self.traySpacing) {
                 InkRoundButton(kind: .close, size: Self.trayButtonWidth, colors: ink)
+                    .barControlFrame("close")
                     .accessibilityLabel("Close")
                     .accessibilityAddTraits(.isButton)
                 if items.count == 1 && viewModel.dictationTray == .language {
@@ -625,6 +629,7 @@ struct KeyboardView: View {
                     ForEach(0..<Self.trayItemsPerPage, id: \.self) { i in
                         if i < items.count {
                             trayChipLabel(items[i].title, systemImage: nil, isActive: items[i].isSelected, width: w)
+                                .barControlFrame("item \(i)")
                                 .accessibilityAddTraits(items[i].isSelected ? [.isButton, .isSelected] : .isButton)
                         } else {
                             Color.clear.frame(width: w, height: 28)
@@ -633,6 +638,7 @@ struct KeyboardView: View {
                     }
                 }
                 InkRoundButton(kind: .next, isEnabled: viewModel.trayPageCount > 1, size: Self.trayButtonWidth, colors: ink)
+                    .barControlFrame("next")
                     .accessibilityLabel("More")
                     .accessibilityAddTraits(.isButton)
             }
@@ -696,6 +702,7 @@ struct KeyboardView: View {
                 viewModel.confirmDictationFromTap()
             } label: {
                 InkRoundButton(kind: .confirm, isPressed: viewModel.pressedBarControl == .confirm, colors: ink)
+                    .barControlFrame("confirm")
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Finish Dictation")
@@ -768,12 +775,12 @@ struct KeyboardView: View {
     private func errorAccessoryBar(message: String) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.red)
+                .foregroundStyle(ink.danger ?? .red)
                 .font(.system(size: 13))
                 .accessibilityHidden(true)
             Text(message)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.red)
+                .foregroundStyle(ink.danger ?? .red)
                 .lineLimit(2)
             Spacer(minLength: 4)
             Button {
@@ -783,6 +790,7 @@ struct KeyboardView: View {
                     .foregroundStyle(secondaryText)
                     .frame(width: 9, height: 9)
                     .frame(width: 22, height: 22)
+                    .barControlFrame("dismiss")
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1004,5 +1012,31 @@ struct DitherWaveform: View {
             context.fill(solid, with: .color(ink))
         }
         .drawingGroup()
+    }
+}
+
+// MARK: - Control frames (tests)
+
+#if DEBUG
+/// Where the bar's controls are really drawn: a test compares it, in every look, with what `SuggestionTapLayer` hit-tests.
+enum BarControlFrames {
+    static let space = "keyboard.bar"
+    /// Nil outside that test: nothing is measured then.
+    nonisolated(unsafe) static var seen: [String: CGRect]?
+}
+#endif
+
+private extension View {
+    @ViewBuilder
+    func barControlFrame(_ name: String) -> some View {
+        #if DEBUG
+        if BarControlFrames.seen != nil {
+            onGeometryChange(for: CGRect.self) { $0.frame(in: .named(BarControlFrames.space)) } action: { BarControlFrames.seen?[name] = $0 }
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
     }
 }

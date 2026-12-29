@@ -248,8 +248,11 @@ struct SwipeTrailPreview: View {
 
     /// From w down to s, over to d and up to r.
     static let points: [CGPoint] = (0...40).map { i in
-        let t = CGFloat(i) / 40
-        return CGPoint(x: 15 + 58 * t, y: 18 + 27 * sin(.pi * t) * (1 - 0.18 * cos(4 * .pi * t)))
+        let t: CGFloat = CGFloat(i) / 40
+        let dip: CGFloat = sin(CGFloat.pi * t)
+        let bend: CGFloat = 1 - 0.18 * cos(4 * CGFloat.pi * t)
+        let y: CGFloat = 18 + 27 * dip * bend
+        return CGPoint(x: 15 + 58 * t, y: y)
     }
 
     var body: some View {

@@ -643,6 +643,9 @@ final class KeyboardFeedbackEngine {
             break
         case .light:
             playImpact(0.42, .tick, prepareAfter: false, now: now)
+        case .medium where strength != HapticStrength.medium:
+            // The selection generator has no strength: off its mark, the impact one ticks (0.42 of the most, as in Core Haptics).
+            playImpact(0.42 / 0.66, .tick, prepareAfter: false, now: now)
         case .medium:
             handOverIfDue(now)
             if selections.isEmpty { buildGenerators() }
@@ -783,11 +786,39 @@ final class KeyboardFeedbackEngine {
 
     private func playNotification(_ type: UINotificationFeedbackGenerator.FeedbackType) {
         guard admit() else { return }
-        if playOnCoreHaptics(type == .success ? .success : .error) { return }
+        let kind: HapticKind = type == .success ? .success : .error
+        if playOnCoreHaptics(kind) { return }
+        // The notification generator has no strength either. From Light to Strong these haptics are all the same; fainter or
+        // firmer ones are played as the impacts they are made of.
+        let taps = kind.taps(strength: strength)
+        if taps != kind.taps(.medium) {
+            playImpacts(taps)
+            return
+        }
         let generator = notificationGenerator ?? factory.notification()
         notificationGenerator = generator
         generator.notificationOccurred(type)
         generator.prepare()
+        stats.played += 1
+    }
+
+    private func playImpacts(_ taps: [HapticTap]) {
+        handOverIfDue(clock())
+        if impacts.isEmpty || activeStyle != Self.style(for: intensity) { buildGenerators() }
+        guard impacts.indices.contains(current) else {
+            stats.skippedNoGenerator += 1
+            return
+        }
+        let generator = impacts[current]
+        for tap in taps {
+            guard tap.time > 0 else {
+                generator.impactOccurred(intensity: CGFloat(tap.intensity))
+                continue
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + tap.time) {
+                MainActor.assumeIsolated { generator.impactOccurred(intensity: CGFloat(tap.intensity)) }
+            }
+        }
         stats.played += 1
     }
 

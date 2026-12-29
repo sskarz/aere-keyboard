@@ -20,17 +20,30 @@ struct KeyboardBackdropEdge: Equatable {
     static let panel = KeyboardBackdropEdge(topRadius: 22, bottomRadius: 16, inset: UIEdgeInsets(top: 0, left: 2, bottom: 0, right: 2),
                                             bottomFade: 0)
 
+    /// Which edge the Black look has. The fade runs behind the bottom row, whose gaps take on the platter's grey there; the
+    /// panel stays black between all keys and shows its rounded shape instead.
+    enum Choice: String { case fade, panel, byPlatter }
+
+    /// The one place to change it. `byPlatter`: the fade on a dark platter, the panel on a light one.
+    static let choice = Choice.byPlatter
+
     /// The one in use, by the platter it lies on.
-    static func inUse(platterIsDark: Bool) -> KeyboardBackdropEdge {
+    static func inUse(platterIsDark: Bool, choice: Choice? = nil, platterIsRounded: Bool = systemPlatterIsRounded) -> KeyboardBackdropEdge {
+        var choice = choice ?? Self.choice
         #if DEBUG
         // Comparing them in the Simulator: `debug.backdropEdge` = "fade" / "panel" in the App Group.
-        switch AppGroupConfig.defaults.string(forKey: "debug.backdropEdge") {
-        case "fade": return .fade
-        case "panel": return .panel
-        default: break
-        }
+        if let forced = AppGroupConfig.defaults.string(forKey: "debug.backdropEdge").flatMap(Choice.init(rawValue:)) { choice = forced }
         #endif
-        return platterIsDark ? .fade : .panel
+        if choice == .byPlatter { choice = platterIsDark ? .fade : .panel }
+        var edge = choice == .fade ? KeyboardBackdropEdge.fade : .panel
+        if !platterIsRounded { edge.topRadius = 0 }
+        return edge
+    }
+
+    /// Up to iOS 18 the keyboard's top corners are square.
+    static var systemPlatterIsRounded: Bool {
+        if #available(iOS 26.0, *) { return true }
+        return false
     }
 }
 
@@ -98,10 +111,16 @@ final class KeyboardBackdropView: UIView {
     }
 }
 
-/// Everything the looks, the trail and the hand-drawn controls keep between draws. Given back at a memory warning and
-/// when the keyboard goes away; whatever is on screen keeps what it shows, and the rest is made again when next drawn.
+/// What the looks and the hand-drawn controls keep between draws. Whatever is on screen keeps what it shows.
 @MainActor
 enum KeyboardLookCaches {
+    /// The keyboard went away: the glass images go, a handful that are quickly made again. The pen's paths and icons stay,
+    /// so that the next appearance doesn't draw them all again.
+    static func keyboardHid() {
+        KeyboardGlass.removeAll()
+    }
+
+    /// Memory is short: everything goes.
     static func removeAll() {
         KeyboardGlass.removeAll()
         InkPathCache.removeAll()

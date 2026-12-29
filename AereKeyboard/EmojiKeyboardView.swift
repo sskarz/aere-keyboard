@@ -1079,7 +1079,11 @@ final class EmojiKeyboardView: UIView {
 
     enum Palette {
         static let primaryText = UIColor.label
-        static let secondaryText = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.55) : UIColor(white: 0, alpha: 0.45) }
+        static let secondaryText = UIColor {
+            let dark = $0.userInterfaceStyle == .dark, quiet = InkBarColors.smoothSecondaryAlpha
+            guard $0.keyboardLook.isDrawn else { return UIColor(white: dark ? 1 : 0, alpha: dark ? quiet.dark : quiet.light) }
+            return dark ? UIColor(white: 1, alpha: 0.55) : UIColor(white: 0, alpha: 0.45)
+        }
         static let selectionFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.18) : UIColor(white: 0, alpha: 0.09) }
         static let pressedFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.2) : UIColor(white: 0, alpha: 0.1) }
         static let fieldFill = UIColor { $0.keyboardLook.theme == .black ? KeyColorPalette.black.dark.faceColor : $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.14) : UIColor(white: 1, alpha: 0.92) }

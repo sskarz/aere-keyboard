@@ -68,7 +68,7 @@ The file imported above has the original architecture notes (the hidden WKWebVie
 - The dictation bar is hand-drawn only around the Scribble effect. Until the person picks an effect, Black and Liquid Glass use Light.
 - **Glass is drawn**, as nine-part images shared by every key of a radius (`KeyboardGlass.swift`), never a `UIGlassEffect` per key: iOS ends this extension over its memory limit. The system's own glass in the bar is behind a switch that is off.
 - **Black** can't recolour the system's strip with the globe: `KeyboardBackdropEdge` says how the black ends.
-- Every cache of a look or trail goes in `KeyboardLookCaches`; nothing is made for a look or trail that isn't chosen.
+- Every cache of a look or trail goes in `KeyboardLookCaches` (all of it goes at a memory warning, only the glass when the keyboard hides); nothing is made for a look or trail that isn't chosen.
 - The app itself stays hand-drawn in every look.
 - **Swipe Trail** (`SwipeTrailStyle`, `AereKeyboard/SwipeTrail.swift`): Ink (default), Glass (default under Liquid Glass), Line, Fine or None. It draws the last 48 points only; the pen's wobble hangs on a point's place in the swipe, so it never shimmers.
 

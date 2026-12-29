@@ -158,6 +158,7 @@ final class SwipeTrailTests: XCTestCase {
     /// One finger move, against the trail as it was.
     func testPerfTrailMove() throws {
         let points = swipe(400)
+        let windows = (0..<400).map { Array(points[..<$0]) } // cut beforehand: only the drawing is timed
         func time(_ body: (Int) -> Void) -> [Double] {
             (60..<400).map { i in
                 let start = DispatchTime.now().uptimeNanoseconds
@@ -169,12 +170,12 @@ final class SwipeTrailTests: XCTestCase {
         KeyLookRenderTests.report("trail.move(before)", time { i in
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            layer.path = before(Array(points[..<i]))
+            layer.path = before(windows[i])
             CATransaction.commit()
         })
         for style in SwipeTrailStyle.allCases where style != .off {
             let trail = try XCTUnwrap(SwipeTrail.make(style))
-            let samples = time { trail.show(Array(points[..<$0]), theme: .standard, dark: false) }
+            let samples = time { trail.show(windows[$0], theme: .standard, dark: false) }
             KeyLookRenderTests.report("trail.move(\(style.rawValue))", samples)
             XCTAssertLessThan(samples.sorted()[samples.count / 2], 0.5, "\(style): far under a frame")
         }
