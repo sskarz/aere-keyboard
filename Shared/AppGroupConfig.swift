@@ -59,7 +59,39 @@ public enum DictationEngineChoice: String, CaseIterable, Identifiable {
 }
 
 public enum AppGroupConfig {
-    public static let suiteName = "group.com.sanskarthapa.aere"
+    /// The App Group in our own builds: App Store, TestFlight, Xcode, the simulator.
+    static let usualSuiteName = "group.com.sanskarthapa.aere"
+
+    /// The App Group the app and the keyboard share. A sideloading tool renames it when it signs Aere again
+    /// (AltStore: "<group>.<team id>"), and iOS then opens only the new name, which is in the profile the tool puts in
+    /// each bundle. The App Store copy has no profile, so a keyboard launch there costs one failed file open.
+    public static let suiteName: String = appGroup(
+        inProfile: FileManager.default.contents(atPath: Bundle.main.bundlePath + "/embedded.mobileprovision")
+    )
+
+    static func appGroup(inProfile profile: Data?) -> String {
+        guard let profile else { return usualSuiteName }
+        return appGroup(among: appGroups(inProfile: profile))
+    }
+
+    /// Which of a profile's groups is ours. Several groups that are all someone else's: none of them, so nothing is
+    /// shared. Other apps signed with the same certificate could read such a group, and dictations are kept there.
+    static func appGroup(among groups: [String]) -> String {
+        if groups.contains(usualSuiteName) { return usualSuiteName }
+        // min: the app and the keyboard have a profile each and must agree, whatever order the groups are in.
+        if let renamed = groups.filter({ $0.hasPrefix(usualSuiteName + ".") }).min() { return renamed }
+        return groups.count == 1 ? groups[0] : usualSuiteName
+    }
+
+    /// The App Groups a provisioning profile allows. The file is a signed envelope with a plain XML plist inside.
+    static func appGroups(inProfile profile: Data) -> [String] {
+        guard let start = profile.range(of: Data("<?xml".utf8))?.lowerBound,
+              let end = profile.range(of: Data("</plist>".utf8), in: start..<profile.endIndex)?.upperBound,
+              let plist = try? PropertyListSerialization.propertyList(from: Data(profile[start..<end]), format: nil),
+              let entitlements = (plist as? [String: Any])?["Entitlements"] as? [String: Any]
+        else { return [] }
+        return entitlements["com.apple.security.application-groups"] as? [String] ?? []
+    }
 
     /// One instance for the process: settings are read several times per keystroke and per touch, and
     /// `UserDefaults(suiteName:)` costs more than the read itself. Instances of a suite share the same

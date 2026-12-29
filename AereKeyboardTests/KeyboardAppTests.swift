@@ -176,6 +176,41 @@ final class KeyboardAppTests: XCTestCase {
         withExtendedLifetime(observer) {}
     }
 
+    // MARK: - App Group of a copy signed again (sideloaded)
+
+    func testAppGroupIsTheUsualOneWithoutAProfile() {
+        XCTAssertEqual(AppGroupConfig.appGroup(inProfile: nil), "group.com.sanskarthapa.aere")
+    }
+
+    func testAppGroupPickedFromAProfilesGroups() {
+        let usual = "group.com.sanskarthapa.aere"
+        let renamed = usual + ".ABCDE12345"
+        XCTAssertEqual(AppGroupConfig.appGroup(among: ["group.other", renamed, usual]), usual)
+        XCTAssertEqual(AppGroupConfig.appGroup(among: ["group.other", renamed]), renamed)
+        XCTAssertEqual(AppGroupConfig.appGroup(among: [usual + ".B", usual + ".A"]),
+                       AppGroupConfig.appGroup(among: [usual + ".A", usual + ".B"]))
+        XCTAssertEqual(AppGroupConfig.appGroup(among: ["group.only"]), "group.only")
+        XCTAssertEqual(AppGroupConfig.appGroup(among: ["group.one", "group.two"]), usual)
+        XCTAssertEqual(AppGroupConfig.appGroup(among: [usual + "other", "group.two"]), usual, "Only a \".\" after the name makes it ours")
+        XCTAssertEqual(AppGroupConfig.appGroup(among: []), usual)
+    }
+
+    func testAppGroupsReadFromAProfile() throws {
+        let renamed = "group.com.sanskarthapa.aere.ABCDE12345"
+        // As in a real profile: the plist sits between the bytes of its signature.
+        func profile(_ content: [String: Any]) throws -> Data {
+            let plist = try PropertyListSerialization.data(fromPropertyList: content, format: .xml, options: 0)
+            return Data([0x30, 0x82, 0x00, 0xFF, 0x3C, 0x3F]) + plist + Data([0xA0, 0x82, 0x0D, 0x3C, 0x2F, 0x00])
+        }
+        let signed = try profile(["Name": "Test", "Entitlements": ["com.apple.security.application-groups": [renamed]]])
+        XCTAssertEqual(AppGroupConfig.appGroups(inProfile: signed), [renamed])
+        XCTAssertEqual(AppGroupConfig.appGroup(inProfile: signed), renamed)
+
+        XCTAssertEqual(AppGroupConfig.appGroups(inProfile: try profile(["Entitlements": ["get-task-allow": true]])), [])
+        XCTAssertEqual(AppGroupConfig.appGroups(inProfile: signed.prefix(80)), [], "Cut off before the plist ends")
+        XCTAssertEqual(AppGroupConfig.appGroup(inProfile: Data([0x30, 0x82])), "group.com.sanskarthapa.aere")
+    }
+
     // MARK: - Brand
 
     func testAboutLinksToTheOpenSourceRepo() {

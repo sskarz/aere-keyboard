@@ -169,6 +169,12 @@ The file imported above has the original architecture notes (the hidden WKWebVie
   1. Fill in What to Test, then Save.
   2. Click Groups "+", choose Public, then Next.
   3. Click Submit for Review.
+- **The `.ipa` people install themselves** (`docs/sideloading.md`; the workflow `.github/workflows/ipa.yml` runs the same script):
+  ```bash
+  scripts/ipa.sh                     # archive, sign ad hoc, zip, check; build/ipa/<build>/, uploads nothing
+  scripts/ipa.sh --check <file.ipa>  # fails on certificates, profiles, keys, paths and e-mail addresses
+  ```
+  A new entitlement, bundle or e-mail address in the app fails the check until it's added to the script. A draft GitHub release comes only from running the workflow by hand on main with `draft_release` ticked; the user publishes it.
 
 ## Gotchas
 
@@ -176,6 +182,7 @@ The file imported above has the original architecture notes (the hidden WKWebVie
 - **A `.oneTimeCode` field may be a chat's message box** (apps use the label to hide AutoFill). `FieldTraits.isMessageBoxLabelledAsCode` tells them apart; a test that wants a real code field gives it `.numberPad` too.
 - **iOS doesn't tell the keyboard about every field change in web pages** (`docs/research/smart-features-and-autofill.md`, `FieldSettingsCheck`). `FieldTraits()` stands for an app's own field; a web page's has `keyboardAppearance: .default`. A field that stays blank may be for a password: autocorrect works there, but nothing is kept. Anything new that learns or stores asks `keepsNothing`, not `isPrivacyMode`.
 - **`CODE_SIGNING_ALLOWED=NO` drops the App Group entitlement.** The app and the keyboard then share nothing, so tests that need both need a signed simulator build.
+- **The App Group's name isn't fixed:** a sideloading tool renames it. Always use `AppGroupConfig.suiteName`, never the string.
 - **Apple's speech models don't run in the simulator** ("Model not available"). Use the Debug-only hooks instead: the `diagnostics.*` App Group keys (`injectAudioClip`, `parakeetAllowCPU`, `simulatedNetwork`, …) and `debug.syntheticCaption`.
 - **`DictationStreakTests.testRenderLargeStreakBesideReference` can hang** after a simulator GPU error (`IOSurfaceClientSetSurfaceNotify failed`). Skip it with `-skip-testing:` and rerun it alone on a fresh simulator.
 - **`adjustTextPosition(byCharacterOffset:)` counts UTF-16 units, not `Character`s** (measured: −8 over 8 emoji moved back 4). The vertical trackpad converts. The horizontal two-thumb selection still counts characters, so a selection across emoji can be off.
