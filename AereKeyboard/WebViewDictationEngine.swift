@@ -920,6 +920,9 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         guard webView != nil, !isRecording, !isStopping, !pendingStart else { return }
         discardWebView()
     }
+    /// A capture page that nobody is dictating into (open mic's held one counts as in use): what a short memory can take.
+    var hasIdleCapture: Bool { webView != nil && !isInUse }
+    var isInUse: Bool { captureHeld || isRecording || isStopping || pendingStart }
 
     private func discardWebView() {
         guard let webView else { return }

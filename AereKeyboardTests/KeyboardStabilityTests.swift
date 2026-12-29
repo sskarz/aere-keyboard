@@ -228,6 +228,27 @@ final class KeyboardStabilityTests: XCTestCase {
         XCTAssertEqual(process().begin()?.isShown, true, "it appeared before the last run was read")
     }
 
+    // MARK: Memory guard
+
+    func testTheGuardShedsOneThingWhenLowAndAllWhenCritical() {
+        typealias Item = KeyboardMemoryGuard.Item
+        let all = Set(Item.allCases)
+        XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 0, held: all, isDictating: false), [], "no limit (the simulator)")
+        XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 16 * mb, held: all, isDictating: false), [])
+        XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 16 * mb - 1, held: all, isDictating: false), [.panels])
+        XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 12 * mb, held: [.neural, .swipeNetwork], isDictating: false), [.swipeNetwork], "the next in order")
+        XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 12 * mb, held: [.capture, .speechModel], isDictating: false), [], "not while there is still some room")
+        XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 8 * mb - 1, held: all, isDictating: false), [.panels, .swipeNetwork, .neural, .capture, .speechModel])
+        XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 1, held: [], isDictating: false), [])
+    }
+
+    /// Nothing is taken from someone who is dictating, however little is left.
+    func testADictationKeepsItsPageAndModel() {
+        let all = Set(KeyboardMemoryGuard.Item.allCases)
+        XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 1, held: all, isDictating: true), [.panels, .swipeNetwork, .neural])
+        XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 1, held: [.capture, .speechModel], isDictating: true), [])
+    }
+
     // MARK: Speech model
 
     /// Only a warning or the very last of the memory: a load that gets through today isn't stopped.

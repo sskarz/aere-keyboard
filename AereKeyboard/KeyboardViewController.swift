@@ -542,6 +542,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Shows `panel` in place of the keys (nil: the keys again).
     private func showBarPanel(_ panel: BarPanel?) {
         guard let barView = accessoryHostingController?.view else { return }
+        if panel != nil { checkMemory(.panel) }
         if let panel {
             let host: UIHostingController<BarPanelView>
             if let existing = barPanelHost {
@@ -779,12 +780,13 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     /// Work that isn't needed for the first frame: the dictation capture WebView and the emoji catalog.
-    /// Runs shortly after the keyboard appears, once per process.
+    /// Runs shortly after the keyboard appears, once per appearance.
     private func scheduleDeferredWarmup() {
         guard !deferredWarmupScheduled else { return }
         deferredWarmupScheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             guard let self, self.view.window != nil else { return }
+            self.checkMemory(.appeared)
             if self.hasFullAccess { self.viewModel.webViewEngine.prepareCapture() }
             if AppGroupConfig.showEmojiKey || AppGroupConfig.emojiSuggestionsEnabled { EmojiCatalog.prewarm() }
             // Settings › Dictation › Speech Model › Parakeet: last, and it loads off the main thread. It only loads
@@ -990,6 +992,7 @@ final class KeyboardViewController: UIInputViewController {
             self.telemetry.timed("I \(text.debugDescription)") {
                 self.textDocumentProxy.insertText(text)
             }
+            if text.last == " " || text.count > 1 { self.checkMemory(.word) } // a space, a swiped or picked word
         }
         viewModel.deleteBackwardHandler = { [weak self] in
             guard let self else { return }
@@ -1229,6 +1232,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func ensureEmojiView() -> EmojiKeyboardView? {
         if let emojiView { return emojiView }
+        checkMemory(.panel)
         guard let catalog = EmojiCatalog.shared() else {
             AppGroupConfig.appendLog("KeyboardExt", "Emoji data failed to load")
             return nil
@@ -1417,11 +1421,47 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.dictationMemoryWarning() // mid-dictation: hold what was heard, then finish now
         EmojiGlyphRenderer.shared.purge()
         viewModel.releaseCaches()
-        releaseHiddenEmojiView()
+        releaseHiddenPanels()
+        if viewModel.webViewEngine.hasIdleCapture { viewModel.webViewEngine.releaseCapture() }
         viewModel.webViewEngine.releaseRecognizer()
         KeyboardParakeet.shared.handleMemoryWarning()
         SwipeDecoder.queue.async { SwipeNetwork.shared.unload(backOff: true) } // back when the keyboard next appears
         AppGroupConfig.appendLog("KeyboardExt", "Memory warning: purged caches")
+    }
+
+    private func releaseHiddenPanels() {
+        releaseHiddenEmojiView()
+        if viewModel.barTools.panel == nil { removeBarPanelHost() }
+    }
+
+    /// Lets go of what typing doesn't need when little memory is left, before iOS ends the keyboard (`KeyboardMemoryGuard`).
+    private func checkMemory(_ moment: KeyboardMemoryGuard.Moment) {
+        KeyboardRunRecord.shared.noteUse()
+        let memory = ProcessMemory.now()
+        guard memory.available > 0, memory.available < KeyboardMemoryGuard.low else { return }
+        var held: Set<KeyboardMemoryGuard.Item> = []
+        if (emojiView != nil && emojiPanel == .hidden) || (barPanelHost != nil && viewModel.barTools.panel == nil) { held.insert(.panels) }
+        if viewModel.webViewEngine.hasIdleCapture { held.insert(.capture) }
+        if SwipeNetwork.shared.loadState == .loaded { held.insert(.swipeNetwork) }
+        if NeuralPredictor.shared.loadState == .loaded { held.insert(.neural) }
+        if KeyboardParakeet.shared.isLoaded || KeyboardParakeet.shared.isLoading { held.insert(.speechModel) }
+        let isDictating = viewModel.state != .idle || viewModel.webViewEngine.isInUse || KeyboardParakeet.shared.isTranscribing
+            || viewModel.heldChip?.phase == .transcribing
+        let items = KeyboardMemoryGuard.toShed(available: memory.available, held: held, isDictating: isDictating)
+        guard !items.isEmpty else { return }
+        for item in items {
+            switch item {
+            case .panels:
+                releaseHiddenPanels()
+                EmojiGlyphRenderer.shared.purge()
+            case .capture: viewModel.webViewEngine.releaseCapture()
+            case .swipeNetwork: SwipeDecoder.queue.async { SwipeNetwork.shared.unload(backOff: true) }
+            case .neural: NeuralPredictor.shared.unload(backOff: true)
+            case .speechModel: KeyboardParakeet.shared.handleMemoryWarning()
+            }
+        }
+        AppGroupConfig.appendLog("KeyboardExt", "Short of memory (\(moment.rawValue)) \(memory): let go of the "
+                                 + items.map(\.rawValue).joined(separator: ", "))
     }
 
     /// Drops the emoji keyboard's view hierarchy while it isn't shown (it is rebuilt on the next open).
