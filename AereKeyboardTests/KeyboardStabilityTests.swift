@@ -230,6 +230,19 @@ final class KeyboardStabilityTests: XCTestCase {
 
     // MARK: Speech model
 
+    /// Only a warning or the very last of the memory: a load that gets through today isn't stopped.
+    func testTheSpeechLoadStopsBetweenItsParts() {
+        func stop(warned: Bool = false, available: Int) -> KeyboardParakeetLoadCheck.Stop? {
+            KeyboardParakeetLoadCheck.stop(warned: warned, now: ProcessMemory(footprint: 90 * mb, available: available * mb))
+        }
+        // The least a load starts with (58 MB), what it adds on a Mac (29), and a keyboard in use meanwhile (20).
+        XCTAssertNil(stop(available: 58 - 29 - 20))
+        XCTAssertNil(stop(available: 8))
+        XCTAssertEqual(stop(available: 7), .shortOfMemory)
+        XCTAssertEqual(stop(warned: true, available: 90), .memoryWarning)
+        XCTAssertNil(stop(available: 0), "no limit (the simulator)")
+    }
+
     func testNoSpeechLoadAfterOneThatEndedTheKeyboard() {
         func decide(endedInLoad: Bool) -> KeyboardParakeetLoadDecision {
             .decide(plan: .ready, alreadyLoaded: false, loading: false, setAside: false, secondsSinceMemoryWarning: nil,
@@ -240,15 +253,49 @@ final class KeyboardStabilityTests: XCTestCase {
     }
 
     /// A stand-in for the model's files: tells when it has begun and goes on when the test says so.
-    private func speechModel(loading: @escaping @Sendable () async throws -> Void) throws -> KeyboardParakeet {
+    private func speechModel(loading: @escaping @Sendable (_ check: @Sendable () throws -> Void) async throws -> Void) throws -> KeyboardParakeet {
         let parakeet = KeyboardParakeet()
         parakeet.record = process()
         parakeet.record.begin()
-        parakeet.loader = { _, _ in
-            try await loading()
+        parakeet.loader = { _, _, check in
+            try await loading(check)
             return AsrManager(config: ASRConfig(parallelChunkConcurrency: 1))
         }
         return parakeet
+    }
+
+    /// A memory warning stops a load after the part it is at, or drops the model if that was the last.
+    func testAMemoryWarningStopsALoad() async throws {
+        let suite = "KeyboardStabilityTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = KeyboardParakeetSettings(defaults: defaults)
+        for warnedAtTheLastPart in [false, true] {
+            let (begun, tellBegun) = AsyncStream.makeStream(of: Void.self)
+            let (goOn, tellGoOn) = AsyncStream.makeStream(of: Void.self)
+            let parakeet = try speechModel { check in
+                tellBegun.finish()
+                for await _ in goOn {}
+                if !warnedAtTheLastPart { try check() }
+            }
+            let keyboard = NSObject()
+            parakeet.record.appeared(keyboard)
+            parakeet.startLoad(.v2, settings: settings, memory: ProcessMemory(footprint: 45 * mb))
+            for await _ in begun {}
+            XCTAssertTrue(parakeet.isLoading)
+            parakeet.handleMemoryWarning()
+            tellGoOn.finish()
+            for _ in 0..<200 where parakeet.isLoading { try await Task.sleep(nanoseconds: 10_000_000) }
+            XCTAssertFalse(parakeet.isLoading)
+            XCTAssertFalse(parakeet.isLoaded, "warned at the last part: \(warnedAtTheLastPart)")
+            XCTAssertEqual(settings.keyboardState?.state, .unavailable)
+            XCTAssertEqual(settings.keyboardState?.detail, KeyboardParakeetLoadCheck.Stop.memoryWarning.rawValue)
+            // Stopped, not ended: the next process may load at once.
+            parakeet.record.waitUntilWritten()
+            let next = process()
+            XCTAssertNotNil(next.begin(), "shown to the end")
+            XCTAssertTrue(next.speechModelMayLoad())
+        }
     }
 
     /// The whole crash loop: a keyboard that ends in a load leaves a hold for the next one.
@@ -259,7 +306,7 @@ final class KeyboardStabilityTests: XCTestCase {
         let (begun, tellBegun) = AsyncStream.makeStream(of: Void.self)
         let (goOn, tellGoOn) = AsyncStream.makeStream(of: Void.self)
         let keyboard = NSObject()
-        let parakeet = try speechModel {
+        let parakeet = try speechModel { _ in
             tellBegun.finish()
             for await _ in goOn {}
             throw CancellationError()

@@ -36,12 +36,14 @@ final class KeyboardParakeet {
     /// ends. A v3 set aside during a migration leaves v2 in use (it's only deleted once v3 is ready).
     private var setAsideVersions: Set<ParakeetModelVersion> = []
     private var memoryWarnedAt: Date?
+    /// The load in progress, told to stop at its next part by a memory warning.
+    private var loadInProgress: LoadInProgress?
     private(set) var isTranscribing = false
     private var releasesAfterTranscription = false
     private var lastNote = ""
     /// Swappable for tests, which have neither the model nor a process to lose.
-    var loader: (_ onCPU: Bool, ParakeetModelVersion) async throws -> AsrManager = {
-        try await KeyboardParakeet.load(onCPU: $0, version: $1)
+    var loader: (_ onCPU: Bool, ParakeetModelVersion, _ check: @escaping @Sendable () throws -> Void) async throws -> AsrManager = {
+        try await KeyboardParakeet.load(onCPU: $0, version: $1, check: $2)
     }
     var record = KeyboardRunRecord.shared
 
@@ -117,6 +119,8 @@ final class KeyboardParakeet {
         let started = Date()
         loadStartedAt = started
         let onCPU = !Self.hasNeuralEngine
+        let progress = LoadInProgress()
+        loadInProgress = progress
         loadTask = Task { [weak self, loader, record] in
             let neuralBefore = Self.memory().neural
             // Should the load end this process, the next one knows (`KeyboardRunRecord`).
@@ -124,7 +128,7 @@ final class KeyboardParakeet {
             var succeeded = false
             defer { record.didLoad(KeyboardRunRecord.speechModel, succeeded: succeeded) }
             do {
-                let manager = try await loader(onCPU, version)
+                let manager = try await loader(onCPU, version, progress.check)
                 let after = Self.memory()
                 let onEngine: Bool
                 if onCPU {
@@ -136,7 +140,12 @@ final class KeyboardParakeet {
                     onEngine = after.neural == 0 ? await Self.plansNeuralEngine(version: version) : false
                 }
                 guard let self else { await manager.cleanup(); return }
+                if progress.isWarned { // after the last part
+                    await manager.cleanup()
+                    throw KeyboardParakeetLoadCheck.Stop.memoryWarning
+                }
                 self.loadTask = nil
+                self.loadInProgress = nil
                 let seconds = Date().timeIntervalSince(started)
                 guard onEngine else {
                     await manager.cleanup()
@@ -161,6 +170,14 @@ final class KeyboardParakeet {
             } catch {
                 guard let self else { return }
                 self.loadTask = nil
+                self.loadInProgress = nil
+                if let stop = error as? KeyboardParakeetLoadCheck.Stop {
+                    // Memory, not the model: it may be tried again, but not at once.
+                    self.memoryWarnedAt = Date()
+                    settings.setKeyboardState(.unavailable, detail: stop.rawValue)
+                    AppGroupConfig.appendLog("Parakeet", "stopped loading: \(stop.rawValue) \(Self.memory())")
+                    return
+                }
                 self.setAsideVersions.insert(version)
                 settings.setKeyboardState(.unavailable, detail: "load failed")
                 AppGroupConfig.appendLog("Parakeet", "didn't load: \(error.localizedDescription) \(Self.memory())")
@@ -235,6 +252,7 @@ final class KeyboardParakeet {
     /// starts in this process for `KeyboardParakeetLoadDecision.reloadAfterWarning`.
     func handleMemoryWarning() {
         memoryWarnedAt = Date()
+        loadInProgress?.warn()
         guard loaded != nil else { return }
         if isTranscribing {
             releasesAfterTranscription = true
@@ -259,6 +277,20 @@ final class KeyboardParakeet {
 
     // MARK: - Loading
 
+    /// One load, as its background thread and a memory warning on the main thread see it.
+    private final class LoadInProgress: @unchecked Sendable {
+        private let lock = NSLock()
+        private var warned = false
+
+        var isWarned: Bool { lock.withLock { warned } }
+        func warn() { lock.withLock { warned = true } }
+
+        /// After each part.
+        @Sendable func check() throws {
+            if let stop = KeyboardParakeetLoadCheck.stop(warned: isWarned, now: .now()) { throw stop }
+        }
+    }
+
     /// Whether this process may load on the CPU: only the simulator in Debug builds, with the App Group switch on
     /// (it has no Neural Engine; this exercises the path, it doesn't measure a device).
     nonisolated static var allowsCPU: Bool {
@@ -270,12 +302,13 @@ final class KeyboardParakeet {
     }
 
     /// The four models as Hex loads them: the preprocessor on the CPU, the rest on the CPU and Neural Engine (never the
-    /// GPU, which iOS gives a keyboard only in the background role), one chunk at a time, off the main thread.
-    nonisolated static func load(onCPU: Bool, version: ParakeetModelVersion = .v2,
-                                 directory: URL? = nil) async throws -> AsrManager {
+    /// GPU, which iOS gives a keyboard only in the background role), one chunk at a time, off the main thread. `check` runs after
+    /// each model and may throw to stop there.
+    nonisolated static func load(onCPU: Bool, version: ParakeetModelVersion = .v2, directory: URL? = nil,
+                                 check: @escaping @Sendable () throws -> Void = {}) async throws -> AsrManager {
         let directory = directory ?? ParakeetModelStore.directory(for: version)
         let models = try await Task.detached(priority: .utility) {
-            try loadModels(directory: directory, neuralUnits: onCPU ? .cpuOnly : .cpuAndNeuralEngine, version: version)
+            try loadModels(directory: directory, neuralUnits: onCPU ? .cpuOnly : .cpuAndNeuralEngine, version: version, check: check)
         }.value
         let manager = AsrManager(config: ASRConfig(parallelChunkConcurrency: 1))
         try await manager.loadModels(models)
@@ -283,11 +316,13 @@ final class KeyboardParakeet {
     }
 
     nonisolated private static func loadModels(directory: URL, neuralUnits: MLComputeUnits,
-                                               version: ParakeetModelVersion) throws -> AsrModels {
+                                               version: ParakeetModelVersion, check: () throws -> Void) throws -> AsrModels {
         func model(_ name: String, _ units: MLComputeUnits) throws -> MLModel {
             let configuration = AsrModels.defaultConfiguration()
             configuration.computeUnits = units
-            return try MLModel(contentsOf: directory.appendingPathComponent(name), configuration: configuration)
+            let model = try MLModel(contentsOf: directory.appendingPathComponent(name), configuration: configuration)
+            try check()
+            return model
         }
         let preprocessor = try model(ModelNames.ASR.preprocessorFile, .cpuOnly)
         let encoder = try model(ModelNames.ASR.encoderFile, neuralUnits)
