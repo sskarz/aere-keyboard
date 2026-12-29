@@ -72,12 +72,14 @@ final class KeyboardParakeet {
 
     /// After the keyboard's first frame, with Full Access: notes the keyboard's memory limit for the app, then loads
     /// the model when the plan, the memory and the hardware allow.
-    func warmUp() {
+    func warmUp(isDictating: Bool = false) {
         // How the last process ended is read off the main thread: nearly always done by now.
-        guard record.whenRead({ [weak self] in self?.warmUp() }) else { return }
+        guard record.whenRead({ [weak self] in self?.warmUp(isDictating: isDictating) }) else { return }
         let settings = KeyboardParakeetSettings()
         let memory = Self.memory()
         if memory.available > 0 { settings.recordKeyboardLimit(memory.footprint + memory.available) }
+        // Never swapped or dropped under a dictation, or while it still writes the last one. The next appearance looks again.
+        guard loaded == nil || !(isTranscribing || isDictating) else { return }
         let plan = KeyboardParakeetPlan.current(settings: settings)
         if !plan.keyboardLoads, loaded != nil, loadTask == nil {
             release(reason: "plan \(plan)")

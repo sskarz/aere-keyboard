@@ -76,7 +76,7 @@ final class KeyboardViewController: UIInputViewController {
             MainActor.assumeIsolated {
                 guard let self, self.view.window != nil, self.hasFullAccess || KeyboardParakeet.allowsCPU else { return }
                 AppGroupConfig.appendLog("Parakeet", "the app finished the download")
-                KeyboardParakeet.shared.warmUp()
+                KeyboardParakeet.shared.warmUp(isDictating: self.viewModel.state != .idle)
             }
         }
         layoutChangedObserver = DarwinNotificationObserver(names: [BottomRowLayoutNotification.name]) { [weak self] _ in
@@ -790,7 +790,7 @@ final class KeyboardViewController: UIInputViewController {
             // Settings › Dictation › Speech Model › Parakeet: last, and it loads off the main thread. It only loads
             // when chosen, downloaded and within the keyboard's memory budget (`KeyboardParakeet.warmUp`). The
             // simulator test switch (Debug only) also loads it without Full Access, to measure the keyboard there.
-            if self.hasFullAccess || KeyboardParakeet.allowsCPU { KeyboardParakeet.shared.warmUp() }
+            if self.hasFullAccess || KeyboardParakeet.allowsCPU { KeyboardParakeet.shared.warmUp(isDictating: self.viewModel.state != .idle) }
             // Neural next-word predictions (A/B flag `diagnostics.neuralPredictor`): after Parakeet, off main,
             // and only with the headroom `NeuralPredictor.loadHeadroom` leaves for Parakeet's transcription.
             if NeuralPredictor.isEnabled {
