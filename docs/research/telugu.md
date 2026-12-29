@@ -19,13 +19,15 @@ takes to come in) belong in "To measure" below.
 "vastanu", "vasthanu" and "vasthaanu" are one word, and all are right. So:
 
 - **A sound key** (`TeluguSpelling.soundKey`, twin of `sound_key` in `tools/langdata_te.py`) maps the spellings of a word
-  to one key: doubled letters, th/t, dh/d, w/v, ee/i, oo/u. `telugu-sound-keys.tsv` holds pairs both are tested on.
+  to one key: doubled letters, th/t, dh/d, w/v, ee/i, oo/u, ayi/ai. `telugu-sound-keys.tsv` holds pairs both are tested on.
 - **One spelling is never corrected into another.** This also holds for a word one vowel away in sound ("bayaluderava",
-  "bayalderava"). At most the other spelling is offered.
+  "bayalderava"), with another vowel in its ending ("perigindo?", "perigindi") or a letter doubled ("theeskunnadu"). At
+  most the other spelling is offered.
 - **The bar shows one spelling of a word**: the person's own once they used it twice (`PersonalLanguage.spellings`), else
   the model's likeliest, in the letters typed so far.
-- **Two exceptions.** A word whose letters no one uses for Telugu (over 3.2 nats a letter) is a slip, not a spelling:
-  "wathc" sounds like "watch" only by the key. And a missing space is put in: "nenurepu" becomes "nenu repu".
+- **Two exceptions.** A word whose letters no one uses for Telugu (over 3.2 nats a letter, four letters or more) is a
+  slip, not a spelling: "wathc" sounds like "watch" only by the key. And a missing space is put in: "nenurepu" becomes
+  "nenu repu".
 - **An ending written on its word stays there**: a known word with ki, ku, lo, ni, nu, tho, la or ga ("officeki") is
   neither split nor cut back to "office".
 - "You" forms get their other endings in the same spelling: "chesthunav" offers "chesthunava" and "chesthunaru".
@@ -41,17 +43,45 @@ word's letters are, and that sets the price of leaving it alone:
 English candidates are compared on the same scale after the sentence's language prior. "chesthunnav" is cheap to keep;
 "wathc" has letters Telugu doesn't use and is corrected.
 
-Simulated on the shipped lists, one slip per word on dev400, and all Telugu words that English's list lacks:
+The rule was chosen on a simulation of the shipped lists in Python: one slip in a word of dev400 (1,208 slips), and
+correctly typed Telugu words that English's list lacks (2,924 of Dakshina, 479 of our dev sentences). **It counts only
+English's one-word guesses**, not Telugu's own and not two-word ones:
 
-| Rule | English fixes kept | Telugu changed, Dakshina | Telugu changed, our dev sentences |
+| Rule | English fixes kept | Telugu changed by English, Dakshina | Telugu changed by English, our dev sentences |
 |---|---|---|---|
 | English alone | 100% | 19.5% | 40.3% |
 | word list only (as the other pairs) | 99.6% (1147/1152) | 6.2% | 2.9% |
 | **with the letter table (chosen)** | **98.8%** (1138/1152) | **1.3%** | **0.2%** |
 
-Telugu alone, with the one-vowel rule: 169 of 247 slips in our dev sentences are fixed, 10 become a wrong word, and 3 of
-35 unlisted words are changed (Dakshina: 125 of 209, 7, and 37 of 1,428). Without that rule: 192 fixed, 6 of 35 changed.
-Keeping right words was preferred.
+**What a person sees is higher, because Telugu's list guesses too.** Correct Telugu words changed, both languages on:
+
+| Measured with | Our dev sentences | Dakshina |
+|---|---|---|
+| the keyboard's code (`testSpellingsOfTheDevSentencesStay`), first run | 9 of 480 (1.9%) | not run |
+| the same after the doubled-letter, last-vowel and three-letter rules | 5 of 480 (1.0%) | not run |
+| simulation, both lists, two-word guesses included, with ayi/ai and the ending rule too | 2 of 479 (0.4%) | 137 of 2,924 (4.7%) |
+| the same simulation, English alone | 304 of 479 (63.5%) | 1,131 of 2,924 (38.7%) |
+
+The test allows 1%, a limit set before the first run. The simulation leaves out "favourite", which English changes to
+"favorite" by itself. Dakshina is Wikipedia text with many names.
+
+Telugu alone, one-word guesses, same simulation: 181 of 247 slips in our dev sentences are fixed, 11 become a wrong word,
+and 1 of 35 unlisted words is changed (Dakshina: 140 of 209, 7, and 40 of 1,428). Keeping right words was preferred.
+
+### What it costs plain English
+
+The keyboard's code, 80 sentences of dev400 typed three times with thumb noise (2,211 words): **4.8% of words end up wrong
+with Telugu on, 4.0% with English alone** (first run, before the later rules). Spanish, French, German and Portuguese
+cost more on the same English sentences (5.5 to 6.5% against 3.9%, 40 sentences).
+
+Which words, simulated: 17 of 1,151 dev400 fixes are lost, "are" (ade, re), "it's" (t's), "now" (nw), "end" (ens), "night"
+(nigth), "I'd" ('d), "say" (aay), "happy" (appy), "thanks" (thaks), "menu" (kenu), "umbrella" (umbella), "stamps" (stams),
+"chili" (dhili) and "trivia" (trivi). Of 7,621 fixes of slips in the 3,000 commonest words, at the start of a sentence,
+423 are lost (5.6%): mostly a letter left out, doubled or swapped in a short word, which then has Telugu-looking letters:
+"very" (veey), "must" (muts), "than" (thna), "its" (ist), "take" (tae), "need" (ned), "point" (pont). They stay as typed;
+in about a quarter of them a Telugu word is put instead. Of 28 slips in "the", "and",
+"you", "that", "with", "for", "have", "this", "not" and "but" none is lost.
+"nigth" is in Telugu's list by mistake: a slip in the source text.
 
 Missing spaces, simulated the same way: of 118 pairs of listed words typed without their space, 88 are split, 85 of them
 right. Of Dakshina's 1,409 unlisted words 38 would be split, some of them truly two words ("railwaystation"). Keeping

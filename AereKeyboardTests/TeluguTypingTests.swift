@@ -120,7 +120,8 @@ final class TeluguTypingTests: XCTestCase {
         let letters = try XCTUnwrap(TeluguLetters.bundled())
         XCTAssertTrue(TeluguSpelling.mayBeSpelling("bayaluderava", of: "bayalderava", letters: letters))
         XCTAssertTrue(TeluguSpelling.mayBeSpelling("vasthaanu", of: "vastanu", letters: letters))
-        for (typed, other) in [("nen", "nenu"), ("theeskunnadu", "theskunnadu"), ("perigindo", "perigindi"), ("aindo", "ayindi")] {
+        for (typed, other) in [("nen", "nenu"), ("theeskunnadu", "theskunnadu"), ("perigindo", "perigindi"), ("aindo", "ayindi"),
+                                ("manchode", "manchide")] {
             XCTAssertTrue(TeluguSpelling.mayBeSpelling(typed, of: other, letters: letters), typed)
         }
         XCTAssertFalse(TeluguSpelling.mayBeSpelling("wathc", of: "watch", letters: letters), "one sound key, but no Telugu letters")
@@ -265,9 +266,16 @@ final class TeluguTypingTests: XCTestCase {
         let router = TypingLanguageEngine(english: TextPredictionEngine())
         router.injectedPersonalFactory = { _ in personal }
         router.apply(Self.withEnglish, active: .english)
-        let own = bar(router, "Nenu 10 minutes lo vasth")
-        XCTAssertTrue(own.contains { $0.text == "vasthunnaa" }, "\(own.map(\.text)) \(bar(router, "Nenu vasthu").map(\.text)) \(bar(router, "Nenu vasthun").map(\.text))")
+        let own = bar(router, "Nenu 10 minutes lo vasthu")
+        XCTAssertTrue(own.contains { $0.text == "vasthunnaa" }, "\(own.map(\.text))")
         XCTAssertFalse(bar(router, "Nenu 10 minutes lo vast").contains { $0.text == "vastunna" }, "not the other spelling too")
+        // What is typed stays: on the way to the user's "vasthanu" the list's "vastanu" is never offered.
+        for _ in 0..<2 { personal.noteSpelling("vasthanu", sound: TeluguSpelling.soundKey("vasthanu")) }
+        for typed in ["vasth", "vastha", "vasthan"] {
+            let offered = bar(router, "Nenu repu " + typed).filter { $0.kind == .prediction }.map(\.text)
+            XCTAssertFalse(offered.contains { !$0.hasPrefix(typed) && router.isTeluguWord($0) }, "\(typed): \(offered)")
+        }
+        XCTAssertTrue(bar(router, "Nenu repu vasthan").contains { $0.text == "vasthanu" })
         // Typing teaches it.
         for _ in 0..<2 { router.notePersonalPair(contextBefore: "nenu repu osthaanu ") }
         XCTAssertEqual(personal.spelling(forSound: TeluguSpelling.soundKey("osthaanu")), "osthaanu")
@@ -460,6 +468,7 @@ extension TypingLanguagesTests {
             total.words += r.words; total.errors += r.errors; total.accentOnlyErrors += r.accentOnlyErrors
             total.rawErrors += r.rawErrors; total.falseCorrections += r.falseCorrections
             total.cleanWords += r.cleanWords; total.crossLanguageCorrections += r.crossLanguageCorrections
+            total.wrongWords.merge(r.wrongWords) { a, _ in a }
         }
         let line = "TELUGU-TYPING set=\(name) \(total)"
         print(line)
@@ -498,6 +507,11 @@ extension TypingLanguagesTests {
         let english = Array(EvalCorpus.dev400.prefix(80))
         let on = try total(english, KeyboardLanguageSettings(enabled: [.english, .telugu], bilingualTyping: true), "dev400 en+te")
         let alone = try total(english, KeyboardLanguageSettings(), "dev400 english only")
+        // Which words Telugu costs, and which it saves: common ones matter most.
+        let lost = on.wrongWords.filter { alone.wrongWords[$0.key] == nil }.values.sorted()
+        let saved = alone.wrongWords.filter { on.wrongWords[$0.key] == nil }.values.sorted()
+        print("TELUGU-ENGLISH lost=\(lost.count): \(lost.joined(separator: ", "))")
+        print("TELUGU-ENGLISH saved=\(saved.count): \(saved.joined(separator: ", "))")
         let fixedOn = Double(on.rawErrors - on.errors), fixedAlone = Double(alone.rawErrors - alone.errors)
         XCTAssertGreaterThan(fixedOn, 0.9 * fixedAlone, "\(on) / \(alone)")
         XCTAssertLessThanOrEqual(on.falseCorrections, alone.falseCorrections + 3, "\(on) / \(alone)")

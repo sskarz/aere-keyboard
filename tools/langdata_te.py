@@ -60,8 +60,8 @@ def sound_key(word):
             elif c == "o" and nxt == "o":
                 i += 1
                 c = "u"
-            elif c == "y" and (nxt == "" or nxt not in "aeiouy") and out and out[-1] == "a" and s[i - 2] != "y":
-                c = "i"  # ay -> ai
+            elif c == "y" and (nxt == "" or nxt not in "aeouy") and out and out[-1] == "a" and s[i - 2] != "y":
+                c = "i"  # ay, ayi -> ai
         if out and out[-1] == c:
             continue  # doubled letters, long vowels
         out.append(c)

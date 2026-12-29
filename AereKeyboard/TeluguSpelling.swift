@@ -35,9 +35,9 @@ enum TeluguSpelling {
                 case UInt8(ascii: "o") where next == c:
                     i += 1
                     c = UInt8(ascii: "u")
-                case UInt8(ascii: "y") where !"aeiouy".utf8.contains(next) && out.last == UInt8(ascii: "a")
+                case UInt8(ascii: "y") where !"aeouy".utf8.contains(next) && out.last == UInt8(ascii: "a")
                     && s[i - 2] != UInt8(ascii: "y"):
-                    c = UInt8(ascii: "i") // "ay" is "ai"
+                    c = UInt8(ascii: "i") // "ay" and "ayi" are "ai" ("ayindi", "aindi")
                 default: break
                 }
             }
@@ -59,8 +59,8 @@ enum TeluguSpelling {
 
     /// Whether `candidate` may be only another spelling (or ending) of what was typed, so it is never put in its place:
     /// the same word, or one whose sound has one vowel more or less after the first letter ("bayaluderava",
-    /// "bayalderava"; "chesthunava", "chesthunav"), another last vowel, which is grammar ("perigindo?", "perigindi"), or
-    /// whose letters differ only in being doubled ("theeskunnadu", "theskunnadu").
+    /// "bayalderava"; "chesthunava", "chesthunav"), another vowel in the ending, which is grammar ("perigindo?", "perigindi";
+    /// "manchode", "manchide"), or whose letters differ only in being doubled ("theeskunnadu", "theskunnadu").
     /// Never two words: "nenurepu" is "nenu repu" without its space. Nor when the typed letters are no way to write
     /// Telugu: "wathc" sounds like "watch" only on paper.
     static func mayBeSpelling(_ typed: String, of candidate: String, letters: TeluguLetters?) -> Bool {
@@ -70,7 +70,10 @@ enum TeluguSpelling {
         if short.count > long.count { swap(&short, &long) }
         let vowels = "aeiou".utf8
         let at = zip(short, long).prefix { $0 == $1 }.count
-        if short.count == long.count { return at >= 2 && at == long.count - 1 && vowels.contains(short[at]) && vowels.contains(long[at]) }
+        if short.count == long.count {
+            return at >= max(2, long.count - 3) && at < long.count && vowels.contains(short[at]) && vowels.contains(long[at])
+                && short[(at + 1)...].elementsEqual(long[(at + 1)...])
+        }
         guard long.count == short.count + 1, !short.isEmpty else { return false }
         // In a run of one letter any of them may be the extra one, but a sound key has no such runs.
         return at > 0 && vowels.contains(long[at]) && short[at...].elementsEqual(long[(at + 1)...])
