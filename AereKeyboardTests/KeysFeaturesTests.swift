@@ -456,6 +456,32 @@ final class KeysFeaturesTests: XCTestCase {
         XCTAssertEqual(host.string, "copy this wordword")
     }
 
+    func testPanelCopyAndCutGoIntoTheClipboardPanel() async {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("clips-\(UUID().uuidString).json")
+        let wasOn = AppGroupConfig.clipboardHistoryEnabled
+        AppGroupConfig.defaults.set(true, forKey: "bar.clipboardHistory")
+        defer {
+            AppGroupConfig.defaults.set(wasOn, forKey: "bar.clipboardHistory")
+            AppGroupConfig.deleteClips(at: url)
+        }
+        vm.barTools.clipFiles = ClipFiles { ClipboardHistoryStore(url: url) }
+        // A field that says what it is: in one that doesn't, copies aren't kept.
+        host.text = Array("copy this word")
+        host.cursor = host.text.count
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: FieldTraits(textContentType: .name))
+        XCTAssertFalse(vm.fieldTraits.isBlank)
+        vm.keys.openEditingPanel()
+        for (action, expected) in [(EditingAction.copy, "word"), (.cut, "this ")] {
+            if action == .cut { vm.keys.performEditingAction(.select) } // ends the first selection
+            vm.keys.performEditingAction(.select)
+            vm.keys.performEditingAction(.wordLeft)
+            vm.keys.performEditingAction(action)
+            XCTAssertEqual(pasteboard, expected)
+            let saved = await vm.barTools.clipFiles.run { $0.items.map(\.text) }
+            XCTAssertTrue(saved.contains(expected), "\(action): \(saved)")
+        }
+    }
+
     func testPanelDeleteRemovesTheSelectionOrOneCharacter() {
         place("abc def")
         vm.keys.openEditingPanel()

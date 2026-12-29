@@ -81,6 +81,7 @@ The file imported above has the original architecture notes (the hidden WKWebVie
   - The ••• menu, now on every iPhone (`BarTools.swift`).
   - **Fix**, a chip after a sentence that looks wrong, rewritten by the on-device Foundation Model with Undo (`WritingTools.swift`). The cheap check `ProofreadPrecheck` catches grammar slips like "i has went" itself, because iOS 27's grammar checker returned nothing on the simulator or the device. Debug builds log `[Fix] offered/not offered` with the reason.
   - Writing Tools, Scan Text (`PhotoTextScan.swift`) and Clipboard v2 (`ClipboardHistory.swift`).
+  - **Save What You Copy** (off by default, `ClipboardCapture.swift`) and the **Save Clipboard to Aere** shortcut (`Aere/SaveClipboardIntent.swift`). The app and the keyboard both write the clips: only through `ClipFiles`, off the main thread. iOS 27.3's `concealed` mark is invisible to keyboards, so never write that Aere skips every secret copy. Rules: `keyboard-tools-tier-a.md`, A7.
   - My Words, learned fixes, Last Dictation and Dictation History (`DictationVocabulary.swift`, `DictationEditLearning.swift`, `Shared/DictationWords.swift`).
   - Delete swipe, the editing panel, one-handed mode, `:emoji` and Incognito (`KeysFeatures.swift`, `KeysPanels.swift`).
   - Write-up: `docs/research/keyboard-tools-tier-a.md`.

@@ -480,7 +480,7 @@ enum LessonCatalog {
     static let clipboardChip = Lesson(
         id: "clipboardChip", title: "Paste what you copied", symbol: "doc.on.clipboard",
         prompt: .action("Tap Copy, then tap the chip in the bar"),
-        hint: "Something you just copied shows up in the bar until you start typing. After that it's in ••• › Clipboard. If iOS asks, tap Allow Paste.",
+        hint: "Something you just copied shows up in the bar until you start typing. If iOS asks, tap Allow Paste.",
         steps: ["Tap Copy below.", "Look at the bar above the keys.", "Tap 📋 Paste to paste it."],
         demo: .chip(label: "Gate B12, 6:40 pm", before: "", after: "Gate B12, 6:40 pm"),
         setup: .copyToClipboard("Gate B12, 6:40 pm"), requirements: [.fullAccess],

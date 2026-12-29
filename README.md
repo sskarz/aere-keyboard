@@ -62,7 +62,8 @@ If your phone locks or you switch apps mid-sentence, what you said is kept and o
 - Dictation, cleanup and corrections run on the device. Cleanup, Fix and Writing Tools use Apple's on-device Foundation Models.
 - **Your own key, if you want one**: Groq, Cerebras or OpenRouter can do the cleanup instead. Off by default. The dictated text, with your My Words replacements and spellings in it, goes straight from the phone to that provider under its terms, never to us, and never from Incognito or password fields. So does what you clean up in the app's Try It. The key stays in the iPhone's Keychain, and the phone takes over whenever the provider can't answer.
 - Typing works without Full Access. Dictation needs Full Access and the microphone, and the microphone is used only while you dictate.
-- Incognito stops Aere from learning while it is on, and password, code and card fields are always private.
+- Incognito stops Aere from learning while it is on, and so does every password, code and card field Aere can recognise.
+- Save What You Copy is off unless you turn it on. It leaves out what looks like a password, but can miss one.
 
 The privacy policy is at [aere.sanskar.dev/privacy](https://aere.sanskar.dev/privacy).
 

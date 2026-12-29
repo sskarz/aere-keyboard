@@ -175,6 +175,60 @@ final class BarToolsUITests: XCTestCase {
         demoPause()
     }
 
+    /// Save What You Copy: text that was on the clipboard before the keyboard opened, and a copy made while it is up, are
+    /// both in ••• › Clipboard. On a simulator allow pasting first (`testZZAllowPasteFromOtherAppsHelper`). It turns the
+    /// setting on in Smart Suggestions and off again.
+    func testLiveSaveWhatYouCopyKeepsACopyOnOpen() throws {
+        XCTAssertTrue(setSaveWhatYouCopy(true), "the toggle in Smart Suggestions")
+        defer { _ = setSaveWhatYouCopy(false) }
+        let first = "Lunch with Sam \(Int.random(in: 100...999)) at the harbour"
+        let second = "Bring the blue folder \(Int.random(in: 100...999)) please"
+        UIPasteboard.general.string = first
+        let keyboard = launchKeyboard(prefill: "Hi")
+        bringFieldAboveKeyboard(keyboard)
+        allowPasteIfAsked(keyboard)
+        Thread.sleep(forTimeInterval: 1.5)
+        UIPasteboard.general.string = second
+        Thread.sleep(forTimeInterval: 3) // the keyboard looks every 2 s
+        allowPasteIfAsked(keyboard)
+        tapElement(keyboard, "keyboard.more")
+        tapElement(keyboard, "keyboard.more.clipboard")
+        XCTAssertNotNil(frame(keyboard, "keyboard.panel.close"), "the clipboard panel")
+        keyboard.screenshot("clipboard-saved-copies")
+        for text in [first, second] {
+            let row = keyboard.app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier == 'keyboard.clipboard.item' AND label == %@", "Paste " + text)).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 4), "\(text) (simulator: run testZZAllowPasteFromOtherAppsHelper first)")
+        }
+        tapElement(keyboard, "keyboard.panel.close")
+        XCTAssertEqual(keyboard.value, "Hi", "saving types nothing")
+    }
+
+    /// Smart Suggestions › Save What You Copy.
+    private func setSaveWhatYouCopy(_ on: Bool) -> Bool {
+        let app = XCUIApplication()
+        app.launchArguments = ["--skip-onboarding", "--open-page", "smart"]
+        app.launch()
+        defer { app.terminate() }
+        let toggle = app.switches["toggle.clipboardCapture"].firstMatch
+        for _ in 0..<8 where !toggle.isHittable { app.swipeUp() }
+        guard toggle.waitForExistence(timeout: 3) else { return false }
+        // A toggle reads "1" / "0" (or "On" / "Off").
+        func isOn() -> Bool { ["1", "On"].contains((toggle.value as? String) ?? "") }
+        guard isOn() != on else { return true }
+        toggle.tap()
+        guard on else { return !isOn() }
+        // It asks first: Cancel leaves it off.
+        let question = app.alerts["Save What You Copy?"]
+        guard question.waitForExistence(timeout: 3) else { return false }
+        question.buttons["Cancel"].tap()
+        XCTAssertFalse(isOn(), "Cancel leaves it off")
+        toggle.tap()
+        guard question.waitForExistence(timeout: 3) else { return false }
+        question.buttons["Turn On"].tap()
+        return isOn()
+    }
+
     /// Settings › Apps › Aere › Paste from Other Apps › Allow, for the paste chips on a simulator. Opt-in
     /// (`TEST_RUNNER_AERE_ALLOW_PASTE=1`); the row appears once the keyboard has tried to paste once.
     func testZZAllowPasteFromOtherAppsHelper() throws {

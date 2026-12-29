@@ -405,6 +405,7 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.offerInterruptedDictationIfAny()
         heldDictationKeyboardWillAppear(viewModel) // KeyboardViewController+HeldDictation.swift
         // The clipboard check is a synchronous round trip to the pasteboard service: keep it off the first frame.
+        startClipboardCapture()
         DispatchQueue.main.async { [weak self] in self?.refreshClipboardOffer() }
         // Here, not in viewDidAppear: on the iPhone Duo that can arrive late or not at all.
         startClipboardPolling()
@@ -466,17 +467,70 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - Clipboard chip
 
     private var checkedPasteboardChange = -1
+    /// "Save What You Copy" reads nothing during the keyboard's first frames.
+    private var captureAllowedFrom: CFTimeInterval = 0
+    private static let captureDelay: TimeInterval = 0.5
+
+    /// What this section asks iOS. Tests put their own in.
+    @MainActor struct ClipboardSource {
+        /// nil: what iOS says.
+        var hasFullAccess: Bool?
+        var capture = ClipboardCapture.shared
+        var look: @MainActor () -> PasteboardLook = { PasteboardLook(.general) }
+        /// Reads it: iOS may ask.
+        var text: () -> String? = { UIPasteboard.general.string }
+    }
+    var clipboardSource = ClipboardSource()
+    private var canUseClipboard: Bool { clipboardSource.hasFullAccess ?? hasFullAccess }
+
+    /// One look at the clipboard's change count, for the Paste chip and for "Save What You Copy".
+    func refreshClipboardOffer() {
+        let capture = clipboardSource.capture
+        let offersChip = AppGroupConfig.clipboardChipEnabled && !viewModel.isIncognito // keys: Incognito
+        let captures = canUseClipboard && capture.isOn
+        if !captures { capture.releaseMemory() }
+        guard canUseClipboard, offersChip || captures else {
+            viewModel.setClipboardOffer(nil)
+            return
+        }
+        let look = clipboardSource.look()
+        if offersChip { refreshClipboardChip(look) } else { viewModel.setClipboardOffer(nil) }
+        if captures {
+            capture.handle(look, isOwnCopy: viewModel.barTools.ownCopy?.changeCount == look.changeCount,
+                           mayRead: CACurrentMediaTime() >= captureAllowedFrom)
+        }
+    }
+
+    /// The keyboard appears: clips older than an hour go, and what is on the clipboard now is saved if the user turned
+    /// that on. Both after the first frames.
+    private func startClipboardCapture() {
+        captureAllowedFrom = CACurrentMediaTime() + Self.captureDelay
+        let capture = clipboardSource.capture
+        capture.keyboardAppears()
+        capture.conditions = { [weak self] in
+            guard let self else { return nil }
+            // The view model's own values: the text field isn't asked (it may be gone).
+            return ClipboardCapture.Conditions(
+                isOn: AppGroupConfig.clipboardCaptureEnabled && self.viewModel.hasFullAccess,
+                isShown: self.isShownOrAppearing, isPrivate: self.viewModel.isPrivacyMode,
+                isIncognito: self.viewModel.isIncognito, isBlank: self.viewModel.fieldTraits.isBlank,
+                isDictating: self.viewModel.state != .idle)
+        }
+        capture.onChange = { [weak self] in self?.viewModel.barTools.reloadOpenClipboard() }
+        guard canUseClipboard else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.captureDelay) { [weak self] in
+            guard let self, self.isShownOrAppearing else { return }
+            ClipFiles.shared.deleteExpired() // with Clipboard off: whatever is left
+            SystemClipboardReader.deleteLeftovers()
+            if capture.isOn { self.refreshClipboardOffer() }
+        }
+    }
 
     /// Notices a new copy without reading it: `detectPatterns` (no paste banner) says whether it's a number
     /// (verification code), a link, or other text, and which parts (phone, email, link, address) are inside. Its
     /// types (also no banner) say whether it is a secret. The text itself is read only when a chip is tapped.
-    private func refreshClipboardOffer() {
-        guard hasFullAccess, AppGroupConfig.clipboardChipEnabled, !viewModel.isIncognito else { // keys: Incognito
-            viewModel.setClipboardOffer(nil)
-            return
-        }
-        let pasteboard = UIPasteboard.general
-        let change = pasteboard.changeCount
+    private func refreshClipboardChip(_ look: PasteboardLook) {
+        let change = look.changeCount
         guard change != checkedPasteboardChange else { return }
         checkedPasteboardChange = change
         guard change != AppGroupConfig.lastSeenPasteboardChange || viewModel.clipboardOffer == nil else { return }
@@ -485,18 +539,18 @@ final class KeyboardViewController: UIInputViewController {
         // clipboard's look left it unnoted, and the first copy after it (the first after installing Aere) got no chip.
         let seenBefore = AppGroupConfig.lastSeenPasteboardChange
         if seenBefore < 0 { AppGroupConfig.lastSeenPasteboardChange = change }
-        guard pasteboard.hasStrings else {
+        guard look.hasText else {
             viewModel.setClipboardOffer(nil)
             return
         }
-        let concealed = ClipboardSafety.isConcealed(types: pasteboard.types)
+        let concealed = look.isConcealed
         viewModel.barTools.clipboardConcealed = concealed
         let isFresh = seenBefore >= 0 && change != seenBefore
         let own = viewModel.barTools.ownCopy.flatMap { $0.changeCount == change ? $0.text : nil }
         typealias Values = UIPasteboard.DetectedValues
         let patterns: Set<PartialKeyPath<Values>> = [\Values.number, \Values.probableWebURL, \Values.links,
                                                      \Values.phoneNumbers, \Values.emailAddresses, \Values.postalAddresses]
-        pasteboard.detectPatterns(for: patterns) { [weak self] result in
+        UIPasteboard.general.detectPatterns(for: patterns) { [weak self] result in
             let found = (try? result.get()) ?? []
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -526,7 +580,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func startClipboardPolling() {
         clipboardPollTimer?.invalidate()
-        guard hasFullAccess, AppGroupConfig.clipboardChipEnabled else { return }
+        guard hasFullAccess, AppGroupConfig.clipboardChipEnabled || AppGroupConfig.clipboardCaptureEnabled else { return }
         // `changeCount` is one small IPC; every 2 s while the keyboard is up, only while typing (not dictating).
         clipboardPollTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -604,6 +658,7 @@ final class KeyboardViewController: UIInputViewController {
     private func barToolsWillDisappear() {
         clipboardPollTimer?.invalidate()
         clipboardPollTimer = nil
+        clipboardSource.capture.releaseMemory()
         photoScanner?.dismissPicker()
         viewModel.closeBarPanel()
         viewModel.barTools.fixTask?.cancel()
@@ -997,8 +1052,14 @@ final class KeyboardViewController: UIInputViewController {
             self?.gridView.discardHeldWord()
         }
         viewModel.readClipboardHandler = { [weak self] in
-            guard let self, self.hasFullAccess else { return nil }
-            return UIPasteboard.general.string
+            guard let self, self.canUseClipboard else { return nil }
+            let source = self.clipboardSource, capture = source.capture
+            guard capture.isOn else { return source.text() }
+            // A copy that was just saved has been read: iOS doesn't ask again.
+            let look = source.look(), isConcealed = look.isConcealed
+            let text = capture.rememberedText(for: look.changeCount) ?? source.text()
+            capture.notePasted(text, change: look.changeCount, isConcealed: isConcealed)
+            return text
         }
         viewModel.copyToPasteboardHandler = { [weak self] text in
             guard let self, self.hasFullAccess, !text.isEmpty else { return }
@@ -1446,6 +1507,7 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.dictationMemoryWarning() // mid-dictation: hold what was heard, then finish now
         EmojiGlyphRenderer.shared.purge()
         viewModel.releaseCaches()
+        clipboardSource.capture.releaseMemory()
         gridView.releaseSwipeTrail(backOff: true)
         KeyboardLookCaches.removeAll()
         releaseHiddenPanels()
