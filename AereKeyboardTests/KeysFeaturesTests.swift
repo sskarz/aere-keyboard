@@ -562,6 +562,47 @@ final class KeysFeaturesTests: XCTestCase {
         XCTAssertNil(vm.keys.editing, "the panel stays closed")
     }
 
+    /// The notice stays 8 s. Tapped with the cursor in another field, or elsewhere in the text, it must not put the text there.
+    func testUndoOfAClearAllOnlyWhereItWas() async throws {
+        let text = (1...20).map { "Line \($0)" }.joined(separator: "\n")
+        for stopped in [true, false] {
+            for (name, puts, change) in [
+                ("as it was", true, { _ in }),
+                ("another field", false, { $0 = UUID() }),
+            ] as [(String, Bool, (inout UUID) -> Void)] {
+                var document = UUID()
+                vm.voice.documentIdentifier = { document }
+                try await clear(text, stops: stopped)
+                change(&document)
+                let left = host.string
+                vm.keys.performBarAction()
+                XCTAssertEqual(host.string, puts ? text : left, "\(name), stopped: \(stopped)")
+                vm.keys.closeEditingPanel(notify: false)
+            }
+            vm.voice.documentIdentifier = { nil }
+            try await clear(text, stops: stopped)
+            if stopped { host.cursor -= 3 } else { place("New text") }
+            let left = host.string
+            vm.keys.performBarAction()
+            XCTAssertEqual(host.string, left, "elsewhere, stopped: \(stopped)")
+            vm.keys.closeEditingPanel(notify: false)
+        }
+    }
+
+    /// Clear All, to the end or stopped midway.
+    private func clear(_ text: String, stops: Bool) async throws {
+        place(text, paragraphs: true)
+        vm.keys.openEditingPanel()
+        vm.keys.performEditingAction(.clearAll)
+        for _ in 0..<400 where host.string.count > (stops ? text.count - 20 : 0) { try await Task.sleep(nanoseconds: 10_000_000) }
+        if stops { vm.keys.closeEditingPanel(notify: true) }
+        for _ in 0..<100 {
+            if case .notice(_, "Undo")? = vm.keysBarContent { return }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTFail("no Undo")
+    }
+
     /// With the keyboard gone nobody could tap it, and in another field it would put the text into that one.
     func testAStoppedClearAllOffersNoUndoElsewhere() async throws {
         for isHidden in [true, false] {

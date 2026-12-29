@@ -883,7 +883,15 @@ final class KeyboardViewModel: ObservableObject {
         refreshSuggestionsImmediate(contextBefore: initialContext)
     }
 
-    func handleTextDidChange(traits: FieldTraits) {
+    /// Whether the text before the cursor is what this keyboard wrote, late or not.
+    func isOurText(_ before: String?) -> Bool {
+        hostShadow.locate(host: before ?? "", after: nil, now: CACurrentMediaTime()) != .diverged
+    }
+
+    /// `editsWereDropped`: some of the keyboard's own edits never reached the field (FieldProxy.swift), so nothing it knows of the
+    /// text holds.
+    func handleTextDidChange(traits: FieldTraits, editsWereDropped: Bool = false) {
+        if editsWereDropped { pendingReturn = nil }
         flushPendingReturn()
         // Another field is never an echo of our edits, however alike the texts are: two empty fields, or an empty one right after
         // a word was typed. Without identifiers a change of capitals gives it away.
@@ -901,7 +909,7 @@ final class KeyboardViewModel: ObservableObject {
         // Skip duplicate synchronous work right after our own keystroke already updated state
         // (host-app XPC echoes commonly arrive 30–120ms after insertText/deleteBackward).
         let now = CACurrentMediaTime()
-        if now - lastInternalMutationTime < 0.120, !isOtherField, !capitalsChanged, !roleChanged {
+        if now - lastInternalMutationTime < 0.120, !isOtherField, !capitalsChanged, !roleChanged, !editsWereDropped {
             updateReturnKeyAppearance(hasText: traits.hasText)
             onGridStateChanged?()
             return
@@ -912,7 +920,7 @@ final class KeyboardViewModel: ObservableObject {
         // A late echo of the keyboard's own edits (the host's text is what we sent, or an earlier state of it while
         // the rest is in flight) is not an external edit: keep the look-back window, the revert record and the taps.
         let after = documentContextAfterInputProvider?()
-        let match = isOtherField ? .diverged : hostShadow.locate(host: contextBefore ?? "", after: after, now: now)
+        let match = isOtherField || editsWereDropped ? .diverged : hostShadow.locate(host: contextBefore ?? "", after: after, now: now)
         switch match {
         case .caughtUp, .behind:
             if match == .caughtUp { hostShadow.hostCaughtUp() }
@@ -935,7 +943,7 @@ final class KeyboardViewModel: ObservableObject {
         if let pending = pendingSwipe, pending.document == nil || pending.document != voice.documentIdentifier?() { dropPendingSwipe() }
         lastInsertionAppendedAutoSpace = false
         shiftWasManuallyTapped = false
-        if isOtherField {
+        if isOtherField || editsWereDropped {
             voice.ledger.reset()
             // The last key and shift were for the other field, and this field's next notice is no echo of them.
             lastShiftTapTime = 0

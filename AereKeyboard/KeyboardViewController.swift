@@ -382,6 +382,7 @@ final class KeyboardViewController: UIInputViewController {
         trace("willAppear")
         isShownOrAppearing = true
         hadWindow = false
+        field.enter()
         KeyboardRunRecord.shared.appeared(self)
         PersonalLanguage.forgetIfResetInTheApp()
         installKeyboardContent()
@@ -804,6 +805,11 @@ final class KeyboardViewController: UIInputViewController {
     private static var lastAppearanceDocument: UUID?
     private static var sizeChangedSinceAppearance = false
 
+    private func switchKeyboard() {
+        noteGlobeSwitch()
+        field.afterEdits { [weak self] in self?.advanceToNextInputMode() }
+    }
+
     /// Any globe interaction (tap = next keyboard, touch and hold = the list) may switch to another keyboard.
     private func noteGlobeSwitch() {
         Self.switchedAwayFromDocument = field.document
@@ -936,6 +942,7 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.interruptDictationForDisappearance()
         viewModel.stopAskingProvider()
         viewModel.wordsKeyboardWillHide() // words: settles the dictation followed for fixes
+        field.leave()
         KeyboardLifecycleLog.logger.info("Keyboard will disappear")
     }
 
@@ -1090,9 +1097,12 @@ final class KeyboardViewController: UIInputViewController {
             self.refreshClipboardOffer()
         }
         wireBarTools()
-        viewModel.advanceToNextInputModeHandler = { [weak self] in
-            self?.noteGlobeSwitch()
-            self?.advanceToNextInputMode()
+        viewModel.advanceToNextInputModeHandler = { [weak self] in self?.switchKeyboard() }
+        field.canEdit = { [weak self] in self?.canWriteToHost ?? false }
+        field.isOurText = { [weak self] in self?.viewModel.isOurText($0) ?? false }
+        field.onDrop = { [weak self] in
+            guard let self, self.isShownOrAppearing else { return }
+            self.viewModel.handleTextDidChange(traits: self.field.traits, editsWereDropped: true)
         }
         field.timed = { [weak self] label, edit in
             guard let self else { return edit() }
@@ -1108,8 +1118,7 @@ final class KeyboardViewController: UIInputViewController {
             self.field.deleteBackward()
         }
         viewModel.nextKeyboardHandler = { [weak self] in
-            self?.noteGlobeSwitch()
-            self?.advanceToNextInputMode()
+            self?.switchKeyboard()
         }
         viewModel.adjustTextPositionHandler = { [weak self] offset in
             guard let self, self.canWriteToHost else { return }

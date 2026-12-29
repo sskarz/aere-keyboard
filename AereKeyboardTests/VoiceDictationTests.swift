@@ -274,6 +274,7 @@ final class VoiceTestHost {
         let shown = expected ?? field
         return String((showsMarkedText ? shown.text + shown.marked : shown.text).suffix(showsAtMost))
     }
+    var contextAfter: String { (expected ?? field).after }
     /// What the user sees.
     var visible: String { text + marked + (selected ?? "") + after }
 
