@@ -163,7 +163,7 @@ final class ClipboardHistoryStoreTests: XCTestCase {
         XCTAssertTrue(store.record("second", now: start.addingTimeInterval(10)))
         XCTAssertFalse(store.record("   ", now: start), "blank copies aren't kept")
         XCTAssertEqual(store.sortedItems.map(\.text), ["second", "first"])
-        store.setPinned(store.items.first { $0.text == "first" }!.id, true, now: start)
+        store.setPinned(store.items.first { $0.text == "first" }!, true, now: start)
         XCTAssertEqual(store.sortedItems.map(\.text), ["first", "second"], "pinned first")
 
         let later = ClipboardHistoryStore(url: url, now: start.addingTimeInterval(3700))
@@ -358,6 +358,89 @@ final class BarToolsViewModelTests: XCTestCase {
         let chip = try XCTUnwrap(vm.suggestions.first { $0.kind == .chip(.paste(.text)) })
         vm.applySuggestion(chip)
         XCTAssertNil(vm.barTools.recentPaste)
+    }
+
+    // MARK: The clipboard panel
+
+    private var clipsURL: URL?
+
+    /// The panel's clips in a file of their own.
+    private func useOwnClips(_ texts: [String]) async {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("clips-\(UUID().uuidString).json")
+        clipsURL = url
+        vm.barTools.clipFiles = ClipFiles(isOn: { true }) { ClipboardHistoryStore(url: url) }
+        _ = await vm.barTools.clipFiles.run { store in texts.forEach { store.record($0, isIncognito: false) } }
+    }
+
+    private func storedClips() async -> [ClipItem] { await vm.barTools.clipFiles.run { $0.sortedItems } }
+
+    func testClipboardPanelPinsUnpinsDeletesAndClears() async throws {
+        await useOwnClips(["one", "two", "three"])
+        defer { clipsURL.map(AppGroupConfig.deleteClips) }
+        vm.openClipboardPanel()
+        XCTAssertEqual(vm.barTools.clipsLoad, .waiting, "the main thread doesn't wait for the files")
+        await waitFor("the clips show") { vm.barTools.clips.count == 3 }
+        XCTAssertEqual(vm.barTools.clipsLoad, .loaded)
+
+        let one = try XCTUnwrap(vm.barTools.clips.first { $0.text == "one" })
+        vm.setClipPinned(one.id, true)
+        await waitFor("pinned first") { vm.barTools.clips.first?.text == "one" && vm.barTools.clips.first?.pinned == true }
+        vm.setClipPinned(one.id, false)
+        await waitFor("unpinned") { vm.barTools.clips.allSatisfy { !$0.pinned } }
+        vm.setClipPinned(one.id, true)
+        vm.deleteClip(try XCTUnwrap(vm.barTools.clips.first { $0.text == "two" }).id)
+        await waitFor("deleted") { vm.barTools.clips.map(\.text) == ["one", "three"] }
+        vm.clearUnpinnedClips()
+        await waitFor("only the pinned clip stays") { vm.barTools.clips.map(\.text) == ["one"] }
+        let stored = await storedClips()
+        XCTAssertEqual(stored.map(\.text), ["one"])
+    }
+
+    func testPinningWhatWasJustPastedKeepsItsRowUntilItIsSaved() async {
+        await useOwnClips([])
+        defer { clipsURL.map(AppGroupConfig.deleteClips) }
+        let wasOn = AppGroupConfig.clipboardHistoryEnabled
+        AppGroupConfig.defaults.set(true, forKey: "bar.clipboardHistory")
+        defer { AppGroupConfig.defaults.set(wasOn, forKey: "bar.clipboardHistory") }
+        vm.openClipboardPanel()
+        vm.barTools.recentPaste = "just pasted"
+        vm.pinRecentPaste()
+        XCTAssertEqual(vm.barTools.recentPaste, "just pasted", "not gone before it is saved")
+        await waitFor("pinned") { vm.barTools.recentPaste == nil && vm.barTools.clips.map(\.pinned) == [true] }
+
+        vm.barTools.clipFiles = ClipFiles(isOn: { true }) { ClipboardHistoryStore(url: nil) } // can't be kept
+        vm.barTools.recentPaste = "another"
+        vm.pinRecentPaste()
+        _ = await storedClips()
+        await waitFor("answered") { vm.barTools.clips.isEmpty }
+        XCTAssertEqual(vm.barTools.recentPaste, "another")
+    }
+
+    func testClosingThePanelWhileTheClipsLoadLeavesNothingInMemory() async {
+        await useOwnClips(["one"])
+        defer { clipsURL.map(AppGroupConfig.deleteClips) }
+        vm.openClipboardPanel()
+        vm.closeBarPanel()
+        _ = await storedClips()
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        XCTAssertEqual(vm.barTools.clips, [])
+        XCTAssertEqual(vm.barTools.clipsLoad, .waiting)
+        vm.openClipboardPanel()
+        await waitFor("the clips show") { vm.barTools.clips.map(\.text) == ["one"] }
+        vm.closeBarPanel()
+        XCTAssertEqual(vm.barTools.clips, [])
+    }
+
+    func testClipsThatCannotBeReadSaySo() async throws {
+        await useOwnClips(["one"])
+        let url = try XCTUnwrap(clipsURL)
+        let recent = AppGroupConfig.clipboardRecentFolder(for: url).appendingPathComponent("recent.json")
+        defer { AppGroupConfig.deleteClips(at: url) }
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: recent.path)
+        try XCTSkipIf((try? Data(contentsOf: recent)) != nil, "file permissions don't stop this process")
+        vm.openClipboardPanel()
+        await waitFor("locked") { vm.barTools.clipsLoad == .locked }
+        XCTAssertEqual(vm.barTools.clips, [])
     }
 
     func testMoreMenuEntriesAndPanels() {

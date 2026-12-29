@@ -9,6 +9,7 @@ struct SmartSuggestionsView: View {
     @State private var clipboardOn = AppGroupConfig.clipboardChipEnabled
     @State private var clipboardHistoryOn = AppGroupConfig.clipboardHistoryEnabled
     @State private var clipboardCaptureOn = AppGroupConfig.clipboardCaptureEnabled
+    @State private var asksToSaveCopies = false
     @State private var showsClipboardShortcut = false
     @State private var proofreadOn = AppGroupConfig.proofreadEnabled
     @State private var scanTextOn = AppGroupConfig.scanTextEnabled
@@ -29,12 +30,16 @@ struct SmartSuggestionsView: View {
                                 isOn: $clipboardOn, identifier: "toggle.clipboardChip")
             }
 
-            StyledSection(title: "Tools in the ••• Menu",
-                          footer: "Clipboard keeps text on this iPhone only, and nothing from password, code or card fields. Save What You Copy reads each new copy while the keyboard is open, except in those fields and in Incognito. It leaves out what looks like a password, code or card number, but can't recognise every one. Fix and Writing Tools use Apple Intelligence on this iPhone, only when you tap, and you can undo every change. Scan Text needs no access to your photos: you pick one photo, and it's read on this iPhone.") {
+            StyledSection(title: "Clipboard",
+                          footer: "Clips stay on this iPhone. Save What You Copy leaves out what looks like a password, but can miss one.") {
                 StyledToggleRow(title: "Clipboard",
-                                subtitle: "Keeps what you copy with Aere's Copy or Cut, and clips you pin. Unpinned clips go after an hour. Touch and hold a 📋 chip to open it.",
+                                subtitle: "Keeps what you copy with Aere's Copy or Cut for an hour, and clips you pin.",
                                 isOn: $clipboardHistoryOn, identifier: "toggle.clipboardHistory")
                 if clipboardHistoryOn { clipboardRows }
+            }
+
+            StyledSection(title: "Tools in the ••• Menu",
+                          footer: "Fix and Writing Tools use Apple Intelligence on this iPhone, only when you tap, and you can undo every change. Scan Text needs no access to your photos: you pick one photo, and it's read on this iPhone.") {
                 StyledToggleRow(title: "Fix & Writing Tools",
                                 subtitle: "After a sentence that looks wrong, offers Fix. Writing Tools can proofread, shorten, or make text friendlier or more professional.",
                                 isOn: $proofreadOn, identifier: "toggle.proofread")
@@ -61,6 +66,12 @@ struct SmartSuggestionsView: View {
             if !new { clipboardCaptureOn = false }
         }
         .onChange(of: clipboardCaptureOn) { _, new in AppGroupConfig.clipboardCaptureEnabled = new }
+        .alert("Save What You Copy?", isPresented: $asksToSaveCopies) {
+            Button("Turn On") { clipboardCaptureOn = true }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Aere keeps the text you copy in any app on this iPhone for an hour. It leaves out what looks like a password, but can miss one. Anyone using your unlocked iPhone can see it in Clipboard.")
+        }
         .sheet(isPresented: $showsClipboardShortcut) { ClipboardShortcutSheet() }
         .onChange(of: proofreadOn) { _, new in AppGroupConfig.proofreadEnabled = new }
         .onChange(of: scanTextOn) { _, new in AppGroupConfig.scanTextEnabled = new }
@@ -68,16 +79,17 @@ struct SmartSuggestionsView: View {
 
     /// Under the Clipboard toggle, while it is on.
     @ViewBuilder private var clipboardRows: some View {
-        StyledToggleRow(title: "Save What You Copy", subtitle: "From any app, while the keyboard is open.",
-                        isOn: $clipboardCaptureOn, identifier: "toggle.clipboardCapture")
+        // Turning it on asks first; until "Turn On" the toggle stays off.
+        StyledToggleRow(title: "Save What You Copy", subtitle: "Keeps text from any app for an hour.",
+                        isOn: Binding(get: { clipboardCaptureOn },
+                                      set: { if $0 { asksToSaveCopies = true } else { clipboardCaptureOn = false } }),
+                        identifier: "toggle.clipboardCapture")
         if clipboardCaptureOn {
             Button {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             } label: {
-                NavRowLabel(title: "Paste from Other Apps", systemImage: "gearshape",
-                            subtitle: AppGroupConfig.clipboardCaptureWasRefused
-                                ? "iOS didn't allow the last copy. Set it to Allow."
-                                : "iOS asks at every copy until this is Allow.")
+                NavRowLabel(title: "Allow Paste in Settings", systemImage: "gearshape",
+                            subtitle: "Until then, iOS asks at every copy.")
             }
             .styledRowButton()
             .accessibilityIdentifier("clipboard.pasteSettings")

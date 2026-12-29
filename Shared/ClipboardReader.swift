@@ -27,9 +27,15 @@ struct ClipboardRead: Equatable {
     var changeCount: Int
 }
 
+extension UIPasteboard {
+    /// The types of everything in the copy. `types` has the first item's only, and a mark may be on another.
+    var typesOfAllItems: [String] { types(forItemSet: nil)?.flatMap { $0 } ?? types }
+}
+
 struct SystemClipboardReader: ClipboardReading {
-    /// `UIPasteboard` isn't tied to the main thread (UIPasteboard.h marks it Sendable).
-    private static let queue = DispatchQueue(label: "com.sanskarthapa.aere.clipboard-read", qos: .utility)
+    /// `UIPasteboard` isn't tied to the main thread (UIPasteboard.h marks it Sendable). Concurrent: a read iOS never answers
+    /// doesn't hold up the next.
+    private static let queue = DispatchQueue(label: "com.sanskarthapa.aere.clipboard-read", qos: .utility, attributes: .concurrent)
 
     /// Tests read a pasteboard of their own.
     var pasteboard: () -> UIPasteboard = { .general }
@@ -47,6 +53,24 @@ struct SystemClipboardReader: ClipboardReading {
                     url.map { Self.text(at: $0, type: type, maxBytes: maxBytes) } ?? .refused
                 }
                 completion(ClipboardRead(outcome: outcome, changeCount: board.changeCount))
+            }
+        }
+    }
+
+    /// The start of the folder name iOS gives its temporary copy, in this process's own temporary folder. It isn't
+    /// documented; `testWhereIOSPutsItsTemporaryCopy` checks it. Under another name nothing is found, so nothing is deleted.
+    static let temporaryCopyPrefix = ".com.apple.Foundation.NSItemProvider"
+
+    /// iOS deletes its temporary copy once it is read. When it ended this process during the read, the copy is still
+    /// there: deletes those, once they are too old to be in use.
+    static func deleteLeftovers(in folder: URL = FileManager.default.temporaryDirectory, olderThan age: TimeInterval = 300) {
+        queue.async {
+            let files = FileManager.default
+            let found = (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            for item in found where item.lastPathComponent.hasPrefix(temporaryCopyPrefix) {
+                guard let changed = try? item.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                      Date().timeIntervalSince(changed) > age else { continue }
+                try? files.removeItem(at: item)
             }
         }
     }

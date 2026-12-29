@@ -23,27 +23,106 @@ enum ClipboardSafety {
 
     // MARK: What the text itself looks like
 
-    /// Whether a copy looks like a password, a key, a code, a card number or a recovery phrase. Only for what is saved
-    /// automatically: most password managers mark nothing on iOS. It can't recognise every one (a password that is a
-    /// plain word looks like a word), and it would rather keep an ordinary word than drop it.
+    /// Whether a copy looks like a password, a key, a code, a card number or a recovery phrase, or has one in it. Only for
+    /// what is saved automatically: most password managers mark nothing on iOS. It can't recognise every one (a password
+    /// that is a plain word looks like a word). In doubt a copy isn't saved, but an ordinary message with a link, a price,
+    /// a year or a phone number in it is. Not on the main thread: a long text takes a while.
     static func looksSecret(_ text: String) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return false }
-        return isOneTimeCode(text) || isCardNumber(text) || isPrivateKey(text) || isRecoveryPhrase(text) || isGeneratedToken(text)
+        if isOneTimeCode(text) || isCardNumber(text) || isRecoveryPhrase(text) { return true }
+        if secretsInText.contains(where: { text.range(of: $0, options: .regularExpression) != nil }) || hasCardNumber(text) { return true }
+        // A short copy ("sam@example.com ⏎ Xk9mQ2vL"): each line, and each word of a line of a few words.
+        guard text.utf8.count <= 2000 else { return false }
+        let lines = text.split(whereSeparator: \.isNewline)
+        guard lines.count <= 20 else { return false }
+        let isOneWord = !text.contains(where: \.isWhitespace)
+        return lines.contains { line in
+            // "1. a1b2c-3d4e5", "- 482913"
+            let line = line.replacingOccurrences(of: "^\\s*(?:[0-9]{1,2}[.):]\\s*|[-*•]\\s+)", with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
+            if lines.count > 1, isLongCode(line) { return true }
+            let words = line.split(whereSeparator: \.isWhitespace).map(String.init)
+            return words.count <= 5 && words.contains { word in
+                let bare = word.trimmingCharacters(in: wordEdges)
+                return isGeneratedToken(bare) || isBackupCode(bare) || (isOneWord && isGeneratedToken(word))
+            }
+        }
     }
+
+    /// Around a word: punctuation and Markdown.
+    private static let wordEdges = CharacterSet(charactersIn: ".,;:()[]\"'<>*_~`")
 
     private static func matches(_ text: String, _ pattern: String) -> Bool {
         text.range(of: "^(?:\(pattern))$", options: .regularExpression) != nil
     }
 
-    /// "4821", "123456", "123 456", "123-456".
+    /// What gives a secret away anywhere in a text.
+    private static let secretsInText: [String] = {
+        let strong = "password|passwort|kennwort|passcode|passphrase|passwd|pwd|contraseña|mot de passe|senha"
+        let label = "(?i)(?<![a-z0-9])"
+        // "Zip code 94110" isn't one.
+        let code = ["zip", "postal", "post", "area", "country", "dress", "error", "status", "source"].map { "(?<!\($0) )" }.joined()
+        let isWord = "(?:is|ist|es|est|é)"
+        // "The password is wrong"
+        let ordinary = "not|wrong|in|on|at|the|a|an|to|too|for|from|required|incorrect|invalid|expired|still|stored|saved|now|no"
+        return [
+            "-----BEGIN [A-Z ]*PRIVATE KEY",
+            // Keys that say what they are, and web tokens.
+            "(?<![A-Za-z0-9])(?:(?:sk|pk|rk)[-_][A-Za-z0-9_-]{16,}|gh[a-z]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|npm_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|xox[a-z]-[A-Za-z0-9-]{10,}|A[KS]IA[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*)",
+            // scheme://user:password@host
+            "(?i)[a-z][a-z0-9+.-]*://[^\\s/:@]*:[^\\s/@]+@",
+            // A US social security number.
+            "(?<![0-9-])[0-9]{3}-[0-9]{2}-[0-9]{4}(?![0-9-])",
+            "(?<![A-Za-z0-9-])G-[0-9]{6}(?![0-9])",
+            // "Password: banana", "the password is banana", "password banana1"
+            "\(label)(?:\(strong))\\s*[:=：]\\s*\\S",
+            "\(label)(?:\(strong))\\s+\(isWord)\\s+(?!(?:\(ordinary))\\b)\\S",
+            "\(label)(?:\(strong))\\s+(?=\\S*[0-9])\\S{4,}",
+            // "PIN 4821", "code: a1b2c3", "your code is 123456", "482913 is your Aere code"
+            "\(label)(?:pin|cvv2?|cvc2?|otp)\\s*(?:[:=：]|\\s\(isWord)\\s|\\s)\\s*[0-9]{3,}",
+            "\(label)\(code)(?:code|código|pass|secret|token|key)\\s*(?:[:=：]|\\s\(isWord)\\s|\\n)\\s*(?!https?:)(?=[^\\s0-9]*[0-9])\\S{4,}",
+            "\(label)\(code)(?:code|código)\\s+[0-9]{3}[ -]?[0-9]{1,5}(?![0-9])",
+            "\(label)(?:secret|token)\\s*[:=：]\\s*\\S{8,}",
+            "(?i)(?<![0-9])[0-9]{3}[ -]?[0-9]{1,5} is your [^\\n]{0,40}(?:code|pin|password|passcode)",
+        ]
+    }()
+
+    /// The whole copy: "4821", "123456", "123 456", "1234 5678", "G-482913".
     private static func isOneTimeCode(_ text: String) -> Bool {
-        text.utf8.count <= 8 && matches(text, "[0-9]{4,8}|[0-9]{3}[ -][0-9]{3}")
+        text.utf8.count <= 10 && (matches(text, "[0-9]{4,5}") || isLongCode(text))
+    }
+
+    /// The same on a line of its own, where 4 or 5 digits may as well be a year or a postcode.
+    private static func isLongCode(_ line: String) -> Bool {
+        line.utf8.count <= 10 && matches(line, "[0-9]{6,8}|[0-9]{3}[ -][0-9]{3}|[0-9]{4} [0-9]{4}|[A-Z]-[0-9]{5,8}")
+    }
+
+    /// "a1b2c-3d4e5": what sites give out for when the phone is lost.
+    private static func isBackupCode(_ word: String) -> Bool {
+        guard (11...13).contains(word.utf8.count), matches(word, "[A-Za-z0-9]{5,6}-[A-Za-z0-9]{5,6}") else { return false }
+        let halves = word.split(separator: "-").map(String.init)
+        let mixed = halves.filter { matches($0, ".*[0-9].*") && matches($0, ".*[A-Za-z].*") }.count
+        return mixed == 2 || (mixed == 1 && halves.contains { matches($0, "[0-9]+") })
     }
 
     /// 13 to 19 digits, with spaces or dashes, that pass the card check digit (Luhn).
     private static func isCardNumber(_ text: String) -> Bool {
-        guard text.utf8.count <= 40, matches(text, "[0-9][0-9 -]+[0-9]") else { return false }
+        text.utf8.count <= 40 && matches(text, "[0-9][0-9 -]+[0-9]") && passesCardCheck(text)
+    }
+
+    /// One in a longer text, starting as cards do (2 to 6). Two phone numbers in a row are too long to be one.
+    private static func hasCardNumber(_ text: String) -> Bool {
+        let pattern = "(?<![0-9])(?<![0-9][ -])[2-6](?:[ -]?[0-9]){12,18}(?![ -]?[0-9])"
+        var from = text.startIndex
+        while let found = text.range(of: pattern, options: .regularExpression, range: from..<text.endIndex) {
+            if passesCardCheck(text[found]) { return true }
+            from = found.upperBound
+        }
+        return false
+    }
+
+    private static func passesCardCheck(_ text: some StringProtocol) -> Bool {
         let digits = text.utf8.filter { $0 >= 48 && $0 <= 57 }.map { Int($0) - 48 }
         guard (13...19).contains(digits.count), Set(digits).count > 1 else { return false }
         let sum = digits.reversed().enumerated().reduce(0) { sum, item in
@@ -53,28 +132,28 @@ enum ClipboardSafety {
         return sum % 10 == 0
     }
 
-    private static func isPrivateKey(_ text: String) -> Bool {
-        text.hasPrefix("-----BEGIN ") && text.prefix(80).contains("PRIVATE KEY")
-    }
-
-    /// Exactly 12, 15, 18, 21 or 24 lowercase words of 3 to 8 letters, as every BIP-39 word is. A sentence that long
-    /// has an "a", "to" or "is" in it.
+    /// Exactly 12, 15, 18, 21 or 24 words of 3 to 8 letters, as every BIP-39 word is, numbered or not. A sentence that long
+    /// has an "a", "to" or "the" in it, and a shopping list has plurals (BIP-39 has next to none) or commas.
     private static func isRecoveryPhrase(_ text: String) -> Bool {
-        guard text.utf8.count <= 24 * 10 else { return false }
-        let words = text.split(whereSeparator: \.isWhitespace)
-        return [12, 15, 18, 21, 24].contains(words.count) && words.allSatisfy { word in
-            (3...8).contains(word.utf8.count) && word.utf8.allSatisfy { $0 >= 97 && $0 <= 122 }
+        guard text.utf8.count <= 400 else { return false }
+        let words = text.replacingOccurrences(of: "(?<![A-Za-z0-9])[0-9]{1,2}[.):]?\\s*(?=[A-Za-z])", with: " ", options: .regularExpression)
+            .lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        guard [12, 15, 18, 21, 24].contains(words.count) else { return false }
+        return words.allSatisfy { word in
+            guard (3...8).contains(word.utf8.count), word.utf8.allSatisfy({ $0 >= 97 && $0 <= 122 }), !sentenceWords.contains(word) else { return false }
+            return !word.hasSuffix("s") || ["ss", "us", "is", "as", "os"].contains(String(word.suffix(2))) || phraseWordsInS.contains(word)
         }
     }
 
-    /// One token without spaces that mixes kinds of characters the way a generated password or an API key does.
-    private static func isGeneratedToken(_ text: String) -> Bool {
-        guard text.utf8.count >= 8, text.utf8.allSatisfy({ $0 > 32 && $0 < 127 }) else { return false }
-        // Keys that say what they are (also longer than 128 characters), and web tokens.
-        if matches(text, "(?:sk|pk|rk)[-_][A-Za-z0-9_-]{16,}|gh[a-z]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[a-z]-[A-Za-z0-9-]{10,}|A[KS]IA[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*") {
-            return true
-        }
-        guard text.utf8.count <= 128, !isAddressOrName(text) else { return false }
+    private static let sentenceWords: Set<String> = ["the", "and", "for", "with", "from", "are", "was", "but", "not"]
+    private static let phraseWordsInS: Set<String> = ["always", "jeans", "lens", "news", "scissors", "series"]
+
+    /// One word that mixes kinds of characters the way a generated password or an API key does.
+    private static func isGeneratedToken(_ word: String) -> Bool {
+        let text = withoutMarkdown(word)
+        // "#Xk9mQ2vL", "/Xk9mQ2vL!x": not a hashtag or a folder because of its first character.
+        if let first = text.first, "#@/".contains(first), !text.dropFirst().contains("/") { return isGeneratedToken(String(text.dropFirst())) }
+        guard (8...128).contains(text.utf8.count), text.utf8.allSatisfy({ $0 > 32 && $0 < 127 }), !isAddressOrName(text) else { return false }
         // iPhone's own suggested passwords: "dubcyz-7mezto-Qohcub".
         if matches(text, "[A-Za-z0-9]{6}-[A-Za-z0-9]{6}-[A-Za-z0-9]{6}"),
            matches(text, ".*[0-9].*"), matches(text, ".*[A-Z].*"), matches(text, ".*[a-z].*") { return true }
@@ -84,7 +163,7 @@ enum ClipboardSafety {
         // How often the kind of character changes ("iPhone15Pro" is i·Phone·15·Pro, "Xk9mQ2vL" is Xk·9·m·Q·2·v·L), and how
         // many of the letters are in something like a word.
         enum Kind { case lower, upper, digit }
-        var lower = 0, upper = 0, digits = 0, runs = 0, strongInside = 0, atInside = false
+        var lower = 0, upper = 0, digits = 0, runs = 0, strongInside = 0, atInside = false, onlyBangs = true
         var inWords = 0, partLength = 0, partHasVowel = false, partIsSmall = false
         func endPart() {
             if partIsSmall, partLength >= 3, partHasVowel { inWords += partLength }
@@ -101,7 +180,10 @@ enum ClipboardSafety {
             default:
                 endPart()
                 if index > 0, index < bytes.count - 1 {
-                    if strongSymbols.contains(byte) { strongInside += 1 }
+                    if strongSymbols.contains(byte) {
+                        strongInside += 1
+                        if byte != UInt8(ascii: "!") { onlyBangs = false }
+                    }
                     if byte == UInt8(ascii: "@") { atInside = true }
                 }
                 continue
@@ -119,6 +201,7 @@ enum ClipboardSafety {
         endPart()
         let bothCases = lower > 0 && upper > 0, count = lower + upper + digits
         let kinds = [lower, upper, digits].filter { $0 > 0 }.count
+        if onlyBangs, digits == 0, inWords == lower + upper { strongInside = 0 } // "Hello!World"
         if strongInside >= 1, bothCases { return true }
         if strongInside >= 2, kinds >= 2 { return true }
         if kinds == 3, atInside || bytes.last == UInt8(ascii: "!") { return true } // "P@ssw0rd", "Summer2026!"
@@ -133,18 +216,34 @@ enum ClipboardSafety {
     }
 
     /// Symbols that ordinary words, names, code and addresses don't have in the middle.
-    private static let strongSymbols = Set("!#$%^*~|`".utf8)
+    private static let strongSymbols = Set("!#$%^*~|".utf8)
 
-    /// A link, an email address, a file or folder, a #hashtag or an @name.
+    /// "**bold**", "~~gone~~", "`code`": what is inside.
+    private static func withoutMarkdown(_ text: String) -> String {
+        for mark in ["**", "__", "~~", "`", "*", "_"] where text.count > 2 * mark.count && text.hasPrefix(mark) && text.hasSuffix(mark) {
+            return withoutMarkdown(String(text.dropFirst(mark.count).dropLast(mark.count)))
+        }
+        return text
+    }
+
+    /// A link, an email address, a file or folder, a version, a model name.
     private static func isAddressOrName(_ text: String) -> Bool {
         if text.contains("://") || text.lowercased().hasPrefix("www.") || text.lowercased().hasPrefix("mailto:") { return true }
-        if matches(text, "[#@][A-Za-z0-9_.]+") { return true }
         if matches(text, "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}") { return true }
-        // example.com, example.com/menu?x=1
-        if matches(text, "[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.(?:[a-z]{2,24}|[A-Z]{2,24})(?:[:/?#].*)?") { return true }
-        if matches(text, "(?:~|\\.{1,2})?/.*|[A-Za-z]:\\\\.*") { return true }
+        // example.com, example.com/menu?x=1, but not "Xk9mQ2vL.abc"
+        if matches(text, "[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.(?:[a-z]{2,24}|[A-Z]{2,24})(?:[:/?#].*)?") {
+            return text.contains("/") || !text.split(separator: ".").contains { isGeneratedToken(String($0)) }
+        }
+        // /Users/sam, ~/Documents, ./run, C:\Files
+        if matches(text, "(?:~|\\.{1,2})?/.*/.*|(?:~|\\.{1,2})/.*|[A-Za-z]:\\\\.*") {
+            return text.range(of: "[!$^*|+=]", options: .regularExpression) == nil
+        }
         // Report2026.pdf, src/App3.swift
-        return matches(text, "[A-Za-z0-9_./-]+\\.[A-Za-z][A-Za-z0-9]{1,4}") && !matches(text, ".*\\.[A-Za-z0-9]*(?:[a-z][A-Z]|[0-9][A-Z]).*")
+        if matches(text, "[A-Za-z0-9_./-]+\\.[A-Za-z][A-Za-z0-9]{1,4}"),
+           !matches(text, ".*\\.[A-Za-z0-9]*(?:[a-z][A-Z]|[0-9][A-Z]).*") { return true }
+        // tvOS18.2, RTX5090Ti, SARS-CoV-2
+        return matches(text, "[A-Za-z]+[0-9]+(?:\\.[0-9]+)+|[A-Z]{2,5}[0-9]{3,5}[A-Z]?[a-z]{0,6}")
+            || (text.utf8.count <= 14 && matches(text, "[A-Za-z]{2,}(?:-(?:[A-Za-z]+|[0-9]+))+"))
     }
 }
 
@@ -159,7 +258,7 @@ struct ClipItem: Codable, Equatable, Identifiable, Sendable {
 }
 
 /// The clipboard panel's clips: what Aere copied (Copy / Cut / writing tools), what "Save What You Copy" and the
-/// shortcut saved, and what the user pinned. Unpinned clips go after an hour. Kept in the App Group container (encrypted
+/// shortcut saved, and what the user pinned. Unpinned clips go after an hour, or when there are more than `maxItems`. Kept in the App Group container (encrypted
 /// by iOS data protection), so the keyboard needs Full Access; without the container it keeps nothing.
 ///
 /// - **Two files.** Pinned clips stay in `clipboard-history.json`. Unpinned ones are in a folder left out of iPhone
@@ -169,9 +268,11 @@ struct ClipItem: Codable, Equatable, Identifiable, Sendable {
 ///   (0xdead10cc). Two changes in the same few milliseconds can still lose one of them.
 /// - **Locked phone.** A file that is there but can't be read is never written over: nothing is kept then.
 ///
-/// It reads and writes files on the calling thread: go through `ClipFiles`.
+/// It reads and writes files on the calling thread: go through `ClipFiles`. Opening one reads nothing yet: a change, or
+/// the first look at `items`, does.
 final class ClipboardHistoryStore {
     static let unpinnedLifetime: TimeInterval = 3600
+    /// Of the unpinned clips. Pinned ones stay until the user removes them.
     static let maxItems = 30
     /// Longer copies aren't kept (a whole document isn't a clip).
     static let maxLength = 4000
@@ -180,9 +281,12 @@ final class ClipboardHistoryStore {
 
     private let pinnedURL: URL?
     private let recentURL: URL?
-    private(set) var items: [ClipItem] = []
-    /// False when a file is there but can't be read (the phone is locked).
-    private(set) var isReadable = true
+    private let openedAt: Date
+    private var hasRead = false
+    private var stored: [ClipItem] = []
+    private var couldRead = true
+    /// Clipboard is switched off: nothing is read or kept.
+    private var isOff = false
     /// What each file holds, so only a file that changes is written.
     private var pinnedOnDisk: [ClipItem] = []
     private var recentOnDisk: [ClipItem] = []
@@ -191,7 +295,18 @@ final class ClipboardHistoryStore {
     init(url: URL? = ClipboardHistoryStore.defaultURL, now: Date = Date()) {
         pinnedURL = url
         recentURL = url.map { AppGroupConfig.clipboardRecentFolder(for: $0).appendingPathComponent("recent.json") }
-        load(now: now)
+        openedAt = now
+    }
+
+    var items: [ClipItem] {
+        if !hasRead { load(now: openedAt) }
+        return stored
+    }
+
+    /// False when a file is there but can't be read (the phone is locked).
+    var isReadable: Bool {
+        if !hasRead { load(now: openedAt) }
+        return couldRead
     }
 
     static var defaultURL: URL? { AppGroupConfig.clipboardHistoryURL }
@@ -215,24 +330,31 @@ final class ClipboardHistoryStore {
 
     /// Re-reads the files (the other process may have changed them) and drops expired clips, also from the files.
     func load(now: Date = Date()) {
-        items = []
+        guard read() else { return }
+        prune(now: now)
+        save()
+    }
+
+    /// What is in the files now, expired clips included. False when nothing can be kept.
+    private func read() -> Bool {
+        hasRead = true
+        stored = []
         pinnedOnDisk = []
         recentOnDisk = []
-        isReadable = true
-        guard let pinnedURL, let recentURL else { return }
+        couldRead = true
+        guard !isOff, let pinnedURL, let recentURL else { return false }
         for (url, isPinnedFile) in [(pinnedURL, true), (recentURL, false)] {
             switch Self.read(url) {
             case .missing: break
-            case .unreadable: isReadable = false
+            case .unreadable: couldRead = false
             case .items(let read): if isPinnedFile { pinnedOnDisk = read } else { recentOnDisk = read }
             }
         }
-        guard isReadable else { return }
+        guard couldRead else { return false }
         // A clip in both files was being moved when its process ended: the pinned copy counts.
         var seen = Set<UUID>()
-        items = (pinnedOnDisk.filter(\.pinned) + recentOnDisk + pinnedOnDisk.filter { !$0.pinned }).filter { seen.insert($0.id).inserted }
-        prune(now: now)
-        save()
+        stored = (pinnedOnDisk.filter(\.pinned) + recentOnDisk + pinnedOnDisk.filter { !$0.pinned }).filter { seen.insert($0.id).inserted }
+        return true
     }
 
     /// Pinned first, then newest first.
@@ -253,49 +375,60 @@ final class ClipboardHistoryStore {
         // keys' Incognito switch: keep nothing the user didn't save on purpose.
         guard pinned || isDeliberate || !isIncognito else { return false }
         return change(now: now) {
-            if let index = items.firstIndex(where: { $0.text == text }) {
-                items[index].date = now
-                if pinned { items[index].pinned = true }
+            if let index = stored.firstIndex(where: { $0.text == text }) {
+                stored[index].date = now
+                if pinned { stored[index].pinned = true }
             } else {
-                items.append(ClipItem(text: text, date: now, pinned: pinned))
+                stored.append(ClipItem(text: text, date: now, pinned: pinned))
+            }
+        } && stored.contains { $0.text == text }
+    }
+
+    /// `clip` as the panel shows it. A pin holds also when the clip expired, or went from the files, since then.
+    @discardableResult
+    func setPinned(_ clip: ClipItem, _ pinned: Bool, now: Date = Date()) -> Bool {
+        change(now: now) {
+            if let index = stored.firstIndex(where: { $0.id == clip.id }) ?? stored.firstIndex(where: { $0.text == clip.text }) {
+                stored[index].pinned = pinned
+                // Unpinning starts the hour again, so an item doesn't vanish the moment it is unpinned.
+                if !pinned { stored[index].date = now }
+            } else if pinned {
+                var clip = clip
+                clip.pinned = true
+                stored.append(clip)
             }
         }
     }
 
     @discardableResult
-    func setPinned(_ id: UUID, _ pinned: Bool, now: Date = Date()) -> Bool {
-        change(now: now) {
-            guard let index = items.firstIndex(where: { $0.id == id }) else { return }
-            items[index].pinned = pinned
-            // Unpinning starts the hour again, so an item doesn't vanish the moment it is unpinned.
-            if !pinned { items[index].date = now }
-        }
-    }
-
-    @discardableResult
-    func remove(_ id: UUID, now: Date = Date()) -> Bool {
-        change(now: now) { items.removeAll { $0.id == id } }
+    func remove(_ id: UUID, onlyIfUnpinned: Bool = false, now: Date = Date()) -> Bool {
+        change(now: now) { stored.removeAll { $0.id == id && !(onlyIfUnpinned && $0.pinned) } }
     }
 
     @discardableResult
     func removeUnpinned(now: Date = Date()) -> Bool {
-        change(now: now) { items.removeAll { !$0.pinned } }
+        change(now: now) { stored.removeAll { !$0.pinned } }
     }
 
     /// Deletes both files, readable or not.
     func removeAll() {
-        items = []
+        hasRead = true
+        stored = []
         pinnedOnDisk = []
         recentOnDisk = []
         if let pinnedURL { AppGroupConfig.deleteClips(at: pinnedURL) }
     }
 
-    func item(_ id: UUID) -> ClipItem? { items.first { $0.id == id } }
+    /// Clipboard is switched off: deletes what is left and keeps nothing from now on.
+    func turnOff() {
+        removeAll()
+        isOff = true
+    }
 
-    /// One change, made to what is on disk now. False when it couldn't be kept.
+    /// One change, made to what is on disk now. False when it couldn't be kept. Expired clips go after the edit, so that
+    /// one the panel still shows can be pinned.
     private func change(now: Date, _ edit: () -> Void) -> Bool {
-        load(now: now)
-        guard isReadable, pinnedURL != nil else { return false }
+        guard read() else { return false }
         edit()
         prune(now: now)
         return save()
@@ -303,20 +436,18 @@ final class ClipboardHistoryStore {
 
     /// Drops unpinned items older than an hour, and the oldest unpinned ones beyond `maxItems`.
     private func prune(now: Date) {
-        items.removeAll { !$0.pinned && now.timeIntervalSince($0.date) > Self.unpinnedLifetime }
-        let overflow = items.count - Self.maxItems
-        if overflow > 0 {
-            let unpinned = items.filter { !$0.pinned }.sorted { $0.date > $1.date }
-            let drop = Set(unpinned.suffix(overflow).map(\.id))
-            items.removeAll { drop.contains($0.id) }
-        }
+        stored.removeAll { !$0.pinned && now.timeIntervalSince($0.date) > Self.unpinnedLifetime }
+        let unpinned = stored.filter { !$0.pinned }
+        guard unpinned.count > Self.maxItems else { return }
+        let drop = Set(unpinned.sorted { $0.date > $1.date }.dropFirst(Self.maxItems).map(\.id))
+        stored.removeAll { drop.contains($0.id) }
     }
 
     /// Writes the files that changed. A clip that moves is in both for a moment, never in neither.
     @discardableResult
     private func save() -> Bool {
         guard let pinnedURL, let recentURL else { return false }
-        let pinned = items.filter(\.pinned), recent = items.filter { !$0.pinned }
+        let pinned = stored.filter(\.pinned), recent = stored.filter { !$0.pinned }
         func savePinned() -> Bool {
             guard pinned != pinnedOnDisk else { return true }
             guard Self.write(pinned, to: pinnedURL) else { return false }
@@ -359,22 +490,24 @@ final class ClipboardHistoryStore {
 // MARK: - Off the main thread
 
 /// The clip files' one background queue: changes happen in the order they were asked for, and the main thread never waits
-/// for the disk. No clip stays in memory between two of them.
+/// for the disk. No clip stays in memory between two of them. While Clipboard is off it only deletes.
 final class ClipFiles: @unchecked Sendable {
     static let shared = ClipFiles { ClipboardHistoryStore() }
 
     private let queue = DispatchQueue(label: "com.sanskarthapa.aere.clips", qos: .userInitiated)
+    private let isOn: () -> Bool
     private let open: () -> ClipboardHistoryStore
 
-    init(_ open: @escaping () -> ClipboardHistoryStore) {
+    init(isOn: @escaping () -> Bool = { AppGroupConfig.clipboardHistoryEnabled }, _ open: @escaping () -> ClipboardHistoryStore) {
+        self.isOn = isOn
         self.open = open
     }
 
-    /// Runs `work` on a store that has just read the files, then hands its result to the main thread.
+    /// Runs `work` on a store, then hands its result to the main thread.
     func run<Result>(_ work: @escaping (ClipboardHistoryStore) -> Result,
                      then: (@MainActor (Result) -> Void)? = nil) {
-        queue.async { [open] in
-            let result = autoreleasepool { work(open()) }
+        queue.async { [self] in
+            let result = perform(work)
             guard let then else { return }
             DispatchQueue.main.async { MainActor.assumeIsolated { then(result) } }
         }
@@ -382,13 +515,28 @@ final class ClipFiles: @unchecked Sendable {
 
     func run<Result>(_ work: @escaping (ClipboardHistoryStore) -> Result) async -> Result {
         await withCheckedContinuation { continuation in
-            queue.async { [open] in continuation.resume(returning: autoreleasepool { work(open()) }) }
+            queue.async { [self] in continuation.resume(returning: perform(work)) }
         }
     }
 
-    /// Deletes clips older than an hour: when the keyboard opens and when the app does.
+    /// Clipboard may have been switched off since `work` was asked for, or during it, also by the other process: whoever
+    /// wrote last deletes.
+    private func perform<Result>(_ work: (ClipboardHistoryStore) -> Result) -> Result {
+        autoreleasepool {
+            let store = open()
+            if !isOn() { store.turnOff() }
+            defer { if !isOn() { store.turnOff() } }
+            return work(store)
+        }
+    }
+
+    /// Deletes clips older than an hour, or whatever is left while Clipboard is off: when the keyboard opens and when the
+    /// app does.
     func deleteExpired() {
-        guard AppGroupConfig.clipboardHistoryEnabled else { return }
-        run { _ in } // opening the store does it
+        run { $0.load() }
+    }
+
+    func removeAll() {
+        run { $0.removeAll() }
     }
 }

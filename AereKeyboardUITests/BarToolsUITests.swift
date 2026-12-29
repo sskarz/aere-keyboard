@@ -213,8 +213,20 @@ final class BarToolsUITests: XCTestCase {
         let toggle = app.switches["toggle.clipboardCapture"].firstMatch
         for _ in 0..<8 where !toggle.isHittable { app.swipeUp() }
         guard toggle.waitForExistence(timeout: 3) else { return false }
-        if (toggle.value as? String == "1") != on { toggle.tap() }
-        return (toggle.value as? String == "1") == on
+        // A toggle reads "1" / "0" (or "On" / "Off").
+        func isOn() -> Bool { ["1", "On"].contains((toggle.value as? String) ?? "") }
+        guard isOn() != on else { return true }
+        toggle.tap()
+        guard on else { return !isOn() }
+        // It asks first: Cancel leaves it off.
+        let question = app.alerts["Save What You Copy?"]
+        guard question.waitForExistence(timeout: 3) else { return false }
+        question.buttons["Cancel"].tap()
+        XCTAssertFalse(isOn(), "Cancel leaves it off")
+        toggle.tap()
+        guard question.waitForExistence(timeout: 3) else { return false }
+        question.buttons["Turn On"].tap()
+        return isOn()
     }
 
     /// Settings › Apps › Aere › Paste from Other Apps › Allow, for the paste chips on a simulator. Opt-in

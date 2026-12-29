@@ -78,29 +78,39 @@ is empty; add a photo with text first (`xcrun simctl addmedia <udid> <png>`). It
   `UIPasteboard.detectPatterns`, which doesn't read it and shows no paste banner. It reads the text only when a chip
   is tapped (or for Save What You Copy, below). iOS may then ask "Allow Paste".
 - **Clipboard panel** (••• › Clipboard): text copied with Aere's own Copy or Cut, what the two features below saved, and
-  clips the user pinned. Unpinned clips last an hour. Nothing from password, code and card fields. Turning it off in
-  Smart Suggestions deletes it all.
-- **Save What You Copy** (added 2026-12-29, a user's request; off by default): while the keyboard is up it reads each new
-  copy and keeps its text. `ClipboardCapture.decide` has the rules in order:
+  clips the user pinned. Unpinned clips last an hour. Aere's own Copy and Cut keep nothing in password, code and card
+  fields. Turning it off in Smart Suggestions deletes it all.
+- **Save What You Copy** (added 2026-12-29, a user's request; off by default, and asks before it turns on): while the
+  keyboard is up it reads each new copy and keeps its text. `ClipboardCapture.decide` has the rules in order:
   - One look at `changeCount` serves the chip and the capture (every 2 s, `textDidChange`, a cursor move), and works with
     the chip off. Nothing is read in the keyboard's first 0.5 s, while dictating, or with under 20 MB of memory left.
   - Each copy is handled once, also across keyboard processes (`clipboardCaptureHandledChange`), and is marked before
     the read: a deleted clip doesn't come back, and a copy that ends the keyboard isn't tried again at every opening.
-  - Password, code and card fields and Incognito: not read, and never saved later from another field. A field iOS hasn't
-    described (`isBlank`): not read, decided again at the next look; pasted there through Aere, it is never saved.
-  - After the read everything is checked again. The keyboard having gone away is fine; the text field isn't touched.
-  - `ClipboardSafety.looksSecret` drops one-time codes, card numbers (Luhn), generated passwords and keys, and recovery
-    phrases. It can't know a password that looks like a word. Texts must say so.
+    `changeCount` starts again when the iPhone restarts: at a lower count, the copy there now is let go, unread.
+  - Password, code and card fields and Incognito: not read, and never saved later from another field. A copy saved in the
+    field before (a sign-in page's email field) is taken out again unless it is pinned. A field iOS hasn't described
+    (`isBlank`): not read, decided again at the next look; pasted there through Aere, it is never saved.
+  - **Most password fields show Apple's keyboard, so Aere never sees them.** A password still on the clipboard at the next
+    opening is read, and kept if it doesn't look like one. Never write that passwords are never saved.
+  - After the read everything is checked again, the settings too. The keyboard having gone away is fine; the text field
+    isn't touched. A read iOS doesn't answer holds up others for 60 s or until the keyboard next appears.
+  - `ClipboardSafety.looksSecret` drops codes, card and social security numbers, generated passwords and keys, "password:
+    …", backup codes and recovery phrases, also inside a longer text. In doubt it drops. It can't know a password that
+    looks like a word.
   - The text is read as a file (`SystemClipboardReader`), so at most 16 KB of it is ever loaded. What iOS itself holds in
-    this process while it hands over a big copy isn't documented: measure it.
+    this process while it hands over a big copy isn't documented: `testMemoryOfReadingBigCopies` measures it. iOS's file
+    stays if the keyboard ends during the read; the next opening deletes it (`deleteLeftovers`).
+  - Not known yet, needs an iPhone: whether `changeCount` or `detectPatterns` on the main thread waits while iOS asks
+    "Allow Paste" for the read (then the looks must pause meanwhile), what a refusal looks like, whether a copied link
+    offers plain text, and what a tap on the Paste chip does during a read.
 - **Save Clipboard to Aere** (`Aere/SaveClipboardIntent.swift`, `ClipboardSaver.swift`): an App Intent for the Action
   Button, Back Tap, Siri and Shortcuts. With text from Get Clipboard it runs in the background; without, Aere comes to
   the front, since only an app in front may read the clipboard. A deliberate save: also in Incognito, whatever it looks
   like.
-- **The clips' files:** pinned clips in `clipboard-history.json`; unpinned ones in `clipboard-history-recent/`, left out of
-  backups. The app and the keyboard both write them, so every change re-reads them first, on one background queue
-  (`ClipFiles`), without a file lock (0xdead10cc). A file that can't be read (locked phone) is never written over.
-  Expired clips go when the keyboard or the app opens.
+- **The clips' files:** pinned clips in `clipboard-history.json`; unpinned ones (30 at most) in
+  `clipboard-history-recent/`, left out of backups. The app and the keyboard both write them, so every change re-reads
+  them first, on one background queue (`ClipFiles`), without a file lock (0xdead10cc). A file that can't be read (locked
+  phone) is never written over. Expired clips go when the keyboard or the app opens, all clips when Clipboard is off.
 - **What iOS shows of a secret copy** (Xcode 27.3 SDK, and the strings of `pasted` in the 27.3 simulator runtime): iOS
   27.3 added `UIPasteboard.OptionsKey.concealed`, a write-only option. `UIPasteboard.h` has no property to read it, and
   `pasted` checks `com.apple.Pasteboard.read-concealment`, Apple's own entitlement, before it tells. So a keyboard can't

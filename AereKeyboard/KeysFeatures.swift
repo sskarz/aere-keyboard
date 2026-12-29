@@ -906,11 +906,13 @@ final class KeysController: KeysGridActions {
             guard panelState.canCopy else { return }
             viewModel.feedback.playKeyTap()
             viewModel.copyToPasteboardHandler?(model.selectedText)
+            viewModel.barNoteOwnCopy(model.selectedText)
             showNotice("Copied", action: nil, lifetime: 1.5)
         case .cut:
             guard panelState.canCopy else { return }
             viewModel.feedback.playKeyTap()
             viewModel.copyToPasteboardHandler?(model.selectedText)
+            viewModel.barNoteOwnCopy(model.selectedText)
             deleteSelection(&model)
             editing = model
             viewModel.keysResyncAfterEdit()

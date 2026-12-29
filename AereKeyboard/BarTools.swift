@@ -58,7 +58,7 @@ final class BarToolsState: ObservableObject {
         didSet {
             guard oldValue != panel else { return }
             if oldValue == .writingTools { cancelWritingTool() }
-            if oldValue == .clipboard { clips = []; clipsAreLoaded = false } // not kept in memory behind the keys
+            if oldValue == .clipboard { clips = []; clipsLoad = .waiting } // not kept in memory behind the keys
             onPanelChange?(panel)
         }
     }
@@ -77,8 +77,14 @@ final class BarToolsState: ObservableObject {
     var clipFiles = ClipFiles.shared
     /// What the open panel shows (empty while it is closed).
     @Published private(set) var clips: [ClipItem] = []
-    /// False until the files have been read for the open panel.
-    @Published private(set) var clipsAreLoaded = false
+    enum ClipsLoad {
+        /// The files haven't been read yet for the open panel.
+        case waiting
+        case loaded
+        /// They can't be read: the iPhone is locked.
+        case locked
+    }
+    @Published private(set) var clipsLoad = ClipsLoad.waiting
     @Published var clipPage = 0
     /// What the user last pasted through Aere, this session only (in memory), so the panel can offer to pin it.
     @Published var recentPaste: String?
@@ -87,15 +93,18 @@ final class BarToolsState: ObservableObject {
     /// The last copy Aere itself made (Copy / Cut), so the fresh-copy chip can show its start.
     var ownCopy: (changeCount: Int, text: String)?
 
-    /// Makes a change to the clips (or none) and shows the result in the panel, if it is still open.
-    func updateClips(_ change: @escaping (ClipboardHistoryStore) -> Void = { _ in }) {
+    /// Makes a change to the clips (or none) and shows the result in the panel, if it is still open. `then` learns whether
+    /// the change was kept.
+    func updateClips(_ change: @escaping (ClipboardHistoryStore) -> Bool = { _ in true }, then: ((Bool) -> Void)? = nil) {
         clipFiles.run({ store in
-            change(store)
-            return store.sortedItems
-        }, then: { [weak self] items in
-            guard let self, self.panel == .clipboard else { return }
+            let isKept = change(store)
+            return (isKept, store.isReadable, store.sortedItems)
+        }, then: { [weak self] isKept, isReadable, items in
+            guard let self else { return }
+            then?(isKept)
+            guard self.panel == .clipboard else { return }
             self.clips = items
-            self.clipsAreLoaded = true
+            self.clipsLoad = isReadable ? .loaded : .locked
             self.clipPage = min(self.clipPage, max(0, self.pageCount(items.count, perPage: Self.clipsPerPage) - 1))
         })
     }
@@ -284,14 +293,18 @@ extension KeyboardViewModel {
 
     func setClipPinned(_ id: UUID, _ pinned: Bool) {
         feedback.playModifierTap()
-        barTools.updateClips { $0.setPinned(id, pinned) }
+        guard let clip = barTools.clips.first(where: { $0.id == id }) else { return }
+        barTools.updateClips { $0.setPinned(clip, pinned) }
     }
 
     func pinRecentPaste() {
         guard let text = barTools.recentPaste, hasFullAccess, AppGroupConfig.clipboardHistoryEnabled else { return }
         feedback.playModifierTap()
-        barTools.recentPaste = nil
-        barTools.updateClips { $0.record(text, pinned: true) }
+        // It stays the "just pasted" row until it really is a pinned clip.
+        barTools.updateClips({ $0.record(text, pinned: true) }, then: { [weak self] isKept in
+            guard let tools = self?.barTools, isKept, tools.recentPaste == text else { return }
+            tools.recentPaste = nil
+        })
     }
 
     func deleteClip(_ id: UUID) {
@@ -812,8 +825,10 @@ struct BarPanelView: View {
             message("Turn on Allow Full Access for Aere in Settings to use the clipboard.")
         } else {
             let rows = clipRows
-            if rows.isEmpty, !tools.clipsAreLoaded {
+            if rows.isEmpty, tools.clipsLoad == .waiting {
                 Spacer(minLength: 0) // a moment, while the files are read
+            } else if rows.isEmpty, tools.clipsLoad == .locked {
+                message("Unlock your iPhone to see your clips.")
             } else if rows.isEmpty {
                 message(AppGroupConfig.clipboardCaptureEnabled
                         ? "What you copy shows here for an hour. Pin a clip to keep it."

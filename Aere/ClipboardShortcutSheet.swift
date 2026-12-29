@@ -24,7 +24,7 @@ struct ClipboardShortcutSheet: View {
     var body: some View {
         NavigationStack {
             StyledPage(title: "Save Clipboard") {
-                StyledSection(footer: "Get Clipboard doesn't pass on that an app marked a copy as secret, so Aere saves it.") {
+                StyledSection(footer: "This saves whatever you copied, even a password. If an app marked the copy as secret, Aere skips it, but Get Clipboard doesn't pass that mark on.") {
                     ForEach(steps) { step in
                         HStack(alignment: .top, spacing: 12) {
                             IconTile(systemName: step.symbol)

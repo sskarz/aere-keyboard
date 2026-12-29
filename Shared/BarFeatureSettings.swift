@@ -6,7 +6,7 @@ extension AppGroupConfig {
     private static let clipboardHistoryKey = "bar.clipboardHistory"
     private static let clipboardCaptureKey = "bar.clipboardCapture"
     private static let clipboardCaptureHandledKey = "bar.clipboardCapture.handledChange"
-    private static let clipboardCaptureRefusedKey = "bar.clipboardCapture.refused"
+    private static let clipboardCaptureLastClipKey = "bar.clipboardCapture.lastClip"
     private static let proofreadKey = "bar.proofread"
     private static let scanTextKey = "bar.scanText"
 
@@ -18,7 +18,7 @@ extension AppGroupConfig {
             defaults.set(newValue, forKey: clipboardHistoryKey)
             if !newValue {
                 clipboardCaptureEnabled = false
-                clearClipboardHistory()
+                ClipFiles.shared.removeAll()
             }
         }
     }
@@ -27,10 +27,7 @@ extension AppGroupConfig {
     /// (`ClipboardCapture`). Off unless the user turns it on, and only while the clipboard panel is on.
     static var clipboardCaptureEnabled: Bool {
         get { defaults.bool(forKey: clipboardCaptureKey) && clipboardHistoryEnabled }
-        set {
-            defaults.set(newValue, forKey: clipboardCaptureKey)
-            if !newValue { defaults.removeObject(forKey: clipboardCaptureRefusedKey) }
-        }
+        set { defaults.set(newValue, forKey: clipboardCaptureKey) }
     }
 
     /// `UIPasteboard.changeCount` of the last copy that was saved, or passed over for good (nil: none yet). Each copy is
@@ -40,10 +37,15 @@ extension AppGroupConfig {
         set { defaults.set(newValue, forKey: clipboardCaptureHandledKey) }
     }
 
-    /// iOS didn't let the keyboard read the last copy ("Don't Allow Paste"). The next read that works clears it.
-    static var clipboardCaptureWasRefused: Bool {
-        get { defaults.bool(forKey: clipboardCaptureRefusedKey) }
-        set { defaults.set(newValue, forKey: clipboardCaptureRefusedKey) }
+    /// The last copy Save What You Copy kept: which one it was, and its clip. Seen again in a password field or in
+    /// Incognito, that clip goes (`ClipboardCapture`).
+    static var clipboardCaptureLastClip: (change: Int, id: UUID)? {
+        get {
+            guard let parts = defaults.string(forKey: clipboardCaptureLastClipKey)?.split(separator: " "), parts.count == 2,
+                  let change = Int(parts[0]), let id = UUID(uuidString: String(parts[1])) else { return nil }
+            return (change, id)
+        }
+        set { defaults.set(newValue.map { "\($0.change) \($0.id.uuidString)" }, forKey: clipboardCaptureLastClipKey) }
     }
 
     /// "✨ Fix" after a sentence that looks wrong, and ••• › Writing Tools (Apple Intelligence, on this iPhone).
@@ -68,12 +70,6 @@ extension AppGroupConfig {
     static func clipboardRecentFolder(for url: URL) -> URL {
         let name = url.deletingPathExtension().lastPathComponent + "-recent"
         return url.deletingLastPathComponent().appendingPathComponent(name, isDirectory: true)
-    }
-
-    /// Deletes everything in the clipboard panel (turning the panel off).
-    static func clearClipboardHistory() {
-        guard let url = clipboardHistoryURL else { return }
-        deleteClips(at: url)
     }
 
     static func deleteClips(at url: URL) {

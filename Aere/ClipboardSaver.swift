@@ -25,7 +25,8 @@ struct ClipboardSaver {
     var isHistoryOn: () -> Bool = { AppGroupConfig.clipboardHistoryEnabled }
     /// The clipboard's own marks, seen without reading it.
     var hasText: () -> Bool = { UIPasteboard.general.hasStrings }
-    var types: () -> [String] = { UIPasteboard.general.types }
+    var types: () -> [String] = { UIPasteboard.general.typesOfAllItems }
+    var changeCount: () -> Int = { UIPasteboard.general.changeCount }
 
     func checkHistoryIsOn() throws {
         guard isHistoryOn() else { throw Failure.historyOff }
@@ -44,6 +45,7 @@ struct ClipboardSaver {
         try checkHistoryIsOn()
         guard hasText() else { throw Failure.noText }
         guard !ClipboardSafety.isConcealed(types: types()) else { throw Failure.concealed }
+        let change = changeCount()
         let read = await withCheckedContinuation { continuation in
             reader.readText(maxBytes: ClipboardHistoryStore.maxBytes) { continuation.resume(returning: $0) }
         }
@@ -53,8 +55,8 @@ struct ClipboardSaver {
         case .tooLong: throw Failure.tooLong
         case .text(let text):
             try await save(text: text, pinned: pinned)
-            // The keyboard doesn't read (and ask for) the same copy again.
-            AppGroupConfig.clipboardCaptureHandledChange = read.changeCount
+            // The keyboard doesn't read (and ask for) the same copy again. A copy made during the read is another one.
+            if read.changeCount == change { AppGroupConfig.clipboardCaptureHandledChange = change }
         }
     }
 }

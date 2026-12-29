@@ -57,6 +57,7 @@ struct AereApp: App {
                     // missing (after a force quit, say) and lands pieces that finished while we were away.
                     ParakeetModelDownload.shared.startIfWanted()
                     ClipFiles.shared.deleteExpired() // clips older than an hour, also when the keyboard isn't used
+                    SystemClipboardReader.deleteLeftovers()
                 }
         }
     }
