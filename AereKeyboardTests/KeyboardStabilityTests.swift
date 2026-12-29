@@ -582,6 +582,21 @@ final class KeyboardStabilityTests: XCTestCase {
         XCTAssertEqual(NeuralPredictor.shared.loadState, .notLoaded)
     }
 
+    // MARK: Second language
+
+    /// What the first bilingual keystroke reads on the main thread, and what it keeps.
+    func testCostOfASecondLanguagesLists() throws {
+        for language in [KeyboardLanguage.french, .german] {
+            let name = try XCTUnwrap(CrossLanguageHomographs.pairName(.english, language))
+            let url = try XCTUnwrap(Bundle(for: TypingLanguageResources.self).url(forResource: name + ".homographs", withExtension: "tsv"))
+            var tables: [CrossLanguageHomographs] = []
+            let before = ProcessMemory.now().footprint, start = CACurrentMediaTime()
+            for _ in 0..<10 { tables.append(CrossLanguageHomographs(tables: [name: CrossLanguageHomographs.parse(try String(contentsOf: url, encoding: .utf8))])) }
+            print(String(format: "PERF %@ homographs: %.1f ms, %.2f MB each", name, (CACurrentMediaTime() - start) * 100,
+                         ProcessMemory.mb(ProcessMemory.now().footprint - before) / 10))
+            XCTAssertFalse(tables.contains { $0.isEmpty })
+        }
+    }
 }
 
 @MainActor
