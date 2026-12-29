@@ -362,6 +362,19 @@ final class KeyboardStabilityTests: XCTestCase {
         for _ in 0..<200 where parakeet.isLoading { try await Task.sleep(nanoseconds: 10_000_000) }
     }
 
+    // MARK: Photos
+
+    func testAPhotoIsShrunkToTheMemoryThereIs() {
+        XCTAssertEqual(PhotoTextScanner.pixelSize(available: 0), 2400, "no limit")
+        XCTAssertEqual(PhotoTextScanner.pixelSize(available: 120 * mb), 2400)
+        XCTAssertEqual(PhotoTextScanner.pixelSize(available: 2 * mb), 1000)
+        for free in [20, 30, 60] {
+            let side = PhotoTextScanner.pixelSize(available: free * mb)
+            XCTAssertTrue((1000..<2400).contains(side), "\(free) MB: \(side)")
+            XCTAssertLessThanOrEqual(Int(side * side) * 4, free * mb / 4, "\(free) MB")
+        }
+    }
+
     // MARK: After the host has gone
 
     /// The next-word model's answer comes back later, maybe when the app is gone: it must not read the field again.

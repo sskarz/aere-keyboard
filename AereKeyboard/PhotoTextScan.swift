@@ -43,8 +43,16 @@ enum PhotoTextScanError: Error, Equatable {
 final class PhotoTextScanner: NSObject, PHPickerViewControllerDelegate {
     /// The picker needs a taller keyboard (report 02: it presented at 402×420 inside a keyboard).
     nonisolated static let pickerHeight: CGFloat = 430
-    /// Long side the photo is shrunk to before analysis (screenshots stay sharp; ~12 MB of pixels at most).
+    /// Long side the photo is shrunk to before analysis: screenshots stay sharp. A square photo that size is 22 MB of pixels.
     nonisolated static let maxPixelSize: CGFloat = 2400
+    /// Printed text is still read at this size (4 MB at most).
+    nonisolated static let minPixelSize: CGFloat = 1000
+
+    /// The long side for the memory there is: the pixels of a square photo take a quarter of it at most. `available` 0: no limit.
+    nonisolated static func pixelSize(available: Int) -> CGFloat {
+        guard available > 0 else { return maxPixelSize }
+        return min(maxPixelSize, max(minPixelSize, (CGFloat(available) / 4 / 4).squareRoot().rounded(.down)))
+    }
 
     /// Called when the picker is about to show (true) and after it went away (false), to raise / restore the height.
     var onPickerVisible: ((Bool) -> Void)?
@@ -99,7 +107,7 @@ final class PhotoTextScanner: NSObject, PHPickerViewControllerDelegate {
         let type = provider.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: .image) == true } ?? UTType.image.identifier
         provider.loadFileRepresentation(forTypeIdentifier: type) { [weak self] url, _ in
             // The file is deleted when this returns: shrink it now (off the main thread).
-            let image = url.flatMap { Self.downsampledImage(at: $0, maxPixelSize: Self.maxPixelSize) }
+            let image = url.flatMap { Self.downsampledImage(at: $0, maxPixelSize: Self.pixelSize(available: ProcessMemory.now().available)) }
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 guard let image else {
