@@ -330,6 +330,7 @@ final class KeyboardLookTests: XCTestCase {
                     check(color, chipFace, "\(words) on a chip")
                     check(color, note, "\(words) on the error note")
                 }
+                check(UIColor(InkBarColors.revert(dark: dark, look: look)), platter, "undo autocorrect")
                 let emoji = EmojiKeyboardView.Palette.secondaryText.resolvedColor(with: seenWith)
                 check(emoji, platter, "emoji panel")
                 for fill in [EmojiKeyboardView.Palette.fieldFill, EmojiKeyboardView.Palette.pillFill] {
@@ -346,6 +347,7 @@ final class KeyboardLookTests: XCTestCase {
             for dark in [false, true] {
                 let colors = InkBarColors(dark: dark, look: look)
                 XCTAssertNil(colors.danger)
+                XCTAssertEqual(InkBarColors.revert(dark: dark, look: look), dark ? Color(red: 0.42, green: 0.72, blue: 1.0) : .blue)
                 XCTAssertEqual(UIColor(colors.secondary).cgColor.alpha, dark ? 0.62 : 0.5, accuracy: 0.001)
                 let emoji = EmojiKeyboardView.Palette.secondaryText.resolvedColor(with: traits(look, dark: dark))
                 XCTAssertEqual(emoji.cgColor.alpha, dark ? 0.55 : 0.45, accuracy: 0.001)

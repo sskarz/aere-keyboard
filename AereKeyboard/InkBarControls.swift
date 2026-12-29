@@ -38,6 +38,13 @@ struct InkBarColors {
     /// How much of the label colour the smooth looks' quiet text has: 4.5:1 on the platter and every face.
     static let smoothSecondaryAlpha: (light: CGFloat, dark: CGFloat) = (0.62, 0.72)
 
+    /// The blue of the suggestion that undoes an autocorrection, on the bare platter. On a light one the smooth looks' is
+    /// darker (5.2:1); the hand-drawn looks keep the system blue.
+    static func revert(dark: Bool, look: KeyboardLook) -> Color {
+        if dark { return Color(red: 0.42, green: 0.72, blue: 1.0) }
+        return look.isDrawn ? .blue : Color(uiColor: KeyColorSet.color(0x0A58C0))
+    }
+
     init(dark: Bool, look: KeyboardLook = .iPhone) {
         ink = dark ? .white : .black
         if look.isDrawn {

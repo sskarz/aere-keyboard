@@ -52,7 +52,7 @@ struct KeyboardView: View {
     }
 
     private var revertAccent: Color {
-        isDark ? Color(red: 0.42, green: 0.72, blue: 1.0) : Color.blue
+        InkBarColors.revert(dark: isDark, look: look)
     }
 
     /// Hairline between the three slots (native: ~1pt, ~25pt tall, faint).
