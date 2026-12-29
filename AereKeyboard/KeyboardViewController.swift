@@ -438,7 +438,7 @@ final class KeyboardViewController: UIInputViewController {
     private static let captureDelay: TimeInterval = 0.5
 
     /// What this section asks iOS. Tests put their own in.
-    struct ClipboardSource {
+    @MainActor struct ClipboardSource {
         /// nil: what iOS says.
         var hasFullAccess: Bool?
         var capture = ClipboardCapture.shared

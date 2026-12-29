@@ -40,8 +40,12 @@ struct SystemClipboardReader: ClipboardReading {
     /// Tests read a pasteboard of their own.
     var pasteboard: () -> UIPasteboard = { .general }
 
+    /// In the first milliseconds after a copy its change count is new, but its text can't be loaded yet, and the same item
+    /// provider keeps failing (measured, iOS 27.3 simulator). Waiting once is better than reading twice: iOS may ask at each.
+    private static let settleTime: TimeInterval = 0.3
+
     func readText(maxBytes: Int, completion: @escaping (ClipboardRead) -> Void) {
-        Self.queue.async { [pasteboard] in
+        Self.queue.asyncAfter(deadline: .now() + Self.settleTime) { [pasteboard] in
             let board = pasteboard()
             guard let (provider, type) = Self.firstText(in: board.itemProviders) else {
                 completion(ClipboardRead(outcome: .noText, changeCount: board.changeCount))
@@ -57,13 +61,15 @@ struct SystemClipboardReader: ClipboardReading {
         }
     }
 
-    /// The start of the folder name iOS gives its temporary copy, in this process's own temporary folder. It isn't
-    /// documented; `testWhereIOSPutsItsTemporaryCopy` checks it. Under another name nothing is found, so nothing is deleted.
+    /// The start of the folder name iOS gives its temporary copy, in `TemporaryItems` in this process's own temporary
+    /// folder. It isn't documented; `testWhereIOSPutsItsTemporaryCopy` checks it. Under another name nothing is found, so
+    /// nothing is deleted.
     static let temporaryCopyPrefix = ".com.apple.Foundation.NSItemProvider"
+    static var temporaryCopyFolder: URL { FileManager.default.temporaryDirectory.appendingPathComponent("TemporaryItems") }
 
     /// iOS deletes its temporary copy once it is read. When it ended this process during the read, the copy is still
     /// there: deletes those, once they are too old to be in use.
-    static func deleteLeftovers(in folder: URL = FileManager.default.temporaryDirectory, olderThan age: TimeInterval = 300) {
+    static func deleteLeftovers(in folder: URL = temporaryCopyFolder, olderThan age: TimeInterval = 300) {
         queue.async {
             let files = FileManager.default
             let found = (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []

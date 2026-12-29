@@ -859,6 +859,7 @@ final class SystemClipboardReaderTests: XCTestCase {
         let board = UIPasteboard.withUniqueName()
         defer { UIPasteboard.remove(withName: board.name) }
         board.string = "temporary"
+        try await Task.sleep(nanoseconds: 300_000_000) // right after a copy it can't be loaded (`SystemClipboardReader.settleTime`)
         let provider = try XCTUnwrap(board.itemProviders.first)
         let path = await withCheckedContinuation { done in
             _ = provider.loadFileRepresentation(forTypeIdentifier: "public.utf8-plain-text") { url, _ in
@@ -866,9 +867,8 @@ final class SystemClipboardReaderTests: XCTestCase {
             }
         }
         let file = try XCTUnwrap(path)
-        let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path
-        XCTAssertTrue(file.hasPrefix(folder), "\(file) isn't in \(folder)")
-        XCTAssertTrue(file.contains("/" + SystemClipboardReader.temporaryCopyPrefix), file)
+        let start = SystemClipboardReader.temporaryCopyFolder.resolvingSymlinksInPath().path + "/" + SystemClipboardReader.temporaryCopyPrefix
+        XCTAssertTrue(file.hasPrefix(start), "\(file) doesn't start with \(start)")
     }
 
     func testOnlyOldTemporaryCopiesAreDeleted() async throws {
