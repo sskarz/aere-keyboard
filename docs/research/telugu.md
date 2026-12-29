@@ -1,0 +1,160 @@
+# Telugu in English letters
+
+Most people type Telugu with English letters ("em chestunnav", "nenu repu vastanu bro") and mix it with English. Aere
+types it as one more language, alone or beside English (bilingual typing). The text stays in English letters; nothing
+is turned into the Telugu script.
+
+**State (2026-12-29): written, not compiled or run yet.** Every number here comes from the Python build and from a
+Python simulation of the decision rules on the shipped models. The Swift numbers (replays, memory, the time Telugu
+takes to come in) belong in "To measure" below.
+
+## What the person sees
+
+- Languages page: "Telugu", with "In English letters"; Add Language lists "Telugu in English letters". With English and
+  Telugu, Two-Language Dictation is off and says "Not available in Telugu".
+- The keys are English's, the space bar says "English · Telugu". Nothing else is new.
+
+## The problem: no standard spelling
+
+"vastanu", "vasthanu" and "vasthaanu" are one word, and all are right. So:
+
+- **A sound key** (`TeluguSpelling.soundKey`, twin of `sound_key` in `tools/langdata_te.py`) maps the spellings of a word
+  to one key: doubled letters, th/t, dh/d, w/v, ee/i, oo/u, ayi/ai. `telugu-sound-keys.tsv` holds pairs both are tested on.
+- **One spelling is never corrected into another.** This also holds for a word one vowel away in sound ("bayaluderava",
+  "bayalderava"), with another vowel in its ending ("perigindo?", "perigindi") or a letter doubled ("theeskunnadu"). At
+  most the other spelling is offered.
+- **The bar shows one spelling of a word**: the person's own once they used it twice (`PersonalLanguage.spellings`), else
+  the model's likeliest, in the letters typed so far.
+- **Two exceptions.** A word whose letters no one uses for Telugu (over 3.2 nats a letter, four letters or more) is a
+  slip, not a spelling: "wathc" sounds like "watch" only by the key. And a missing space is put in: "nenurepu" becomes
+  "nenu repu".
+- **An ending written on its word stays there**: a known word with ki, ku, lo, ni, nu, tho, la or ga ("officeki") is
+  neither split nor cut back to "office".
+- "You" forms get their other endings in the same spelling: "chesthunav" offers "chesthunava" and "chesthunaru".
+
+## Words no list has
+
+A list never has every spelling. The other languages keep an unlisted word only when no correction is close; for Telugu
+that changes too many right words. A table of letter trigrams (`te_Latn.letters`, 20 KB, mapped) says how Telugu a
+word's letters are, and that sets the price of leaving it alone:
+
+    literal = 0.84 + 0.6 × 0.12 × nats(letters)      a correction must beat it by the usual 0.24
+
+English candidates are compared on the same scale after the sentence's language prior. "chesthunnav" is cheap to keep;
+"wathc" has letters Telugu doesn't use and is corrected.
+
+The rule was chosen on a simulation of the shipped lists in Python: one slip in a word of dev400 (1,208 slips), and
+correctly typed Telugu words that English's list lacks (2,924 of Dakshina, 479 of our dev sentences). **It counts only
+English's one-word guesses**, not Telugu's own and not two-word ones:
+
+| Rule | English fixes kept | Telugu changed by English, Dakshina | Telugu changed by English, our dev sentences |
+|---|---|---|---|
+| English alone | 100% | 19.5% | 40.3% |
+| word list only (as the other pairs) | 99.6% (1147/1152) | 6.2% | 2.9% |
+| **with the letter table (chosen)** | **98.8%** (1138/1152) | **1.3%** | **0.2%** |
+
+**What a person sees is higher, because Telugu's list guesses too.** Correct Telugu words changed, both languages on:
+
+| Measured with | Our dev sentences | Dakshina |
+|---|---|---|
+| the keyboard's code (`testSpellingsOfTheDevSentencesStay`), first run | 9 of 480 (1.9%) | not run |
+| the same after the doubled-letter, last-vowel and three-letter rules | 5 of 480 (1.0%) | not run |
+| simulation, both lists, two-word guesses included, with ayi/ai and the ending rule too | 2 of 479 (0.4%) | 137 of 2,924 (4.7%) |
+| the same simulation, English alone | 304 of 479 (63.5%) | 1,131 of 2,924 (38.7%) |
+
+The test allows 1%, a limit set before the first run. The simulation leaves out "favourite", which English changes to
+"favorite" by itself. Dakshina is Wikipedia text with many names.
+
+Telugu alone, one-word guesses, same simulation: 181 of 247 slips in our dev sentences are fixed, 11 become a wrong word,
+and 1 of 35 unlisted words is changed (Dakshina: 140 of 209, 7, and 40 of 1,428). Keeping right words was preferred.
+
+### What it costs plain English
+
+The keyboard's code, 80 sentences of dev400 typed three times with thumb noise (2,211 words): **4.8% of words end up wrong
+with Telugu on, 4.0% with English alone** (first run, before the later rules). Spanish, French, German and Portuguese
+cost more on the same English sentences (5.5 to 6.5% against 3.9%, 40 sentences).
+
+Which words, simulated: 17 of 1,151 dev400 fixes are lost, "are" (ade, re), "it's" (t's), "now" (nw), "end" (ens), "night"
+(nigth), "I'd" ('d), "say" (aay), "happy" (appy), "thanks" (thaks), "menu" (kenu), "umbrella" (umbella), "stamps" (stams),
+"chili" (dhili) and "trivia" (trivi). Of 7,621 fixes of slips in the 3,000 commonest words, at the start of a sentence,
+423 are lost (5.6%): mostly a letter left out, doubled or swapped in a short word, which then has Telugu-looking letters:
+"very" (veey), "must" (muts), "than" (thna), "its" (ist), "take" (tae), "need" (ned), "point" (pont). They stay as typed;
+in about a quarter of them a Telugu word is put instead. Of 28 slips in "the", "and",
+"you", "that", "with", "for", "have", "this", "not" and "but" none is lost.
+"nigth" is in Telugu's list by mistake: a slip in the source text.
+
+Missing spaces, simulated the same way: of 118 pairs of listed words typed without their space, 88 are split, 85 of them
+right. Of Dakshina's 1,409 unlisted words 38 would be split, some of them truly two words ("railwaystation"). Keeping
+words with an ending costs 1 of the 1,138 English fixes ("umbella").
+
+## Two languages in one sentence
+
+`TypingLanguageEngine` decides per word, as for the other pairs, with these differences when Telugu is one of the two:
+an unlisted word that looks Telugu counts as Telugu for the sentence's language; both languages' readings and the typed
+word are compared on one scale; no multi-word fix may touch a Telugu word; "e" and "o" are words, and a lone "i" is only
+capitalised in an English sentence. Telugu has no real-word correction, no accents, no homograph table and no iOS spell
+checker (its checker would call every word wrong).
+
+✨ Fix asks iOS's English checkers, so it is never offered for a sentence that is mostly Telugu, and in a mixed one
+Telugu words don't count. Words common in English are never taken for Telugu here ("meeting" is in both lists): on our
+dev sentences all 55 Telugu ones count as mostly Telugu, and 16 of dev400's 412 English ones as partly.
+
+## Loading and memory
+
+Telugu's files are read on a queue 0.35 s after the keyboard starts to appear (`viewWillAppear`, because `viewDidAppear`
+can be missing on the Duo) or at the first key, never on the main thread, and only when Telugu is typed now. **Until
+they are in, nothing is corrected** (a Telugu word can't be told from an English slip) and nothing is learned;
+predictions show, and swipes are read as English if it is on. They are let go when the keyboard hides. At a memory
+warning the caches go and the engine stays. The four older languages load as before.
+
+## Dictation
+
+Unchanged. Telugu in English letters is a way of typing that no speech model writes, so dictation reads
+`KeyboardLanguageSettings.dictation`, which leaves it out: English + Telugu dictates as English alone (v2, the iPhone's
+locale), English + Spanish + Telugu as English + Spanish.
+
+## The word model
+
+`te_Latn.kbdict`: 3,899,876 bytes, 42,000 words, 247k bigrams, 65k trigrams, 9k 4-grams, sha256
+`ac1145bea3fcaa69ea6a1adb85929b63f8845d5debf3e77e8e074248d1a95141`. `te_Latn.letters`: 19,699 bytes, sha256
+`50a85ae944d0441f0937d544d9fbb160fcbfd3294f64d6ac7e507700b6924335`. Rebuild both with
+`tools/fetch_language_data_intl.sh te`.
+
+No free corpus of real Telugu chats exists under a licence we accept. The model is made of:
+
+| Source | Lines used | Licence |
+|---|---|---|
+| Our own sentences (`tools/langdata/te.chat.txt`, 1,000 lines, each written in several spellings by rule) | 205,498 | our own |
+| Our own verb forms, generated from a table | 500,000 | our own |
+| IndicTalk Telugu (LingoIITGN), friends and family parts (the letter table: all five parts) | 93,819 | CC BY 4.0 |
+| MASSIVE 1.1 te-IN, train, put into English letters by our rules | 34,542 | CC BY 4.0 |
+| Tatoeba Telugu, the same | 3,180 | CC BY 2.0 FR |
+
+Pins (sha256): IndicTalk revision `b12b46f60b2ef4c146e8f59da0e258e98b192cf0`, `telugu.jsonl`
+`180d738e88c536e4f1f7d1ddf8de2a7f5b38f1cd47fca2414b3469352c65c4b0`; MASSIVE 1.1
+`4cba5faa11c71437928e17cb1b9b3d8b8e727e7ea363a3a9a8045e19c0491577`; Tatoeba Telugu export
+`7cfa1953b97586dd163421501a2a506b8cf620ccc0644d8ebc2608f5b689cd9f`.
+
+Not used in anything shipped: Dakshina (CC BY-SA 4.0; its romanized sentences only measure, outside the repository),
+Aksharantar, Telugu-LLM-Labs, tenglish_dataset and UD TECT (share-alike, non-commercial or unclear terms).
+
+685 words that are commoner as slips of English words were left out of the list.
+
+## Test sentences
+
+`telugu-dev.tsv` and `telugu-test.tsv`, 140 sentences each: Telugu, mixed, and English with a Telugu word, in several
+spelling styles. A language model wrote them without seeing the training sentences; no Telugu speaker has checked them.
+The build drops every training line that equals one or shares five words in a row with one. `telugu-test.tsv` is scored
+once, at the end. About 20 everyday training sentences were added after seeing the example sentences of the design
+mockup ("10 minutes lo vastanu", "nenu repu office ki…"), so those examples are not a measure of quality.
+
+On telugu-dev the shipped model misses 6.2% of the words, and the next word is among its first three guesses 9.4% of
+the time.
+
+## To measure
+
+- `TeluguTypingTests`, and the replays `testTeluguAloneReplay`, `testTeluguMixedReplay`, `testEnglishSentencesWithTeluguOn`.
+- `testTeluguMemoryProbe` (`TEST_RUNNER_MEMORY_PROBE=1`, alone): English, English + Telugu at rest, peak, after hiding.
+- The time until Telugu is in: `TypingLanguageEngine.lastLoad`, printed as `TELUGU-LOAD`.
+- English alone and the four other pairs against main (`scripts/perf-judge.sh --locked`).
+- Last: `testTeluguFinalSentences` (`TEST_RUNNER_TELUGU_FINAL=1`) and Dakshina's unused part.

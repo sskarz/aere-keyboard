@@ -21,6 +21,9 @@ enum KeyboardLanguage: String, Codable, CaseIterable, Sendable, Identifiable {
     case dutch = "nl"
     case polish = "pl"
     case swedish = "sv"
+    /// Telugu typed in English letters ("nenu repu vastanu"), as most people type it: never the Telugu script.
+    /// Typing only (`isDictated`).
+    case telugu = "te-Latn"
 
     var id: String { rawValue }
 
@@ -36,13 +39,19 @@ enum KeyboardLanguage: String, Codable, CaseIterable, Sendable, Identifiable {
         case .dutch: return "nl-NL"
         case .polish: return "pl-PL"
         case .swedish: return "sv-SE"
+        case .telugu: return "te-Latn-IN"
         }
     }
 
     /// The language's own name for itself, as the picker shows it.
     var endonym: String {
-        Locale(identifier: rawValue).localizedString(forLanguageCode: rawValue)?.capitalized(with: Locale(identifier: rawValue)) ?? rawValue
+        if self == .telugu { return "Telugu" } // its own name would be in the script it isn't typed in
+        return Locale(identifier: rawValue).localizedString(forLanguageCode: rawValue)?.capitalized(with: Locale(identifier: rawValue)) ?? rawValue
     }
+
+    /// Whether dictation listens for the language. Telugu in English letters is a way of typing: no speech model
+    /// writes it, so dictation goes on as if it weren't enabled (`KeyboardLanguageSettings.dictation`).
+    var isDictated: Bool { self != .telugu }
 }
 
 struct KeyboardLanguageSettings: Codable, Equatable, Sendable {
@@ -52,6 +61,15 @@ struct KeyboardLanguageSettings: Codable, Equatable, Sendable {
 
     var primary: KeyboardLanguage { enabled.first ?? .english }
     var isEnglishOnly: Bool { enabled == [.english] }
+    /// These settings as dictation sees them: without the languages it can't hear (English when none is left). All of
+    /// dictation reads this, so English with Telugu dictates exactly as English alone does.
+    var dictation: KeyboardLanguageSettings {
+        guard !enabled.allSatisfy(\.isDictated) else { return self }
+        var heard = self
+        heard.enabled = enabled.filter(\.isDictated)
+        if heard.enabled.isEmpty { heard.enabled = [.english] }
+        return heard
+    }
     /// The two languages typed together when bilingual typing is on.
     var bilingualPair: (KeyboardLanguage, KeyboardLanguage)? {
         guard bilingualTyping, enabled.count >= 2 else { return nil }

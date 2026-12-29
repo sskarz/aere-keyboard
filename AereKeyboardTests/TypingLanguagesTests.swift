@@ -413,6 +413,8 @@ final class TypingLanguagesTests: XCTestCase {
     struct ReplayResult: CustomStringConvertible {
         var words = 0, errors = 0, accentOnlyErrors = 0, rawErrors = 0, falseCorrections = 0, cleanWords = 0
         var crossLanguageCorrections = 0
+        /// The words that came out wrong, by seed, sentence and place: "very (veey → verb)".
+        var wrongWords: [String: String] = [:]
         var description: String {
             String(format: "words=%d wer=%.2f%% (accent-only %d) raw=%.2f%% falseCorrections=%d/%d crossLanguage=%d",
                    words, 100 * Double(errors) / Double(max(1, words)), accentOnlyErrors,
@@ -439,7 +441,7 @@ final class TypingLanguagesTests: XCTestCase {
         var rng = SeededRandom(seed: seed)
         var result = ReplayResult()
         let english = LanguageModel.shared
-        for sentence in sentences {
+        for (number, sentence) in sentences.enumerated() {
             var text = ""
             let vm = KeyboardViewModel()
             vm.insertTextHandler = { text.append($0) }
@@ -497,6 +499,9 @@ final class TypingLanguagesTests: XCTestCase {
             let rawKeys = raw.map { Self.normal($0) }
             result.rawErrors += TypingReplayTests.editDistance(rawKeys.map { FoldedText.fold(word: $0) }, refKeys.map { FoldedText.fold(word: $0) })
             if out.count == refKeys.count {
+                for i in refKeys.indices where out[i] != refKeys[i] {
+                    result.wrongWords["\(seed)/\(number)/\(i)"] = "\(refKeys[i]) (\(rawKeys[i]) → \(out[i]))"
+                }
                 for i in refKeys.indices where FoldedText.fold(word: rawKeys[i]) == FoldedText.fold(word: refKeys[i]) {
                     result.cleanWords += 1
                     if FoldedText.fold(word: out[i]) != FoldedText.fold(word: refKeys[i]) {

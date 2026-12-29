@@ -73,6 +73,7 @@ final class LanguageModel: @unchecked Sendable {
         case .french: return "fr_FR"
         case .german: return "de_DE"
         case .portuguese: return "pt_BR"
+        case .telugu: return "te_Latn"
         default: return nil
         }
     }

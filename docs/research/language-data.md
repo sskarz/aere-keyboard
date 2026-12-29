@@ -1,5 +1,7 @@
 # Language data: Spanish, French, German, Portuguese
 
+(Telugu in English letters, added later: `telugu.md`.)
+
 Branch `feat/hp-w5a-langdata` (workstream W5a), 2026-11-27. This adds a language model, word list, accent-folding
 map, English homograph list and held-out evaluation set for each of `es`, `fr`, `de` and `pt`, in the English
 model's own format (kbdict v2). The typing engine and layouts (W5b) consume them; nothing here changes how English

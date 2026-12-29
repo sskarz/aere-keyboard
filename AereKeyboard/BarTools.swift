@@ -447,12 +447,15 @@ extension KeyboardViewModel {
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard let self, !Task.isCancelled else { return }
             let tools = self.barTools
+            // Every check below knows English only: a Telugu sentence is never offered, and a mixed one only for its English.
+            let telugu = self.barTeluguShare(of: target.text)
+            guard telugu != .most else { return }
             let known: (String) -> Bool = { [weak self] in self?.barIsKnownWord($0) ?? false }
             let precheck = ProofreadPrecheck.issueCount(in: target.text, spellCheck: {
                 ProofreadPrecheck.misspelledWords($0, checker: tools.checker, language: tools.checkerLanguage)
-            }, isKnownWord: known)
+            }, isKnownWord: known, isForeign: { [weak self] in telugu == .part && self?.barIsTeluguWord($0) == true })
             // iOS's grammar checker is asked too, but ✨ Fix never depends on it (it may not answer at all).
-            let grammar = await Self.grammarIssueCount(target.text, checker: tools.checker)
+            let grammar = telugu == .part ? 0 : await Self.grammarIssueCount(target.text, checker: tools.checker)
             let issues = precheck + grammar
             guard !Task.isCancelled else { return }
             // Spaces typed after the period during the check are fine: the offer takes the trailing typed by now.

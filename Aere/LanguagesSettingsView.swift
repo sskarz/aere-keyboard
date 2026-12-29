@@ -9,6 +9,8 @@ struct LanguagesSettingsView: View {
     @State private var isAdding = false
 
     private var enabled: [KeyboardLanguage] { settings.enabled }
+    /// The enabled languages dictation can hear (Telugu in English letters is only typed).
+    private var dictated: [KeyboardLanguage] { settings.dictation.enabled }
     private var addable: [KeyboardLanguage] {
         TypingLanguageNames.typingLanguages.filter { !enabled.contains($0) }
     }
@@ -51,14 +53,14 @@ struct LanguagesSettingsView: View {
             StyledSection(title: "Dictation",
                           footer: "Listens for both of your first two languages and keeps the better reading of each phrase.") {
                 StyledToggleRow(title: "Two-Language Dictation",
-                                subtitle: enabled.count >= 2 ? "\(name(enabled[0])) and \(name(enabled[1]))" : "Needs two languages",
+                                subtitle: TypingLanguageNames.twoLanguageDictation(settings),
                                 isOn: binding(\.twoLanguageDictation), identifier: "toggle.twoLanguageDictation")
-                    .disabled(enabled.count < 2)
+                    .disabled(dictated.count < 2)
             }
         }
         .confirmationDialog("Add Language", isPresented: $isAdding, titleVisibility: .visible) {
             ForEach(addable) { language in
-                Button(name(language)) { add(language) }
+                Button(TypingLanguageNames.listName(language)) { add(language) }
             }
         }
     }
@@ -139,7 +141,7 @@ private struct LanguageRow: View {
 /// Names the app shows for the typing languages (the language's own name, as Apple's keyboard list does).
 enum TypingLanguageNames {
     /// The languages offered for typing (the keyboard's `TypingLanguageSupport.typingLanguages`).
-    static let typingLanguages: [KeyboardLanguage] = [.english, .spanish, .french, .german, .portuguese]
+    static let typingLanguages: [KeyboardLanguage] = [.english, .spanish, .french, .german, .portuguese, .telugu]
 
     static func name(_ language: KeyboardLanguage) -> String {
         switch language {
@@ -152,8 +154,24 @@ enum TypingLanguageNames {
         }
     }
 
+    /// The name where nothing else says how the language is written (the Add Language list).
+    static func listName(_ language: KeyboardLanguage) -> String {
+        language == .telugu ? "Telugu in English letters" : name(language)
+    }
+
+    /// The two languages Two-Language Dictation would hear, or why it can't.
+    static func twoLanguageDictation(_ settings: KeyboardLanguageSettings) -> String {
+        let heard = settings.dictation.enabled
+        if heard.count >= 2 { return "\(name(heard[0])) and \(name(heard[1]))" }
+        guard settings.enabled.count >= 2, let typed = settings.enabled.first(where: { !$0.isDictated }) else {
+            return "Needs two languages"
+        }
+        return "Not available in \(name(typed))"
+    }
+
     static func layout(_ language: KeyboardLanguage) -> String {
         switch language {
+        case .telugu: return "In English letters"
         case .spanish: return "QWERTY with Ñ"
         case .french: return "AZERTY"
         case .german: return "QWERTZ"

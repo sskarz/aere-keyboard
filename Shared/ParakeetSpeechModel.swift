@@ -524,6 +524,7 @@ enum KeyboardParakeetPlan: Equatable {
                         machine: String = KeyboardLimitHints.machine,
                         ignoringKeyboardLimit: Bool = false) -> KeyboardParakeetPlan {
         let complete = complete ?? ParakeetModelStore.completeVersions
+        let languages = languages.dictation
         let english: Bool
         if languages.isEnglishOnly {
             english = KeyboardParakeetSettings.isEnglish(locale)

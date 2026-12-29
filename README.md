@@ -16,7 +16,7 @@
 
 Aere is a third-party iOS keyboard with **inline dictation in every app**. Tap the mic in the suggestion bar, talk, and your words appear right where you are typing, in Messages, Mail, Notes or anywhere else. Speech is turned into text on your iPhone, cleaned up on your iPhone, and corrected on your iPhone. There is no account, no analytics and no server of ours. If you like, bring your own API key for cleanup: then your dictated text, never your voice, goes to the provider you chose.
 
-It is also a full keyboard (autocorrect, predictions, swipe, emoji, five languages) tuned for iPhone Duo, and everything unique to Aere is drawn in its **Scribble** style: ink outlines, hard checker shadows, dot-grid paper and one red accent used like a text cursor.
+It is also a full keyboard (autocorrect, predictions, swipe, emoji, six languages) tuned for iPhone Duo, and everything unique to Aere is drawn in its **Scribble** style: ink outlines, hard checker shadows, dot-grid paper and one red accent used like a text cursor.
 
 > The app is [on the App Store and TestFlight](https://testflight.apple.com/join/S5NNvTRe), the way to install it for most people. You can also [sign and install an .ipa yourself](docs/sideloading.md). The website is [aere.sanskar.dev](https://aere.sanskar.dev). Community chat is on the [Aere Discord](https://discord.gg/uMwEbeAF6b).
 
@@ -46,7 +46,7 @@ If your phone locks or you switch apps mid-sentence, what you said is kept and o
 - Slide to type, hold the space bar to move the cursor (up and down too), slide left from delete to erase whole words.
 - **Fix**: after a sentence with a slip, one tap corrects it, with Undo. Writing Tools, Scan Text from a photo, clipboard history, an editing panel and one-handed mode live in the ••• menu.
 - Emoji by name (`:smile`) or by meaning (*"celebrate"* offers 🎉).
-- **Five languages**: English, Spanish, French, German and Portuguese, each with its own layout, accents, autocorrect and predictions. Turn on two and type, even dictate, in both.
+- **Six languages**: English, Spanish, French, German and Portuguese, each with its own layout, accents, autocorrect and predictions, and Telugu typed in English letters. Turn on two and type in both; dictation hears two as well, except Telugu.
 - **Made for iPhone Duo**: unfolded, a full-size or split keyboard. Turn on Key Flicks to pull a key down for the number or symbol above it.
 
 <p align="center"><img src="docs/media/duo-unfolded.gif" alt="Dictating on the unfolded iPhone Duo" width="88%"></p>

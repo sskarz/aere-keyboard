@@ -7,6 +7,8 @@ import Foundation
 /// on its background worker and again synchronously on a cache miss).
 struct AutocorrectDecoder: Sendable {
     let lm: LanguageModel
+    /// Completions kept per word (`analyze`). Telugu asks for more: several of them are one word's spellings.
+    var completionLimit = 6
 
     /// Channel-cost units per nat of language-model probability (λ). A var only so the dev-set tuning tests can sweep it.
     nonisolated(unsafe) static var lmWeight = 0.12
@@ -819,7 +821,7 @@ struct AutocorrectDecoder: Sendable {
 
     /// `realWordAlternatives`: also search a vocabulary word's close neighbours (`WordAnalysis.alternatives`). Only
     /// the rescorer's left-context path reads them, and only with the neural model on, so callers ask for them then.
-    func analyze(typed: String, taps: [[Character: Double]]?, context: Context, completionLimit: Int = 6,
+    func analyze(typed: String, taps: [[Character: Double]]?, context: Context, completionLimit: Int? = nil,
                  realWordAlternatives: Bool = false) -> WordAnalysis {
         let inVocab = lm.contains(typed)
         let n = typed.count
@@ -836,14 +838,14 @@ struct AutocorrectDecoder: Sendable {
                                             maxCost: RealWordRescorer.maxChannel, limit: RealWordRescorer.candidateLimit)
         }
         return WordAnalysis(literalInVocabulary: inVocab, corrections: corrections, splits: splits,
-                            completions: completions(prefix: typed, context: context, limit: completionLimit),
+                            completions: completions(prefix: typed, context: context, limit: completionLimit ?? self.completionLimit),
                             alternatives: alternatives)
     }
 
     /// `analysis` (made for `typed` in another left context) re-scored for `context` without a new trie search: the
     /// same correction and split candidates with their channel costs, re-ranked by the new context's probabilities,
     /// plus fresh completions (cheap). Used when a joint fix changes the word to the left of `typed`.
-    func rescored(_ analysis: WordAnalysis, typed: String, context: Context, completionLimit: Int = 6) -> WordAnalysis {
+    func rescored(_ analysis: WordAnalysis, typed: String, context: Context, completionLimit: Int? = nil) -> WordAnalysis {
         let ctx = resolve(context)
         var corrections = analysis.corrections.compactMap { c -> Candidate? in
             guard let id = lm.wordID(c.word) else { return nil }
@@ -876,7 +878,7 @@ struct AutocorrectDecoder: Sendable {
         }
         alternatives.sort { $0.score < $1.score || ($0.score == $1.score && $0.word < $1.word) }
         return WordAnalysis(literalInVocabulary: analysis.literalInVocabulary, corrections: corrections, splits: splits,
-                            completions: completions(prefix: typed, context: context, limit: completionLimit),
+                            completions: completions(prefix: typed, context: context, limit: completionLimit ?? self.completionLimit),
                             alternatives: alternatives)
     }
 

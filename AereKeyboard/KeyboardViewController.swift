@@ -352,12 +352,14 @@ final class KeyboardViewController: UIInputViewController {
         let emoji = emojiView
         let engine = viewModel.webViewEngine
         KeyboardRunRecord.shared.disappeared(ObjectIdentifier(self)) // iOS may free it without `viewWillDisappear`
+        let model = viewModel
         let teardown: @MainActor () -> Void = {
             hosting?.view.removeFromSuperview()
             tapLayer?.removeFromSuperview()
             grid.removeFromSuperview()
             emoji?.removeFromSuperview()
             engine.releaseCapture()
+            model.releaseLanguagesAfterHiding()
             KeyboardLifecycleLog.logger.info("Keyboard controller freed; content torn down")
         }
         if Thread.isMainThread {
@@ -409,6 +411,11 @@ final class KeyboardViewController: UIInputViewController {
         DispatchQueue.main.async { [weak self] in self?.refreshClipboardOffer() }
         // Here, not in viewDidAppear: on the iPhone Duo that can arrive late or not at all.
         startClipboardPolling()
+        // Nor there: nothing is corrected until Telugu is in. A key pressed before this starts it too (`handleCharacterTap`).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self, self.isShownOrAppearing else { return }
+            self.viewModel.loadLanguagesAfterAppearing()
+        }
         AppGroupConfig.appendLog("KeyboardExt", "Keyboard appeared (fullAccess=\(hasFullAccess), needsSwitch=\(field.needsInputModeSwitchKey), field=\(viewModel.fieldRole), contentType=\(field.traits.textContentType?.rawValue ?? "nil"), \(viewModel.fieldTraits.logSummary))")
         // Setup detection for the app: the heartbeat only lands with Full Access (shared container); the
         // Darwin notification reaches the app either way and says which.
@@ -938,6 +945,7 @@ final class KeyboardViewController: UIInputViewController {
         // alive after the controller is gone (see `tearDownKeyboardContent`). If this controller is shown again
         // (e.g. back from the background with the field still focused), `viewWillAppear` rebuilds them.
         viewModel.webViewEngine.releaseCapture()
+        viewModel.releaseLanguagesAfterHiding()
         deferredWarmupScheduled = false
         tearDownKeyboardContent()
         KeyboardLifecycleLog.logger.info("Keyboard disappeared; content torn down")

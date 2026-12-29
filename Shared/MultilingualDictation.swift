@@ -63,7 +63,7 @@ enum ParakeetModelLineup {
     /// The model this person should have: v2 for English alone, v3 as soon as another language is enabled.
     static func target(languages: KeyboardLanguageSettings,
                        multilingualForEnglishOnly: Bool = multilingualForEnglishOnly) -> ParakeetModelVersion {
-        languages.isEnglishOnly && !multilingualForEnglishOnly ? .v2 : .v3
+        languages.dictation.isEnglishOnly && !multilingualForEnglishOnly ? .v2 : .v3
     }
 
     /// The models the keyboard may load, best first: the target when it's complete, then the other one while the
@@ -74,7 +74,7 @@ enum ParakeetModelLineup {
 
     /// Whether `version` writes anything for these languages (v2 only English, v3 all of Aere's).
     static func serves(_ version: ParakeetModelVersion, languages: KeyboardLanguageSettings) -> Bool {
-        languages.enabled.contains { version.supports($0) }
+        languages.dictation.enabled.contains { version.supports($0) }
     }
 
     static func currentTarget() -> ParakeetModelVersion {
@@ -185,6 +185,7 @@ enum DictationLanguageRouter {
     /// - Two-language dictation: the other of the first two enabled languages is heard too.
     static func resolve(settings: KeyboardLanguageSettings, active: KeyboardLanguage?, deviceLocale: Locale,
                         region: String?) -> DictationLanguageChoice {
+        let settings = settings.dictation // a language that is only typed counts as not enabled
         if settings.isEnglishOnly {
             let locale = deviceLocale.language.languageCode == nil ? Locale(identifier: "en-US") : deviceLocale
             return DictationLanguageChoice(language: .english, second: nil, locale: locale, followsDevice: true)

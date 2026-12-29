@@ -1,7 +1,8 @@
 # Language model data sources
 
 (This file covers English. The Spanish, French, German and Portuguese models, their sources, licences and pins are in
-`docs/research/language-data.md`; rebuild one with `tools/fetch_language_data_intl.sh <es|fr|de|pt>`.)
+`docs/research/language-data.md`, Telugu's in `docs/research/telugu.md`; rebuild one with
+`tools/fetch_language_data_intl.sh <es|fr|de|pt|te>`.)
 
 `AereKeyboard/Resources/en_US.kbdict` (format v2) is built by `tools/build_language_model.py` from the sources below.
 Run `tools/fetch_language_data.sh`: it downloads them into the untracked `tools/.cache/` and rebuilds the model. Only
