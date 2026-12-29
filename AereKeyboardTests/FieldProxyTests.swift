@@ -61,7 +61,7 @@ final class FieldProxyTests: XCTestCase {
         _ = readEverything()
         XCTAssertEqual(app.edits, [])
         XCTAssertEqual(app.usesWhileReplaced, 0)
-        app.before = "The app's own text"
+        app.after = " and something else"
         didChange()
         XCTAssertEqual(app.edits, ["insert x", "delete", "move -1", "mark y", "unmark"], "in their order")
         app.edits = []
@@ -306,37 +306,56 @@ final class FieldProxyTests: XCTestCase {
 
     // MARK: The app wrote something else
 
+    /// Emptied, or another text: the word stays away, the key after it goes in, and so does the next letter.
     func testACorrectionIsNotMadeInAnotherText() {
-        field.isOurText = { _ in false }
-        app.before = "I saw teh"
-        willChange()
-        for _ in 0..<3 { field.deleteBackward() }
-        field.insert("the ")
-        turn()
-        field.insert("b")
-        app.before = ""
-        app.edits = []
-        didChange()
-        XCTAssertEqual(app.edits, [])
-        XCTAssertEqual(drops, 1)
-        turn()
-        XCTAssertEqual(app.before, "b", "a letter goes in anywhere")
-    }
-
-    /// The app is only behind, or its text is as it was.
-    func testACorrectionIsMadeInOurOwnText() {
-        for isBehind in [true, false] {
-            field.isOurText = { _ in isBehind }
+        for other in ["", "New text", "So"] {
+            drops = 0
             app.before = "I saw teh"
             willChange()
             for _ in 0..<3 { field.deleteBackward() }
             field.insert("the ")
-            if isBehind { app.before = "I saw te" }
+            turn()
+            field.insert("b")
+            app.before = other
+            app.edits = []
+            didChange()
+            XCTAssertEqual(app.edits, ["insert  "])
+            XCTAssertEqual(drops, 1)
+            turn()
+            turn()
+            XCTAssertEqual(app.before, other + " b")
+        }
+    }
+
+    /// When it isn't clear that the app changed the text, corrections are made as without the guard.
+    func testACorrectionIsMadeWhenTheTextIsOnlyShownOtherwise() {
+        for shown in ["I saw teh", "I saw te", "I sa", "teh", "te", "saw te", "Hello. I saw te", "i saw teh", "It’s how I saw teh"] {
+            app.before = "I saw teh"
+            willChange()
+            for _ in 0..<3 { field.deleteBackward() }
+            field.insert("the ")
+            app.before = shown
             didChange()
             turn()
-            XCTAssertTrue(app.before.hasSuffix("the "))
-            XCTAssertEqual(drops, 0)
+            XCTAssertTrue(app.before.hasSuffix("the "), shown)
+            XCTAssertEqual(drops, 0, shown)
         }
+    }
+
+    /// The cursor is moved only in the text it was moved for.
+    func testTheCursorStaysInAnotherText() {
+        app.before = "I saw it"
+        willChange()
+        field.move(by: -3)
+        turn()
+        field.insert("\n")
+        app.before = "I saw"
+        app.edits = []
+        didChange()
+        turn()
+        turn()
+        XCTAssertEqual(app.edits, ["|", "insert \n"], "a return of its own goes in")
+        XCTAssertEqual(drops, 1)
     }
 
     // MARK: The keyboard goes
@@ -389,6 +408,46 @@ final class FieldProxyTests: XCTestCase {
             didChange()
             turn()
             XCTAssertEqual(app.before, "")
+        }
+    }
+
+    /// The keyboard went during a change and is back within it: what waits still needs a field that is surely the same.
+    func testBackBeforeTheChangeIsOver() {
+        for (name, change, goesIn) in [
+            ("the same", { _ in }, true),
+            ("unknown", { $0.document = nil }, false),
+            ("another", { $0.document = UUID() }, false),
+            ("a password", { $0.isSecureTextEntry = true }, false),
+        ] as [(String, (AppField) -> Void, Bool)] {
+            app.document = UUID()
+            app.isSecureTextEntry = false
+            app.before = ""
+            willChange()
+            field.insert("a")
+            field.leave()
+            field.enter()
+            change(app)
+            didChange()
+            turn()
+            XCTAssertEqual(app.before, goesIn ? "a" : "", name)
+        }
+    }
+
+    /// What was typed after a return was for the next message: a backspace mustn't reach into this one.
+    func testNothingAfterAReturnThatStaysAway() {
+        for (text, left) in [("\n", "Bye"), ("!\n", "Bye!")] {
+            field.enter()
+            app.before = ""
+            willChange()
+            field.insert("Bye")
+            turn()
+            field.insert(text)
+            turn()
+            field.deleteBackward()
+            field.insert("a")
+            field.leave()
+            didChange()
+            XCTAssertEqual(app.before, left)
         }
     }
 
@@ -470,6 +529,34 @@ final class FieldProxyTests: XCTestCase {
         XCTAssertEqual(made, ["I \"a\""])
     }
 
+    /// Letters are dropped because the cursor is in a password field now: the touch log (Debug) ends there, whichever notice says so.
+    func testTheTouchLogEndsInAPasswordField() async throws {
+        let wasEnabled = AppGroupConfig.touchTelemetryEnabled
+        AppGroupConfig.touchTelemetryEnabled = true
+        defer {
+            AppGroupConfig.touchTelemetryEnabled = wasEnabled
+            TouchTelemetry.shared.refreshEnabled(sessionInfo: "")
+        }
+        for ends in [true, false] {
+            app = AppField()
+            app.keyboardAppearance = .light
+            let controller = KeyboardViewController()
+            controller.field = FieldProxy(proxy: { [unowned self] in app }, needsInputModeSwitchKey: { false })
+            controller.loadViewIfNeeded()
+            controller.beginAppearanceTransition(true, animated: false)
+            XCTAssertTrue(TouchTelemetry.shared.isEnabled)
+            controller.textWillChange(nil)
+            controller.field.insert("a")
+            app.document = UUID()
+            app.isSecureTextEntry = true
+            if ends { controller.textDidChange(nil) } else { try await Task.sleep(nanoseconds: UInt64((FieldProxy.patience + 0.1) * 1_000_000_000)) }
+            XCTAssertEqual(app.before, "")
+            XCTAssertFalse(TouchTelemetry.shared.isEnabled, ends ? "textDidChange" : "no textDidChange")
+            controller.beginAppearanceTransition(false, animated: false)
+            controller.endAppearanceTransition()
+        }
+    }
+
     /// Code that goes around `FieldProxy` can crash the keyboard again. This reads the keyboard's own sources.
     func testNothingElseUsesTheProxy() throws {
         let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("AereKeyboard")
@@ -520,6 +607,10 @@ final class FieldTypingTests: XCTestCase {
         AppGroupConfig.clearLearnedWords()
         AppGroupConfig.autocorrectEnabled = true
         VoiceLeftWords.forget()
+        makeKeyboard()
+    }
+
+    private func makeKeyboard() {
         drops = 0
         host = VoiceTestHost()
         proxy = HostProxy(host)
@@ -536,7 +627,6 @@ final class FieldTypingTests: XCTestCase {
         vm.voice.unmarkText = { [unowned self] in field.unmark() }
         vm.voice.selectedText = { [unowned self] in field.selectedText }
         vm.voice.documentIdentifier = { [unowned self] in field.document }
-        field.isOurText = { [unowned self] in vm.isOurText($0) }
         field.onDrop = { [unowned self] in
             drops += 1
             vm.handleTextDidChange(traits: field.traits, editsWereDropped: true)
@@ -695,7 +785,7 @@ final class FieldTypingTests: XCTestCase {
         XCTAssertEqual(host.text, "see the ")
     }
 
-    /// The app cleared the field as the correction waited: no stray word is left in it.
+    /// The app cleared the field as the correction waited: no stray word is left in it, but the space that was typed.
     func testTheAppClearsTheFieldUnderACorrection() async {
         host.text = "Some earlier text. "
         vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: field.traits)
@@ -706,12 +796,100 @@ final class FieldTypingTests: XCTestCase {
         host.text = ""
         didChange()
         await turns()
-        XCTAssertEqual(host.text, "")
+        XCTAssertEqual(host.text, " ")
         XCTAssertEqual(drops, 1)
         XCTAssertEqual(vm.activeWordPrefix, "")
         type("ok")
         await turns()
-        XCTAssertEqual(host.text.lowercased(), "ok")
+        XCTAssertEqual(host.text.lowercased(), " ok")
+    }
+
+    /// The same with return, which comes a turn after the word: it doesn't send an empty message or leave an empty line.
+    func testTheAppClearsTheFieldUnderACorrectedWordAndReturn() async {
+        for waits in [0, 1, 4] {
+            host.text = ""
+            vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: field.traits)
+            type("i saw teh")
+            await turns()
+            willChange()
+            type("\n")
+            await turns(waits)
+            host.text = ""
+            let earlier = host.changes.count
+            didChange()
+            await turns()
+            XCTAssertEqual(host.text, "", "\(waits) turns")
+            XCTAssertEqual(host.changes.count, earlier, "\(waits) turns")
+            type("ok")
+            await turns()
+            XCTAssertEqual(host.text.lowercased(), "ok")
+        }
+    }
+
+    /// Every key that edits what is there, with the app's text shown late, cut or with other quotes right after the change: the same as
+    /// without a change.
+    func testNoKeyIsLostWhenTheAppShowsTheTextOtherwise() async {
+        typealias Case = (name: String, before: String, key: () -> Void)
+        let cases: [Case] = [
+            ("space", "it's i saw teh", { self.type(" ") }),
+            ("period", "it's i saw teh", { self.type(".") }),
+            ("double space", "it's i saw it ", { self.type(" ") }),
+            ("backspace", "it's i saw teh ", { self.vm.beginDeletePress(); self.vm.endDeletePress() }),
+            ("return", "it's i saw teh", { self.type("\n") }),
+            ("return in a web page", "it's i saw teh", { self.type("\n") }),
+        ]
+        let views: [(String, (String) -> String)] = [
+            ("late", { String($0.dropLast()) }),
+            ("cut", { String($0.suffix(6)) }),
+            ("late and cut", { String($0.dropLast().suffix(6)) }),
+            ("curly", { $0.replacingOccurrences(of: "'", with: "’") }),
+        ]
+        for test in cases {
+            var plain: String?
+            for (view, shown) in [("no change", nil)] + views.map({ ($0.0, Optional($0.1)) }) {
+                AppGroupConfig.clearLearnedWords()
+                makeKeyboard()
+                proxy.autocorrectionType = test.name.hasSuffix("web page") ? .yes : .default
+                vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: field.traits)
+                type(test.before)
+                await turns()
+                if let shown {
+                    willChange()
+                    test.key()
+                    let text = host.text
+                    proxy.shows = shown(text)
+                    didChange()
+                } else {
+                    test.key()
+                }
+                type("b")
+                await turns()
+                if let plain { XCTAssertEqual(host.text, plain, "\(test.name), \(view)") } else { plain = host.text }
+                XCTAssertTrue(host.text.hasSuffix("b"))
+                XCTAssertEqual(drops, 0, "\(test.name), \(view)")
+            }
+            print("FIELD \(test.name): \(plain?.debugDescription ?? "")")
+        }
+    }
+
+    /// The change ends in a password field: the letters for the last field stay out, also when they wait since before the keyboard went.
+    func testNothingGoesIntoAPasswordField() async {
+        for leaves in [false, true] {
+            host.text = ""
+            proxy.isSecureTextEntry = false
+            proxy.tellsDocument = false
+            willChange()
+            type("x")
+            if leaves {
+                field.leave()
+                field.enter()
+            }
+            proxy.isSecureTextEntry = true
+            didChange()
+            await turns()
+            XCTAssertEqual(host.text, "")
+            XCTAssertTrue(vm.isPrivacyMode)
+        }
     }
 
     /// How long the longest wait and a long paragraph's deletion take. Prints; the limits are only against a freeze.
@@ -774,6 +952,10 @@ private final class HostProxy: NSObject, UITextDocumentProxy {
     private let host: VoiceTestHost
     var isBeingReplaced = false
     var tellsDocument = true
+    /// What the keyboard is told is there, until its next edit.
+    var shows: String?
+    var autocorrectionType: UITextAutocorrectionType = .default
+    var isSecureTextEntry = false
     init(_ host: VoiceTestHost) { self.host = host }
 
     private func use<T>(_ name: String = #function, _ action: @MainActor () -> T) -> T {
@@ -781,7 +963,7 @@ private final class HostProxy: NSObject, UITextDocumentProxy {
         return MainActor.assumeIsolated(action)
     }
 
-    var documentContextBeforeInput: String? { use { host.context } }
+    var documentContextBeforeInput: String? { use { shows ?? host.context } }
     var documentContextAfterInput: String? { use { host.contextAfter } }
     var selectedText: String? { use { nil } }
     var documentInputMode: UITextInputMode? { nil }
@@ -793,8 +975,14 @@ private final class HostProxy: NSObject, UITextDocumentProxy {
         return tellsDocument ? Unmanaged.passRetained(documentIdentifier as NSUUID).autorelease() : nil
     }
     var hasText: Bool { use { !(host.context + host.contextAfter).isEmpty } }
-    func insertText(_ text: String) { use { host.insert(text) } }
-    func deleteBackward() { use { host.deleteBackward() } }
+    func insertText(_ text: String) {
+        shows = nil
+        use { host.insert(text) }
+    }
+    func deleteBackward() {
+        shows = nil
+        use { host.deleteBackward() }
+    }
     func adjustTextPosition(byCharacterOffset offset: Int) { use { host.move(by: offset) } }
     func setMarkedText(_ markedText: String, selectedRange: NSRange) { use { host.setMarked(markedText) } }
     func unmarkText() { use { host.unmark() } }
@@ -847,6 +1035,7 @@ private final class AppField: NSObject, UITextDocumentProxy {
     }
     var hasText: Bool { use(); return !(before + after + marked + (selected ?? "")).isEmpty }
     var isSecureTextEntry = false
+    var keyboardAppearance: UIKeyboardAppearance = .default
 
     func insertText(_ text: String) {
         use()

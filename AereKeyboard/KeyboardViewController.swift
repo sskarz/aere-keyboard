@@ -295,8 +295,8 @@ final class KeyboardViewController: UIInputViewController {
     /// Between `viewWillAppear` and `viewWillDisappear`: the keyboard is (being) shown.
     private var isShownOrAppearing = false
     /// The field, for every read and edit (FieldProxy.swift).
-    private(set) lazy var field = FieldProxy(proxy: { [unowned self] in textDocumentProxy },
-                                             needsInputModeSwitchKey: { [unowned self] in needsInputModeSwitchKey })
+    lazy var field = FieldProxy(proxy: { [unowned self] in textDocumentProxy },
+                                needsInputModeSwitchKey: { [unowned self] in needsInputModeSwitchKey })
 
     /// Work that ends late (Clear All, a held delete, a dictation) must not reach for a host that is gone. iOS can take the keyboard
     /// away without `viewWillDisappear`, so once it was in a window it has to be in one. Before that (`viewWillAppear`), and during
@@ -1081,13 +1081,17 @@ final class KeyboardViewController: UIInputViewController {
         telemetry.record("TX textDidChange")
         // The view model resyncs just below.
         endEmojiSearchIfHostChanged(resync: false)
-        let wasPrivate = viewModel.isPrivacyMode
         viewModel.voiceFieldMayHaveChanged() // voice: leaving the field ends a dictation
         viewModel.voiceUnmarkLeftWords()
         viewModel.voiceCursorMayHaveMoved()
-        viewModel.handleTextDidChange(traits: field.traits)
+        passTextChangeOn()
         refreshClipboardOffer()
         refreshBarToolTraits()
+    }
+
+    private func passTextChangeOn(editsWereDropped: Bool = false) {
+        let wasPrivate = viewModel.isPrivacyMode
+        viewModel.handleTextDidChange(traits: field.traits, editsWereDropped: editsWereDropped)
         if viewModel.isPrivacyMode != wasPrivate {
             // Moved between a normal and a password / code field without the keyboard reappearing.
             if viewModel.isPrivacyMode { telemetry.suspend() } else { telemetry.refreshEnabled(sessionInfo: self.telemetrySessionInfo()) }
@@ -1124,10 +1128,9 @@ final class KeyboardViewController: UIInputViewController {
         wireBarTools()
         viewModel.advanceToNextInputModeHandler = { [weak self] in self?.switchKeyboard() }
         field.canEdit = { [weak self] in self?.canWriteToHost ?? false }
-        field.isOurText = { [weak self] in self?.viewModel.isOurText($0) ?? false }
         field.onDrop = { [weak self] in
             guard let self, self.isShownOrAppearing else { return }
-            self.viewModel.handleTextDidChange(traits: self.field.traits, editsWereDropped: true)
+            self.passTextChangeOn(editsWereDropped: true)
         }
         field.timed = { [weak self] label, edit in
             guard let self else { return edit() }
