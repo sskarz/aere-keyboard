@@ -772,6 +772,7 @@ final class KeyboardViewController: UIInputViewController {
         deferredWarmupScheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             guard let self, self.view.window != nil else { return }
+            self.viewModel.loadLanguagesAfterAppearing()
             if self.hasFullAccess { self.viewModel.webViewEngine.prepareCapture() }
             if AppGroupConfig.showEmojiKey || AppGroupConfig.emojiSuggestionsEnabled { EmojiCatalog.prewarm() }
             // Settings › Dictation › Speech Model › Parakeet: last, and it loads off the main thread. It only loads
@@ -848,6 +849,7 @@ final class KeyboardViewController: UIInputViewController {
         // alive after the controller is gone (see `tearDownKeyboardContent`). If this controller is shown again
         // (e.g. back from the background with the field still focused), `viewWillAppear` rebuilds them.
         viewModel.webViewEngine.releaseCapture()
+        viewModel.releaseLanguagesAfterHiding()
         deferredWarmupScheduled = false
         tearDownKeyboardContent()
         KeyboardLifecycleLog.logger.info("Keyboard disappeared; content torn down")

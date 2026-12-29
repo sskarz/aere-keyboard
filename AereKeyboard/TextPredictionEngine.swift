@@ -573,7 +573,9 @@ final class TextPredictionEngine {
             self.language = available.first ?? "en_US"
         }
         self.languageModel = languageModel
-        self.decoder = languageModel.map { AutocorrectDecoder(lm: $0) }
+        self.decoder = languageModel.map {
+            AutocorrectDecoder(lm: $0, completionLimit: profile.hasFreeSpelling ? Self.freeSpellingCandidates : 6)
+        }
         reloadLearnedWords()
     }
 
@@ -1236,12 +1238,70 @@ final class TextPredictionEngine {
         personal.noteFix(typed: typed, fixed: picked)
     }
 
+    // MARK: Free spelling (Telugu in English letters, `TeluguSpelling`)
+
+    /// Words asked of the model where several may be spellings of one.
+    private static let freeSpellingCandidates = 16
+
+    /// `words` with each word once, in the spelling this user types (when they have one that starts with `prefix`).
+    private func distinctSpellings(_ words: [String], prefix: String = "") -> [String] {
+        guard profile.hasFreeSpelling else { return words }
+        var seen: Set<String> = []
+        return words.compactMap { word in
+            let sound = TeluguSpelling.soundKey(word)
+            guard seen.insert(sound).inserted else { return nil }
+            guard !isPrivate, let own = personal.spelling(forSound: sound), own.hasPrefix(prefix) else { return word }
+            return own
+        }
+    }
+
+    /// The bar without a second spelling of a word it already offers.
+    private func distinctSpellings(_ items: [TextSuggestion]) -> [TextSuggestion] {
+        guard profile.hasFreeSpelling else { return items }
+        var seen: Set<String> = []
+        return items.filter { $0.kind == .literal || seen.insert(TeluguSpelling.soundKey($0.text)).inserted }
+    }
+
+    /// The user's own replacement for `word`: a text replacement of iOS, or a fix they made twice.
+    func hasOwnReplacement(for word: String) -> Bool {
+        let lower = wordKey(word)
+        if lexiconShortcuts[lower] != nil { return true }
+        return !isPrivate && personal.fix(for: lower) != nil && !isKnownWordWithoutIPC(lower)
+    }
+
+    /// Whether one of English's written rules changes `word` ("teh", "alot", "githbu").
+    func hasWrittenRule(for word: String) -> Bool {
+        let lower = wordKey(word)
+        return english && (Self.unconditionalFixes[lower] != nil || Self.brandTypoFixes[lower] != nil
+            || Self.properCapitalizations[lower] != nil)
+    }
+
+    /// `readingScore` for a two-word reading ("isthe" → "is the"), nil when the decoder doesn't have it.
+    func splitReadingScore(typed: String, candidate: String, contextBefore: String?) -> Double? {
+        let ctx = decodeContext(before: contextBefore, activeWord: typed), key = wordKey(candidate)
+        return analysis(for: wordKey(typed), context: ctx)?.splits.first { $0.word == key }?.score
+    }
+
+    /// Takes over what another language's engine was told since the keyboard opened: contacts, text replacements, the
+    /// user's vocabulary, and the words kept as typed.
+    func adoptWords(from other: TextPredictionEngine) {
+        lexiconShortcuts = other.lexiconShortcuts
+        lexiconBaseWords = other.lexiconBaseWords
+        vocabularyWords = other.vocabularyWords
+        lexiconWords = other.lexiconWords
+        sessionIgnoredWords.formUnion(other.sessionIgnoredWords)
+        invalidateCache()
+    }
+
     /// Counts the last two words of `context` (just committed) as a pair this user types.
     func notePersonalPair(contextBefore context: String) {
         guard !isPrivate, !learnsNothing else { return }
         let sentence = context.split(whereSeparator: { ".!?\n".contains($0) }).last.map(String.init) ?? context
         let words = sentence.split(separator: " ").map { $0.trimmingCharacters(in: .punctuationCharacters) }
             .filter { !$0.isEmpty }
+        if profile.hasFreeSpelling, let word = words.last, word.count >= 3, word.utf8.allSatisfy({ $0 | 0x20 >= 0x61 && $0 | 0x20 <= 0x7A }) {
+            personal.noteSpelling(word, sound: TeluguSpelling.soundKey(word))
+        }
         guard words.count >= 2 else { return }
         personal.notePair(words[words.count - 2], words[words.count - 1])
     }
@@ -1293,7 +1353,7 @@ final class TextPredictionEngine {
         let ctx = decodeContext(before: context, activeWord: word)
         let key = analysisKey(lower, ctx)
         let needsAnalysis = decoder != nil && word.count >= 2 && analysisCache[key] == nil
-        let needsValidity = word.count >= 2 && validWordCache[checkTarget] == nil &&
+        let needsValidity = profile.usesSpellChecker && word.count >= 2 && validWordCache[checkTarget] == nil &&
             !learnedWords.contains(lower) && !isLexiconOrSwiped(lower) && languageModel?.contains(lower) != true
 
         guard let decoder, needsAnalysis || needsValidity else {
@@ -1432,13 +1492,14 @@ final class TextPredictionEngine {
         if let dist = activeNeuralDistribution {
             out = neuralNextWords(dist, context: ctx, limit: 3)
         } else {
-            out = decoder?.nextWords(context: ctx, limit: 3) ?? []
+            out = decoder?.nextWords(context: ctx, limit: profile.hasFreeSpelling ? Self.freeSpellingCandidates : 3) ?? []
         }
         // Word pairs this user types often come first.
         if !isPrivate, let prev = ctx.prev1, Self.personalNextMode == 0 || (Self.personalNextMode == 2 && activeNeuralDistribution == nil) {
             let personalNext = personal.frequentNext(after: prev, limit: 2)
             out = personalNext + out.filter { w in !personalNext.contains { $0.lowercased() == w.lowercased() } }
         }
+        out = distinctSpellings(out)
         // After a comma or other context break, generic sentence-internal starters.
         let fallbacks = english ? (ctx.prev1 == nil ? ["I", "the", "and"] : ["the", "to", "and"]) : profile.fallbackNextWords
         for fallback in fallbacks where out.count < 3 && !out.contains(fallback) {
@@ -1452,7 +1513,8 @@ final class TextPredictionEngine {
     private func sentenceStartPredictions() -> [String] {
         if let cached = sentenceStartCache { return cached }
         let start = AutocorrectDecoder.Context(prev2: nil, prev1: nil, startsSentence: true)
-        let words = (decoder?.nextWords(context: start, limit: 3) ?? []).map { w in
+        let limit = profile.hasFreeSpelling ? Self.freeSpellingCandidates : 3
+        let words = distinctSpellings(decoder?.nextWords(context: start, limit: limit) ?? []).prefix(3).map { w in
             w.prefix(1).uppercased() + w.dropFirst()
         }
         let out = words.count >= 3 || !english ? words : Self.sentenceStarters
@@ -1605,10 +1667,11 @@ final class TextPredictionEngine {
 
     /// Correct a non-word into `cost`/`logProb` only when that reading clearly beats leaving the literal:
     /// literalScore − (channel + λ·(−ln P)) ≥ margin. Rare words need a cheaper edit than common ones.
-    static func shouldAutocorrect(cost: Double, logProb: Double, length: Int) -> Bool {
+    /// `literal`: what leaving it costs, when that isn't the same for every non-word (`TypingLanguageProfile.literalCost`).
+    static func shouldAutocorrect(cost: Double, logProb: Double, length: Int, literal: Double? = nil) -> Bool {
         guard cost <= AutocorrectDecoder.maxAutocorrectCost(forLength: length) + channelCapSlack else { return false }
         let score = cost + AutocorrectDecoder.lmWeight * (-logProb)
-        return literalOOVCost - score >= correctionMargin
+        return (literal ?? literalOOVCost) - score >= correctionMargin
     }
 
     private func activeWordSuggestions(
@@ -1773,7 +1836,8 @@ final class TextPredictionEngine {
             (analysis == nil && isValidDictionaryWord(checkTarget)) {
             // Real-word slip ("call me hack" -> "back"): only with strong context evidence, never for the user's
             // own words, names, or anything they've already turned down.
-            if inVocabulary, !isLexiconWord, !learnedWords.contains(lower), !isIgnored,
+            // Never between two Telugu words: the likelier one is as often another spelling or ending of the same verb.
+            if inVocabulary, !profile.hasFreeSpelling, !isLexiconWord, !learnedWords.contains(lower), !isIgnored,
                !isCapitalizedMidSentence(word, context: ctx),
                let fix = realWordCorrection(for: lower, context: ctx, analysis: analysis) {
                 let formatted = matchCase(of: word, onto: fix, preserveProperI: fix.hasPrefix("i'"), isCapsLock: isCapsLock)
@@ -1786,7 +1850,7 @@ final class TextPredictionEngine {
                 }
                 return out
             }
-            if !english, let restored = accentRestoration(for: word, lower: lower, context: ctx, isIgnored: isIgnored,
+            if !english, !profile.hasFreeSpelling, let restored = accentRestoration(for: word, lower: lower, context: ctx, isIgnored: isIgnored,
                                                          completions: completionList) {
                 return restored
             }
@@ -1814,11 +1878,17 @@ final class TextPredictionEngine {
             for comp in completionList where out.count < 3 && !out.contains(where: { $0.text == comp }) {
                 out.append(TextSuggestion(text: comp, kind: .prediction))
             }
-            return Array(out.prefix(3))
+            return distinctSpellings(Array(out.prefix(3)))
         }
 
-        if let best = ranked.first(where: { Self.shouldAutocorrect(cost: $0.cost, logProb: $0.logProb, length: lower.count) &&
-                                           $0.logProb >= minLogProb }) {
+        let literalCost = profile.literalCost(of: lower)
+        let corrections = ranked.filter {
+            Self.shouldAutocorrect(cost: $0.cost, logProb: $0.logProb, length: lower.count, literal: literalCost) &&
+                $0.logProb >= minLogProb
+        }
+        // Another spelling of a word the model has is no typo: it stays, and the usual spelling is only offered.
+        let isSpelling = profile.hasFreeSpelling && corrections.contains { TeluguSpelling.isSameWord($0.text, lower) }
+        if !isSpelling, let best = corrections.first {
             // Real word outside the 60k vocabulary? `UITextChecker` is the fallback oracle (usually pre-warmed
             // off-main by computeSuggestionsAsync; a synchronous lookup only happens when we would correct).
             if isValidDictionaryWord(checkTarget) {
@@ -1847,7 +1917,7 @@ final class TextPredictionEngine {
         var out: [TextSuggestion] = [TextSuggestion(text: word, kind: .literal)]
         // With the neural model, a word still being typed ("alm", "remi") is more often a prefix than a typo: its
         // best completion comes before the (low-confidence) corrections. Display order only; nothing is applied.
-        if activeNeuralDistribution != nil, let comp = completionList.first {
+        if activeNeuralDistribution != nil || profile.hasFreeSpelling, let comp = completionList.first {
             out.append(TextSuggestion(text: comp, kind: .prediction))
         }
         for cand in ranked.prefix(2) where cand.cost <= gate + 0.6 && out.count < 3 && !out.contains(where: { $0.text == cand.text }) {
@@ -1856,7 +1926,7 @@ final class TextPredictionEngine {
         for comp in completionList where out.count < 3 && !out.contains(where: { $0.text == comp }) {
             out.append(TextSuggestion(text: comp, kind: .prediction))
         }
-        return Array(out.prefix(3))
+        return distinctSpellings(Array(out.prefix(3)))
     }
 
     private func validWordSuggestions(for word: String, lower: String, completions: [String], isCapsLock: Bool) -> [TextSuggestion] {
@@ -1943,7 +2013,7 @@ final class TextPredictionEngine {
         if let analysis {
             raw = analysis.completions
         } else if let decoder {
-            raw = decoder.completions(prefix: lower, context: ctx, limit: 6)
+            raw = decoder.completions(prefix: lower, context: ctx, limit: decoder.completionLimit)
         } else {
             raw = []
         }
@@ -1958,6 +2028,17 @@ final class TextPredictionEngine {
             scored.append((w, -9.0))
         }
         scored.sort { $0.logProb > $1.logProb }
+        if profile.hasFreeSpelling {
+            // Each word once, never one the bar already shows, in the user's spelling; then the endings the model lacks in
+            // the spelling being typed.
+            let shown = Set(excluding.map(TeluguSpelling.soundKey))
+            var words = distinctSpellings(scored.map(\.display), prefix: lower)
+            if languageModel?.contains(lower) == true || profile.letters?.looksTelugu(lower) == true {
+                words = distinctSpellings(words + TeluguSpelling.otherEndings(of: lower))
+            }
+            return words.filter { !shown.contains(TeluguSpelling.soundKey($0)) }.prefix(3)
+                .map { matchCase(of: word, onto: $0, preserveProperI: false, isCapsLock: false) }
+        }
         for item in scored {
             let key = wordKey(item.display)
             guard seen.insert(key).inserted else { continue }
@@ -3016,6 +3097,7 @@ final class TextPredictionEngine {
         if let cached = validWordCache[word] {
             return cached
         }
+        guard profile.usesSpellChecker else { return false } // no iOS dictionary has the language: never ask English's
         let ns = word as NSString
         guard ns.length > 0 else { return false }
         let range = NSRange(location: 0, length: ns.length)

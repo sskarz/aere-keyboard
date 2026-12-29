@@ -364,9 +364,30 @@ final class KeyboardViewModel: ObservableObject {
         predictionEngine.clearCommittedWords()
         predictionEngine.clearLastAutocorrect()
         applyTypingLanguage(announce: true)
+        if loadsLanguages { loadLanguagesAfterAppearing() }
         prepareSwipeWords()
         updateReturnKeyAppearance()
         refreshSuggestionsImmediate()
+    }
+
+    /// Telugu's word model is read once the keyboard is up, on a queue; the bar and swipes take it up when it is in.
+    private var loadsLanguages = false
+    func loadLanguagesAfterAppearing() {
+        loadsLanguages = true
+        predictionEngine.loadInBackground { [weak self] in
+            guard let self else { return }
+            if let load = TypingLanguageEngine.lastLoad {
+                AppGroupConfig.appendLog("Keyboard", String(format: "Telugu ready after %.0f ms (%.0f ms reading)", load.total, load.reading))
+            }
+            self.prepareSwipeWords()
+            self.scheduleSuggestionRefresh()
+        }
+    }
+
+    /// The keyboard hid: what was read above goes.
+    func releaseLanguagesAfterHiding() {
+        loadsLanguages = false
+        predictionEngine.releaseBackgroundLanguages()
     }
 
     private func applyTypingLanguage(announce: Bool) {
@@ -1588,6 +1609,7 @@ final class KeyboardViewModel: ObservableObject {
         let keyCentersForDecode = centers
         let result = SwipeResult()
         let ownWords = predictionEngine.swipeWords
+        let limit = predictionEngine.swipeCandidateLimit
         let work = DispatchWorkItem { [weak self] in
             // The person's own words count once, with the sentence's likelier language.
             let decoders = decoders.sorted { $0.weight > $1.weight }
@@ -1595,7 +1617,7 @@ final class KeyboardViewModel: ObservableObject {
             if decoders.count == 1 {
                 result.words = decoders[0].decoder.decode(path: path, times: times, keyCenters: keyCentersForDecode, keyWidth: keyWidth,
                                                           prev2: context.prev2, prev1: context.prev1,
-                                                          atSentenceStart: context.atSentenceStart, limit: 3, extra: extras[0]).map(\.word)
+                                                          atSentenceStart: context.atSentenceStart, limit: limit, extra: extras[0]).map(\.word)
             } else {
                 // Both vocabularies: each candidate's score plus its language's weight (ln), best first.
                 // The network reads the swipe once, for both: scores with and without it can't be compared.
@@ -1604,7 +1626,7 @@ final class KeyboardViewModel: ObservableObject {
                 for ((decoder, weight), extra) in zip(decoders, extras) {
                     for c in decoder.decode(path: path, times: times, keyCenters: keyCentersForDecode, keyWidth: keyWidth,
                                             prev2: context.prev2, prev1: context.prev1,
-                                            atSentenceStart: context.atSentenceStart, limit: 3, reading: .given(reading), extra: extra) {
+                                            atSentenceStart: context.atSentenceStart, limit: limit, reading: .given(reading), extra: extra) {
                         pool.append((c.word, c.score + Float(log(max(weight, 1e-3)))))
                     }
                 }
@@ -1634,7 +1656,7 @@ final class KeyboardViewModel: ObservableObject {
         let document = voice.documentIdentifier?()
         let otherField = pending.document != nil && document != nil && pending.document != document
         guard isDone, !otherField, !pending.result.words.isEmpty else { return false }
-        commitSwipe(words: pending.result.words)
+        commitSwipe(words: predictionEngine.distinctSwipedWords(pending.result.words))
         return true
     }
 
