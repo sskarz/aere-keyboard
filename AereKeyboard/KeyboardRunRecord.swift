@@ -4,16 +4,16 @@ import Foundation
 /// that goes over its memory limit without a word, and shows Apple's in its place: nothing in the process gets to log it.
 ///
 /// - The file says "shown" while a keyboard is up. A normal hide clears that. A new process that finds it still set knows the
-///   last one ended while shown (or was frozen with its app in the background and ended there: iOS tells the keyboard about
-///   neither, so the two can't be told apart; the log says both).
+///   last one ended while shown (or was frozen with its app in the background and ended there: iOS seldom tells the keyboard about
+///   either, so the two can't be told apart; the log says both).
 /// - It also names what was loading. A process that ends in the middle of loading the speech model would do it again at the
-///   next appearance, 0.35 s in, and again: `speechModelMayLoad` waits a while first.
+///   next appearance, 0.35 s in, and again: after two in a row `speechModelMayLoad` waits a while first.
 /// - Ordinary ends don't count as such: the keyboard was hidden (`isShown`), its process was frozen with its app (`wasFrozen`),
 ///   the phone restarted (`bootedAt`), or a new version was installed (`build`).
 ///
 /// Numbers only, in the keyboard's own container: no typed text, nothing sent anywhere.
 final class KeyboardRunRecord: @unchecked Sendable {
-    static let shared = KeyboardRunRecord(directory: defaultDirectory, watchesFreezing: true)
+    static var shared = KeyboardRunRecord(directory: defaultDirectory, watchesFreezing: true)
     static let speechModel = "speech model"
 
     struct Run: Codable, Equatable {
@@ -228,16 +228,18 @@ final class KeyboardRunRecord: @unchecked Sendable {
         return since < 0 || since >= Self.wait(afterEndedLoads: run.endedSpeechLoads)
     }
 
-    /// One may be a coincidence (a crash of something else at that moment), so the first wait is short.
+    /// One may be a coincidence: the first load takes 15 s, and someone closes the app, or something else crashes, meanwhile.
     static func wait(afterEndedLoads count: Int) -> TimeInterval {
         switch count {
-        case ..<1: return 0
-        case 1: return 10 * 60
-        case 2: return 60 * 60
+        case ..<2: return 0
+        case 2: return 10 * 60
+        case 3: return 60 * 60
         default: return 6 * 60 * 60
         }
     }
 
+    /// Tests: iOS said that it would freeze the process, and no key came since.
+    var wasFrozen: Bool { lock.withLock { run.wasFrozen } }
     /// Tests: the file is written.
     func waitUntilWritten() { queue.sync {} }
 

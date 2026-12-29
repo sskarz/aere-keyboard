@@ -195,8 +195,8 @@ as a device estimate.
 - **Accounting could change.** If a later iOS counts Neural Engine memory against the footprint, Aere is protected two
   ways. The load check unloads a model the ledger doesn't show on the Neural Engine. The transcription budget falls
   back to Apple.
-- **The first compile takes about 15 s** (Hex's number). Dictations during it use Apple. A keyboard process that ends
-  mid-compile while shown waits 10 minutes before it tries again (`KeyboardRunRecord`). Hex's 180 s patience note exists here too.
+- **The first compile takes about 15 s** (Hex's number). Dictations during it use Apple. After a second
+  keyboard process in a row that ended mid-compile while shown, the next one waits 10 minutes (`KeyboardRunRecord`). Hex's 180 s patience note exists here too.
 - **The download** now runs in a background session in Range pieces (section 5); it still needs about 1.5 GB free.
 - **No contextual strings.** Contact names and text replacements bias Apple's recognizer but not Parakeet.
 - **Parakeet v2 is English only.** Other languages use Apple. Hex's Ultra (multilingual) path was not ported.

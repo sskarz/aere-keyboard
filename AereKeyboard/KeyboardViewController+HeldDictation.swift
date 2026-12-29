@@ -46,6 +46,7 @@ private final class HostLifecycleObserver: NSObject {
     }
 
     @objc private func didEnterBackground() {
+        DispatchQueue.global(qos: .userInitiated).async { KeyboardRunRecord.shared.willFreeze() }
         guard let viewModel else { return }
         AppGroupConfig.appendLog("KeyboardExt", "Host in the background (dictation \(viewModel.state.logName))")
         viewModel.interruptDictationForDisappearance()

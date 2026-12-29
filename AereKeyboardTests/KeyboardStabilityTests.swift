@@ -70,23 +70,22 @@ final class KeyboardStabilityTests: XCTestCase {
         XCTAssertNotNil(process().begin(), "one of two was still up")
     }
 
-    func testAnEndInTheMiddleOfASpeechLoadHoldsTheNextOneBack() async throws {
+    /// The first such end may be a coincidence. From the second in a row on, the next load waits.
+    func testEndsInTheMiddleOfASpeechLoadHoldTheNextOneBack() async throws {
         let start = Date()
-        var count = 0
-        for wait: TimeInterval in [600, 3_600, 21_600, 21_600] {
+        for (count, wait) in [0, 600, 3_600, 21_600, 21_600].enumerated() {
             let keyboard = NSObject(), record = process()
             record.begin(now: start)
             if count == 0 { XCTAssertTrue(record.speechModelMayLoad(now: start)) }
             record.appeared(keyboard)
             await Task.detached { record.willLoad(KeyboardRunRecord.speechModel) }.value
-            count += 1
 
             // The next process finds it, and the hold survives one that ends normally in between.
-            let next = process()
-            let last = try XCTUnwrap(next.begin(now: start), "end \(count)")
+            let next = process(), end = "end \(count + 1)"
+            let last = try XCTUnwrap(next.begin(now: start), end)
             XCTAssertEqual(last.loading, [KeyboardRunRecord.speechModel])
-            XCTAssertFalse(next.speechModelMayLoad(now: start.addingTimeInterval(wait - 1)), "end \(count)")
-            XCTAssertTrue(next.speechModelMayLoad(now: start.addingTimeInterval(wait)), "end \(count)")
+            if wait > 0 { XCTAssertFalse(next.speechModelMayLoad(now: start.addingTimeInterval(TimeInterval(wait - 1))), end) }
+            XCTAssertTrue(next.speechModelMayLoad(now: start.addingTimeInterval(TimeInterval(wait))), end)
             next.appeared(keyboard)
             next.disappeared(keyboard)
             next.waitUntilWritten()
@@ -94,66 +93,54 @@ final class KeyboardStabilityTests: XCTestCase {
     }
 
     func testALoadThatSucceedsOrANewVersionClearsTheHold() async {
-        let keyboard = NSObject(), first = process()
-        first.begin()
-        first.appeared(keyboard)
-        await Task.detached { first.willLoad(KeyboardRunRecord.speechModel) }.value
-
+        let keyboard = NSObject()
+        for _ in 0..<2 { _ = await processInALoad(keyboard) }
         let updated = process(build: "2")
         updated.begin()
         XCTAssertTrue(updated.speechModelMayLoad(), "a new version tries again")
 
-        updated.appeared(keyboard)
-        await Task.detached { updated.willLoad(KeyboardRunRecord.speechModel) }.value
-        let held = process(build: "2")
+        directory = directory.appendingPathComponent("again")
+        for _ in 0..<2 { _ = await processInALoad(keyboard) }
+        let held = process()
         held.begin()
         XCTAssertFalse(held.speechModelMayLoad())
         held.didLoad(KeyboardRunRecord.speechModel, succeeded: true)
         XCTAssertTrue(held.speechModelMayLoad())
+        held.waitUntilWritten()
+        _ = await processInALoad(keyboard)
+        let afterOneMore = process()
+        XCTAssertNotNil(afterOneMore.begin())
+        XCTAssertTrue(afterOneMore.speechModelMayLoad(), "not in a row")
     }
 
-    /// Ends that have nothing to do with the load: the next keyboard loads the model as always.
+    /// Ends that have nothing to do with the load: also as the second one, they don't hold the next load back.
     func testOrdinaryEndsInTheMiddleOfALoadDoNotCount() async {
         let keyboard = NSObject()
-        _ = await processInALoad(keyboard)
-        let counted = process()
-        XCTAssertNotNil(counted.begin())
-        XCTAssertFalse(counted.speechModelMayLoad(), "the one that counts, to compare")
-        counted.didLoad(KeyboardRunRecord.speechModel, succeeded: true)
-        counted.waitUntilWritten()
-
-        let hidden = await processInALoad(keyboard)
-        hidden.disappeared(keyboard)
-        hidden.waitUntilWritten()
-        let afterHidden = process()
-        XCTAssertNil(afterHidden.begin())
-        XCTAssertTrue(afterHidden.speechModelMayLoad(), "iOS removed a hidden keyboard")
-
-        let frozen = await processInALoad(keyboard)
-        await Task.detached { frozen.willFreeze() }.value
-        let afterFrozen = process()
-        XCTAssertNotNil(afterFrozen.begin(), "still told in the log")
-        XCTAssertTrue(afterFrozen.speechModelMayLoad(), "iOS ended it while its app was in the background")
-
-        _ = await processInALoad(keyboard)
-        let afterUpdate = process(build: "2")
-        XCTAssertNil(afterUpdate.begin())
-        XCTAssertTrue(afterUpdate.speechModelMayLoad(), "an update")
-
-        _ = await processInALoad(keyboard)
-        let afterRestart = process(bootedAt: Date(timeIntervalSince1970: 1_000_600))
-        XCTAssertNil(afterRestart.begin())
-        XCTAssertTrue(afterRestart.speechModelMayLoad(), "the phone restarted")
-
-        _ = await processInALoad(keyboard)
-        let sameBoot = process(bootedAt: Date(timeIntervalSince1970: 1_000_002))
-        sameBoot.begin()
-        XCTAssertFalse(sameBoot.speechModelMayLoad(), "the phone's clock was corrected a little: no restart")
+        func secondEnd(_ name: String, isTold: Bool, mayLoad: Bool, nextBuild: String = "1", nextBoot: TimeInterval = 1_000_000,
+                       _ end: @Sendable @escaping (KeyboardRunRecord) -> Void = { _ in }) async {
+            directory = directory.appendingPathComponent("next")
+            _ = await processInALoad(keyboard)
+            let record = await processInALoad(keyboard)
+            await Task.detached { end(record) }.value
+            record.waitUntilWritten()
+            let next = process(build: nextBuild, bootedAt: Date(timeIntervalSince1970: nextBoot))
+            XCTAssertEqual(next.begin() != nil, isTold, name)
+            XCTAssertEqual(next.speechModelMayLoad(), mayLoad, name)
+        }
+        await secondEnd("one that counts, to compare", isTold: true, mayLoad: false)
+        let id = ObjectIdentifier(keyboard)
+        await secondEnd("iOS removed a hidden keyboard", isTold: false, mayLoad: true) { $0.disappeared(id) }
+        await secondEnd("iOS ended it while its app was in the background", isTold: true, mayLoad: true) { $0.willFreeze() }
+        await secondEnd("an update", isTold: false, mayLoad: true, nextBuild: "2")
+        await secondEnd("the phone restarted", isTold: false, mayLoad: true, nextBoot: 1_000_600)
+        await secondEnd("the phone's clock was corrected a little: no restart", isTold: true, mayLoad: false, nextBoot: 1_000_002)
     }
 
     /// Back from the freezer: an end after that counts again.
     func testAThawedLoadCountsAgain() async {
-        let keyboard = NSObject(), record = await processInALoad(keyboard)
+        let keyboard = NSObject()
+        _ = await processInALoad(keyboard)
+        let record = await processInALoad(keyboard)
         await Task.detached { record.willFreeze() }.value
         record.appeared(keyboard)
         record.waitUntilWritten()
@@ -165,7 +152,7 @@ final class KeyboardStabilityTests: XCTestCase {
     /// A restart keeps a hold that was already there.
     func testARestartDoesNotClearAHold() async {
         let keyboard = NSObject()
-        _ = await processInALoad(keyboard)
+        for _ in 0..<2 { _ = await processInALoad(keyboard) }
         let held = process()
         held.begin()
         held.appeared(keyboard)
@@ -174,6 +161,19 @@ final class KeyboardStabilityTests: XCTestCase {
         let afterRestart = process(bootedAt: Date(timeIntervalSince1970: 1_000_600))
         afterRestart.begin()
         XCTAssertFalse(afterRestart.speechModelMayLoad())
+    }
+
+    /// The host's app goes to the background: whatever iOS does to the keyboard there isn't the load's doing.
+    func testTheHostInTheBackgroundIsNoted() async throws {
+        let controller = KeyboardViewController()
+        controller.heldDictationKeyboardWillAppear(controller.viewModelForTesting)
+        let earlier = KeyboardRunRecord.shared
+        defer { KeyboardRunRecord.shared = earlier }
+        KeyboardRunRecord.shared = process()
+        KeyboardRunRecord.shared.begin()
+        NotificationCenter.default.post(name: .NSExtensionHostDidEnterBackground, object: nil)
+        for _ in 0..<100 where !KeyboardRunRecord.shared.wasFrozen { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(KeyboardRunRecord.shared.wasFrozen)
     }
 
     func testTheBootTimeStaysTheSame() async throws {
@@ -214,12 +214,16 @@ final class KeyboardStabilityTests: XCTestCase {
     /// Reading doesn't hold up the first frame: a keyboard may appear before it is done, and a load waits for it.
     func testTheLastRunIsReadInTheBackground() async {
         let keyboard = NSObject()
-        _ = await processInALoad(keyboard)
+        for _ in 0..<2 { _ = await processInALoad(keyboard) }
         let record = process()
         let (told, tell) = AsyncStream.makeStream(of: Bool.self)
         record.beginOffMain { tell.yield($0.isShown) }
         record.appeared(keyboard)
-        if record.whenRead({ tell.finish() }) { tell.finish() }
+        func end() {
+            record.waitUntilWritten() // it reports right after it has read
+            tell.finish()
+        }
+        if record.whenRead(end) { end() }
         var reports: [Bool] = []
         for await report in told { reports.append(report) }
         XCTAssertEqual(reports, [true])
@@ -346,6 +350,7 @@ final class KeyboardStabilityTests: XCTestCase {
         let (begun, tellBegun) = AsyncStream.makeStream(of: Void.self)
         let (goOn, tellGoOn) = AsyncStream.makeStream(of: Void.self)
         let keyboard = NSObject()
+        _ = await processInALoad(keyboard) // the first one
         let parakeet = try speechModel { _ in
             tellBegun.finish()
             for await _ in goOn {}
@@ -354,7 +359,7 @@ final class KeyboardStabilityTests: XCTestCase {
         parakeet.record.appeared(keyboard)
         parakeet.startLoad(.v2, settings: KeyboardParakeetSettings(defaults: defaults), memory: ProcessMemory(footprint: 45 * mb))
         for await _ in begun {}
-        let next = process() // the first one ends here, in the middle of the load
+        let next = process() // the second one ends here, in the middle of the load
         XCTAssertNotNil(next.begin())
         XCTAssertFalse(next.speechModelMayLoad())
         XCTAssertTrue(next.speechModelMayLoad(now: Date().addingTimeInterval(601)))
