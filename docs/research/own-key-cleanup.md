@@ -18,17 +18,34 @@ connection, answer, fallback, Turn On), `Aere/OwnKeySettingsView.swift` (pages).
 
 - **Time:** 3 s for the provider, plus 1 s per 40 words beyond 60, at most 6 s. The on-device limit comes on top, so a slow
   provider doesn't use up both. With the provider paused the limit is exactly the old one.
-- **Warm-up:** Apple's model is prewarmed only when the provider won't be asked.
+- **Warm-up:** Apple's model is prewarmed when recording starts if the provider won't be asked, and otherwise when a request
+  goes out, so that a timeout isn't followed by a cold start. The model runs in a process of iOS's. The keyboard holds one session
+  with the instructions, as it did for every dictation before this feature. That is from the code; the memory isn't measured yet.
 - **In the bar:** "Cleaning up with Groq…" while a request is out. Problems show only on the app's page.
-- Cancel cancels the request, and a late answer is never inserted.
+- Cancel cancels the request, and a late answer is never inserted. So does leaving the keyboard, also for the pieces typing ended
+  during a dictation. In Dictate Anywhere, Cancel ends the cleanup with its request.
+- **The answer is a stranger's text.** `OwnKeyAnswer.plainText` turns every kind of line break into "\n", drops control
+  characters, direction overrides, tags and zero-width characters (joiners and variation selectors stay where a script or an emoji
+  needs them), and refuses an answer over 4 times the input plus 200 characters. Then come the same checks as for Apple's model.
+  Line breaks that weren't said are kept only in the styles that rewrite (not Remove Fillers or Casual), and never where the
+  return key is Send, Go, Search or anything else but plain return.
 - Without a provider, `DictationPostProcessing.fromSettings()` gives the plain `DictationCleaner`, as before.
 
 ## What is never sent
 
 - Anything from a field where `keepsNothing` is true: password, code and card fields, Incognito, and fields iOS says nothing
-  about. Decided at the start, whenever it changes (`dictationIsPrivate` stays on once set), and again right before the request.
-- The audio, text around the cursor, app names, and anything about the person or the app in the headers.
+  about. Decided at the start and whenever it changes: `dictationIsPrivate` stays on once set and marks the cleaners already made.
+  Asked again on the main thread right before every request, also the second one after a 400 (`OwnKeyCleaner.permit`), with
+  the consent and the settings. If the keyboard hides or ✕ is tapped between that answer and the request, it doesn't go out.
+- A dictation kept for Paste Dictation that was private at any time, or that doesn't say (`HeldDictation.mayLeavePhone`), and
+  everything said together with private words that were carried over.
+- Dictate Anywhere when Incognito was on at its start, during it or at its end.
+- The audio, text around the cursor (but see below), app names, and anything about the person or the app in the headers.
 - Dictations over 16,000 characters: the phone does those.
+
+What does go along: My Words' replacements and spellings are applied before the cleanup, and so is the spelling of a name that
+stands in the text box ("vercel" becomes "Vercel"). The app's Try It sends the text in its box, typed or dictated. The pages and
+the policy say so.
 
 ## Requests
 
@@ -95,9 +112,14 @@ the keyboard.
 
 ## Testing without a provider
 
-Debug builds only: App Group key `diagnostics.ownKeyServer` = `http://127.0.0.1:8766` sends requests to a local server at
-`/<host>/<path>`, with the key `debug-key`. A real key never goes there, only 127.0.0.1 and localhost are taken, and the code
+Debug builds only: App Group key `diagnostics.ownKeyServer` = `http://localhost:8766` sends requests to a local server at
+`/<host>/<path>`, with the key `debug-key`. A real key never goes there, only localhost is taken, and the code
 isn't in Release builds.
+
+By name, not 127.0.0.1: Apple's page on `NSAllowsLocalNetworking` says that since iOS 17 App Transport Security no longer lets
+plain http to an IP address through by default, while names without a dot and .local still pass. So no Info.plist needs an
+exception. The page doesn't mention "localhost" itself: check it at the first run in the simulator. If it is blocked, the exception goes
+into Debug builds only.
 
 ## Still to check
 
@@ -127,7 +149,8 @@ Collected", change all three.
 > keyboard works fully without it and without a network connection. Aere sells no keys or credit.
 
 **Website.** `website/` here and `sskarz/aere-site` have the new text on the same branch name. Publish the site when the
-version with this feature ships, not before, and set the policy's effective date to that day.
+version with this feature ships, not before, and set the policy's effective date to that day. Until then it is a placeholder, and
+`scripts/publish-website.sh` refuses to publish with it.
 
 The screenshots and the launch video in `marketing/` still say that nothing leaves the phone. That is true by default, but
 decide before the next store update whether they need "by default".

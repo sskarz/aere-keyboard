@@ -43,6 +43,10 @@ struct HeldDictation: Codable, Equatable, Sendable, Identifiable {
     /// The bar's chip was shown and stepped aside (typing, a new dictation, the keyboard going): only the ••• menu
     /// offers it now. Optional, so items written before it decode.
     var leftTheBar: Bool? = nil
+    /// True only when none of it was ever private (Incognito, a private field, one iOS says nothing about), so the person's own
+    /// cleanup provider may get it when it is pasted (OwnKeyCleaner.swift). Nil, as in items written before this: not known,
+    /// so it stays on this iPhone.
+    var mayLeavePhone: Bool? = nil
 
     var needsTranscription: Bool { text.isEmpty && audioFileName != nil }
 }

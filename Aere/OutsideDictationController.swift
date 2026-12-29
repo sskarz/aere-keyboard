@@ -85,7 +85,8 @@ protocol OutsideDictationRecognizer: AnyObject {
 /// Spoken symbols, My Words, spoken formatting and the cleanup style, as the keyboard applies them.
 @MainActor
 protocol OutsideDictationPolishing: AnyObject {
-    func polish(_ transcript: String) async -> String
+    /// `staysOnPhone`: Incognito was on at some time, so the person's own cleanup provider doesn't get it.
+    func polish(_ transcript: String, staysOnPhone: Bool) async -> String
 }
 
 /// The Live Activity. The controller decides what it says; this only shows it.
@@ -128,9 +129,12 @@ final class OutsideDictationController {
     @ObservationIgnored private let output: any OutsideDictationDelivering
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let isInBackground: @MainActor () -> Bool
+    @ObservationIgnored private let isIncognito: @MainActor () -> Bool
 
     @ObservationIgnored private var recognizer: (any OutsideDictationRecognizer)?
     @ObservationIgnored private var heardSeconds: Double = 0
+    /// Incognito was on at some time during this dictation (the switch is in the keyboard, another process).
+    @ObservationIgnored private var wasPrivate = false
     @ObservationIgnored private var lastActivityUpdate: Date?
     @ObservationIgnored private var lastActivityState: AereDictationActivityAttributes.ContentState?
     @ObservationIgnored private var maxDurationTask: Task<Void, Never>?
@@ -146,6 +150,7 @@ final class OutsideDictationController {
          output: any OutsideDictationDelivering,
          now: @escaping () -> Date = Date.init,
          isInBackground: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background },
+         isIncognito: @escaping @MainActor () -> Bool = { AppGroupConfig.isIncognitoActive },
          maxDuration: TimeInterval? = nil) {
         self.audio = audio
         self.makeRecognizer = recognizer
@@ -154,6 +159,7 @@ final class OutsideDictationController {
         self.output = output
         self.now = now
         self.isInBackground = isInBackground
+        self.isIncognito = isIncognito
         self.maxDurationOverride = maxDuration
     }
 
@@ -184,6 +190,7 @@ final class OutsideDictationController {
         liveText = ""
         level = 0
         heardSeconds = 0
+        wasPrivate = isIncognito()
 
         // 1. The microphone permission. In the background iOS can't show the prompt: Aere has to come forward.
         switch audio.permission {
@@ -222,6 +229,7 @@ final class OutsideDictationController {
         do {
             try await audio.start(onBuffer: { [weak self] buffer in
                 guard let self, current == self.generation, case .recording = self.phase else { return }
+                self.notePrivacy()
                 self.heardSeconds += Double(buffer.frameLength) / max(1, buffer.format.sampleRate)
                 self.recognizer?.append(buffer)
             }, onLevel: { [weak self] level in
@@ -267,6 +275,7 @@ final class OutsideDictationController {
         maxDurationTask?.cancel()
         maxDurationTask = nil
         phase = .transcribing(startedAt: startedAt)
+        notePrivacy()
         activity.update(OutsideDictationActivityContent.transcribing(startedAt: startedAt))
         let task = Task { @MainActor [weak self] () -> OutsideDictationCommandResult in
             guard let self else { return .idle }
@@ -278,7 +287,8 @@ final class OutsideDictationController {
                 self.recognizer = nil
                 return self.fail(.nothingHeard, activityShown: true, startedAt: startedAt)
             }
-            let polished = await self.polisher.polish(trimmed)
+            self.notePrivacy()
+            let polished = await self.polisher.polish(trimmed, staysOnPhone: self.wasPrivate)
             guard current == self.generation else { return .cancelled }
             let text = polished.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? trimmed : polished
             let duration = self.now().timeIntervalSince(startedAt)
@@ -307,6 +317,7 @@ final class OutsideDictationController {
         maxDurationTask = nil
         recognizer?.cancel()
         recognizer = nil
+        stopTask?.cancel() // with a cleanup under way and its request
         let audio = self.audio
         Task { await audio.stop() }
         phase = .idle
@@ -323,6 +334,10 @@ final class OutsideDictationController {
     }
 
     // MARK: Private
+
+    private func notePrivacy() {
+        if !wasPrivate, isIncognito() { wasPrivate = true }
+    }
 
     private func fail(_ failure: OutsideDictationFailure, activityShown: Bool,
                       startedAt: Date? = nil) -> OutsideDictationCommandResult {

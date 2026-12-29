@@ -88,11 +88,11 @@ struct PrivacyView: View {
 
     private let items: [Item] = [
         Item(symbol: "keyboard", title: "What you type",
-             detail: "Everything you type stays on your iPhone. The keyboard goes online for one thing only: cleaning up dictations with your own key, if you turn that on."),
+             detail: "What you type in other apps stays on your iPhone. The keyboard goes online for one thing only: cleaning up dictations with your own key, if you turn that on. Then text you try in Dictation Cleanup's Try It goes to that company too."),
         Item(symbol: "mic.fill", title: "Dictation",
              detail: "Speech is turned into text on your iPhone, and the audio never leaves it. By default the text doesn't either. While you dictate, the audio is also written to a temporary file, so nothing is lost if the phone locks. It's deleted when you finish or cancel, and it's never part of a backup."),
         Item(symbol: "key.fill", title: "Cleanup with your own key",
-             detail: "Off unless you turn it on in Dictation Cleanup. Then the words you dictate and your style instruction go to the company you chose (Groq, Cerebras or OpenRouter), under your account and its terms, straight from your iPhone and never to us. Your voice isn't sent, and nothing is from Incognito, password, code or card fields. The key is kept in this iPhone's Keychain. Remove it there before you delete \(AppBrand.appName): iOS can keep a key after its app is gone. \(AppBrand.appName) deletes such a key when you install it again and open it."),
+             detail: "Off unless you turn it on in Dictation Cleanup. Then the words you dictate, text you try in Try It and your style instruction go to the company you chose (Groq, Cerebras or OpenRouter), under your account and its terms, straight from your iPhone and never to us. Your My Words replacements and spellings are already in that text, and so are names spelled the way they stand in the text box. Your voice isn't sent, and nothing is from Incognito, password, code or card fields. The key is kept in this iPhone's Keychain. Remove it there before you delete \(AppBrand.appName): iOS can keep a key after its app is gone. \(AppBrand.appName) deletes such a key when you install it again and open it."),
         Item(symbol: "square.grid.2x2", title: "Style for each app",
              detail: "If you set up the automation, Shortcuts tells \(AppBrand.appName) the name of the app you open. Names and their styles stay on this iPhone, and you can delete them in Dictation Cleanup. Incognito adds none."),
         Item(symbol: "arrow.down.circle", title: "Parakeet speech model",

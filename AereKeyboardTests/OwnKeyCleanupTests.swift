@@ -53,6 +53,8 @@ private final class FakeProvider: @unchecked Sendable {
     private let lock = NSLock()
     private var answers: [Answer]
     private var seen: [URLRequest] = []
+    /// Runs when a request arrives, before its answer.
+    var onArrival: (@Sendable () async -> Void)?
 
     init(_ answers: [Answer]) { self.answers = answers }
 
@@ -71,6 +73,7 @@ private final class FakeProvider: @unchecked Sendable {
             seen.append(request)
             return answers.count > 1 ? answers.removeFirst() : answers[0]
         }
+        await onArrival?()
         switch answer {
         case .text(let text): return OwnKeyReply(status: 200, retryAfter: nil, data: Data(Self.chat(text).utf8))
         case .reply(let status, let body, let retryAfter): return OwnKeyReply(status: status, retryAfter: retryAfter, data: Data(body.utf8))
@@ -415,14 +418,15 @@ final class OwnKeyRequestTests: XCTestCase {
     func testTheTestServerOnlyOnThisMachineAndNeverWithARealKey() throws {
         let name = OwnKeyDebugServer.defaultsKey
         defer { AppGroupConfig.defaults.removeObject(forKey: name) }
-        for elsewhere in ["https://example.com", "http://example.com", "http://127.0.0.1.example.com", "file:///tmp/x", ""] {
+        for elsewhere in ["https://example.com", "http://example.com", "http://localhost.example.com", "https://localhost:8766",
+                          "http://127.0.0.1:8766", "file:///tmp/x", ""] {
             AppGroupConfig.defaults.set(elsewhere, forKey: name)
             let request = try OwnKeyRequest.make(CleanupProvider.groq.chatURL, key: testKey)
             XCTAssertEqual(request.url, CleanupProvider.groq.chatURL, elsewhere)
         }
-        AppGroupConfig.defaults.set("http://127.0.0.1:8766", forKey: name)
+        AppGroupConfig.defaults.set("http://localhost:8766", forKey: name)
         let request = try OwnKeyRequest.make(CleanupProvider.groq.chatURL, key: testKey)
-        XCTAssertEqual(request.url?.absoluteString, "http://127.0.0.1:8766/api.groq.com/openai/v1/chat/completions")
+        XCTAssertEqual(request.url?.absoluteString, "http://localhost:8766/api.groq.com/openai/v1/chat/completions")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer debug-key")
     }
 
@@ -464,6 +468,41 @@ final class OwnKeyRequestTests: XCTestCase {
         XCTAssertEqual(outcome(read(200, #"{"error":{"code":402,"message":"x"}}"#, from: .openRouter)), .noCredit)
         XCTAssertEqual(outcome(read(200, #"{"choices":[{"error":{"code":502,"message":"x"},"finish_reason":"error"}]}"#, from: .openRouter)), .unreachable)
         XCTAssertEqual(outcome(read(200, #"{"error":{"code":"rate_limit","message":"x"}}"#)), .unreachable, "a word for a code")
+    }
+
+    // MARK: The answer as text
+
+    func testEveryLineBreakBecomesTheSameOne() {
+        let answer = "a\r\nb\rc\u{2028}d\u{2029}e\u{85}f\u{0B}g\u{0C}h\ni"
+        XCTAssertEqual(OwnKeyAnswer.plainText(answer, input: answer), "a\nb\nc\nd\ne\nf\ng\nh\ni")
+    }
+
+    func testWhatCannotBeSeenIsDropped() {
+        let hidden = ["\u{0}", "\u{7}", "\u{1B}", "\u{7F}", "\u{9B}", "\u{202A}", "\u{202E}", "\u{2066}", "\u{2069}", "\u{200E}", "\u{200F}", "\u{61C}",
+                      "\u{200B}", "\u{2060}", "\u{FEFF}", "\u{AD}", "\u{180E}", "\u{E0041}", "\u{E007F}", "\u{200C}", "\u{200D}", "\u{FE0F}", "\u{3164}"]
+        for scalar in hidden {
+            XCTAssertEqual(OwnKeyAnswer.plainText("pay\(scalar)pal", input: "pay pal"), "paypal", scalar.unicodeScalars.map { String($0.value, radix: 16) }.joined())
+        }
+        XCTAssertEqual(OwnKeyAnswer.plainText("a\tb", input: "a b"), "a b")
+    }
+
+    func testScriptsAndEmojiKeepTheirJoiners() {
+        for text in ["می‌خواهم", "क्‍ष", "ශ්‍රී", "👨‍👩‍👧", "👩🏽‍💻", "❤️‍🔥", "❤️", "☎︎", "1️⃣ #️⃣", "🏴‍☠️", "🏳️‍🌈", "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "🇳🇵", "葛󠄀", "é 日本語 שלום العربية"] {
+            XCTAssertEqual(OwnKeyAnswer.plainText(text, input: text), text)
+        }
+    }
+
+    func testAnAnswerFarLongerThanTheWordsIsRefused() {
+        let input = String(repeating: "a", count: 50)
+        XCTAssertNotNil(OwnKeyAnswer.plainText(String(repeating: "b", count: 400), input: input))
+        XCTAssertNil(OwnKeyAnswer.plainText(String(repeating: "b", count: 401), input: input))
+        XCTAssertNil(OwnKeyAnswer.plainText("e" + String(repeating: "\u{301}", count: 5_000), input: input), "one character, but no short one")
+    }
+
+    func testOnlySaidLineBreaksStay() {
+        XCTAssertEqual(OwnKeyAnswer.withoutAddedLineBreaks("One.\n\nTwo.\nThree.", input: "one two three"), "One. Two. Three.")
+        XCTAssertEqual(OwnKeyAnswer.withoutAddedLineBreaks("One.\nTwo.\nThree.", input: "one\ntwo three"), "One.\nTwo. Three.")
+        XCTAssertEqual(OwnKeyAnswer.withoutAddedLineBreaks("One.\nTwo.", input: "one\ntwo"), "One.\nTwo.")
     }
 
     func testRetryAfter() {
@@ -632,6 +671,39 @@ final class OwnKeyConnectionTests: XCTestCase {
         XCTAssertTrue(endedAtOnce, "cancelled before it began")
     }
 
+    /// Ended from another thread at any moment of its start: no crash (a session that was given back makes no tasks), and it ends.
+    func testEndingWhileARequestStarts() async {
+        StubServer.script = .silence
+        await withTaskGroup(of: Bool.self) { group in
+            for index in 0..<300 {
+                group.addTask {
+                    let task = Task { await self.result(limit: 20) }
+                    if index % 3 == 0 { await Task.yield() }
+                    if index % 2 == 0 { task.cancel() } else { DispatchQueue.global().async { OwnKeyConnection.cancelAll() } }
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                    task.cancel()
+                    if case .failure = await task.value { return true }
+                    return false
+                }
+            }
+            for await ended in group { XCTAssertTrue(ended) }
+        }
+    }
+
+    /// The keyboard hides between the last check and the request: it doesn't go out.
+    func testARequestAllowedBeforeTheKeyboardLeftIsNotSent() async {
+        StubServer.script = .reply(status: 200, headers: [:], chunks: [Data("{}".utf8)])
+        let permit = OwnKeyConnection.permit
+        OwnKeyConnection.cancelAll()
+        do {
+            _ = try await OwnKeyConnection.send(request, limit: 5, permit: permit)
+            XCTFail("sent")
+        } catch { XCTAssertEqual(error as? OwnKeyConnectionError, .dropped) }
+        XCTAssertTrue(StubServer.requests.isEmpty)
+        let reply = try? await OwnKeyConnection.send(request, limit: 5, permit: OwnKeyConnection.permit)
+        XCTAssertEqual(reply?.status, 200, "the next one is")
+    }
+
     /// `viewWillDisappear` and the memory warning.
     func testTheKeyboardLeavingEndsEveryRequest() async {
         StubServer.script = .silence
@@ -673,6 +745,7 @@ final class OwnKeyCleanerTests: XCTestCase {
     private var defaults: UserDefaults!
     private var settings: OwnKeySettings!
     private var store: FakeKeyStore!
+    private var warmUps = 0
     private let spoken = "um can you send the slides before the meeting"
     private let tidy = "Could you send the slides before the meeting?"
     private let onPhone = "Can you send the slides before the meeting?"
@@ -683,6 +756,7 @@ final class OwnKeyCleanerTests: XCTestCase {
         settings = OwnKeySettings(defaults: defaults)
         settings.turnOn(.groq)
         store = FakeKeyStore([.groq: testKey])
+        warmUps = 0
     }
 
     override func tearDown() {
@@ -694,7 +768,7 @@ final class OwnKeyCleanerTests: XCTestCase {
     private func cleaner(_ provider: FakeProvider, style: DictationCleanupStyle = .polished, onDevice: Bool = true) -> OwnKeyCleaner {
         let answer = onPhone
         let cleaner = OwnKeyCleaner(local: DictationCleaner(style: style, languageCode: "en", cleanupLanguage: nil), settings: settings, store: store,
-                                    send: { try await provider.send($0, $1) },
+                                    send: { request, limit, _ in try await provider.send(request, limit) }, warmUp: { [unowned self] in self.warmUps += 1 },
                                     onDevice: { _ in
                                         guard onDevice else { throw DictationCleanerError.unavailable }
                                         return answer
@@ -834,8 +908,84 @@ final class OwnKeyCleanerTests: XCTestCase {
 
     func testAVeryLongDictationStaysHere() async {
         let provider = FakeProvider([.text(tidy)])
-        _ = await cleaner(provider).cleanOrFallback(String(repeating: "another word ", count: 2_000))
+        let long = (0..<3_000).map { "word\($0)" }.joined(separator: " ") // the same words again would be taken for a stutter
+        let made = cleaner(provider)
+        XCTAssertGreaterThan(made.local.modelInput(for: long).count, OwnKeyRequest.longestInput)
+        _ = await made.cleanOrFallback(long)
         XCTAssertTrue(provider.requests.isEmpty)
+    }
+
+    /// Incognito turned on, or the provider turned off or changed, while the first answer was on its way: no second request.
+    @MainActor
+    func testTheRetryAsksAgainWhetherItMay() async {
+        for change in 0..<3 {
+            settings.turnOn(.groq)
+            let provider = FakeProvider([.reply(400, ""), .text(tidy)])
+            let made = cleaner(provider)
+            let settings = settings!
+            provider.onArrival = {
+                await MainActor.run {
+                    switch change {
+                    case 0: made.staysOnPhone = true
+                    case 1: made.mayLeavePhone = { false }
+                    default: settings.turnOff()
+                    }
+                }
+            }
+            let result = await made.cleanOrFallback(spoken)
+            XCTAssertEqual(result.text, onPhone, "\(change)")
+            XCTAssertEqual(provider.requests.count, 1, "\(change)")
+        }
+    }
+
+    /// The bar is told first, then the check, and nothing between the check and the request.
+    @MainActor
+    func testTheCheckComesAfterTheBarIsTold() async {
+        let provider = FakeProvider([.text(tidy)])
+        let made = cleaner(provider)
+        made.onRequest = { [unowned made] in if $0 != nil { made.staysOnPhone = true } }
+        let result = await made.cleanOrFallback(spoken)
+        XCTAssertEqual(result.text, onPhone)
+        XCTAssertTrue(provider.requests.isEmpty)
+        XCTAssertNil(settings.health.problem)
+    }
+
+    // MARK: The answer
+
+    func testAnAnswerIsCleanedBeforeItIsUsed() async {
+        let result = await cleaner(FakeProvider([.text("Could you send\u{202E} the sli\u{200B}des before the meeting?")])).cleanOrFallback(spoken)
+        XCTAssertEqual(result.text, tidy)
+        XCTAssertEqual(result.source, .provider(.groq))
+        let long = await cleaner(FakeProvider([.text(tidy + String(repeating: " Could you send the slides?", count: 40))])).cleanOrFallback(spoken)
+        XCTAssertEqual(long.text, onPhone, "far too long")
+    }
+
+    @MainActor
+    func testLineBreaksNobodySaid() async {
+        let broken = "Can you send the slides\nbefore the meeting?"
+        for style in [DictationCleanupStyle.removeFillers, .casual] {
+            let result = await cleaner(FakeProvider([.text(broken)]), style: style).cleanOrFallback(spoken)
+            XCTAssertEqual(result.source, .provider(.groq), style.title)
+            XCTAssertFalse(result.text.contains("\n"), style.title)
+        }
+        let words = "um we need milk and we need eggs and we need bread"
+        let list = "• Milk\n• Eggs\n• Bread"
+        let made = cleaner(FakeProvider([.text(list)]), style: .bulletList)
+        var result = await made.cleanOrFallback(words)
+        XCTAssertEqual(result.text, list)
+        made.addsNoLineBreaks = { true }
+        result = await made.cleanOrFallback(words)
+        XCTAssertEqual(result.text, "• Milk • Eggs • Bread", "where return sends")
+    }
+
+    // MARK: Apple's model warms up
+
+    func testAppleModelWarmsUpWhenARequestGoesOut() async {
+        let made = cleaner(FakeProvider([.error(OwnKeyConnectionError.timedOut)]))
+        made.prepare()
+        XCTAssertEqual(warmUps, 0, "the provider will be asked")
+        _ = await made.cleanOrFallback(spoken)
+        XCTAssertEqual(warmUps, 1)
     }
 
     // MARK: The reasoning options
@@ -1011,6 +1161,7 @@ final class OwnKeyKeyboardTests: XCTestCase {
     private var defaults: UserDefaults!
     private var settings: OwnKeySettings!
     private var provider: FakeProvider!
+    private var store: FakeKeyStore!
     private var speech: QuietSpeech!
     private var vm: KeyboardViewModel!
     private var text = ""
@@ -1025,6 +1176,7 @@ final class OwnKeyKeyboardTests: XCTestCase {
         settings = OwnKeySettings(defaults: defaults)
         settings.turnOn(.groq)
         provider = FakeProvider([.text(tidy)])
+        store = FakeKeyStore([.groq: testKey])
         vm = KeyboardViewModel()
         vm.insertTextHandler = { [unowned self] in self.text.append($0) }
         vm.deleteBackwardHandler = { [unowned self] in if !self.text.isEmpty { self.text.removeLast() } }
@@ -1035,7 +1187,8 @@ final class OwnKeyKeyboardTests: XCTestCase {
         vm.postProcessorProvider = { [unowned self] in
             let provider = self.provider!, answer = self.onPhone
             return OwnKeyCleaner(local: DictationCleaner(style: .polished, languageCode: "en", cleanupLanguage: nil), settings: self.settings,
-                                 store: FakeKeyStore([.groq: testKey]), send: { try await provider.send($0, $1) }, onDevice: { _ in answer })
+                                 store: self.store, send: { request, limit, _ in try await provider.send(request, limit) }, warmUp: {},
+                                 onDevice: { _ in answer })
         }
         speech = QuietSpeech()
         let speech = speech!
@@ -1121,15 +1274,125 @@ final class OwnKeyKeyboardTests: XCTestCase {
         XCTAssertEqual(vm.state, .idle)
     }
 
+    /// Not before a dictation's text is there: a keyboard that is made, shown and starts to record does nothing for this feature.
     func testMakingAKeyboardReadsNoKeyAndSendsNothing() async {
-        let store = FakeKeyStore([.groq: testKey])
-        let cleaner = OwnKeyCleaner(local: DictationCleaner(style: .polished, languageCode: "en", cleanupLanguage: nil), settings: settings,
-                                    store: store, send: { [provider = provider!] in try await provider.send($0, $1) }, onDevice: { $0 })
-        cleaner.prepare() // recording starts
-        _ = cleaner.timeLimit(for: spoken)
-        _ = cleaner.immediateResult(for: spoken)
-        try? await Task.sleep(nanoseconds: 100_000_000)
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: FieldTraits())
+        vm.offerInterruptedDictationIfAny()
+        vm.startDictation()
+        XCTAssertEqual(vm.state, .recording)
+        try? await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertTrue(store.readsOnMain.isEmpty)
         XCTAssertTrue(provider.requests.isEmpty)
+        vm.finishDictation(with: spoken)
+        await waitFor { vm.state == .idle }
+        XCTAssertEqual(store.readsOnMain, [false], "now, off the main thread")
+        XCTAssertEqual(provider.requests.count, 1)
+    }
+
+    // MARK: Private words
+
+    private func paste(_ item: HeldDictation) async {
+        text = ""
+        HeldDictationStore.hold(item)
+        vm.offerInterruptedDictationIfAny()
+        XCTAssertNotNil(vm.heldChip)
+        vm.pasteRecoverableDictation()
+        await waitFor { vm.state == .idle && !text.isEmpty }
+    }
+
+    /// Items written before the flag, and private ones, stay here, whatever the dictation before them was.
+    func testAPastedDictationIsSentOnlyWhenItWasNeverPrivate() async {
+        for flag in [nil, false] as [Bool?] {
+            await paste(HeldDictation(source: .interruptedKeyboard, text: spoken, mayLeavePhone: flag))
+            XCTAssertEqual(text, onPhone)
+            XCTAssertTrue(vm.dictationIsPrivate)
+            XCTAssertTrue(provider.requests.isEmpty)
+        }
+        await paste(HeldDictation(source: .interruptedKeyboard, text: spoken, mayLeavePhone: true))
+        XCTAssertEqual(text, tidy)
+        XCTAssertEqual(provider.requests.count, 1)
+    }
+
+    func testAnOlderHeldDictationSaysNothingAboutLeaving() throws {
+        let encoded = try JSONEncoder().encode(HeldDictation(source: .interruptedKeyboard, text: "x", mayLeavePhone: true))
+        XCTAssertEqual(try JSONDecoder().decode(HeldDictation.self, from: encoded).mayLeavePhone, true)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object["mayLeavePhone"] = nil
+        let older = try JSONDecoder().decode(HeldDictation.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertNil(older.mayLeavePhone)
+        XCTAssertFalse(HeldDictationChip(older, phase: .ready).mayLeavePhone)
+    }
+
+    /// Words of a private piece that couldn't go in are said again with the next ones.
+    func testCarriedPrivateWordsKeepTheWholeDictationHere() async {
+        for (mayHold, staysOnPhone) in [(false, false), (true, true)] {
+            text = ""
+            vm.startDictation()
+            XCTAssertFalse(vm.dictationIsPrivate)
+            vm.voice.typing.carried.add("um a secret", from: VoiceEndedPiece(number: 1, mayHold: mayHold, staysOnPhone: staysOnPhone))
+            vm.finishDictation(with: spoken)
+            XCTAssertTrue(vm.dictationIsPrivate)
+            await waitFor { vm.state == .idle }
+            XCTAssertTrue(provider.requests.isEmpty)
+        }
+    }
+
+    /// The cleaner is made when recording starts, so what happens later must reach it.
+    func testIncognitoReachesTheCleanerThatIsAlreadyMade() async {
+        var made: [OwnKeyCleaner] = []
+        let make = vm.postProcessorProvider
+        vm.postProcessorProvider = {
+            let processor = make()
+            if let cleaner = processor as? OwnKeyCleaner { made.append(cleaner) }
+            return processor
+        }
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: FieldTraits())
+        vm.startDictation()
+        XCTAssertEqual(made.last?.staysOnPhone, false)
+        vm.keys.toggleIncognito()
+        XCTAssertEqual(made.map(\.staysOnPhone).contains(false), false)
+        vm.keys.toggleIncognito()
+        XCTAssertEqual(made.last?.staysOnPhone, true, "and it stays so")
+
+        vm.cancelDictation(offeringUndo: false)
+        vm.startDictation()
+        XCTAssertEqual(made.last?.staysOnPhone, false)
+        let last = made.last
+        vm.cancelDictation(offeringUndo: false)
+        XCTAssertEqual(last?.staysOnPhone, true, "after ✕ nothing more is sent")
+    }
+
+    /// A style picked in Incognito was for that dictation, not for the one pasted after it.
+    func testAPastedDictationDoesNotGetTheLastDictationsStyle() async {
+        let names = ["appStyles.currentApp", "appStyles.currentAppSince", "ownKey.provider"]
+        let saved = names.map { AppGroupConfig.defaults.object(forKey: $0) }
+        let target = AppGroupConfig.dictationTranslateTarget
+        AppGroupConfig.dictationTranslateTarget = nil
+        names.forEach { AppGroupConfig.defaults.removeObject(forKey: $0) }
+        AppStyleStore().setStyle("professional", for: "Aere Test Mail")
+        AppStyleStore().noteCurrentApp("Aere Test Mail", isIncognito: false)
+        defer {
+            AppStyleStore().remove("Aere Test Mail")
+            for (name, value) in zip(names, saved) { AppGroupConfig.defaults.set(value, forKey: name) }
+            AppGroupConfig.dictationTranslateTarget = target
+        }
+        vm.keys.toggleIncognito()
+        vm.startDictation()
+        vm.selectDictationStyle(.asSaid)
+        vm.finishDictation(with: spoken)
+        await waitFor { vm.state == .idle }
+        XCTAssertEqual(text.lowercased(), spoken, "as said")
+        vm.keys.toggleIncognito()
+        await paste(HeldDictation(source: .interruptedKeyboard, text: spoken, mayLeavePhone: true))
+        XCTAssertEqual(text, tidy, "the usual cleanup again")
+    }
+
+    /// Return sends there, so a line break nobody said could too.
+    func testNoAddedLineBreaksWhereReturnSends() async {
+        provider = FakeProvider([.text("Could you send the slides\nbefore the meeting?")])
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: FieldTraits(returnKeyType: .send))
+        vm.finishDictation(with: spoken)
+        await waitFor { vm.state == .idle }
+        XCTAssertEqual(text, tidy)
     }
 }

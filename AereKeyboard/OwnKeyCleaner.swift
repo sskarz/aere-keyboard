@@ -86,14 +86,16 @@ enum OwnKeyRequest {
 
 #if DEBUG
 /// Debug builds only: a server on this Mac standing in for the providers, so the simulator can play a refused key, a limit,
-/// a slow or a broken answer (App Group `diagnostics.ownKeyServer`, e.g. "http://127.0.0.1:8766").
+/// a slow or a broken answer (App Group `diagnostics.ownKeyServer`, e.g. "http://localhost:8766").
+/// By name only: since iOS 17 App Transport Security turns plain http to an IP address down, but not to a name without a dot,
+/// so no Info.plist needs an exception.
 enum OwnKeyDebugServer {
     static let defaultsKey = "diagnostics.ownKeyServer"
     static let key = "debug-key"
 
     static var base: URL? {
         guard let url = AppGroupConfig.defaults.string(forKey: defaultsKey).flatMap(URL.init(string:)),
-              url.scheme == "http", ["127.0.0.1", "localhost"].contains(url.host() ?? "") else { return nil }
+              url.scheme == "http", url.host() == "localhost" else { return nil }
         return url
     }
 
@@ -143,9 +145,10 @@ final class OwnKeyConnection: NSObject, URLSessionDataDelegate, @unchecked Senda
     }
 
     /// The whole answer within `limit` seconds. Cancelling the task cancels the request.
-    static func send(_ request: URLRequest, limit: TimeInterval, largest: Int = largestAnswer) async throws -> OwnKeyReply {
+    /// `permit`: from when the request was allowed (`permit`); a `cancelAll` since then stops it.
+    static func send(_ request: URLRequest, limit: TimeInterval, largest: Int = largestAnswer, permit: Int? = nil) async throws -> OwnKeyReply {
         let connection = OwnKeyConnection(request, limit: limit, largest: largest)
-        running.add(connection)
+        guard running.add(connection, permit: permit) else { throw OwnKeyConnectionError.dropped }
         defer { running.remove(connection) }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { connection.start($0) }
@@ -181,8 +184,11 @@ final class OwnKeyConnection: NSObject, URLSessionDataDelegate, @unchecked Senda
         self.continuation = continuation
         let session = URLSession(configuration: Self.configuration(limit: limit), delegate: self, delegateQueue: nil)
         self.session = session
+        // Still in the lock: `end` may invalidate the session from another thread, and asking an invalidated session for a
+        // task raises an exception. Resuming a cancelled task is fine.
+        let task = session.dataTask(with: request)
         lock.unlock()
-        session.dataTask(with: request).resume()
+        task.resume()
         // The session's own timeouts start again with every byte or are coarse: this one is the promise.
         DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + limit) { [weak self] in
             self?.end(.failure(OwnKeyConnectionError.timedOut))
@@ -209,17 +215,33 @@ final class OwnKeyConnection: NSObject, URLSessionDataDelegate, @unchecked Senda
     private final class Running: @unchecked Sendable {
         private let lock = NSLock()
         private var connections: [OwnKeyConnection] = []
+        private var generation = 0
 
-        func add(_ connection: OwnKeyConnection) { lock.withLock { connections.append(connection) } }
+        func add(_ connection: OwnKeyConnection, permit: Int?) -> Bool {
+            lock.withLock {
+                guard permit == nil || permit == generation else { return false }
+                connections.append(connection)
+                return true
+            }
+        }
         func remove(_ connection: OwnKeyConnection) { lock.withLock { connections.removeAll { $0 === connection } } }
-        var all: [OwnKeyConnection] { lock.withLock { connections } }
+        var permit: Int { lock.withLock { generation } }
+        /// Everything that is out, and no permit given so far counts any more.
+        func takeAll() -> [OwnKeyConnection] {
+            lock.withLock {
+                generation &+= 1
+                return connections
+            }
+        }
     }
 
     private static let running = Running()
 
+    static var permit: Int { running.permit }
+
     /// The keyboard goes, or iOS wants memory back: nothing stays open. Never waits.
     static func cancelAll() {
-        for connection in running.all { connection.end(.failure(OwnKeyConnectionError.dropped)) }
+        for connection in running.takeAll() { connection.end(.failure(OwnKeyConnectionError.dropped)) }
     }
 
     // MARK: URLSession
@@ -309,6 +331,94 @@ enum OwnKeyAnswer {
         return String(trimmed[end.upperBound...])
     }
 
+    /// The answer as plain text, or nil when it is far too long for a rewrite of `input`. A server's text goes into the
+    /// person's message, so what can't be seen there goes: control characters, text direction overrides, tags, zero-width
+    /// characters. Joiners and variation selectors stay where a script or an emoji needs them. Every kind of line break
+    /// becomes "\n".
+    static func plainText(_ answer: String, input: String) -> String? {
+        let scalars = Array(answer.unicodeScalars)
+        guard scalars.count <= 4 * input.unicodeScalars.count + 200 else { return nil }
+        var kept = String.UnicodeScalarView()
+        var last: Unicode.Scalar?
+        func keep(_ scalar: Unicode.Scalar) {
+            kept.append(scalar)
+            last = scalar
+        }
+        var index = 0
+        while index < scalars.count {
+            let scalar = scalars[index]
+            let next = index + 1 < scalars.count ? scalars[index + 1] : nil
+            index += 1
+            switch scalar.value {
+            case 0x0D:
+                if next?.value != 0x0A { keep("\n") }
+            case 0x0A, 0x0B, 0x0C, 0x85, 0x2028, 0x2029:
+                keep("\n")
+            case 0x09:
+                keep(" ")
+            case 0x200C, 0x200D:
+                let joinsLetters = last.map(usesJoiners) ?? false
+                let joinsEmoji = scalar.value == 0x200D && last.map(endsEmoji) ?? false && next?.properties.isEmoji ?? false
+                if joinsLetters || joinsEmoji { keep(scalar) }
+            case 0xFE0E, 0xFE0F: // drawn as text or as an emoji; "1" and "#" only as keycaps
+                if let last, last.properties.isEmoji, !last.isASCII || next?.value == 0x20E3 { keep(scalar) }
+            case 0x180B...0x180D, 0x180F: // Mongolian's own variation selectors
+                if last.map(usesJoiners) ?? false { keep(scalar) }
+            case 0xFE00...0xFE0D, 0xE0100...0xE01EF:
+                if last?.properties.isIdeographic == true { keep(scalar) }
+            case 0x1F3F4: // England, Scotland and Wales are a black flag and tags
+                keep(scalar)
+                if let tags = flagTags.first(where: { scalars[index...].starts(with: $0) }) {
+                    tags.forEach(keep)
+                    index += tags.count
+                }
+            case 0x0600...0x0605, 0x06DD, 0x070F, 0x08E2: // signs of Arabic and Syriac that count as format characters
+                keep(scalar)
+            default:
+                let isHidden = scalar.properties.generalCategory == .control || scalar.properties.generalCategory == .format
+                    || scalar.properties.isDefaultIgnorableCodePoint
+                if !isHidden { keep(scalar) }
+            }
+        }
+        return String(kept)
+    }
+
+    private static let flagTags: [[Unicode.Scalar]] = ["gbeng", "gbsct", "gbwls"].map { name in
+        name.unicodeScalars.compactMap { Unicode.Scalar(0xE0000 + $0.value) } + ["\u{E007F}"]
+    }
+
+    /// Letters of scripts that are written with joiners: Arabic, Syriac, the scripts of India and South East Asia, Mongolian.
+    private static func usesJoiners(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x0600...0x109F, 0x1780...0x18AF, 0xA800...0xABFF, 0xFB50...0xFDFF, 0xFE70...0xFEFC:
+            return scalar.properties.isAlphabetic || scalar.properties.canonicalCombiningClass != .notReordered
+        default:
+            return false
+        }
+    }
+
+    private static func endsEmoji(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.value == 0xFE0F || (scalar.properties.isEmoji && !scalar.isASCII)
+    }
+
+    /// `text` with no more line breaks than `input`, which has the ones the person said ("new line"): the rest are spaces.
+    static func withoutAddedLineBreaks(_ text: String, input: String) -> String {
+        var allowed = input.filter { $0 == "\n" }.count
+        guard text.filter({ $0 == "\n" }).count > allowed else { return text }
+        var result = ""
+        for character in text {
+            if character != "\n" {
+                if character != " " || result.last != " " { result.append(character) }
+            } else if allowed > 0 {
+                allowed -= 1
+                result.append(character)
+            } else if result.last?.isWhitespace == false {
+                result.append(" ")
+            }
+        }
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// Seconds, or a date.
     static func retryAfter(_ value: String?, now: Date) -> TimeInterval? {
         guard let value = value?.trimmingCharacters(in: .whitespaces), !value.isEmpty else { return nil }
@@ -357,10 +467,13 @@ enum CleanupSource: Equatable {
 /// (`fallback(for:)`). Made for one dictation. Instructions, the output check and the finish are the local cleaner's.
 final class OwnKeyCleaner: DictationPostProcessor {
     let local: DictationCleaner
-    /// Nothing of this dictation may leave the iPhone (said in Incognito or a private field). Set before it is used.
+    /// Nothing of this dictation may leave the iPhone (said in Incognito or a private field). Can be set at any time, on the
+    /// main thread; every request asks right before it goes out.
     var staysOnPhone = false
     /// Asked right before every request. The keyboard has its own, stricter one.
     var mayLeavePhone: @MainActor () -> Bool = { !AppGroupConfig.isIncognitoActive }
+    /// Line breaks only where the person said one, whatever the style: in this field one may send the message.
+    var addsNoLineBreaks: @MainActor () -> Bool = { false }
     /// The provider's name while a request is out, nil once it ended.
     var onRequest: (@MainActor (CleanupProvider?) -> Void)?
     /// Whose text `process` gave back.
@@ -368,19 +481,24 @@ final class OwnKeyCleaner: DictationPostProcessor {
 
     private let settings: OwnKeySettings
     private let store: OwnKeyStoring
-    private let send: (URLRequest, TimeInterval) async throws -> OwnKeyReply
+    private let send: (URLRequest, TimeInterval, Int) async throws -> OwnKeyReply
+    private let warmUp: () -> Void
     private let onDevice: (String) async throws -> String
 
     static let shortestLimit: TimeInterval = 3
     static let longestLimit: TimeInterval = 6
 
     init(local: DictationCleaner, settings: OwnKeySettings = OwnKeySettings(), store: OwnKeyStoring = KeychainOwnKeyStore(),
-         send: @escaping (URLRequest, TimeInterval) async throws -> OwnKeyReply = { try await OwnKeyConnection.send($0, limit: $1) },
+         send: @escaping (URLRequest, TimeInterval, Int) async throws -> OwnKeyReply = {
+             try await OwnKeyConnection.send($0, limit: $1, permit: $2)
+         },
+         warmUp: (() -> Void)? = nil,
          onDevice: ((String) async throws -> String)? = nil) {
         self.local = local
         self.settings = settings
         self.store = store
         self.send = send
+        self.warmUp = warmUp ?? { local.prepare() }
         self.onDevice = onDevice ?? { try await local.process($0) }
     }
 
@@ -388,7 +506,7 @@ final class OwnKeyCleaner: DictationPostProcessor {
 
     private var willAsk: Bool { !staysOnPhone && settings.active != nil && settings.health.mayAsk() }
 
-    /// Apple's model warms up only when it is the one to answer.
+    /// Apple's model warms up now only when it is the one to answer; else when a request goes out (`askProvider`).
     func prepare() {
         if !willAsk { local.prepare() }
     }
@@ -426,16 +544,16 @@ final class OwnKeyCleaner: DictationPostProcessor {
 
     /// The provider's checked and finished text, or nil when this iPhone has to do it. Throws only when cancelled.
     private func askProvider(_ transcript: String) async throws -> String? {
-        guard !staysOnPhone, let configuration = settings.active, settings.health.mayAsk() else { return nil }
+        guard let configuration = settings.active, settings.health.mayAsk(), await permit(for: configuration) != nil else { return nil }
         let input = local.modelInput(for: transcript)
         guard input.count <= OwnKeyRequest.longestInput else { return nil }
         let start = Date()
         do {
             guard let key = try readKey(for: configuration.provider) else { throw OwnKeyFailure(.noKey) }
-            // Last, so that Incognito turned on a moment ago counts.
-            guard await mayLeavePhone(), !staysOnPhone, settings.active == configuration else { return nil }
-            await onRequest?(configuration.provider)
-            let answer: String
+            // In case the provider doesn't answer. The model runs in a process of iOS's, and this is what every dictation did
+            // before: a session with the instructions in this one.
+            warmUp()
+            let answer: String?
             do {
                 answer = try await ask(configuration, key: key, input: input,
                                        until: start.addingTimeInterval(Self.providerLimit(for: transcript)))
@@ -445,14 +563,18 @@ final class OwnKeyCleaner: DictationPostProcessor {
             }
             await onRequest?(nil)
             try Task.checkCancellation()
+            guard let answer else { // private, turned off or changed since: nothing (more) was sent
+                log(configuration, "not sent", since: start)
+                return nil
+            }
             settings.note(.answered, for: configuration)
-            guard let text = local.accepted(answer, input: input) else {
+            guard let text = checked(answer, input: input) else {
                 log(configuration, "answer not used", since: start)
                 return nil
             }
             log(configuration, "200", since: start)
             source = .provider(configuration.provider)
-            return text
+            return await addsNoLineBreaks() ? OwnKeyAnswer.withoutAddedLineBreaks(text, input: input) : text
         } catch let failure as OwnKeyFailure {
             settings.note(failure.outcome, for: configuration)
             log(configuration, failure.status == 0 ? "no key" : "\(failure.status)", since: start)
@@ -470,6 +592,20 @@ final class OwnKeyCleaner: DictationPostProcessor {
         return nil
     }
 
+    /// May the words go out now? The one check, right before every request: this dictation, the field and Incognito as they are
+    /// at this moment, and the settings unchanged since the key was read (consent, provider, model, key).
+    @MainActor private func permit(for configuration: OwnKeyConfiguration) -> Int? {
+        guard !staysOnPhone, mayLeavePhone(), settings.active == configuration else { return nil }
+        return OwnKeyConnection.permit
+    }
+
+    /// The provider's answer as text that may replace the words. Only the styles that rewrite add line breaks.
+    private func checked(_ answer: String, input: String) -> String? {
+        guard var text = OwnKeyAnswer.plainText(answer, input: input) else { return nil }
+        if !DictationCleanupInstructions.restructures(local.style) { text = OwnKeyAnswer.withoutAddedLineBreaks(text, input: input) }
+        return local.accepted(text, input: input)
+    }
+
     private func readKey(for provider: CleanupProvider) throws -> String? {
         #if DEBUG
         if OwnKeyDebugServer.base != nil { return OwnKeyDebugServer.key }
@@ -477,14 +613,17 @@ final class OwnKeyCleaner: DictationPostProcessor {
         return try store.key(for: provider)
     }
 
-    /// Once more without the reasoning options when a model picked from the list turns them down.
-    private func ask(_ configuration: OwnKeyConfiguration, key: String, input: String, until deadline: Date) async throws -> String {
-        func attempt(reasoningOptions: Bool) async throws -> String {
+    /// Once more without the reasoning options when a model picked from the list turns them down. Nil: it may not be sent.
+    private func ask(_ configuration: OwnKeyConfiguration, key: String, input: String, until deadline: Date) async throws -> String? {
+        func attempt(reasoningOptions: Bool) async throws -> String? {
             let left = deadline.timeIntervalSinceNow
             guard left > 0.2 else { throw OwnKeyConnectionError.timedOut }
             let body = OwnKeyRequest.body(for: configuration, instructions: local.instructions, prompt: local.prompt(for: input),
                                           answerTokens: OwnKeyRequest.answerTokens(for: input), reasoningOptions: reasoningOptions)
-            let reply = try await send(try OwnKeyRequest.make(configuration.provider.chatURL, key: key, body: body), left)
+            let request = try OwnKeyRequest.make(configuration.provider.chatURL, key: key, body: body)
+            await onRequest?(configuration.provider)
+            guard let permit = await permit(for: configuration) else { return nil }
+            let reply = try await send(request, left, permit)
             return try OwnKeyAnswer.read(reply, from: configuration.provider).get()
         }
         let hasOptions = OwnKeyRequest.reasoningEffort(for: configuration.model, provider: configuration.provider) != nil
@@ -492,7 +631,7 @@ final class OwnKeyCleaner: DictationPostProcessor {
         do {
             return try await attempt(reasoningOptions: hasOptions)
         } catch let failure as OwnKeyFailure where hasOptions && (failure.status == 400 || failure.status == 422) {
-            let answer = try await attempt(reasoningOptions: false)
+            guard let answer = try await attempt(reasoningOptions: false) else { return nil }
             settings.rememberSkipsReasoningOptions(configuration)
             return answer
         }

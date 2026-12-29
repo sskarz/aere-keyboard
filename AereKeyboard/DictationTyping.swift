@@ -297,6 +297,8 @@ struct VoiceTypingState {
     var session = 0
     /// The last piece's finish, which waits for the ones before it.
     var work: Task<Void, Never>?
+    /// The cleanups under way, by piece number.
+    var cleanups: [Int: Task<String?, Never>] = [:]
     var resumeTimer: Timer?
     var lastMarkAt: CFTimeInterval = -.greatestFiniteMagnitude
     var isCheckingCursor = false
@@ -359,6 +361,9 @@ struct VoiceEndedPiece {
     var isPrivate = false
     /// Whether its words may be held for Paste Dictation, decided when they were said: not from Incognito.
     var mayHold = true
+    /// Something of the dictation up to its end was private, if only for a moment: the person's own cleanup provider doesn't
+    /// get it.
+    var staysOnPhone = false
 }
 
 struct VoicePendingPiece {
@@ -552,7 +557,8 @@ extension KeyboardViewModel {
         voice.typing.lastNumber += 1
         return VoiceEndedPiece(number: voice.typing.lastNumber, session: voice.typing.session, id: id,
                                document: voice.documentIdentifier?(), isPrivate: isPrivacyMode,
-                               mayHold: voice.typing.mayHold && mayHoldDictation && voice.typing.carried.allSatisfy(\.piece.mayHold))
+                               mayHold: voice.typing.mayHold && mayHoldDictation && voice.typing.carried.allSatisfy(\.piece.mayHold),
+                               staysOnPhone: dictationIsPrivate || keepsNothing || voice.typing.carried.contains { $0.piece.staysOnPhone })
     }
 
     // MARK: Showing the next words
@@ -612,8 +618,14 @@ extension KeyboardViewModel {
         guard !voice.typing.carry.isEmpty else { return transcript }
         voice.typing.taken = voice.typing.carried
         if !voice.typing.carried.allSatisfy(\.piece.mayHold) { voice.typing.mayHold = false }
+        voiceNoteCarriedPrivacy()
         defer { voice.typing.carried = [] }
         return voiceWithCarry(transcript)
+    }
+
+    /// Private words that go on with this dictation make all of it private.
+    private func voiceNoteCarriedPrivacy() {
+        if voice.typing.carried.contains(where: { $0.piece.staysOnPhone || !$0.piece.mayHold }) { keepDictationOnPhone() }
     }
 
     // MARK: A tap in the app's text
@@ -694,7 +706,7 @@ extension KeyboardViewModel {
         // Words that can't be replaced any more need no cleanup; ones that never got into the field still do.
         if let id = piece.id {
             if !body.isEmpty, voice.typing.trail.piece(id)?.isPending == true || piece.shown.isEmpty {
-                var finished = await voiceFinalPiece(body, processor: processor, keepsOnPhone: piece.isPrivate || !piece.mayHold)
+                var finished = await voiceFinalPiece(body, processor: processor, of: piece)
                 guard voiceIsPending(piece) else { return }
                 finished.endsDictation = piece.endsDictation
                 await voicePlace(piece, id: id, finished, heard: body)
@@ -721,21 +733,23 @@ extension KeyboardViewModel {
     }
 
     /// Formatting, My Words and the cleanup for one piece: the same steps as `finishDictation`, without its states.
-    /// `keepsOnPhone`: said in Incognito or a private field, so it isn't sent to the person's own provider either.
-    private func voiceFinalPiece(_ body: String, processor: DictationPostProcessor?, keepsOnPhone: Bool) async -> VoiceFinalPiece {
+    /// Private words aren't sent to the person's own provider either.
+    private func voiceFinalPiece(_ body: String, processor: DictationPostProcessor?, of piece: VoiceEndedPiece) async -> VoiceFinalPiece {
         let (framing, raw) = DictationFraming.split(words.spelled(voiceFormatCleaned(body)))
         guard !raw.isEmpty, let processor else { return VoiceFinalPiece(text: raw, framing: framing) }
-        if keepsOnPhone { DictationPostProcessing.ownKeyCleaner(of: processor)?.staysOnPhone = true }
-        let cleaned = await voiceCleanUp(raw, with: processor)
+        if piece.staysOnPhone || piece.isPrivate || !piece.mayHold { DictationPostProcessing.ownKeyCleaner(of: processor)?.staysOnPhone = true }
+        let cleaned = await voiceCleanUp(raw, with: processor, of: piece)
         let text = voiceFormatCleaned(cleaned.trimmingCharacters(in: .whitespacesAndNewlines))
         let final = text.isEmpty ? raw : text
         let isCasual = processor.writesLowerCase
         return VoiceFinalPiece(text: final, framing: framing, capitalizes: !(isCasual && final != raw))
     }
 
-    private func voiceCleanUp(_ raw: String, with processor: DictationPostProcessor) async -> String {
+    private func voiceCleanUp(_ raw: String, with processor: DictationPostProcessor, of piece: VoiceEndedPiece) async -> String {
         if let instant = processor.immediateResult(for: raw) { return instant }
         let work = Task { @MainActor () -> String? in try? await processor.process(raw) }
+        voice.typing.cleanups[piece.number] = work // ended with the piece (`voiceStopCleanups`)
+        defer { voice.typing.cleanups[piece.number] = nil }
         let done = Task { @MainActor in _ = await work.value }
         let limit = processor.timeLimit(for: raw) ?? cleanupTimeout
         let isTranslating = processor is TranslatingPostProcessor
@@ -744,6 +758,11 @@ extension KeyboardViewModel {
             return processor.fallback(for: raw)
         }
         return await work.value ?? processor.fallback(for: raw)
+    }
+
+    /// The cleanups of `pieces`, or all of them (nil), end now: their text goes nowhere any more.
+    private func voiceStopCleanups(of pieces: [VoiceEndedPiece]? = nil) {
+        for (number, work) in voice.typing.cleanups where pieces?.contains(where: { $0.number == number }) ?? true { work.cancel() }
     }
 
     /// Puts a piece's final text in its place, trying again while the app or a finger is in the way.
@@ -853,6 +872,7 @@ extension KeyboardViewModel {
             case .carry:
                 let isNew = late.piece.session != voice.typing.session
                 voice.typing.carried.add(late.final.text, from: late.piece)
+                voiceNoteCarriedPrivacy()
                 voiceHoldSentCarry()
                 if state == .recording, voiceWordsAreMarked || isNew { voiceUpdateLiveText(partialText) }
             case .wait where late.tries < VoiceTypingState.lateAttempts:
@@ -920,7 +940,7 @@ extension KeyboardViewModel {
         guard late.piece.mayHold, mayHoldDictation else { return }
         let last = voice.typing.heldLate, session = late.piece.session
         guard let id = Self.voiceHold(late.final.text, at: dictationNow(), joining: last?.session == session ? last?.id : nil,
-                                      history: words) else { return }
+                                      mayLeavePhone: !late.piece.staysOnPhone, history: words) else { return }
         voice.typing.heldLate = (session, id)
         AppGroupConfig.appendLog("Voice", "Late words kept for Paste Dictation (\(late.final.text.count) chars)")
         if canReadHost() { offerInterruptedDictationIfAny() }
@@ -928,8 +948,9 @@ extension KeyboardViewModel {
 
     /// Keeps `text` for Paste Dictation, after the late words kept before it (`last`), and returns what it is kept as.
     /// A few words never replace another dictation that is waiting there: they go to Dictation History, if that is on.
-    private static func voiceHold(_ text: String, at date: Date, joining last: UUID?, history: DictationWordsSession) -> UUID? {
-        var item = HeldDictation(source: .interruptedKeyboard, text: text, createdAt: date)
+    private static func voiceHold(_ text: String, at date: Date, joining last: UUID?, mayLeavePhone: Bool,
+                                  history: DictationWordsSession) -> UUID? {
+        var item = HeldDictation(source: .interruptedKeyboard, text: text, createdAt: date, mayLeavePhone: mayLeavePhone)
         if let kept = HeldDictationStore.current() {
             guard kept.id == last, !kept.needsTranscription else {
                 let keepsHistory = history.historyEnabled()
@@ -940,6 +961,7 @@ extension KeyboardViewModel {
             }
             item.id = kept.id
             item.text = kept.text + " " + text
+            item.mayLeavePhone = mayLeavePhone && kept.mayLeavePhone == true
         }
         HeldDictationStore.hold(item)
         return item.id
@@ -957,6 +979,7 @@ extension KeyboardViewModel {
     func voiceAddCarriedLate(_ carried: [VoiceCarriedWords]) {
         guard var piece = carried.last?.piece else { return }
         piece.mayHold = carried.allSatisfy(\.piece.mayHold)
+        piece.staysOnPhone = carried.contains { $0.piece.staysOnPhone }
         voiceAddLate(VoiceFinalPiece(text: carried.text), of: piece, after: VoiceTypingState.lateDelay)
     }
 
@@ -1004,6 +1027,7 @@ extension KeyboardViewModel {
         let text = voice.typing.trail.piece(id)?.text ?? ""
         var piece = voice.typing.finalEnded ?? voiceNewEndedPiece(id)
         piece.mayHold = piece.mayHold && voice.typing.mayHold
+        piece.staysOnPhone = piece.staysOnPhone || dictationIsPrivate
         if voice.typing.finalPieceWasShown { piece.shown = text.isEmpty ? voice.typing.finalCaption : text }
         piece.caption = voice.typing.finalCaption
         piece.endsDictation = true
@@ -1093,7 +1117,10 @@ extension KeyboardViewModel {
     /// The pieces typing ended before are no part of it: they still get their final text.
     func voiceCancelsTypedDictation() {
         voice.typing.session += 1
-        if let id = voice.typing.finalPiece { voice.typing.pending.removeAll { $0.piece.id == id } }
+        if let id = voice.typing.finalPiece {
+            voiceStopCleanups(of: voice.typing.pending.map(\.piece).filter { $0.id == id })
+            voice.typing.pending.removeAll { $0.piece.id == id }
+        }
         voiceTypingDidEndDictation()
     }
 
@@ -1117,6 +1144,7 @@ extension KeyboardViewModel {
         let pieces = late + voice.typing.pending.filter { final == nil || $0.piece.id != final }
         voice.typing.pending = []
         voice.typing.work = nil
+        voiceStopCleanups()
         voice.typing.trail.settleAll()
         return pieces
     }
@@ -1149,9 +1177,10 @@ extension KeyboardViewModel {
         guard let session = pieces.first?.piece.session else { return }
         let last = voice.typing.heldLate?.session == session ? voice.typing.heldLate?.id : nil
         let history = words
+        let mayLeavePhone = !pieces.contains { $0.piece.staysOnPhone }
         Task { @MainActor in
             let text = await Self.voiceLateWords(of: pieces)
-            guard !text.isEmpty, Self.voiceHold(text, at: stoppedAt, joining: last, history: history) != nil else { return }
+            guard !text.isEmpty, Self.voiceHold(text, at: stoppedAt, joining: last, mayLeavePhone: mayLeavePhone, history: history) != nil else { return }
             AppGroupConfig.appendLog("HeldDictation", "Held the last words of a piece typing ended (\(text.count) chars)")
         }
     }

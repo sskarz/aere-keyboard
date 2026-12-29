@@ -1076,6 +1076,67 @@ final class DictationTypingTests: XCTestCase {
         XCTAssertEqual(host.visible, "Hello ther", "held, so not in the field as well")
     }
 
+    private final class EndlessCleanup: DictationPostProcessor {
+        private(set) var hasStarted = false
+        private(set) var wasCancelled = false
+        func process(_ transcript: String) async throws -> String {
+            hasStarted = true
+            do { try await Task.sleep(nanoseconds: 20_000_000_000) } catch {
+                wasCancelled = true
+                throw error
+            }
+            return transcript
+        }
+        func fallback(for transcript: String) -> String { transcript }
+        func timeLimit(for transcript: String) -> TimeInterval? { 15 }
+    }
+
+    /// The cleanup of a piece typing ended may have a request out: it ends with the keyboard.
+    func testLeavingEndsTheCleanupOfAPiece() async throws {
+        let cleanup = EndlessCleanup()
+        start(cleanup: cleanup)
+        vm.startDictation()
+        speaker.hear("Meet me at")
+        speaker.finalText = "Meet me at"
+        typeKeys(" Vercel")
+        try await waitUntil("cleanup") { cleanup.hasStarted }
+        XCTAssertFalse(cleanup.wasCancelled)
+        vm.interruptDictationForDisappearance()
+        try await waitUntil("cancelled") { cleanup.wasCancelled }
+        try await waitUntil("forgotten") { self.vm.voice.typing.cleanups.isEmpty }
+    }
+
+    /// Private for a moment in the middle: the piece remembers it.
+    func testAPieceRemembersThatItWasPrivate() async throws {
+        vm.startDictation()
+        speaker.hear("Hello there")
+        backends[0].holdsFinish = true
+        vm.keys.toggleIncognito()
+        vm.keys.toggleIncognito()
+        XCTAssertFalse(vm.isIncognito)
+        vm.beginDeletePress()
+        vm.endDeletePress()
+        let piece = try XCTUnwrap(vm.voice.typing.pending.last?.piece)
+        XCTAssertTrue(piece.staysOnPhone)
+        backends[0].holdsFinish = false
+    }
+
+    /// Late words that join kept ones: one private part keeps all of it on the phone.
+    func testLateWordsJoiningPrivateOnesStayOnThePhone() async throws {
+        for (first, second) in [(false, false), (false, true), (true, false)] {
+            HeldDictationStore.removeAll()
+            start()
+            for (index, staysOnPhone) in [first, second].enumerated() {
+                let words = index == 0 ? "red" : "green"
+                let piece = VoiceEndedPiece(number: index + 1, session: 7, caption: "so", staysOnPhone: staysOnPhone)
+                vm.voiceHoldLateWords(of: [VoicePendingPiece(piece: piece, transcript: Task { "so " + words })], stoppedAt: Date())
+                try await waitUntilHeld(index == 0 ? "red" : "red green")
+                if index == 0, let id = HeldDictationStore.current()?.id { vm.voice.typing.heldLate = (7, id) }
+            }
+            XCTAssertEqual(HeldDictationStore.current()?.mayLeavePhone, !first && !second)
+        }
+    }
+
     /// Whether words may be held is decided when they are said.
     func testWordsSaidInIncognitoAreNotHeldOnceItIsOff() async throws {
         vm.keys.toggleIncognito()

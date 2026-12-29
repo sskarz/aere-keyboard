@@ -81,11 +81,36 @@ final class AppStyleStoreTests: XCTestCase {
         XCTAssertNil(store.currentApp(now: now))
     }
 
-    func testABrokenListIsAnEmptyOne() {
-        defaults.set(Data("nope".utf8), forKey: "appStyles.apps")
+    func testABrokenEntryIsNone() {
+        defaults.set(Data("nope".utf8), forKey: "appStyles.seen.mail")
+        defaults.set("nope", forKey: "appStyles.style.mail")
         XCTAssertTrue(store.apps.isEmpty)
         store.setStyle("concise", for: "Mail", now: now)
         XCTAssertEqual(store.entry(for: "Mail")?.style, "concise")
+    }
+
+    /// The action and the keyboard are two processes: whatever they do at the same moment, no pick is lost.
+    func testWritingAtTheSameTimeLosesNoPick() {
+        let names = (0..<20).map { "App \($0)" }
+        DispatchQueue.concurrentPerform(iterations: 400) { index in
+            let other = AppStyleStore(defaults: UserDefaults(suiteName: suite)!)
+            let name = names[index % names.count]
+            if index % 40 < 20 { other.noteCurrentApp(name, isIncognito: false, now: now) } else { other.setStyle("casual", for: name, now: now) }
+        }
+        XCTAssertEqual(store.apps.count, names.count)
+        for name in names { XCTAssertEqual(store.entry(for: name)?.style, "casual", name) }
+    }
+
+    func testNamingAnAppNeverWritesItsStyle() {
+        store.setStyle("casual", for: "Mail", now: now)
+        // As if the other process picked a style after this one had read the app.
+        defaults.set(["name": "Mail", "style": "concise"], forKey: "appStyles.style.mail")
+        store.noteCurrentApp("Mail", isIncognito: false, now: now.addingTimeInterval(5))
+        XCTAssertEqual(store.entry(for: "Mail")?.style, "concise")
+        XCTAssertEqual(store.entry(for: "Mail")?.lastSeen, now.addingTimeInterval(5))
+        store.setStyle(nil, for: "Mail", now: now)
+        XCTAssertNil(store.entry(for: "Mail")?.style)
+        XCTAssertEqual(store.apps.map(\.name), ["Mail"], "still on the list")
     }
 
     // MARK: Which style counts
@@ -127,15 +152,21 @@ final class AppStyleTrayTests: XCTestCase {
     private var vm: KeyboardViewModel!
     private var enabled = true
     private var style = DictationCleanupStyle.removeFillers
-    private let names = ["appStyles.apps", "appStyles.currentApp", "appStyles.currentAppSince", "ownKey.provider"]
+    private var target: String?
     private var saved: [String: Any] = [:]
+
+    private func ourKeys() -> [String] {
+        AppGroupConfig.defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("appStyles.") || $0 == "ownKey.provider" }
+    }
 
     override func setUp() async throws {
         try await super.setUp()
         enabled = AppGroupConfig.dictationCleanupEnabled
         style = AppGroupConfig.dictationCleanupStyle
-        saved = names.reduce(into: [:]) { $0[$1] = AppGroupConfig.defaults.object(forKey: $1) }
-        names.forEach { AppGroupConfig.defaults.removeObject(forKey: $0) }
+        target = AppGroupConfig.dictationTranslateTarget
+        AppGroupConfig.dictationTranslateTarget = nil // or the cleaner is inside a translation
+        saved = ourKeys().reduce(into: [:]) { $0[$1] = AppGroupConfig.defaults.object(forKey: $1) }
+        ourKeys().forEach { AppGroupConfig.defaults.removeObject(forKey: $0) }
         DictationStyleChoice.style(.removeFillers).apply()
         vm = KeyboardViewModel()
         vm.hasFullAccess = true
@@ -143,7 +174,9 @@ final class AppStyleTrayTests: XCTestCase {
 
     override func tearDown() async throws {
         if vm.isIncognito { vm.keys.toggleIncognito() }
-        names.forEach { AppGroupConfig.defaults.set(saved[$0], forKey: $0) }
+        ourKeys().forEach { AppGroupConfig.defaults.removeObject(forKey: $0) }
+        for (name, value) in saved { AppGroupConfig.defaults.set(value, forKey: name) }
+        AppGroupConfig.dictationTranslateTarget = target
         AppGroupConfig.dictationCleanupEnabled = enabled
         AppGroupConfig.dictationCleanupStyle = style
         try await super.tearDown()
@@ -186,8 +219,15 @@ final class AppStyleTrayTests: XCTestCase {
         AppStyleStore().noteCurrentApp("Mail", isIncognito: false)
         vm.keys.toggleIncognito()
         let before = AppStyleStore().apps
-        vm.selectDictationStyle(.style(.casual))
-        XCTAssertEqual(vm.styleChoice, .style(.casual), "for this dictation")
+        var text = ""
+        vm.insertTextHandler = { text.append($0) }
+        vm.documentContextBeforeInputProvider = { text }
+        vm.documentContextAfterInputProvider = { "" }
+        vm.selectDictationStyle(.asSaid)
+        XCTAssertEqual(vm.styleChoice, .asSaid, "for this dictation")
+        vm.finishDictation(with: "um the slides are late")
+        XCTAssertEqual(vm.state, .idle, "nothing to wait for")
+        XCTAssertEqual(text.lowercased(), "um the slides are late", "the picked style is used: Professional drops the um")
         XCTAssertEqual(AppStyleStore().apps, before)
         XCTAssertEqual(DictationStyleChoice.usual, .style(.removeFillers))
         XCTAssertNil(vm.styleNotice)

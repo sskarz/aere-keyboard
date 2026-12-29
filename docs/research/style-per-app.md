@@ -21,7 +21,9 @@ Code: `Shared/AppStyles.swift` (the list and the current app), `Aere/UseStyleFor
   Messages" for 2.5 s. With no known app a pick changes the usual style, exactly as before.
 - **Incognito** adds and changes nothing. An app that isn't on the list counts as none. An app with a style still gets it, but
   a pick then lasts for that dictation only.
-- **The list** holds up to 60 apps. When it is full, the ones without a style that weren't used longest go first.
+- **The list** holds up to 60 apps. When it is full, the ones without a style that weren't used longest go. Apps with a style stay.
+- **Two processes write:** the action (which app, when) and the keyboard's tray or the app's page (the style). Every app has a key
+  for each of the two, and neither writer writes the other's key, so a pick can't be lost.
 - Names stay in the App Group. They are never logged and never sent, also not to a cleanup provider.
 
 ## Setting it up (the steps on the page)

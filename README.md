@@ -60,7 +60,7 @@ If your phone locks or you switch apps mid-sentence, what you said is kept and o
 
 - No account, no ads, no analytics, no tracking. By default the keyboard sends nothing anywhere.
 - Dictation, cleanup and corrections run on the device. Cleanup, Fix and Writing Tools use Apple's on-device Foundation Models.
-- **Your own key, if you want one**: Groq, Cerebras or OpenRouter can do the cleanup instead. Off by default. The text goes straight from the phone to that provider under its terms, never to us, and never from Incognito or password fields. The key stays in the iPhone's Keychain, and the phone takes over whenever the provider can't answer.
+- **Your own key, if you want one**: Groq, Cerebras or OpenRouter can do the cleanup instead. Off by default. The dictated text, with your My Words replacements and spellings in it, goes straight from the phone to that provider under its terms, never to us, and never from Incognito or password fields. So does what you clean up in the app's Try It. The key stays in the iPhone's Keychain, and the phone takes over whenever the provider can't answer.
 - Typing works without Full Access. Dictation needs Full Access and the microphone, and the microphone is used only while you dictate.
 - Incognito stops Aere from learning while it is on, and password, code and card fields are always private.
 
@@ -123,7 +123,7 @@ Signed simulator builds are needed for tests that use both the app and the keybo
 
 ## Contributing
 
-Issues and pull requests are welcome. Please run the verification gate before opening a PR, and keep the keyboard free of network code and analytics: that promise is the point of the project. For questions, feedback or discussion, join the [official Aere Discord](https://discord.gg/uMwEbeAF6b) — the shared community for Aere Keyboard, Aere Browser and other Aere products. Security issues: see [`SECURITY.md`](SECURITY.md).
+Issues and pull requests are welcome. Please run the verification gate before opening a PR, and keep the keyboard free of analytics, and of network code other than the cleanup with the person's own key, which is off until they turn it on (`AereKeyboard/OwnKeyCleaner.swift`): that promise is the point of the project. For questions, feedback or discussion, join the [official Aere Discord](https://discord.gg/uMwEbeAF6b) — the shared community for Aere Keyboard, Aere Browser and other Aere products. Security issues: see [`SECURITY.md`](SECURITY.md).
 
 ## Licence
 

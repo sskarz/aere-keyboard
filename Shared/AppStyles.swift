@@ -5,11 +5,11 @@ import Foundation
 // opens or closes. Names and styles stay in the App Group, and are never logged or sent anywhere.
 
 /// An app the automation named, or the person added.
-public struct AppStyleEntry: Codable, Equatable, Identifiable {
+public struct AppStyleEntry: Equatable, Identifiable {
     public var name: String
     /// "asSaid", a `DictationCleanupStyle`, or nil for the usual style (`DictationStyleChoice.stored`).
     public var style: String?
-    /// When the automation last named it: with too many apps, the ones without a style that weren't used longest go.
+    /// When the automation last named it, or it was added.
     public var lastSeen: Date
 
     public var id: String { name.lowercased() }
@@ -21,32 +21,52 @@ public struct AppStyleStore {
     /// A missed automation (iOS skips one now and then) must not leave an app's style on for good.
     public static let currentAppLifetime: TimeInterval = 2 * 60 * 60
 
+    /// Every app has two keys of its own, because two processes write: the automation's action (what it named, and when) and
+    /// the keyboard's tray or the app's page (the style). Neither ever writes the other's key back, so no pick gets lost.
     private enum Name {
-        static let apps = "appStyles.apps"
+        static let seen = "appStyles.seen."
+        static let style = "appStyles.style."
         static let current = "appStyles.currentApp"
         static let currentSince = "appStyles.currentAppSince"
+    }
+
+    private enum Field {
+        static let name = "name"
+        static let date = "date"
+        static let style = "style"
     }
 
     public let defaults: UserDefaults
 
     public init(defaults: UserDefaults = AppGroupConfig.defaults) { self.defaults = defaults }
 
-    /// By name, for the app's page.
+    /// By name, for the app's page. Reads all the settings: the keyboard only asks for one app (`entry`).
     public var apps: [AppStyleEntry] {
-        guard let data = defaults.data(forKey: Name.apps) else { return [] }
-        return (try? JSONDecoder().decode([AppStyleEntry].self, from: data)) ?? []
+        let ids = defaults.dictionaryRepresentation().keys.compactMap { key in
+            [Name.seen, Name.style].first { key.hasPrefix($0) }.map { String(key.dropFirst($0.count)) }
+        }
+        return Set(ids).compactMap(entry).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    private func save(_ apps: [AppStyleEntry]) {
-        var kept = apps
-        if kept.count > Self.mostApps {
-            // Those with a style last, then the newest: the front goes.
-            let order = kept.sorted { ($0.style != nil ? 1 : 0, $0.lastSeen) < ($1.style != nil ? 1 : 0, $1.lastSeen) }
-            let dropped = Set(order.prefix(kept.count - Self.mostApps).map(\.id))
-            kept.removeAll { dropped.contains($0.id) }
+    public func entry(for name: String) -> AppStyleEntry? {
+        let id = name.lowercased()
+        let seen = defaults.dictionary(forKey: Name.seen + id)
+        let picked = defaults.dictionary(forKey: Name.style + id)
+        guard let name = (picked?[Field.name] ?? seen?[Field.name]) as? String else { return nil }
+        return AppStyleEntry(name: name, style: picked?[Field.style] as? String, lastSeen: seen?[Field.date] as? Date ?? .distantPast)
+    }
+
+    private func noteSeen(_ name: String, at date: Date) {
+        defaults.set([Field.name: name, Field.date: date], forKey: Name.seen + name.lowercased())
+    }
+
+    /// With too many apps, those without a style go, the ones not used longest first. A style is the person's: it stays.
+    private func dropOldest() {
+        let apps = apps
+        guard apps.count > Self.mostApps else { return }
+        for app in apps.filter({ $0.style == nil }).sorted(by: { $0.lastSeen < $1.lastSeen }).prefix(apps.count - Self.mostApps) {
+            defaults.removeObject(forKey: Name.seen + app.id)
         }
-        kept.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        defaults.set(try? JSONEncoder().encode(kept), forKey: Name.apps)
     }
 
     /// One line, without the spaces around it, not too long; nil when nothing is left.
@@ -56,10 +76,6 @@ public struct AppStyleStore {
         return String(line.prefix(longestName)).trimmingCharacters(in: .whitespaces)
     }
 
-    public func entry(for name: String) -> AppStyleEntry? {
-        apps.first { $0.id == name.lowercased() }
-    }
-
     // MARK: The current app
 
     /// The automation says which app is open now; nil or nothing: none (the Home Screen). In Incognito the list stays as it is,
@@ -67,13 +83,8 @@ public struct AppStyleStore {
     public func noteCurrentApp(_ name: String?, isIncognito: Bool, now: Date = Date()) {
         guard let name = Self.cleanedName(name), !isIncognito || entry(for: name) != nil else { return forgetCurrentApp() }
         if !isIncognito {
-            var apps = apps
-            if let index = apps.firstIndex(where: { $0.id == name.lowercased() }) {
-                apps[index].lastSeen = now
-            } else {
-                apps.append(AppStyleEntry(name: name, style: nil, lastSeen: now))
-            }
-            save(apps)
+            noteSeen(entry(for: name)?.name ?? name, at: now)
+            dropOldest()
         }
         defaults.set(name, forKey: Name.current)
         defaults.set(now, forKey: Name.currentSince)
@@ -97,17 +108,18 @@ public struct AppStyleStore {
     /// `style` nil: the usual style. Adds the app when it isn't on the list.
     public func setStyle(_ style: String?, for name: String, now: Date = Date()) {
         guard let name = Self.cleanedName(name) else { return }
-        var apps = apps
-        if let index = apps.firstIndex(where: { $0.id == name.lowercased() }) {
-            apps[index].style = style
+        let known = entry(for: name)
+        if known == nil { noteSeen(name, at: now) }
+        if let style {
+            defaults.set([Field.name: known?.name ?? name, Field.style: style], forKey: Name.style + name.lowercased())
         } else {
-            apps.append(AppStyleEntry(name: name, style: style, lastSeen: now))
+            defaults.removeObject(forKey: Name.style + name.lowercased())
         }
-        save(apps)
     }
 
     public func remove(_ name: String) {
-        save(apps.filter { $0.id != name.lowercased() })
+        defaults.removeObject(forKey: Name.seen + name.lowercased())
+        defaults.removeObject(forKey: Name.style + name.lowercased())
         if defaults.string(forKey: Name.current)?.lowercased() == name.lowercased() { forgetCurrentApp() }
     }
 }

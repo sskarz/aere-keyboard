@@ -443,6 +443,8 @@ final class KeyboardViewModel: ObservableObject {
     /// Something of this dictation was said in Incognito, a private field or one iOS says nothing about: the person's own
     /// provider (OwnKeyCleaner.swift) never gets it, also when that has changed by the time it is cleaned up.
     private(set) var dictationIsPrivate = false
+    /// The cleaners that may ask that provider, while they are in use.
+    private let providerCleaners = NSHashTable<OwnKeyCleaner>.weakObjects()
     /// Picked in the tray while Incognito is on in an app with a style of its own: for this dictation only.
     private var styleForThisDictation: DictationStyleChoice?
     /// "Casual in Messages" in the recording bar, for a moment after a pick that is kept for the app.
@@ -2269,12 +2271,36 @@ final class KeyboardViewModel: ObservableObject {
             cleaner.staysOnPhone = dictationIsPrivate || keepsNothing
             cleaner.mayLeavePhone = { [weak self] in self.map { !$0.dictationIsPrivate && !$0.keepsNothing } ?? false }
             cleaner.onRequest = { [weak self] in self?.showCleanupRequest(to: $0) }
+            // A line break may send the message there.
+            cleaner.addsNoLineBreaks = { [weak self] in self.map { $0.fieldTraits.returnKeyType != .default } ?? true }
+            providerCleaners.add(cleaner)
         }
         return processor
     }
 
     private func noteDictationPrivacy() {
-        if state != .idle, keepsNothing { dictationIsPrivate = true }
+        guard keepsNothing else { return }
+        if state != .idle, !dictationIsPrivate { keepDictationOnPhone() } else { keepCleanersOnPhone() }
+    }
+
+    /// From here on nothing of this dictation goes to the person's provider: not by the cleaner made for it already, nor when
+    /// it is held and pasted later.
+    func keepDictationOnPhone() {
+        dictationIsPrivate = true
+        keepCleanersOnPhone()
+        if let id = heldRecovery.checkpointID { InProgressRecording.keepOnPhone(id: id) }
+    }
+
+    /// The cleaners made so far, also those of pieces still being finished.
+    private func keepCleanersOnPhone() {
+        for cleaner in providerCleaners.allObjects { cleaner.staysOnPhone = true }
+    }
+
+    /// ✕, or the keyboard goes: the requests that are out end, and no cleanup under way sends another. The words said before
+    /// typing still get their final text after ✕, from this iPhone.
+    func stopAskingProvider() {
+        keepCleanersOnPhone()
+        OwnKeyConnection.cancelAll()
     }
 
     /// "Cleaning up with Groq…" while a request is out. "Translating…" and "Editing…" stay.
@@ -2283,8 +2309,12 @@ final class KeyboardViewModel: ObservableObject {
         postProcessLabel = provider.map { "Cleaning up with \($0.title)…" } ?? "Cleaning up…"
     }
 
-    /// A held dictation is pasted: only ones that aren't private are kept (`mayHoldDictation`).
-    func pastesHeldDictation() { dictationIsPrivate = false }
+    /// A held dictation is pasted, with what is known about it instead of the last dictation's.
+    func pastesHeldDictation(staysOnPhone: Bool) {
+        dictationIsPrivate = staysOnPhone
+        styleForThisDictation = nil
+        activePostProcessor = nil
+    }
 
     func showBarNotice(_ notice: BarNotice) {
         barNotice = notice
@@ -2919,7 +2949,7 @@ final class KeyboardViewModel: ObservableObject {
         let keptForUndo = offeringUndo && keepCancelledDictationForUndo()
         feedback.playModifierTap()
         cancelCleanup()
-        OwnKeyConnection.cancelAll() // also for the pieces said before typing
+        stopAskingProvider() // also for the pieces said before typing
         voiceDidCancel() // voice: marked words go, open mic ends
         captureStalled = false
         if !keepsEngine && !heldRecovery.restoreAwaitsConfirm { webViewEngine.cancel() }
