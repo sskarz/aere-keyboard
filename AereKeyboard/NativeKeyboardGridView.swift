@@ -229,6 +229,12 @@ final class NativeKeyboardGridView: UIView {
         if backOff { glassTrailBackedOff = true }
     }
 
+    /// Whether the trail's views are the system's glass, shown or waiting for a swipe.
+    var hasGlassTrail: Bool {
+        guard #available(iOS 26.0, *) else { return false }
+        return swipeTrail is GlassSwipeTrailView
+    }
+
     /// The keyboard appears.
     func swipeTrailMayBeGlassAgain() {
         guard glassTrailBackedOff else { return }

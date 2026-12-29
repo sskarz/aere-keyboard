@@ -7,6 +7,7 @@ import Foundation
 enum AppStylesGuide {
     /// The iCloud link to our ready-made shortcut (iOS 27 and later): the trigger "App", opened or closed, with Aere already
     /// chosen, then Get Current App and Use Style for App. Nil until it exists: then everyone gets the steps by hand.
+    /// Once it is set, only a copy with our own bundle ID may offer it: the shortcut names our app, not a renamed (sideloaded) one.
     static let readyMadeLink: URL? = nil
     /// The ready-made shortcut's name, exactly: "Change Apps" opens it by that name.
     static let readyMadeName = "Aere Styles"

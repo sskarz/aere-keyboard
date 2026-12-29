@@ -769,6 +769,8 @@ final class ClipboardLooksSecretTests: XCTestCase {
                      "4111111111111111", "3782-822463-10005", "dubcyz-7mezto-Qohcub", "Xk9mQ2vL", "k8Fj!qLp2x", "Tr0ub4dor&3",
                      "P@ssw0rd", "Summer2026!", "hunter$Xq", "dQw4w9WgXcQ", "A1B2C3D4", "fT7zKq2LwB9x", "qZrTxWvKbNmGdH",
                      "k3v9x2m7q1z8", "9f86d081884c7d659a2feaa0c55ad015", "sk-proj-abcdefghijklmnopqrstuvwx",
+                     "csk-abcdefghijklmnopqrstuvwx", "gsk_abcdefghijklmnopqrstuvwx", "sk-or-v1-abcdefghijklmnopqrstuvwx",
+                     "Here is the key: csk-abcdefghijklmnopqrstuvwx bye", "Here is the key: gsk_abcdefghijklmnopqrstuvwx bye",
                      "ghp_abcdefghijklmnopqrstuvwxyz0123456789", "AKIAIOSFODNN7EXAMPLE",
                      "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.dozjgNryP4J3jVmNHl0w5N",
                      "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNz\n-----END OPENSSH PRIVATE KEY-----",

@@ -358,8 +358,10 @@ final class KeyboardViewController: UIInputViewController {
         let grid = gridView
         let emoji = emojiView
         let engine = viewModel.webViewEngine
-        KeyboardRunRecord.shared.disappeared(ObjectIdentifier(self)) // iOS may free it without `viewWillDisappear`
+        // iOS may free it without `viewWillDisappear`: then what every keyboard shares is given back here.
+        let wasLastShown = KeyboardRunRecord.shared.disappeared(ObjectIdentifier(self))
         let model = viewModel
+        let clipboard = clipboardSource
         let teardown: @MainActor () -> Void = {
             hosting?.view.removeFromSuperview()
             tapLayer?.removeFromSuperview()
@@ -367,6 +369,11 @@ final class KeyboardViewController: UIInputViewController {
             emoji?.removeFromSuperview()
             engine.releaseCapture()
             model.releaseLanguagesAfterHiding()
+            if wasLastShown {
+                KeyboardLookCaches.keyboardHid()
+                clipboard.capture.keyboardDisappears()
+                model.stopAskingProvider()
+            }
             KeyboardLifecycleLog.logger.info("Keyboard controller freed; content torn down")
         }
         if Thread.isMainThread {
@@ -1559,6 +1566,7 @@ final class KeyboardViewController: UIInputViewController {
         let memory = ProcessMemory.now()
         guard memory.available > 0, memory.available < KeyboardMemoryGuard.low else { return }
         var held: Set<KeyboardMemoryGuard.Item> = []
+        if gridView.hasGlassTrail { held.insert(.glassTrail) }
         if (emojiView != nil && emojiPanel == .hidden) || (barPanelHost != nil && viewModel.barTools.panel == nil) { held.insert(.panels) }
         if viewModel.webViewEngine.hasIdleCapture { held.insert(.capture) }
         if SwipeNetwork.shared.loadState == .loaded { held.insert(.swipeNetwork) }
@@ -1570,6 +1578,9 @@ final class KeyboardViewController: UIInputViewController {
         guard !items.isEmpty else { return }
         for item in items {
             switch item {
+            case .glassTrail:
+                gridView.releaseSwipeTrail(backOff: true)
+                KeyboardLookCaches.removeAll()
             case .panels:
                 releaseHiddenPanels()
                 EmojiGlyphRenderer.shared.purge()

@@ -9,14 +9,20 @@ TO TEST DICTATION
 Open Notes or Messages, switch to Aere with the globe key, tap the mic in the suggestion bar and speak. Tap ✓ to finish. Try "change [a word] to [another]" or "delete that".
 
 HOW THE KEYBOARD USES THE MICROPHONE
-The keyboard records through a WebKit web view inside its own view, using the standard getUserMedia API on a page built into the app (it loads nothing from the internet). Microphone permission is granted once in the Aere app. The system's microphone indicator and Aere's waveform show while recording; recording stops when you tap ✓ or ✕, or the keyboard closes. Speech is transcribed on the device (Apple SpeechAnalyzer, or the downloaded Parakeet model running on the Neural Engine). No audio or text leaves the device.
+The keyboard records through a WebKit web view inside its own view, using the standard getUserMedia API on a page built into the app (it loads nothing from the internet). Microphone permission is granted once in the Aere app. The system's microphone indicator and Aere's waveform show while recording; recording stops when you tap ✓ or ✕, or the keyboard closes. Speech is transcribed on the device (Apple SpeechAnalyzer, or the downloaded Parakeet model running on the Neural Engine). No audio ever leaves the device, and no text does unless the user turns on cleanup with their own key (next section).
+
+CLEANUP WITH THE USER'S OWN KEY (OFF BY DEFAULT)
+Dictation cleanup can optionally use the user's own API key for Groq, Cerebras or OpenRouter. To see it: Aere › Dictation Cleanup › Cleaned Up By. The page says what is sent and to whom before the user taps Turn On (guideline 5.1.2). Only the dictated text is sent, never audio, and never from password, code or card fields or in Incognito. The keyboard works fully without it and without a network connection. Aere sells no keys or credit.
+
+STYLE FOR EACH APP (PICTURE IN PICTURE)
+In Dictation Cleanup › Style for Each App, the button Set Up in Shortcuts starts a Picture in Picture window that shows the setup steps while the person is in the Shortcuts app. It starts only with that button, plays no sound, and closes with its own button or when the setup works. The feature works without the window: the same steps play on the page.
 
 CLIPBOARD
 The keyboard reads the clipboard when the user taps a Paste chip. "Save What You Copy" (Smart Suggestions, off by default, asks before it turns on) also reads each new copy while the keyboard is open and keeps the text for an hour. It skips password, code and card fields and Incognito, and text that looks like a password. The "Save Clipboard to Aere" App Shortcut saves one copy when the user runs it. Everything stays on the device.
 
 DICTATE ANYWHERE (BACKGROUND AUDIO)
-The app's "Dictate with Aere" App Shortcut and Control Center / Lock Screen control record in the app while a Live Activity shows. UIBackgroundModes "audio" is used only while that recording runs; nothing keeps the app alive otherwise. The text is copied to the clipboard and offered by the keyboard as a Paste chip.
+The app's "Dictate with Aere" App Shortcut and Control Center / Lock Screen control record in the app while a Live Activity shows. UIBackgroundModes "audio" is used only while that recording runs and for the Picture in Picture window above; nothing keeps the app alive otherwise. The text is copied to the clipboard and offered by the keyboard as a Paste chip.
 
-The keyboard opens only the Aere app (to finish setup). It contains no purchases, ads or analytics. Cleanup, Fix and Writing Tools use Apple's on-device Foundation Models only.
+The keyboard opens only the Aere app (to finish setup). It contains no purchases, ads or analytics. Cleanup uses Apple's on-device Foundation Models unless the user turns on their own key; Fix and Writing Tools always do.
 
 The app is iPhone only. iPhone Duo is supported (unfolded: full-size or split keyboard).

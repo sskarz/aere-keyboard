@@ -150,8 +150,12 @@ final class KeyboardRunRecord: @unchecked Sendable {
 
     func disappeared(_ keyboard: AnyObject) { disappeared(ObjectIdentifier(keyboard)) }
 
-    func disappeared(_ keyboard: ObjectIdentifier) {
-        update { $0.shown.remove(keyboard) }
+    /// True when it was shown until now, and no other is.
+    @discardableResult
+    func disappeared(_ keyboard: ObjectIdentifier) -> Bool {
+        var wasLast = false
+        update { wasLast = $0.shown.remove(keyboard) != nil && $0.shown.isEmpty }
+        return wasLast
     }
 
     /// Now and then while typing (a finished word), so that the last reading isn't an old one. Writes every 5 s at most.

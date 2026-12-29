@@ -70,6 +70,16 @@ final class KeyboardStabilityTests: XCTestCase {
         XCTAssertNotNil(process().begin(), "one of two was still up")
     }
 
+    /// The last one gives back what every keyboard shares, if iOS frees it without a word.
+    func testOnlyTheLastKeyboardShownSaysSo() {
+        let left = NSObject(), right = NSObject(), record = process()
+        record.appeared(left)
+        record.appeared(right)
+        XCTAssertFalse(record.disappeared(ObjectIdentifier(left)), "another is up")
+        XCTAssertTrue(record.disappeared(ObjectIdentifier(right)))
+        XCTAssertFalse(record.disappeared(ObjectIdentifier(right)), "hidden before")
+    }
+
     /// The first such end may be a coincidence. From the second in a row on, the next load waits.
     func testEndsInTheMiddleOfASpeechLoadHoldTheNextOneBack() async throws {
         let start = Date()
@@ -240,17 +250,19 @@ final class KeyboardStabilityTests: XCTestCase {
         let all = Set(Item.allCases)
         XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 0, held: all, isDictating: false), [], "no limit (the simulator)")
         XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 16 * mb, held: all, isDictating: false), [])
-        XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 16 * mb - 1, held: all, isDictating: false), [.panels])
+        XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 16 * mb - 1, held: all, isDictating: false), [.glassTrail])
+        XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 16 * mb - 1, held: all.subtracting([.glassTrail]), isDictating: false), [.panels])
         XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 12 * mb, held: [.neural, .swipeNetwork], isDictating: false), [.swipeNetwork], "the next in order")
         XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 12 * mb, held: [.capture, .speechModel], isDictating: false), [], "not while there is still some room")
-        XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 8 * mb - 1, held: all, isDictating: false), [.panels, .swipeNetwork, .neural, .capture, .speechModel])
+        XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 8 * mb - 1, held: all, isDictating: false),
+                       [.glassTrail, .panels, .swipeNetwork, .neural, .capture, .speechModel])
         XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 1, held: [], isDictating: false), [])
     }
 
     /// Nothing is taken from someone who is dictating, however little is left.
     func testADictationKeepsItsPageAndModel() {
         let all = Set(KeyboardMemoryGuard.Item.allCases)
-        XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 1, held: all, isDictating: true), [.panels, .swipeNetwork, .neural])
+        XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 1, held: all, isDictating: true), [.glassTrail, .panels, .swipeNetwork, .neural])
         XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 1, held: [.capture, .speechModel], isDictating: true), [])
     }
 

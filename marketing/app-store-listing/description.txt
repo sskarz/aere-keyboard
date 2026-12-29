@@ -1,4 +1,4 @@
-Aere is a keyboard that lets you dictate in any app. Tap the mic, talk, and your words appear right where you're typing: in Messages, Mail, Notes, or anywhere else. Speech is turned into text on your iPhone, so what you say never leaves it.
+Aere is a keyboard that lets you dictate in any app. Tap the mic, talk, and your words appear right where you're typing: in Messages, Mail, Notes, or anywhere else. Speech is turned into text on your iPhone, so your voice never leaves it.
 
 SAY IT MESSY, SEND IT CLEAN
 • Aere removes the ums and uhs, and follows your changes of mind: "let's meet at 5, actually 6" becomes "Let's meet at 6."
@@ -28,8 +28,8 @@ A FULL KEYBOARD, TOO
 • Writing Tools, Scan Text from a photo, clipboard history, an editing panel and one-handed mode, all in the ••• menu.
 • Emoji by name (:smile) or by meaning ("celebrate" offers a party popper).
 
-FIVE LANGUAGES
-English, Spanish, French, German and Portuguese, each with its own layout, accents, autocorrect and predictions. Turn on two and type in both on one keyboard. Dictation can mix two languages too.
+SIX LANGUAGES
+English, Spanish, French, German and Portuguese, each with its own layout, accents, autocorrect and predictions. Turn on two and type in both on one keyboard. Dictation can mix two of them too. Telugu, typed in English letters, gets autocorrect and predictions beside them.
 
 MADE FOR IPHONE DUO
 Unfolded, Aere gives you a full-size keyboard or a split one, and you can pull a key down to type the number or symbol above it.
@@ -39,7 +39,7 @@ Aere's own buttons and menus are drawn in ink. Pick Paper, Ink, Red, Blue or Gre
 
 PRIVATE BY DESIGN
 • No account, no ads, no analytics, no tracking.
-• Dictation, cleanup and corrections run on your iPhone. Aere has no servers for your words.
+• Dictation, cleanup and corrections run on your iPhone. Aere has no servers for your words. Only if you add your own Groq, Cerebras or OpenRouter key does the text you dictate go to that company for cleanup, never your voice.
 • Typing works without Full Access. Dictation needs Full Access and the microphone, and Aere uses the microphone only while you dictate.
 • Incognito stops Aere from learning while it's on, and password, code and card fields are always private.
 

@@ -19,6 +19,9 @@ enum KeyboardMemoryGuard {
     static func makesCaptureAhead(available: Int) -> Bool { available == 0 || available >= captureHeadroom }
 
     enum Item: String, CaseIterable {
+        /// The system's glass behind a swipe: the fine line takes its place until the keyboard next appears. The pictures and
+        /// paths the looks keep go with it. Only there while a glass trail is, so it can't come round after every word.
+        case glassTrail = "swipe's glass"
         /// The emoji keyboard and the ••• panels while they are closed, and drawn emoji.
         case panels
         /// 2.2 MB in the simulator, the most of these.
