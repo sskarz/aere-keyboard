@@ -291,6 +291,15 @@ final class KeycapView: UIView {
         layoutFlickLabel()
     }
 
+    /// Above the glass of a swipe: what is drawn on the key sits in `holder`, which lies exactly over it; nil puts it back.
+    /// It stays the key's own, so shift and colours reach it there too.
+    func liftContent(into holder: UIView?) {
+        let host = holder ?? self
+        for view in [titleLabel, iconView, hintLabel, flickLabel] {
+            if let view, view.superview !== host { host.addSubview(view) }
+        }
+    }
+
     func configure(
         text: String?,
         symbolName: String?,

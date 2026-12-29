@@ -68,7 +68,7 @@ final class GlassSwipeTrailTests: XCTestCase {
     func testTheRibbonCoversTheLastHalfSecondOfThePath() {
         let now = 0.85
         let shown = path(.ribbon, until: now).capsules(at: now)
-        XCTAssertEqual(shown.count, 14)
+        XCTAssertEqual(shown.count, 18)
         let pieces = shown.compactMap { $0 }
         for t in stride(from: now - 0.4, through: now, by: 0.01) {
             let nearest = pieces.map { distance(finger(t), $0) }.min() ?? .infinity
@@ -77,6 +77,26 @@ final class GlassSwipeTrailTests: XCTestCase {
         XCTAssertGreaterThan(pieces.map { distance(finger(0.1), $0) }.min() ?? 0, 30, "what is older is gone")
         XCTAssertEqual(pieces.map(\.width).max() ?? 0, 16, accuracy: 0.001)
         XCTAssertLessThan(pieces.map(\.width).min() ?? 16, 12, "thin where it starts")
+    }
+
+    /// Round a sharp corner each piece turns a little from the one before it, and the ribbon still starts and ends on the path.
+    func testTheRibbonTurnsCornersRoundly() throws {
+        let corner = [CGPoint(x: 40, y: 20), CGPoint(x: 140, y: 20), CGPoint(x: 140, y: 120)]
+        var path = Path(.ribbon)
+        for i in 0...48 {
+            let t = CGFloat(i) / 24, leg = min(1, Int(t)), f = t - CGFloat(leg)
+            path.add(CGPoint(x: corner[leg].x + (corner[leg + 1].x - corner[leg].x) * f,
+                             y: corner[leg].y + (corner[leg + 1].y - corner[leg].y) * f), at: Double(i) / 120)
+        }
+        let pieces = path.capsules(at: 0.4).compactMap { $0 }
+        XCTAssertLessThan(pieces.map { distance(corner[0], $0) }.min() ?? 9, 0.01)
+        XCTAssertLessThan(pieces.map { distance(corner[2], $0) }.min() ?? 9, 0.01)
+        let fromCorner = try XCTUnwrap(pieces.map { distance(corner[1], $0) }.min())
+        XCTAssertGreaterThan(fromCorner, 1.5, "round it, not to its point")
+        XCTAssertLessThan(fromCorner, 8, "but near it")
+        let turns = zip(pieces, pieces.dropFirst()).map { abs($1.angle - $0.angle) }
+        XCTAssertLessThan(turns.max() ?? 9, .pi / 2 - 0.2, "in more than one step")
+        XCTAssertLessThan(pieces[0].width, 9, "thin where it starts")
     }
 
     /// Between its ends the ribbon lies still while the finger moves on, each piece in the same view.
@@ -182,7 +202,7 @@ final class GlassSwipeTrailTests: XCTestCase {
                 var hue: CGFloat = 0, saturation: CGFloat = 1, brightness: CGFloat = 0, alpha: CGFloat = 1
                 (piece.effect as? UIGlassEffect)?.tintColor?.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
                 XCTAssertEqual(saturation, 0, "clear glass has no colour")
-                XCTAssertLessThanOrEqual(alpha, 0.06, "a trace of grey at most")
+                XCTAssertLessThanOrEqual(alpha, 0.101, "a trace of grey at most")
             }
             trail.fade(animated: true)
             clock += 1
@@ -269,6 +289,90 @@ final class GlassSwipeTrailTests: XCTestCase {
         grid.releaseSwipeTrail()
     }
 
+    /// Every letter, icon and hint is back on its key, and nothing else is on the trail but its glass.
+    @available(iOS 26.0, *)
+    private func assertAllBack(_ grid: NativeKeyboardGridView, _ trail: GlassSwipeTrailView, _ when: String) {
+        XCTAssertTrue(trail.liftedKeys.isEmpty, when)
+        XCTAssertEqual(trail.subviews.count, 1, when)
+        for case let key as KeycapView in grid.subviews { XCTAssertGreaterThanOrEqual(key.subviews.count, 3, "\(key.kind) \(when)") }
+    }
+
+    /// The letters under the glass lie on it while it is over them: the key's own, whole, in their place, and back afterwards.
+    func testTheLettersUnderTheGlassLieOnItAndGoBack() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("needs the system's glass") }
+        for layout in [KeyboardTestLayout.phone, .duoOpenLandscapeSplit] {
+            for style in [SwipeTrailStyle.glassDrop, .glassRibbon] {
+                let grid = layout.makeGrid()
+                grid.keysConfig.swipeTrail = style
+                grid.prepareSwipeTrail()
+                let trail = try XCTUnwrap(grid.swipeTrail as? GlassSwipeTrailView)
+                var clock = 0.0
+                trail.now = { clock }
+                assertAllBack(grid, trail, "before the first swipe")
+
+                // From q to the third key of the row, and on.
+                let row = grid.subviews.compactMap { $0 as? KeycapView }.filter { $0.kind.letter != nil }.prefix(5).map { $0 }
+                let from = row[0].center, to = row[4].center
+                let points = (0...40).map { CGPoint(x: from.x + (to.x - from.x) * CGFloat($0) / 40, y: from.y) }
+                let times = points.indices.map { Double($0) * 0.008 }
+                var most = 0
+                for i in 2...points.count {
+                    clock = times[i - 1]
+                    grid.updateSwipeTrail(Array(points[..<i]), times: Array(times[..<i]))
+                    most = max(most, trail.liftedKeys.count)
+                    for (key, holder) in trail.liftedKeys {
+                        XCTAssertEqual(holder.frame, key.frame)
+                        XCTAssertGreaterThanOrEqual(holder.subviews.count, 3, "the label, the icon and the hint")
+                        XCTAssertTrue(key.subviews.isEmpty, "once, not twice")
+                    }
+                }
+                XCTAssertTrue(trail.liftedKeys.contains { $0.key === row[4] }, "the key under the finger")
+                XCTAssertGreaterThan(most, 1)
+                XCTAssertLessThan(most, 9, "only the keys under it")
+
+                // Shift while the letter is up reaches it.
+                let label = trail.liftedKeys.first { $0.key === row[4] }?.holder.subviews.compactMap { $0 as? UILabel }.first
+                let before = label?.text
+                grid.shiftState = grid.shiftState == .lowercase ? .shifted : .lowercase
+                XCTAssertNotEqual(label?.text, before)
+
+                // While the glass goes, and it is hidden a little before the end.
+                trail.fade(animated: true)
+                while trail.lifted != nil {
+                    clock += 0.002
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.012))
+                    if trail.isHidden { assertAllBack(grid, trail, "\(style) \(clock)") }
+                    let seen = trail.pieces.filter { !$0.isHidden }.map(\.bounds.height).min() ?? 3
+                    XCTAssertGreaterThanOrEqual(seen, 3, "a line through the letters, \(style)")
+                }
+                assertAllBack(grid, trail, "after the swipe")
+
+                // New keys in the middle of a swipe, and the trail let go of in one.
+                clock = 0.32
+                grid.updateSwipeTrail(points, times: times)
+                XCTAssertFalse(trail.liftedKeys.isEmpty)
+                trail.putKeysBack()
+                assertAllBack(grid, trail, "before new keys")
+                grid.updateSwipeTrail(points, times: times)
+                grid.releaseSwipeTrail()
+                assertAllBack(grid, trail, "after the trail went")
+            }
+        }
+    }
+
+    func testWhatTheGlassCovers() {
+        let capsule = Path.Capsule(center: CGPoint(x: 50, y: 50), length: 40, width: 20, angle: .pi / 2)
+        func covers(_ x: CGFloat, _ y: CGFloat, reach: CGFloat = 0) -> Bool {
+            Path.covers(CGPoint(x: x, y: y), reach: reach, [nil, capsule])
+        }
+        XCTAssertTrue(covers(50, 69))
+        XCTAssertFalse(covers(50, 71))
+        XCTAssertTrue(covers(59, 50))
+        XCTAssertFalse(covers(62, 50))
+        XCTAssertTrue(covers(62, 50, reach: 5))
+        XCTAssertFalse(Path.covers(.zero, reach: 100, []))
+    }
+
     /// What a first swipe waits for: making the views and showing them, against showing views made before.
     func testPerfGlassTrailFirstShow() throws {
         guard #available(iOS 26.0, *) else { throw XCTSkip("needs the system's glass") }
@@ -325,6 +429,23 @@ final class GlassSwipeTrailTests: XCTestCase {
             KeyLookRenderTests.report("trail.move(\(shape))", samples)
             XCTAssertLessThan(samples.sorted()[samples.count / 2], 1.5, "\(shape): well under a frame")
             trail.detach()
+
+            // The same over real keys, whose letters come up onto the glass and go back.
+            let grid = KeyboardTestLayout.phone.makeGrid()
+            grid.keysConfig.swipeTrail = shape == .drop ? .glassDrop : .glassRibbon
+            grid.prepareSwipeTrail()
+            let live = try XCTUnwrap(grid.swipeTrail as? GlassSwipeTrailView)
+            live.now = { clock }
+            let overKeys: [Double] = (2..<all.points.count).map { i in
+                clock = all.times[i - 1]
+                let points = Array(all.points[..<i]), times = Array(all.times[..<i])
+                let start = DispatchTime.now().uptimeNanoseconds
+                grid.updateSwipeTrail(points, times: times)
+                return Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+            }
+            KeyLookRenderTests.report("trail.moveOverKeys(\(shape))", overKeys)
+            XCTAssertLessThan(overKeys.sorted()[overKeys.count / 2], 1.5, "\(shape): well under a frame")
+            grid.releaseSwipeTrail()
         }
     }
 }

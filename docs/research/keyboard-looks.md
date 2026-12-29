@@ -57,8 +57,8 @@ every key. A keyboard at rest shows one to three of them. The cache is limited t
 | None | nothing, and no layer |
 
 Apple's clear glass turns white over white keys and hid the letters. Of some twenty variants compared in the simulator, the one that
-kept the letters readable and its edge visible, in light and dark, has 5% neutral grey in it and a soft shadow round it (not
-under it: the glass would show that as dirt). A container spacing of 28 pt melts the capsules' steps and joints. The regular
+kept the letters readable and its edge visible, in light and dark, has a little neutral grey in it and a soft shadow round it (not
+under it: the glass would show that as dirt). A container spacing of 28 pt melts the drop's steps and joints. The regular
 glass hides the letters, and a dark-style glass on light keys is as white as the light one.
 
 Never picked: Glass Drop under Liquid Glass, otherwise Ink. Appearance shows the choice only while Slide to Type is on.
@@ -69,10 +69,19 @@ Never picked: Glass Drop under Liquid Glass, otherwise Ink. Appearance shows the
 - The first glass trail, a drawn blue tube, was turned down by the owner (2026-12-29): not Apple's glass. Offered the drop and
   the ribbon, they wanted both to choose from. A stored `glass` is the drop.
 - Both are real glass (`GlassSwipeTrail.swift`): capsules with `UIGlassEffect(style: .clear)` in one `UIGlassContainerEffect`, 8
-  for the drop and 14 for the ribbon, made once and moved. `GlassTrailPath` works out the capsules from the
+  for the drop and 18 for the ribbon, made once and moved. `GlassTrailPath` works out the capsules from the
   points and the time, so a late frame is still right. The ribbon's joints lie at fixed distances along the swipe, so it
   doesn't crawl. A display link steps them, with a timer behind it, and both stop as soon as nothing changes.
+- Glass blurs what is under it, so letters under a trail went pale. As on Apple's glass buttons they now lie on it: while the
+  glass is over a key, the key's own label, icon and hint move to a holder above the trail (`KeycapView.liftContent`) and go
+  back after it. Nothing is drawn twice, and shift reaches them there. Tried without it: more grey and shadow alone make the
+  glass plainer but not the letters. On white keys the grey is 10 % and the shadow 0.42, on dark ones 5 % and 0.32
+  (docs/research/images/keyboard-looks/glass-ribbon-shapes.jpg).
+- The container melts together what lies within its spacing: 28 pt smooths the drop, but filled the inside of the ribbon's sharp
+  bends into an arrowhead. The ribbon has 8 pt, a path with rounded corners and shorter pieces, and thins over 108 pt.
 - When the finger lifts the glass thins to nothing in 0.26 s. It can't fade: a `UIVisualEffectView` below full alpha breaks.
+  Under 3 pt it is gone: working out the word can hold up a frame, and a hairline would stand through the letters. Hidden
+  glass holds no letters, or the keys would be blank for that moment.
 - Reduce Motion: the drop is its head alone, and both go at once. Reduce Transparency, or less than 16 MB free (provisional):
   the Fine line. Below iOS 26: a drawn clear trail with a bright rim.
 - Dark ink on dark coloured keys over a light platter: no one colour shows on both, so the pen gets a hairline in the

@@ -207,6 +207,7 @@ final class NativeKeyboardGridView: UIView {
         guard swipeTrail == nil, keysConfig.swipeTrail != .off,
               let trail = keysConfig.swipeTrail.makeTrail(backedOff: glassTrailBackedOff) else { return }
         trail.attach(to: self)
+        trail.lies(over: { [weak self] in self?.keyViews ?? [] }, dark: isDarkMode)
         swipeTrail = trail
     }
 
@@ -580,6 +581,7 @@ final class NativeKeyboardGridView: UIView {
         defer { restoreSurvivors(survivors, oldFrames: oldFrames) }
         keysSize = bounds.size
 
+        swipeTrail?.putKeysBack()
         keyViews.forEach { $0.removeFromSuperview() }
         keyViews.removeAll()
         // New keys, new accessibility elements (built again only when something asks).
