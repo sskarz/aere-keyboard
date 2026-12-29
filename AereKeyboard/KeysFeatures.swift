@@ -744,26 +744,30 @@ final class KeysController: KeysGridActions {
         setBar(selectionPreview)
     }
 
-    /// A tap on the bar while it shows a notice with an action.
+    /// A tap on the bar while it shows a notice with an action. Where the text can't go back in, the notice stays.
     func performBarAction() {
         guard let action = barAction else { return }
-        clearBar()
-        viewModel.feedback.playKeyTap()
+        let before = viewModel.keysContextBefore()
         switch action {
         case .restoreDeleted(let text, let keptSuffix):
-            let before = viewModel.keysContextBefore()
             guard keptSuffix.isEmpty || before.hasSuffix(keptSuffix) else { return }
-            viewModel.keysInsert(text)
+            putBack(text)
             editing?.didInsert(text)
         case .undoClear(let text, let document, let keptSuffix):
-            let before = viewModel.keysContextBefore(), shown = viewModel.voice.documentIdentifier?()
+            let shown = viewModel.voice.documentIdentifier?()
             guard document == nil || shown == nil || document == shown,
                   keptSuffix.isEmpty ? before.isEmpty : before.hasSuffix(keptSuffix) else { return }
-            viewModel.keysInsert(text)
+            putBack(text)
             if editing != nil { editing = EditingTextModel(before: text, after: "") }
         }
         viewModel.keysResyncAfterEdit()
         refreshPanel()
+    }
+
+    private func putBack(_ text: String) {
+        clearBar()
+        viewModel.feedback.playKeyTap()
+        viewModel.keysInsert(text)
     }
 
     // MARK: Delete-swipe
