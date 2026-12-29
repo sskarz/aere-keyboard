@@ -88,6 +88,8 @@ final class KeyboardViewController: UIInputViewController {
         // Never fully transparent: iOS drops keyboard touches on fully transparent pixels (see KeyboardTouchSurface).
         view.backgroundColor = KeyboardTouchSurface.color
         view.clipsToBounds = false
+        // Before the content is built, so that its first frame is already in the look.
+        if AppGroupConfig.keyColorTheme != .standard { applyKeyboardAppearance() }
 
         let audioHelper = AudioFeedbackHelperView(frame: .zero)
         audioHelper.isUserInteractionEnabled = false
@@ -243,6 +245,7 @@ final class KeyboardViewController: UIInputViewController {
         suggestionTapLayer = nil
         removeBarPanelHost()
         gridView.removeFromSuperview()
+        KeyboardLookCaches.removeAll()
     }
 
     /// Defensive: whatever happened while the keyboard was away (a disappearance mid emoji panel, a memory
@@ -329,6 +332,7 @@ final class KeyboardViewController: UIInputViewController {
             grid.removeFromSuperview()
             emoji?.removeFromSuperview()
             engine.releaseCapture()
+            KeyboardLookCaches.removeAll()
             KeyboardLifecycleLog.logger.info("Keyboard controller freed; content torn down")
         }
         if Thread.isMainThread {
@@ -761,6 +765,10 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        if let backdrop {
+            updateBackdropEdge()
+            backdrop.layout(in: view.bounds)
+        }
         // System recognizers can be (re)installed after appearance (rotation, unfold, platter changes).
         configureTouchDeliveryChain(reason: "layout")
     }
@@ -803,6 +811,8 @@ final class KeyboardViewController: UIInputViewController {
         PersonalLanguage.shared.save()
         viewModel.saveTypingLanguageModels()
         gridView.discardPendingTaps()
+        // On a plain dismiss this is the last call the controller gets (`viewDidDisappear` often never comes).
+        KeyboardLookCaches.removeAll()
         let perf = KeyboardPerfStats.shared.report()
         AppGroupConfig.appendLog("Perf", (perf.isEmpty ? "" : perf + "; ") + EmojiMemoryProbe.summary() + "; " +
                                  NeuralPredictor.shared.summary() + "; " + SwipeNetwork.shared.summary())
@@ -1403,6 +1413,7 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.dictationMemoryWarning() // mid-dictation: hold what was heard, then finish now
         EmojiGlyphRenderer.shared.purge()
         viewModel.releaseCaches()
+        KeyboardLookCaches.removeAll()
         releaseHiddenEmojiView()
         viewModel.webViewEngine.releaseRecognizer()
         KeyboardParakeet.shared.handleMemoryWarning()
@@ -1542,12 +1553,44 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    /// A host that asks for a dark keyboard (`keyboardAppearance = .dark`) gets the dark palette even
-    /// in light mode, like Apple's keyboard.
+    /// The look every view below reads (Shared/KeyboardLook.swift), and light or dark: a host that asks for a dark
+    /// keyboard (`keyboardAppearance = .dark`) gets the dark palette even in light mode, like Apple's keyboard, and the
+    /// Black look is dark everywhere.
     private func applyKeyboardAppearance() {
-        let style: UIUserInterfaceStyle = textDocumentProxy.keyboardAppearance == .dark ? .dark : .unspecified
+        let look = KeyboardLook(AppGroupConfig.keyColorTheme)
+        if shownLook != look {
+            view.traitOverrides.keyboardLook = look
+            shownLook = look
+        }
+        let hostIsDark = textDocumentProxy.keyboardAppearance == .dark
+        let style: UIUserInterfaceStyle = hostIsDark || look.theme.isAlwaysDark ? .dark : .unspecified
         if view.overrideUserInterfaceStyle != style {
             view.overrideUserInterfaceStyle = style
+        }
+        guard look.theme == .black else {
+            backdrop?.removeFromSuperview()
+            backdrop = nil
+            return
+        }
+        updateBackdropEdge()
+    }
+
+    private var shownLook = KeyboardLook.iPhone
+    /// The Black look's background; nil in every other look.
+    private(set) var backdrop: KeyboardBackdropView?
+
+    /// The platter follows the host, not our own forced dark: ask the view we are in (none yet: the screen).
+    private func updateBackdropEdge() {
+        let platter = view.superview?.traitCollection ?? UITraitCollection.current
+        let isDark = textDocumentProxy.keyboardAppearance == .dark || platter.userInterfaceStyle == .dark
+        let edge = KeyboardBackdropEdge.inUse(platterIsDark: isDark)
+        if let backdrop {
+            backdrop.edge = edge
+        } else {
+            let backdrop = KeyboardBackdropView(edge: edge)
+            view.insertSubview(backdrop, at: 0)
+            self.backdrop = backdrop
+            backdrop.layout(in: view.bounds)
         }
     }
 

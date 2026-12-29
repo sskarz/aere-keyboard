@@ -227,9 +227,13 @@ final class KeycapView: UIView {
     private var pressedSymbolName: String?
     private var symbolName: String?
 
-    /// Key colours (`KeyColorTheme`): nil draws the iPhone key exactly as before (no ink layers at all).
+    /// The look's key colours (`KeyColorTheme`): nil draws the iPhone key exactly as before (no extra layers at all).
     let keyColors: KeyColorPalette?
+    /// `KeyFinish.ink` only.
     private let ink: KeyInkLayers?
+    /// `KeyFinish.glass` only. The flat finish is the view's own background, as on the iPhone's keys.
+    private let glass: GlassLayer?
+    private let cornerRadius: CGFloat
     /// Key flicks (`KeyFlicks`): the character drawn small above the letter, created only for keys that flick.
     private var flickLabel: UILabel?
     private(set) var flickText: String?
@@ -240,7 +244,9 @@ final class KeycapView: UIView {
         self.kind = kind
         self.isGhost = isGhost
         self.keyColors = keyColors
-        self.ink = keyColors.map { _ in KeyInkLayers(seed: KeyInkPaths.seed(for: kind), cornerRadius: cornerRadius) }
+        self.cornerRadius = cornerRadius
+        self.ink = keyColors?.finish == .ink ? KeyInkLayers(seed: KeyInkPaths.seed(for: kind), cornerRadius: cornerRadius) : nil
+        self.glass = keyColors?.finish == .glass ? GlassLayer() : nil
         super.init(frame: .zero)
 
         isUserInteractionEnabled = false
@@ -249,6 +255,8 @@ final class KeycapView: UIView {
         if let ink {
             // Hand-drawn face: the shape layers draw it, the view itself stays clear.
             ink.install(in: layer)
+        } else if let glass {
+            layer.insertSublayer(glass, at: 0)
         } else {
             // Apple's iOS 26+ keys are flat (no drop shadow) with continuous ~9.5pt corners.
             layer.cornerRadius = cornerRadius
@@ -279,6 +287,7 @@ final class KeycapView: UIView {
         iconView.frame = b
         hintLabel.frame = CGRect(x: b.width - 15, y: 2.5, width: 11, height: 11)
         ink?.layout(in: b)
+        glass?.layout(over: b)
         layoutFlickLabel()
     }
 
@@ -463,8 +472,9 @@ final class KeycapView: UIView {
     }
 
     private func applyColors(animated: Bool) {
-        if let colors = keyColors?.colors(dark: isDarkMode) {
-            applyInkColors(colors)
+        if let keyColors {
+            let colors = keyColors.colors(dark: isDarkMode)
+            if keyColors.finish == .ink { applyInkColors(colors) } else { applySmoothColors(colors) }
             return
         }
         let dark = isDarkMode
@@ -514,6 +524,47 @@ final class KeycapView: UIView {
         }
     }
 
+    /// Black and Liquid Glass: one flat or glass face per key, the labels in the look's colours; a press swaps the face.
+    private func applySmoothColors(_ c: KeyColorSet) {
+        var tone = GlassTone.clear
+        var face = c.faceColor
+        var fg = c.labelColor
+        var contentAlpha: CGFloat = isDimmedState ? 0.22 : 1.0
+        if isPrimaryHighlighted {
+            tone = isPressedState ? .pressed : .action
+            face = isPressedState ? c.pressedColor : c.actionFillColor
+            fg = isPressedState ? c.labelColor : c.actionLabelColor
+        } else if isPressedState {
+            tone = .pressed
+            face = c.pressedColor
+        } else if isGrayKey {
+            contentAlpha = min(contentAlpha, 0.4)
+        }
+        let hidden = isGhost && !isPressedState
+        if let glass {
+            glass.isHidden = hidden
+            if !hidden {
+                glass.show(GlassSpec(tone: tone, dark: isDarkMode, radius: cornerRadius, scale: max(1, traitCollection.displayScale),
+                                     solid: UIAccessibility.isReduceTransparencyEnabled,
+                                     highContrast: traitCollection.accessibilityContrast == .high))
+            }
+        } else {
+            backgroundColor = hidden ? .clear : face
+            let edged = !hidden && traitCollection.accessibilityContrast == .high
+            layer.borderWidth = edged ? 1 : 0
+            layer.borderColor = edged ? c.labelColor.withAlphaComponent(0.7).cgColor : nil
+        }
+        titleLabel.textColor = fg
+        iconView.tintColor = fg
+        hintLabel.textColor = c.hintColor
+        titleLabel.alpha = contentAlpha
+        iconView.alpha = contentAlpha
+        if flickText != nil {
+            flickLabel?.textColor = c.hintColor
+            applyFlickProgress()
+        }
+    }
+
     /// Coloured keys: the face and edge on the ink layers, the labels in the theme's colours. A press shifts the whole
     /// key (face and labels) onto its hatched shadow and swaps the fill; nothing animates.
     private func applyInkColors(_ c: KeyColorSet) {
@@ -559,15 +610,18 @@ final class KeyPopupView: UIView {
     private let altStack = UIStackView()
     private var altLabels: [UILabel] = []
 
-    /// Key colours: the callout takes the theme's fill and a hand-drawn ink edge. nil: the iPhone callout as before.
+    /// Key colours: the callout takes the look's fill, and a hand-drawn ink edge when the keys have one. nil: the iPhone
+    /// callout as before.
     var keyColors: KeyColorPalette? {
         didSet {
             guard keyColors != oldValue else { return }
-            shapeLayer.shadowOpacity = keyColors == nil ? 0.18 : 0.12
-            shapeLayer.lineWidth = keyColors == nil ? 0.5 : KeyInkStyle.penWidth()
-            shapeLayer.lineJoin = keyColors == nil ? .miter : .round
+            shapeLayer.shadowOpacity = isInked ? 0.12 : 0.18
+            shapeLayer.lineWidth = isInked ? KeyInkStyle.penWidth() : 0.5
+            shapeLayer.lineJoin = isInked ? .round : .miter
         }
     }
+
+    private var isInked: Bool { keyColors?.finish == .ink }
 
     /// The unfolded iPhone Duo: a pressed letter shows as a tile of its own above the key, as on Apple's keyboard there
     /// (measured, docs/research/apple-keyboard-geometry.md), not as the iPhone's callout grown out of the key.
@@ -680,7 +734,7 @@ final class KeyPopupView: UIView {
         let path: CGPath
         if asTile {
             path = UIBezierPath(roundedRect: bubble, cornerRadius: 12).cgPath
-        } else if keyColors != nil {
+        } else if isInked {
             // Hand-drawn edge, cached per callout geometry (a key's callout is built on its first press only).
             let r = { (v: CGFloat) in Int((v * 2).rounded()) }
             let cacheKey = "\(r(bubble.minX)),\(r(bubble.minY)),\(r(bubble.width)),\(r(bubble.height))|\(r(key.minX)),\(r(key.minY)),\(r(key.width)),\(r(key.height))|\(r(keyRadius))"
@@ -708,7 +762,7 @@ final class KeyPopupView: UIView {
         isHidden = false
         altStack.isHidden = true
         singleLabel.isHidden = false
-        let asTile = showsLetterAsTile && keyColors == nil
+        let asTile = showsLetterAsTile && !isInked
         applyShapeColors(isDarkMode: isDarkMode, asTile: asTile)
 
         singleLabel.textColor = keyColors?.colors(dark: isDarkMode).labelColor ?? NativeKeyboardPalette.label(dark: isDarkMode)

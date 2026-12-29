@@ -380,6 +380,19 @@
 		AA30A02001570445531C172B /* KeyLookSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA3026033F86A3688FA4C314 /* KeyLookSettingsSection.swift */; };
 		AA3061F0A4A627076DD18AF4 /* KeyColorsAndFlicksTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA30088F1B92A2E5D0EEDC8D /* KeyColorsAndFlicksTests.swift */; };
 		AA30446366EBA8B1CEA04B4F /* KeyLookUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA306E8785B0435F9E626205 /* KeyLookUITests.swift */; };
+		AA50BB7A7A8220000B7BCFB6 /* KeyboardBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA500BA2689EF1BAD2FE7F1B /* KeyboardBackdrop.swift */; };
+		AA50540314986222C7E0F7A2 /* KeyboardBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA500BA2689EF1BAD2FE7F1B /* KeyboardBackdrop.swift */; };
+		AA50408E777F8F43D945A9F8 /* InkPanelControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9A200000000000000000F02 /* InkPanelControls.swift */; };
+		AA50459F79EDC147EB7E2F5D /* InkBarControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E4E00040000000000000F00 /* InkBarControls.swift */; };
+		AA50967603B4DB2C5CC84803 /* SmoothControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5089A90636A47AE286241B /* SmoothControls.swift */; };
+		AA5022C4D00B323C32C61915 /* SmoothControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5089A90636A47AE286241B /* SmoothControls.swift */; };
+		AA50BBE0FE95196AD6A62E4A /* SmoothControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5089A90636A47AE286241B /* SmoothControls.swift */; };
+		AA503F189E3E104EE744C1C4 /* KeyboardGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA50AE7C57F1DF1D5B354CA0 /* KeyboardGlass.swift */; };
+		AA5074794C6635F811845959 /* KeyboardGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA50AE7C57F1DF1D5B354CA0 /* KeyboardGlass.swift */; };
+		AA508596737B9936160755F0 /* KeyboardGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA50AE7C57F1DF1D5B354CA0 /* KeyboardGlass.swift */; };
+		AA508C79F5459F55D5E0C307 /* KeyboardLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA508061F0EC1B6542D49C84 /* KeyboardLook.swift */; };
+		AA5097B329A2FEB1121110F4 /* KeyboardLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA508061F0EC1B6542D49C84 /* KeyboardLook.swift */; };
+		AA50AF73442226EDA348699B /* KeyboardLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA508061F0EC1B6542D49C84 /* KeyboardLook.swift */; };
 		AA507B88FF18534902EED2A8 /* HapticStrengthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA507A15C4F090A6EFFC4236 /* HapticStrengthTests.swift */; };
 		AA502EE374D12BF3B24629BD /* HapticStrengthSlider.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5092C690EACFFA48DD15B9 /* HapticStrengthSlider.swift */; };
 		AA508AAB551A7627863C38A9 /* HapticStrength.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA50F8335C3CB68E84D5BF6D /* HapticStrength.swift */; };
@@ -711,6 +724,10 @@
 		AA3026033F86A3688FA4C314 /* KeyLookSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyLookSettingsSection.swift; sourceTree = "<group>"; };
 		AA30088F1B92A2E5D0EEDC8D /* KeyColorsAndFlicksTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyColorsAndFlicksTests.swift; sourceTree = "<group>"; };
 		AA306E8785B0435F9E626205 /* KeyLookUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyLookUITests.swift; sourceTree = "<group>"; };
+		AA500BA2689EF1BAD2FE7F1B /* KeyboardBackdrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardBackdrop.swift; sourceTree = "<group>"; };
+		AA5089A90636A47AE286241B /* SmoothControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmoothControls.swift; sourceTree = "<group>"; };
+		AA50AE7C57F1DF1D5B354CA0 /* KeyboardGlass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardGlass.swift; sourceTree = "<group>"; };
+		AA508061F0EC1B6542D49C84 /* KeyboardLook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLook.swift; sourceTree = "<group>"; };
 		AA507A15C4F090A6EFFC4236 /* HapticStrengthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticStrengthTests.swift; sourceTree = "<group>"; };
 		AA5092C690EACFFA48DD15B9 /* HapticStrengthSlider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticStrengthSlider.swift; sourceTree = "<group>"; };
 		AA50F8335C3CB68E84D5BF6D /* HapticStrength.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticStrength.swift; sourceTree = "<group>"; };
@@ -833,6 +850,7 @@
 				AA5134FBBE69B66CCF97F818 /* TypingLanguageState.swift */,
 				AA60A35BF0E489604D83974E /* MultilingualDictation.swift */,
 				AA300D375C100384DD93AFD5 /* KeyColors.swift */,
+				AA508061F0EC1B6542D49C84 /* KeyboardLook.swift */,
 				AA50F8335C3CB68E84D5BF6D /* HapticStrength.swift */,
 				AA30E54CA779E35E6968F4D0 /* KeyFlickSettings.swift */,
 				AA204DE71176CE185D0B2A52 /* ContextSmartsSettings.swift */,
@@ -971,6 +989,9 @@
 				AA603A5CDBBF532CDD83B69F /* TwoLanguageMerge.swift */,
 				AA60BF36D8BC60BD3161F273 /* TwoLanguageDictation.swift */,
 				AA308F5F34079129EE650F87 /* KeyInkKeycaps.swift */,
+				AA500BA2689EF1BAD2FE7F1B /* KeyboardBackdrop.swift */,
+				AA5089A90636A47AE286241B /* SmoothControls.swift */,
+				AA50AE7C57F1DF1D5B354CA0 /* KeyboardGlass.swift */,
 				AA301BCFC1CBE1211DA8C7BF /* KeyFlicks.swift */,
 				AA2091E1C8D2C426235A8A78 /* FieldVocabulary.swift */,
 				AA20E7D8DF11C34866C82F18 /* EmojiMeaning.swift */,
@@ -1406,6 +1427,11 @@
 				AA518C4D66576FACB7F5083F /* TypingLanguageState.swift in Sources */,
 				AA607C43023759DEE3EC7BE4 /* MultilingualDictation.swift in Sources */,
 				AA30A02001570445531C172B /* KeyLookSettingsSection.swift in Sources */,
+				AA50408E777F8F43D945A9F8 /* InkPanelControls.swift in Sources */,
+				AA50459F79EDC147EB7E2F5D /* InkBarControls.swift in Sources */,
+				AA50967603B4DB2C5CC84803 /* SmoothControls.swift in Sources */,
+				AA503F189E3E104EE744C1C4 /* KeyboardGlass.swift in Sources */,
+				AA508C79F5459F55D5E0C307 /* KeyboardLook.swift in Sources */,
 				AA502EE374D12BF3B24629BD /* HapticStrengthSlider.swift in Sources */,
 				AA508AAB551A7627863C38A9 /* HapticStrength.swift in Sources */,
 				AA30CBA3722D8FC85B0B05ED /* KeyFlicks.swift in Sources */,
@@ -1497,6 +1523,10 @@
 				AA60401301B2E53987F3B064 /* MultilingualDictation.swift in Sources */,
 				AA30A027E245F676CA960EF9 /* KeyFlicks.swift in Sources */,
 				AA300134CFC7C806F310FC5B /* KeyInkKeycaps.swift in Sources */,
+				AA50BB7A7A8220000B7BCFB6 /* KeyboardBackdrop.swift in Sources */,
+				AA5022C4D00B323C32C61915 /* SmoothControls.swift in Sources */,
+				AA5074794C6635F811845959 /* KeyboardGlass.swift in Sources */,
+				AA5097B329A2FEB1121110F4 /* KeyboardLook.swift in Sources */,
 				AA507C7FDE8E0E306335302E /* HapticStrength.swift in Sources */,
 				AA30578CCC7811F1ED05643F /* KeyFlickSettings.swift in Sources */,
 				AA3085D2DD37B777498C52E8 /* KeyColors.swift in Sources */,
@@ -1614,6 +1644,10 @@
 				AA60657F1A89CFFFD4D1EF05 /* SpokenSymbolsLanguages.swift in Sources */,
 				AA60E7FDB88E686C6BE91DB9 /* MultilingualDictation.swift in Sources */,
 				AA3061F0A4A627076DD18AF4 /* KeyColorsAndFlicksTests.swift in Sources */,
+				AA50540314986222C7E0F7A2 /* KeyboardBackdrop.swift in Sources */,
+				AA50BBE0FE95196AD6A62E4A /* SmoothControls.swift in Sources */,
+				AA508596737B9936160755F0 /* KeyboardGlass.swift in Sources */,
+				AA50AF73442226EDA348699B /* KeyboardLook.swift in Sources */,
 				AA507B88FF18534902EED2A8 /* HapticStrengthTests.swift in Sources */,
 				AA505E2EE5E72A350861716E /* HapticStrength.swift in Sources */,
 				AA3032ADE85EEA48C97D141E /* KeyFlicks.swift in Sources */,

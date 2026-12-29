@@ -17,6 +17,7 @@ struct KeyboardView: View {
         _barTools = ObservedObject(wrappedValue: viewModel.barTools)
     }
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.keyboardLook) private var look
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -60,7 +61,10 @@ struct KeyboardView: View {
     }
 
     /// The dictation bar's hand-drawn controls (InkBarControls.swift), on the system platter.
-    private var ink: InkBarColors { InkBarColors(dark: isDark) }
+    private var ink: InkBarColors { InkBarColors(dark: isDark, look: dictationBarLook) }
+
+    /// The look of the dictation bar's controls: they match the effect between them (`KeyboardLook.dictationBar`).
+    private var dictationBarLook: KeyboardLook { look.dictationBar(effect: viewModel.dictationVisualStyle) }
 
     /// ✕ (cancel dictation) in the recording and progress bars.
     private var cancelButtonLabel: some View {
@@ -128,16 +132,20 @@ struct KeyboardView: View {
                 }
             }
             .padding(.horizontal, barHorizontalPadding)
+            .environment(\.keyboardLook, dictationBarLook)
         case .transcribing:
             progressAccessoryBar(label: "Transcribing…")
                 .padding(.horizontal, barHorizontalPadding)
+                .environment(\.keyboardLook, dictationBarLook)
         case .cleaningUp:
             progressAccessoryBar(label: viewModel.postProcessLabel, identifier: "keyboard.dictation.cleaningUp")
                 .padding(.horizontal, barHorizontalPadding)
+                .environment(\.keyboardLook, dictationBarLook)
         case .error(let message):
             errorAccessoryBar(message: message)
                 .padding(.horizontal, barHorizontalPadding)
                 .padding(.vertical, 4)
+                .environment(\.keyboardLook, dictationBarLook)
         }
     }
 
@@ -222,8 +230,7 @@ struct KeyboardView: View {
     /// becomes the live waveform with ✕ / ✓.
     private var micIcon: some View {
         // scribble: a thin hand-drawn mic, no ring (quieter than the words beside it).
-        Image(uiImage: InkIcon.micImage(lineWidth: 1.25))
-            .renderingMode(.template)
+        KeyboardBarGlyph(kind: .mic)
             .foregroundStyle(keyText.opacity(isDark ? 0.88 : 0.82))
             .frame(width: Self.micButtonWidth, height: 36)
             .accessibilityLabel("Dictate")
@@ -236,8 +243,7 @@ struct KeyboardView: View {
             viewModel.toggleMoreMenu()
         } label: {
             // scribble: three ink blots; a hand-drawn capsule while a panel is open.
-            Image(uiImage: InkIcon.dotsImage())
-                .renderingMode(.template)
+            KeyboardBarGlyph(kind: .more)
                 .foregroundStyle(barTools.panel != nil ? keyText : secondaryText)
                 .frame(maxWidth: 44)
                 .frame(height: 36)
@@ -381,8 +387,8 @@ struct KeyboardView: View {
                     }
                     if Self.isFixChip(suggestion) {
                         // scribble: Aere's hand-drawn Fix mark (ink, like the other chips) instead of "sparkles".
-                        AereFixMark()
-                            .stroke(keyText, style: StrokeStyle(lineWidth: 1.45, lineCap: .round, lineJoin: .round))
+                        KeyboardStroke(drawn: AereFixMark(), clean: AereFixMarkClean(), lineWidth: 1.45)
+                            .foregroundStyle(keyText)
                             .frame(width: 14, height: 14)
                             .accessibilityHidden(true)
                     } else if let symbol = suggestion.systemImage {
@@ -534,11 +540,7 @@ struct KeyboardView: View {
     static let trayItemsPerPage = 4
 
     /// A stable per-label seed for a chip's hand-drawn outline (FNV-1a; `hashValue` changes per launch).
-    static func inkSeed(_ text: String) -> Int {
-        var h: UInt64 = 0xCBF2_9CE4_8422_2325
-        for b in text.utf8 { h = (h ^ UInt64(b)) &* 0x100_0000_01B3 }
-        return Int(truncatingIfNeeded: h & 0x7FFF_FFFF)
-    }
+    static func inkSeed(_ text: String) -> Int { InkIcon.seed(text) }
 
     /// Where the style and language chips sit on the recording bar (shared with `SuggestionTapLayer`).
     static func recordingChipRanges(width: CGFloat, metrics m: KeyboardLayoutMetrics)
@@ -777,8 +779,8 @@ struct KeyboardView: View {
             Button {
                 viewModel.dismissError()
             } label: {
-                InkCross(seed: 41)
-                    .stroke(secondaryText, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+                KeyboardStroke(drawn: InkCross(seed: 41), clean: SmoothLines.cross, lineWidth: 1.6)
+                    .foregroundStyle(secondaryText)
                     .frame(width: 9, height: 9)
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
@@ -790,10 +792,15 @@ struct KeyboardView: View {
         .padding(.vertical, 4)
         .background {
             // scribble: a hand-drawn red note.
-            ZStack {
-                InkCachedRoughShape(seed: 43, cornerRadius: 12, outline: false).fill(Color.red.opacity(isDark ? 0.22 : 0.12))
-                InkCachedRoughShape(seed: 43, cornerRadius: 12, outline: true)
-                    .stroke(Color.red.opacity(0.55), style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
+            let fill = Color.red.opacity(isDark ? 0.22 : 0.12)
+            if dictationBarLook.isDrawn {
+                ZStack {
+                    InkCachedRoughShape(seed: 43, cornerRadius: 12, outline: false).fill(fill)
+                    InkCachedRoughShape(seed: 43, cornerRadius: 12, outline: true)
+                        .stroke(Color.red.opacity(0.55), style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
+                }
+            } else {
+                SmoothShape(cornerRadius: 12).fill(fill)
             }
         }
     }

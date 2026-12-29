@@ -9,6 +9,9 @@ import UIKit
 // Cost: every rough outline is built once per size and seed (`InkPathCache`), the checker shadow is one tiled 2×2
 // image (`InkCheckerPaint`), and nothing animates: a press shows at once (a pushed face and an ink wash), so there
 // is no frame-clock work to stall in the extension.
+//
+// All of it is the `.drawn` chrome (Shared/KeyboardLook.swift): in the clean and glass looks the same views and layers draw
+// their smooth counterparts (SmoothControls.swift) instead, in the same frames.
 
 // MARK: - Path cache
 
@@ -318,16 +321,25 @@ struct InkFace: View {
     var cornerRadius: CGFloat? = 10
     var isPressed = false
 
+    @Environment(\.keyboardLook) private var look
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        if look.isDrawn {
+            drawnBody
+        } else {
+            SmoothFace(kind: kind, cornerRadius: cornerRadius, isPressed: isPressed, isInBar: kind == .chip)
+        }
+    }
+
+    private var drawnBody: some View {
         let dark = colorScheme == .dark
         let style = InkFaceStyle(kind, colors: InkBarColors(dark: dark), dark: dark, highContrast: contrast == .increased)
         let pen = InkPenWidth(boldText: legibilityWeight == .bold, highContrast: contrast == .increased)
         let fill = InkCachedRoughShape(seed: seed, cornerRadius: cornerRadius, outline: false)
-        ZStack {
+        return ZStack {
             fill.fill(style.face)
             if style.hatched || isPressed {
                 InkZigzag(spacing: 6, seed: seed, slant: 0.3)
@@ -341,12 +353,13 @@ struct InkFace: View {
     }
 }
 
-/// The hatched shadow behind a face, cast down-right (Increase Contrast: solid).
+/// The hatched shadow behind a face, cast down-right (Increase Contrast: solid). The smooth looks have none.
 struct InkShadow: View {
     var seed: Int
     var cornerRadius: CGFloat? = 10
     var offset: CGFloat = 2
 
+    @Environment(\.keyboardLook) private var look
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorSchemeContrast) private var contrast
@@ -355,7 +368,9 @@ struct InkShadow: View {
         let dark = colorScheme == .dark
         let shape = InkShadowShape(seed: seed, cornerRadius: cornerRadius, offset: offset)
         Group {
-            if contrast == .increased {
+            if !look.isDrawn {
+                Color.clear
+            } else if contrast == .increased {
                 shape.fill(InkBarColors(dark: dark).ink)
             } else {
                 shape.fill(InkCheckerPaint.paint(dark: dark, scale: displayScale))
@@ -398,16 +413,18 @@ private struct InkButtonBody: View {
     let cornerRadius: CGFloat?
     let shadow: Bool
 
+    @Environment(\.keyboardLook) private var look
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let dark = colorScheme == .dark
-        let style = InkFaceStyle(kind, colors: InkBarColors(dark: dark), dark: dark)
+        let label = look.isDrawn ? InkFaceStyle(kind, colors: InkBarColors(dark: dark), dark: dark).label
+            : Color(uiColor: SmoothFaceStyle(kind, look: look, dark: dark).label)
         let pressed = configuration.isPressed && isEnabled
-        let push: CGFloat = pressed && shadow ? 1.5 : 0
+        let push: CGFloat = pressed && shadow && look.isDrawn ? 1.5 : 0
         configuration.label
-            .foregroundStyle(style.label)
+            .foregroundStyle(label)
             .background { InkFace(kind: kind, seed: seed, cornerRadius: cornerRadius, isPressed: pressed) }
             .offset(x: push, y: push)
             // Pressed, the face sits on its shadow (which would show through a translucent face).
@@ -447,7 +464,13 @@ struct InkTickBox: View {
     let colors: InkBarColors
     var size: CGFloat = 17
 
+    @Environment(\.keyboardLook) private var look
+
     var body: some View {
+        if look.isDrawn { drawnBody } else { SmoothTickBox(isOn: isOn, size: size) }
+    }
+
+    private var drawnBody: some View {
         ZStack {
             if isOn {
                 InkCachedRoughShape(seed: seed, cornerRadius: nil, outline: false).fill(colors.ink)
@@ -467,8 +490,8 @@ extension View {
     /// A hand-drawn line under the view (a notice's action: "Undo", "Restore"), drawn outside layout.
     func inkUnderlined(_ color: Color, seed: Int = 5) -> some View {
         overlay(alignment: .bottom) {
-            InkUnderline(seed: seed)
-                .stroke(color.opacity(0.8), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
+            KeyboardStroke(drawn: InkUnderline(seed: seed), clean: SmoothLines.middle, lineWidth: 1.2)
+                .foregroundStyle(color.opacity(0.8))
                 .frame(height: 3)
                 .offset(y: 3)
                 .accessibilityHidden(true)
@@ -496,8 +519,51 @@ enum InkIcon {
 
     static func has(_ name: String) -> Bool { names.contains(name) }
 
+    /// A stable seed for a name or label (FNV-1a; `hashValue` changes per launch).
+    static func seed(_ text: String) -> Int {
+        var h: UInt64 = 0xCBF2_9CE4_8422_2325
+        for b in text.utf8 { h = (h ^ UInt64(b)) &* 0x100_0000_01B3 }
+        return Int(truncatingIfNeeded: h & 0x7FFF_FFFF)
+    }
+
+    /// The ink cross (`InkCross`, 9 pt) of the held dictation's ✕, as a template image.
+    static func crossImage() -> UIImage {
+        let key = "cross"
+        imageLock.lock()
+        if let image = images[key] { imageLock.unlock(); return image }
+        imageLock.unlock()
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 3
+        format.opaque = false
+        let side: CGFloat = 9, pad: CGFloat = 1.6
+        let image = UIGraphicsImageRenderer(size: CGSize(width: side + 2 * pad, height: side + 2 * pad), format: format).image { ctx in
+            let cg = ctx.cgContext
+            cg.addPath(InkCross(seed: 47).path(in: CGRect(x: pad, y: pad, width: side, height: side)).cgPath)
+            cg.setLineWidth(1.6)
+            cg.setLineCap(.round)
+            cg.setLineJoin(.round)
+            cg.setStrokeColor(UIColor.black.cgColor)
+            cg.strokePath()
+        }.withRenderingMode(.alwaysTemplate)
+        imageLock.lock()
+        images[key] = image
+        imageLock.unlock()
+        return image
+    }
+
     nonisolated(unsafe) private static var images: [String: UIImage] = [:]
     private static let imageLock = NSLock()
+
+    static func removeImages() {
+        imageLock.lock(); defer { imageLock.unlock() }
+        images.removeAll()
+    }
+
+    /// A UIKit control's icon: the drawing (`templateImage`), or the SF Symbol in the clean and glass looks.
+    static func image(_ name: String, size: CGFloat, lineWidth: CGFloat, look: KeyboardLook) -> UIImage? {
+        if look.isDrawn, let drawing = templateImage(name, size: size, lineWidth: lineWidth) { return drawing }
+        return UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: size - 1, weight: .regular))
+    }
 
     /// The bar's mic (`InkMicGlyph`, 12 × 18.5 pt) as a template image: an `Image` keeps the bar's "keyboard.dictation"
     /// element exactly as it was with the SF Symbol (UI tests read its frame), and draws no path per render.
@@ -581,7 +647,7 @@ enum InkIcon {
     static func path(_ name: String, size: CGFloat) -> CGPath? {
         guard has(name), size > 2 else { return nil }
         return InkPathCache.icon(name, size: size) {
-            var pen = InkIconPen(size: size, seed: KeyboardView.inkSeed(name))
+            var pen = InkIconPen(size: size, seed: seed(name))
             draw(name, &pen)
             return pen.path.cgPath
         }
@@ -820,11 +886,17 @@ struct InkIconView: View {
     var size: CGFloat = 20
     var lineWidth: CGFloat = 1.5
 
+    @Environment(\.keyboardLook) private var look
     @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        if InkIcon.has(systemName) {
+        if !look.isDrawn {
+            Image(systemName: systemName)
+                .font(.system(size: size * 0.82, weight: .medium))
+                .frame(width: size, height: size)
+                .accessibilityHidden(InkIcon.has(systemName)) // as the drawing it stands in for
+        } else if InkIcon.has(systemName) {
             let pen = InkPenWidth(boldText: legibilityWeight == .bold, highContrast: contrast == .increased)
             InkIconShape(name: systemName)
                 .stroke(style: StrokeStyle(lineWidth: pen(lineWidth), lineCap: .round, lineJoin: .round))
@@ -851,6 +923,8 @@ final class InkFaceLayers {
     private let washMask = CAShapeLayer()
     let outline = CAShapeLayer()
 
+    private var applyLast: (() -> Void)?
+
     let seed: Int
     var cornerRadius: CGFloat?
     var shadowOffset: CGFloat = 1.5
@@ -858,6 +932,19 @@ final class InkFaceLayers {
     private(set) var builtSize: CGSize = .zero
     /// How many times the paths were built (tests check that a re-layout at the same size reuses them).
     private(set) var buildCount = 0
+    /// Set by `apply`: in the clean and glass looks `smooth` draws the face and no ink path is ever built.
+    private(set) var look = KeyboardLook.iPhone
+    private(set) var smooth: SmoothFaceLayer?
+    private var bounds: CGRect = .zero
+
+    /// How far a pressed control's label moves with its face.
+    var pressOffset: CGFloat { look.isDrawn ? shadowOffset : 0 }
+
+    func setEnabled(_ enabled: Bool) {
+        push.opacity = enabled ? 1 : 0.5
+        shadow.opacity = enabled ? 1 : 0.4
+        smooth?.opacity = enabled ? 1 : 0.5
+    }
 
     init(seed: Int, cornerRadius: CGFloat?) {
         self.seed = seed
@@ -883,6 +970,12 @@ final class InkFaceLayers {
     }
 
     func layout(in bounds: CGRect) {
+        self.bounds = bounds
+        if let smooth {
+            smooth.layout(in: bounds.insetBy(dx: 0.75, dy: 0.75), cornerRadius: cornerRadius)
+            applyLast?()
+            return
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
@@ -907,10 +1000,37 @@ final class InkFaceLayers {
 
     /// Colours for `kind` (pressed: the ink wash and the face pushed onto its shadow).
     func apply(_ kind: InkFaceKind, pressed: Bool, dark: Bool, highContrast: Bool, faceColor: UIColor? = nil,
-               scale: CGFloat) {
+               scale: CGFloat, look: KeyboardLook = .iPhone) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
+        let wasDrawn = self.look.isDrawn
+        self.look = look
+        guard look.isDrawn else {
+            let layer = smooth ?? {
+                let l = SmoothFaceLayer()
+                push.superlayer?.insertSublayer(l, below: shadow)
+                push.isHidden = true
+                shadow.isHidden = true
+                smooth = l
+                l.layout(in: bounds.insetBy(dx: 0.75, dy: 0.75), cornerRadius: cornerRadius)
+                return l
+            }()
+            let style = SmoothFaceStyle(kind, look: look, dark: dark, pressed: pressed, highContrast: highContrast, face: faceColor)
+            layer.show(style, dark: dark, highContrast: highContrast, scale: scale)
+            // Glass depends on the size, which may come later (or change).
+            applyLast = style.glass == nil ? nil : { [weak layer] in
+                layer?.show(style, dark: dark, highContrast: highContrast, scale: scale)
+            }
+            return
+        }
+        if !wasDrawn {
+            smooth?.removeFromSuperlayer()
+            smooth = nil
+            applyLast = nil
+            push.isHidden = false
+            layout(in: bounds)
+        }
         let colors = InkBarColors(dark: dark)
         let style = InkFaceStyle(kind, colors: colors, dark: dark, highContrast: highContrast)
         face.fillColor = (faceColor ?? UIColor(style.face)).cgColor

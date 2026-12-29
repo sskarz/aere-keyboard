@@ -22,7 +22,9 @@ final class PanelKeyButton: UIView {
 
     private let label = UILabel()
     private let icon = UIImageView()
-    /// The hand-drawn face (scribble).
+    /// The look the icon was made for.
+    private var shownLook = KeyboardLook.iPhone
+    /// The hand-drawn face (scribble), or the smooth one of the clean and glass looks.
     private(set) var inkLayers: InkFaceLayers?
     private var isPressed = false { didSet { applyColors() } }
     private var repeatTimer: Timer?
@@ -48,8 +50,7 @@ final class PanelKeyButton: UIView {
         addSubview(icon)
         if let symbol = action.systemImage {
             // scribble: the hand-drawn icon (`InkIcon`), else the symbol.
-            icon.image = InkIcon.templateImage(symbol, size: 18, lineWidth: 1.6)
-                ?? UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular))
+            icon.image = InkIcon.image(symbol, size: 18, lineWidth: 1.6, look: shownLook)
             label.isHidden = true
         } else {
             label.text = action.title
@@ -59,7 +60,8 @@ final class PanelKeyButton: UIView {
         accessibilityLabel = action.accessibilityLabel
         accessibilityIdentifier = "keyboard.editing.\(action.rawValue)"
         updateAccessibility()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self, UITraitDisplayScale.self]) { (self: PanelKeyButton, _) in self.applyColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self, UITraitDisplayScale.self,
+                                 KeyboardLookTrait.self]) { (self: PanelKeyButton, _) in self.applyColors() }
         applyColors()
     }
 
@@ -74,7 +76,7 @@ final class PanelKeyButton: UIView {
     }
 
     private func applyPush() {
-        let p: CGFloat = isPressed && isEnabled ? (inkLayers?.shadowOffset ?? 0) : 0
+        let p: CGFloat = isPressed && isEnabled ? (inkLayers?.pressOffset ?? 0) : 0
         let t = CGAffineTransform(translationX: p, y: p)
         label.transform = t
         icon.transform = t
@@ -96,11 +98,15 @@ final class PanelKeyButton: UIView {
         case .function: fill = NativeKeyboardPalette.grayKeyFill(dark: dark)
         }
         let pressed = isPressed && isEnabled
+        let look = traitCollection.keyboardLook
+        if look.isDrawn != shownLook.isDrawn, let symbol = action.systemImage {
+            icon.image = InkIcon.image(symbol, size: 18, lineWidth: 1.6, look: look)
+        }
+        shownLook = look
         inkLayers?.apply(isOn ? .selected : .card, pressed: pressed, dark: dark,
                          highContrast: traitCollection.accessibilityContrast == .high, faceColor: fill,
-                         scale: max(1, traitCollection.displayScale))
-        inkLayers?.push.opacity = isEnabled ? 1 : 0.5
-        inkLayers?.shadow.opacity = isEnabled ? 1 : 0.4
+                         scale: max(1, traitCollection.displayScale), look: look)
+        inkLayers?.setEnabled(isEnabled)
         applyPush()
         label.textColor = fg
         icon.tintColor = fg
@@ -261,6 +267,7 @@ final class OneHandedRailView: UIView {
     private let chevron = CAShapeLayer()
     private var keysOn: OneHandedSide = .right
     private var chevronSide: OneHandedSide?
+    private var shownLook = KeyboardLook.iPhone
     private var contentTop: CGFloat = 0
     private var contentHeight: CGFloat = 0
     static let ringSize: CGFloat = 40
@@ -282,17 +289,21 @@ final class OneHandedRailView: UIView {
         swapButton.layer.addSublayer(chevron)
         swapButton.addAction(UIAction { [weak self] _ in self?.onSwap?() }, for: .touchUpInside)
         fullButton.addAction(UIAction { [weak self] _ in self?.onFullWidth?() }, for: .touchUpInside)
-        fullButton.setImage(InkIcon.templateImage("arrow.up.left.and.arrow.down.right", size: 15, lineWidth: 1.6), for: .normal)
+        fullButton.setImage(Self.fullImage(shownLook), for: .normal)
         fullButton.accessibilityLabel = "Full-width keyboard"
         fullButton.accessibilityIdentifier = "keyboard.oneHanded.full"
         swapButton.accessibilityIdentifier = "keyboard.oneHanded.swap"
-        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) { (self: OneHandedRailView, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self, KeyboardLookTrait.self]) { (self: OneHandedRailView, _) in
             self.applyColors()
         }
         applyColors()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private static func fullImage(_ look: KeyboardLook) -> UIImage? {
+        InkIcon.image("arrow.up.left.and.arrow.down.right", size: 15, lineWidth: 1.6, look: look)
+    }
 
     func configure(keysOn side: OneHandedSide, contentTop: CGFloat, contentHeight: CGFloat, dark: Bool) {
         keysOn = side
@@ -306,9 +317,17 @@ final class OneHandedRailView: UIView {
     private func applyColors() {
         let dark = traitCollection.userInterfaceStyle == .dark
         let high = traitCollection.accessibilityContrast == .high
+        let look = traitCollection.keyboardLook
+        if look.isDrawn != shownLook.isDrawn {
+            fullButton.setImage(Self.fullImage(look), for: .normal)
+            chevronSide = nil // drawn again at the next layout
+            setNeedsLayout()
+        }
+        shownLook = look
         for (button, ink) in [(swapButton, swapInk), (fullButton, fullInk)] {
-            ink.apply(.quiet, pressed: button.isHighlighted, dark: dark, highContrast: high,
-                      scale: max(1, traitCollection.displayScale))
+            // Smooth, a ring with no outline would be nothing: the bar's chip face instead.
+            ink.apply(look.isDrawn ? .quiet : .chip, pressed: button.isHighlighted, dark: dark, highContrast: high,
+                      scale: max(1, traitCollection.displayScale), look: look)
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -334,7 +353,8 @@ final class OneHandedRailView: UIView {
         if chevronSide != keysOn || chevron.path == nil || chevron.bounds.size != size {
             chevronSide = keysOn
             let glyph = CGRect(x: ring.midX - 3.5, y: ring.midY - 7, width: 7, height: 14)
-            let base = InkChevron(seed: 107).path(in: CGRect(origin: .zero, size: glyph.size)).cgPath
+            let box = CGRect(origin: .zero, size: glyph.size)
+            let base = (shownLook.isDrawn ? InkChevron(seed: 107).path(in: box) : SmoothLines.chevron.path(in: box)).cgPath
             // ‹ when the keys will go left: the › mirrored.
             var t = keysOn == .right
                 ? CGAffineTransform(translationX: glyph.maxX, y: glyph.minY).scaledBy(x: -1, y: 1)
@@ -377,8 +397,8 @@ struct KeysBarView: View {
                             .lineLimit(1)
                             .truncationMode(.head)
                             .overlay {
-                                InkStrike(seed: doomed.count)
-                                    .stroke(doomedColor, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+                                KeyboardStroke(drawn: InkStrike(seed: doomed.count), clean: SmoothLines.middle, lineWidth: 1.4)
+                                    .foregroundStyle(doomedColor)
                                     .padding(.horizontal, 1)
                             }
                             .layoutPriority(1)

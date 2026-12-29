@@ -760,6 +760,7 @@ final class EmojiSearchFieldView: UIControl {
         background.frame = bounds
         background.layer.cornerRadius = bounds.height / 2
         background.backgroundColor = EmojiKeyboardView.Palette.fieldFill
+        KeyboardGlass.edge(background.layer, traits: traitCollection)
         icon.frame = CGRect(x: 8, y: 0, width: 24, height: bounds.height)
         let textX: CGFloat = 34
         let clearW: CGFloat = clearButton.isHidden ? 0 : 32
@@ -1081,10 +1082,10 @@ final class EmojiKeyboardView: UIView {
         static let secondaryText = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.55) : UIColor(white: 0, alpha: 0.45) }
         static let selectionFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.18) : UIColor(white: 0, alpha: 0.09) }
         static let pressedFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.2) : UIColor(white: 0, alpha: 0.1) }
-        static let fieldFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.14) : UIColor(white: 1, alpha: 0.92) }
+        static let fieldFill = UIColor { $0.keyboardLook.theme == .black ? KeyColorPalette.black.dark.faceColor : $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.14) : UIColor(white: 1, alpha: 0.92) }
         /// iOS 26-style glass pill behind ABC / delete.
-        static let pillFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.16) : UIColor(white: 1, alpha: 0.7) }
-        static let popupFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.36, green: 0.36, blue: 0.38, alpha: 1) : UIColor.white }
+        static let pillFill = UIColor { $0.keyboardLook.theme == .black ? KeyColorPalette.black.dark.faceColor : $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.16) : UIColor(white: 1, alpha: 0.7) }
+        static let popupFill = UIColor { $0.keyboardLook.theme == .black ? KeyColorPalette.black.dark.calloutColor : $0.userInterfaceStyle == .dark ? UIColor(red: 0.36, green: 0.36, blue: 0.38, alpha: 1) : UIColor.white }
     }
 
     // Metrics
@@ -1361,6 +1362,7 @@ final class EmojiKeyboardView: UIView {
             deleteButton.frame = CGRect(x: b.width - side - buttonW, y: pillY, width: buttonW, height: pillH)
             abcButton.layer.cornerRadius = pillH / 2
             deleteButton.layer.cornerRadius = pillH / 2
+            for pill in [abcButton.layer, deleteButton.layer] { KeyboardGlass.edge(pill, traits: traitCollection) }
             let barX = abcButton.frame.maxX + 2
             let barMaxW = deleteButton.frame.minX - 2 - barX
             let barW = min(barMaxW, CGFloat(catalog.categories.count + 1) * 40)

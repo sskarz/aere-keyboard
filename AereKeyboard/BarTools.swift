@@ -634,9 +634,10 @@ struct BarPanelView: View {
     @ObservedObject var viewModel: KeyboardViewModel
     @ObservedObject var tools: BarToolsState
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.keyboardLook) private var look
 
     private var isDark: Bool { colorScheme == .dark }
-    private var ink: InkBarColors { InkBarColors(dark: isDark) }
+    private var ink: InkBarColors { InkBarColors(dark: isDark, look: look) }
     private var keyText: Color { ink.ink }
     private var secondaryText: Color { ink.secondary }
 
@@ -728,8 +729,7 @@ struct BarPanelView: View {
     }
 
     private func pagerArrow(left: Bool) -> some View {
-        InkChevron(seed: left ? 115 : 117)
-            .stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+        KeyboardStroke(drawn: InkChevron(seed: left ? 115 : 117), clean: SmoothLines.chevron, lineWidth: 1.6)
             .frame(width: 5.5, height: 11)
             .scaleEffect(x: left ? -1 : 1, y: 1)
             .frame(width: 30, height: 28)
