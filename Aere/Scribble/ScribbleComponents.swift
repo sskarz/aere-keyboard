@@ -23,9 +23,10 @@ struct ScribbleCheckerShadow<S: Shape>: View {
 
 // MARK: - Card
 
-/// Card fill + hand-drawn ink border + checker shadow. `drawProgress` < 1 draws the border on.
+/// Card fill + hand-drawn ink border + checker shadow. `drawProgress` < 1 draws the border on. Cards grow with what is on
+/// them, so their boxes are anchored.
 struct ScribbleCardBackground: View {
-    var seed: Int = 1
+    var seed: Int
     var cornerRadius: CGFloat = ScribbleKit.cornerRadius
     var fill: Color = ScribbleKit.card
     var border: Color = ScribbleKit.ink
@@ -36,10 +37,10 @@ struct ScribbleCardBackground: View {
     var body: some View {
         ZStack {
             if shadow {
-                ScribbleCheckerShadow(shape: ScribbleRoughRect(seed: seed, cornerRadius: cornerRadius, outline: false))
+                ScribbleCheckerShadow(shape: ScribbleRoughRect(seed: seed, cornerRadius: cornerRadius, outline: false, anchored: true))
             }
-            ScribbleRoughRect(seed: seed, cornerRadius: cornerRadius, outline: false).fill(fill)
-            ScribbleRoughRect(seed: seed, cornerRadius: cornerRadius, outline: true)
+            ScribbleRoughRect(seed: seed, cornerRadius: cornerRadius, outline: false, anchored: true).fill(fill)
+            ScribbleRoughRect(seed: seed, cornerRadius: cornerRadius, outline: true, anchored: true)
                 .trim(from: 0, to: drawProgress)
                 .stroke(border, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
         }
@@ -48,7 +49,7 @@ struct ScribbleCardBackground: View {
 }
 
 struct ScribbleCard<Content: View>: View {
-    var seed: Int = 1
+    var seed: Int
     var padding: CGFloat = 0
     @ViewBuilder var content: Content
 
@@ -61,7 +62,7 @@ struct ScribbleCard<Content: View>: View {
 
 extension View {
     /// Puts the view on a hand-drawn card (fill, ink border, checker shadow).
-    func scribbleCard(seed: Int = 1, cornerRadius: CGFloat = ScribbleKit.cornerRadius, shadow: Bool = true) -> some View {
+    func scribbleCard(seed: Int, cornerRadius: CGFloat = ScribbleKit.cornerRadius, shadow: Bool = true) -> some View {
         background(ScribbleCardBackground(seed: seed, cornerRadius: cornerRadius, shadow: shadow))
             .padding(.trailing, shadow ? ScribbleKit.shadowOffset : 0)
             .padding(.bottom, shadow ? ScribbleKit.shadowOffset : 0)
@@ -355,11 +356,14 @@ struct ScribbleTag: View {
     var tone: Tone = .neutral
     /// Shown for non-ok tones (ok gets a hand-drawn tick), so state is never colour alone.
     var symbol: String?
+    /// What the box is drawn from: the row's name where several rows can carry the same tag.
+    var seed: String
 
-    init(_ text: String, tone: Tone = .neutral, symbol: String? = nil) {
+    init(_ text: String, tone: Tone = .neutral, symbol: String? = nil, seed: String? = nil) {
         self.text = text
         self.tone = tone
         self.symbol = symbol
+        self.seed = seed ?? text
     }
 
     private var color: Color {
@@ -387,7 +391,7 @@ struct ScribbleTag: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
         .background {
-            ScribbleRoughRect(seed: ScribbleKit.seed(for: text), cornerRadius: 11, wobble: 0.6, outline: true)
+            ScribbleRoughRect(seed: ScribbleKit.seed(for: seed), cornerRadius: 11, wobble: 0.6, outline: true)
                 .stroke(color, style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
         }
     }
@@ -398,19 +402,23 @@ struct ScribbleTag: View {
 /// Main call to action: ink face with a checker shadow; on press it sinks into the shadow and gets scribbled
 /// in red.
 struct ScribblePrimaryButtonStyle: ButtonStyle {
+    /// The button's text, or an id where the text changes: its box is drawn from it.
+    var seed: String
     var fullWidth = true
     func makeBody(configuration: Configuration) -> some View {
-        ScribbleButtonFace(label: configuration.label, isPressed: configuration.isPressed, primary: true, fullWidth: fullWidth)
+        ScribbleButtonFace(label: configuration.label, seed: seed, isPressed: configuration.isPressed, primary: true, fullWidth: fullWidth)
     }
 }
 
 /// Secondary: card face, ink border; scribbled in with a light ink wash on press.
 struct ScribbleSecondaryButtonStyle: ButtonStyle {
+    /// As in `ScribblePrimaryButtonStyle`.
+    var seed: String
     var fullWidth = false
     /// Smaller, for buttons inside rows.
     var compact = false
     func makeBody(configuration: Configuration) -> some View {
-        ScribbleButtonFace(label: configuration.label, isPressed: configuration.isPressed, primary: false,
+        ScribbleButtonFace(label: configuration.label, seed: seed, isPressed: configuration.isPressed, primary: false,
                            fullWidth: fullWidth, compact: compact)
     }
 }
@@ -418,6 +426,7 @@ struct ScribbleSecondaryButtonStyle: ButtonStyle {
 /// The CTA face (also usable directly to show a pressed state).
 struct ScribbleButtonFace<Label: View>: View {
     let label: Label
+    let seed: String
     let isPressed: Bool
     let primary: Bool
     let fullWidth: Bool
@@ -427,8 +436,9 @@ struct ScribbleButtonFace<Label: View>: View {
     @ScaledMetric(relativeTo: .body) private var minHeight: CGFloat = 52
     @ScaledMetric(relativeTo: .subheadline) private var compactHeight: CGFloat = 36
 
-    init(label: Label, isPressed: Bool, primary: Bool, fullWidth: Bool, compact: Bool = false) {
+    init(label: Label, seed: String, isPressed: Bool, primary: Bool, fullWidth: Bool, compact: Bool = false) {
         self.label = label
+        self.seed = seed
         self.isPressed = isPressed
         self.primary = primary
         self.fullWidth = fullWidth
@@ -436,7 +446,7 @@ struct ScribbleButtonFace<Label: View>: View {
     }
 
     var body: some View {
-        let seed = primary ? 11 : 23
+        let seed = ScribbleKit.seed(for: self.seed)
         let push: CGFloat = isPressed ? (compact ? 2 : 3) : 0
         let radius: CGFloat = compact ? 10 : 14
         let shape = ScribbleRoughRect(seed: seed, cornerRadius: radius, wobble: compact ? 0.7 : 1, outline: false)
@@ -523,6 +533,9 @@ struct ScribbleRowButtonStyle: ButtonStyle {
 
 /// Hand-drawn switch: on, the track gets scribbled in red and the knob slides across.
 struct ScribbleToggleStyle: ToggleStyle {
+    /// The setting's name: its switch is drawn from it.
+    var seed: String
+
     func makeBody(configuration: Configuration) -> some View {
         Button {
             configuration.isOn.toggle()
@@ -530,7 +543,7 @@ struct ScribbleToggleStyle: ToggleStyle {
             HStack(spacing: 12) {
                 configuration.label
                     .frame(maxWidth: .infinity, alignment: .leading)
-                ScribbleSwitch(isOn: configuration.isOn)
+                ScribbleSwitch(isOn: configuration.isOn, seed: ScribbleKit.seed(for: seed))
             }
             .contentShape(Rectangle())
         }
@@ -542,7 +555,7 @@ struct ScribbleToggleStyle: ToggleStyle {
 
 struct ScribbleSwitch: View {
     var isOn: Bool
-    var seed = 31
+    var seed: Int
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var height: CGFloat = 28
@@ -576,7 +589,7 @@ struct ScribbleSwitch: View {
 /// Rough square with a tick that draws on (and overshoots the box, like a real tick).
 struct ScribbleCheckbox: View {
     var isOn: Bool
-    var seed = 41
+    var seed: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 22
 

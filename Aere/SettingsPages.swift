@@ -292,7 +292,7 @@ struct ParakeetStatusRow: View {
                 HStack(spacing: 8) {
                     Text(status.title).font(.body).foregroundStyle(.ink)
                     Spacer(minLength: 8)
-                    StatusTag(text: status.tag, tone: status.tone.tagTone)
+                    StatusTag(text: status.tag, tone: status.tone.tagTone, seed: "parakeet.status")
                 }
                 if let progress = status.progress {
                     StyledProgressBar(value: progress).padding(.vertical, 2)
@@ -332,12 +332,12 @@ struct ParakeetStatusRow: View {
         switch action {
         case .download:
             Button("Download") { download.requestDownload() }
-            .secondaryButtonStyle(compact: true)
+            .secondaryButtonStyle(seed: "Download", compact: true)
             .fixedSize()
             .accessibilityIdentifier("parakeet.download")
         case .downloadNow:
             Button("Use Cellular") { download.downloadNow() }
-                .secondaryButtonStyle(compact: true)
+                .secondaryButtonStyle(seed: "Use Cellular", compact: true)
                 .fixedSize()
                 .accessibilityIdentifier("parakeet.downloadNow")
         case .stop:
@@ -409,7 +409,7 @@ struct PermissionRow: View {
     }
 
     private var tag: some View {
-        StatusTag(text: state.tagText, tone: state.tagTone)
+        StatusTag(text: state.tagText, tone: state.tagTone, seed: identifier)
     }
 
     @ViewBuilder
@@ -419,12 +419,12 @@ struct PermissionRow: View {
             EmptyView()
         case .notDetermined:
             Button("Allow", action: request)
-                .secondaryButtonStyle(compact: true)
+                .secondaryButtonStyle(seed: identifier + ".allow", compact: true)
                 .fixedSize()
                 .accessibilityIdentifier("\(identifier).allow")
         case .denied:
             Button("Open Settings") { KeyboardStatusMonitor.openAppSettings() }
-                .secondaryButtonStyle(compact: true)
+                .secondaryButtonStyle(seed: identifier + ".openSettings", compact: true)
                 .fixedSize()
                 .accessibilityIdentifier("\(identifier).openSettings")
         }

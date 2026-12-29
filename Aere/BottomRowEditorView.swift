@@ -769,7 +769,7 @@ private struct SelectedKeyControls: View {
             Image(systemName: symbol).font(.body.weight(.semibold))
                 .frame(minWidth: 22)
         }
-        .secondaryButtonStyle(compact: true)
+        .secondaryButtonStyle(seed: id, compact: true)
         .disabled(!enabled)
         .accessibilityLabel(title)
         .accessibilityIdentifier(id)

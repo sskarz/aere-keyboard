@@ -442,11 +442,6 @@ enum ScribbleInkGeometry {
 
     // MARK: Rough rounded rect (the note's pen outline)
 
-    /// See `InkPen.perimeterPoint` (shared with the keyboard themes).
-    static func perimeterPoint(_ rect: CGRect, radius: CGFloat, at s: CGFloat) -> (CGPoint, CGVector) {
-        InkPen.perimeterPoint(rect, radius: radius, at: s)
-    }
-
     /// See `InkPen.roughRect` (shared with the keyboard themes).
     static func roughRect(_ rect: CGRect, radius: CGFloat, seed: Int, wobble: CGFloat = 0.7, outline: Bool) -> CGPath {
         InkPen.roughRect(rect, radius: radius, seed: seed, wobble: wobble, outline: outline)

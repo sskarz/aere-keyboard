@@ -118,6 +118,7 @@ The file imported above has the original architecture notes (the hidden WKWebVie
 - About 40 icons are hand-drawn (`InkIcon`). A new icon name needs a drawing, or `testEveryAereControlIconIsHandDrawn` fails.
 - Fix has its own mark, the **loop** (`Shared/AereFixMark.swift`), never ✨, shared by the app and the keyboard. In the app, `IconTile(systemName: AereFixMark.symbolName)` draws it.
 - Paths are cached per size and nothing animates.
+- **Every box has its own drawing** (`InkBoxVariant`, `InkPen.boxStrokes` in `InkPrimitives.swift`, shared with the app's `ScribbleRoughRect`; from Aere Browser): the seed decides where the pen starts, its direction, corners, bows and overlap. Seed a box from its text or id, never with a number it shares with its neighbours, and from an id where the text changes. `anchored` for a box that grows. The pen stays within 0.8 pt of the rect outside (0.4 on keys), or the views around it clip the line.
 - Draw button labels as template `Image`s, not SwiftUI `Shape`s. A Shape-only label makes XCUITest report the element in the extension's own coordinates.
 
 **Frame-clock stalls on the device.** Display links in the extension can stop delivering frames on a real iPhone, which never happens in the simulator. Anything animated must step from wall-clock time and fall back to a main-run-loop `Timer`:

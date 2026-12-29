@@ -47,7 +47,7 @@ struct MyWordsView: View {
                         .font(.subheadline)
                         .accessibilityIdentifier("myWords.newSoundsLike")
                     Button("Add Word", action: addWord)
-                        .secondaryButtonStyle(compact: true)
+                        .secondaryButtonStyle(seed: "Add Word", compact: true)
                         .disabled(newWord.trimmingCharacters(in: .whitespaces).isEmpty)
                         .accessibilityIdentifier("myWords.addWord")
                 }
@@ -75,7 +75,7 @@ struct MyWordsView: View {
                             .accessibilityIdentifier("myWords.newWrite")
                     }
                     Button("Add Replacement", action: addReplacement)
-                        .secondaryButtonStyle(compact: true)
+                        .secondaryButtonStyle(seed: "Add Replacement", compact: true)
                         .disabled(newHeard.trimmingCharacters(in: .whitespaces).isEmpty || newWrite.trimmingCharacters(in: .whitespaces).isEmpty)
                         .accessibilityIdentifier("myWords.addReplacement")
                 }
@@ -230,7 +230,7 @@ struct LearnedFixesView: View {
                                 Text("Fixed \(fix.count) times").font(.footnote).foregroundStyle(.inkSecondary)
                             }
                         }
-                        .toggleStyle(ScribbleToggleStyle())
+                        .toggleStyle(ScribbleToggleStyle(seed: fix.heard))
                         .accessibilityIdentifier("learned.\(fix.heard)")
                         deleteButton(fix)
                     }
@@ -252,7 +252,7 @@ struct LearnedFixesView: View {
             }
 
             if !records.isEmpty {
-                StyledSection {
+                StyledSection(seed: "learned.deleteAll") {
                     Button(role: .destructive) {
                         records = []
                     } label: {
@@ -314,7 +314,7 @@ struct DictationHistoryView: View {
                     TextField("Search", text: $query)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .styledInputField()
+                        .styledInputField(seed: "history.search")
                         .accessibilityIdentifier("history.search")
                 }
                 StyledSection(title: "Recent",
@@ -324,7 +324,7 @@ struct DictationHistoryView: View {
                     }
                 }
                 if !items.isEmpty {
-                    StyledSection {
+                    StyledSection(seed: "history.clear") {
                         Button(role: .destructive) { confirmingClear = true } label: {
                             NavRowLabel(title: "Clear History", systemImage: "trash", showsChevron: false)
                         }
@@ -366,7 +366,7 @@ struct DictationHistoryView: View {
                 UIPasteboard.general.string = item.text
                 copiedID = item.id
             }
-            .secondaryButtonStyle(compact: true)
+            .secondaryButtonStyle(seed: "history.copy.\(item.id)", compact: true)
             .accessibilityIdentifier("history.copy")
             Button(role: .destructive) {
                 AppGroupConfig.removeDictationHistoryItem(item.id)

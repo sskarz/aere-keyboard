@@ -56,76 +56,46 @@ enum ScribblePen {
         return points
     }
 
-    // MARK: Rounded rectangles
+    // MARK: Boxes
 
-    /// Point and outward normal at arc length `s` around a rounded rect, starting at the top-left of the top edge.
-    static func perimeterPoint(_ rect: CGRect, radius: CGFloat, at s: CGFloat) -> (CGPoint, CGVector) {
-        let r = max(0, min(radius, rect.width / 2, rect.height / 2))
-        let w = rect.width - 2 * r, h = rect.height - 2 * r, arc = CGFloat.pi / 2 * r
-        let perimeter = 2 * w + 2 * h + 4 * arc
-        var s = s.truncatingRemainder(dividingBy: max(perimeter, 0.001))
-        if s < 0 { s += perimeter }
-        func corner(_ cx: CGFloat, _ cy: CGFloat, _ start: CGFloat, _ s: CGFloat) -> (CGPoint, CGVector) {
-            let a = start + (r > 0 ? s / r : 0)
-            return (CGPoint(x: cx + r * cos(a), y: cy + r * sin(a)), CGVector(dx: cos(a), dy: sin(a)))
-        }
-        if s < w { return (CGPoint(x: rect.minX + r + s, y: rect.minY), CGVector(dx: 0, dy: -1)) }
-        s -= w
-        if s < arc { return corner(rect.maxX - r, rect.minY + r, -.pi / 2, s) }
-        s -= arc
-        if s < h { return (CGPoint(x: rect.maxX, y: rect.minY + r + s), CGVector(dx: 1, dy: 0)) }
-        s -= h
-        if s < arc { return corner(rect.maxX - r, rect.maxY - r, 0, s) }
-        s -= arc
-        if s < w { return (CGPoint(x: rect.maxX - r - s, y: rect.maxY), CGVector(dx: 0, dy: 1)) }
-        s -= w
-        if s < arc { return corner(rect.minX + r, rect.maxY - r, .pi / 2, s) }
-        s -= arc
-        if s < h { return (CGPoint(x: rect.minX, y: rect.maxY - r - s), CGVector(dx: -1, dy: 0)) }
-        s -= h
-        return corner(rect.minX + r, rect.minY + r, .pi, s)
+    private struct BoxKey: Hashable {
+        var seed: Int, width: Int, height: Int, radius: Int, wobble: Int, lap: Int, outline: Bool, anchored: Bool
     }
+    nonisolated(unsafe) private static var boxes: [BoxKey: Path] = [:]
+    private static let boxesLock = NSLock()
 
-    static func perimeter(_ rect: CGRect, radius: CGFloat) -> CGFloat {
-        let r = max(0, min(radius, rect.width / 2, rect.height / 2))
-        return 2 * (rect.width - 2 * r) + 2 * (rect.height - 2 * r) + 2 * .pi * r
-    }
-
-    /// One confident pen loop around a rounded rect. `outline` keeps going past the start (`overlap`) and drifts
-    /// outward, the way a hand never quite lands on its start; the fill version closes exactly.
+    /// A hand-drawn rounded rectangle, one confident pen loop. Every seed has its own start, direction, corners, bows and
+    /// closing overlap, and sometimes a second pass (`InkBoxVariant`, the keyboard's pen): boxes that sit together need
+    /// different seeds, from their text or id, and look alike but never the same.
+    ///
+    /// The fill (`outline: false`) closes exactly and is also the shape of the shadow. The pen never leaves `rect` by more than
+    /// 0.8 pt. `anchored` is for a box that changes size: its corners keep their drawing, only the sides grow.
     static func roughRoundedRect(_ rect: CGRect, radius: CGFloat, seed: Int, wobble: CGFloat = ScribbleKit.wobble,
-                                 outline: Bool, overlap: CGFloat? = nil) -> Path {
+                                 outline: Bool, overlap: CGFloat? = nil, anchored: Bool = false) -> Path {
         guard rect.width > 1, rect.height > 1 else { return Path() }
-        let p = perimeter(rect, radius: radius)
-        let lap = outline ? (overlap ?? min(34, p * 0.07)) : 0
-        let start = -min(radius, 10) * (0.3 + 0.4 * abs(jitter(seed, 9)))
-        let total = p + lap
-        let n = max(12, Int(total / 5))
-        var points: [CGPoint] = []
-        points.reserveCapacity(n + 1)
-        // Where the pen passes its start it runs ~3pt outside (a visible second line, not a blob), then lifts
-        // further away at the very end.
-        let ramp = min(p * 0.25, 120)
-        let apart = max(3.0, wobble * 3)
-        for i in 0...n {
-            if !outline && i == n { break }
-            let s = start + total * CGFloat(i) / CGFloat(n)
-            let (pt, normal) = perimeterPoint(rect, radius: radius, at: s)
-            var off = CGFloat(ScribbleNoise.wobble(Double((s - start) / 42), seed: seed)) * wobble
-            if outline {
-                let u = max(0, (s - start - (p - ramp)) / ramp)
-                off += apart * min(u, 1) * min(u, 1) * (3 - 2 * min(u, 1)) + apart * 0.8 * max(0, u - 1) * ramp / max(lap, 1)
-            }
-            points.append(CGPoint(x: pt.x + normal.dx * off, y: pt.y + normal.dy * off))
-        }
-        var path = Path()
-        if outline {
-            addCurve(&path, through: points)
+        func q(_ v: CGFloat) -> Int { Int((v * 100).rounded()) }
+        let key = BoxKey(seed: seed, width: q(rect.width), height: q(rect.height), radius: q(radius), wobble: q(wobble),
+                         lap: overlap.map(q) ?? -1, outline: outline, anchored: anchored)
+        boxesLock.lock()
+        let known = boxes[key]
+        boxesLock.unlock()
+        let box: Path
+        if let known {
+            box = known
         } else {
-            addCurve(&path, through: points + [points[0]])
-            path.closeSubpath()
+            var path = Path()
+            for stroke in InkPen.boxStrokes(CGRect(origin: .zero, size: rect.size), radius: radius, seed: seed, wobble: wobble,
+                                            outline: outline, longestLap: 40, overlap: overlap, anchored: anchored) {
+                addCurve(&path, through: outline ? stroke : stroke + [stroke[0]])
+            }
+            if !outline { path.closeSubpath() }
+            box = path
+            boxesLock.lock()
+            if boxes.count >= 800 { boxes.removeAll(keepingCapacity: true) }
+            boxes[key] = box
+            boxesLock.unlock()
         }
-        return path
+        return rect.origin == .zero ? box : box.offsetBy(dx: rect.minX, dy: rect.minY)
     }
 
     // MARK: Loops (circled things)
@@ -248,15 +218,17 @@ enum ScribblePen {
 // MARK: - Shapes
 
 /// Hand-drawn rounded rectangle. `outline: true` for the ink border (overlapping pen loop, trims on in pen
-/// order); `outline: false` for the matching fill or shadow.
+/// order); `outline: false` for the matching fill or shadow. The seed is the box's own: from its text or id, never one
+/// shared with its neighbours. `anchored` for a box that grows.
 struct ScribbleRoughRect: Shape {
-    var seed: Int = 1
+    var seed: Int
     var cornerRadius: CGFloat = ScribbleKit.cornerRadius
     var wobble: CGFloat = ScribbleKit.wobble
     var outline: Bool = true
+    var anchored = false
 
     func path(in rect: CGRect) -> Path {
-        ScribblePen.roughRoundedRect(rect, radius: cornerRadius, seed: seed, wobble: wobble, outline: outline)
+        ScribblePen.roughRoundedRect(rect, radius: cornerRadius, seed: seed, wobble: wobble, outline: outline, anchored: anchored)
     }
 }
 

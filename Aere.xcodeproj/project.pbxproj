@@ -380,6 +380,7 @@
 		AA30A02001570445531C172B /* KeyLookSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA3026033F86A3688FA4C314 /* KeyLookSettingsSection.swift */; };
 		AA3061F0A4A627076DD18AF4 /* KeyColorsAndFlicksTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA30088F1B92A2E5D0EEDC8D /* KeyColorsAndFlicksTests.swift */; };
 		AA30446366EBA8B1CEA04B4F /* KeyLookUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA306E8785B0435F9E626205 /* KeyLookUITests.swift */; };
+		AA50236BDD0DF2AC3C6F62E6 /* InkBoxTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA500A5E266E773D40C7101E /* InkBoxTests.swift */; };
 		AA5012C0EFCF9AA1ABCA1AAA /* SwipeTrailTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA504AC3659F5D72DDDEE726 /* SwipeTrailTests.swift */; };
 		AA50E5C4CD0126259CD0AC98 /* KeyboardLookTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA50A253BD469BE65E82C75B /* KeyboardLookTests.swift */; };
 		AA5098C2BC23FDC5652FA7BE /* SwipeTrail.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA50B815147AB8CBCA6283DA /* SwipeTrail.swift */; };
@@ -730,6 +731,7 @@
 		AA3026033F86A3688FA4C314 /* KeyLookSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyLookSettingsSection.swift; sourceTree = "<group>"; };
 		AA30088F1B92A2E5D0EEDC8D /* KeyColorsAndFlicksTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyColorsAndFlicksTests.swift; sourceTree = "<group>"; };
 		AA306E8785B0435F9E626205 /* KeyLookUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyLookUITests.swift; sourceTree = "<group>"; };
+		AA500A5E266E773D40C7101E /* InkBoxTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InkBoxTests.swift; sourceTree = "<group>"; };
 		AA504AC3659F5D72DDDEE726 /* SwipeTrailTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeTrailTests.swift; sourceTree = "<group>"; };
 		AA50A253BD469BE65E82C75B /* KeyboardLookTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLookTests.swift; sourceTree = "<group>"; };
 		AA50B815147AB8CBCA6283DA /* SwipeTrail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeTrail.swift; sourceTree = "<group>"; };
@@ -1075,6 +1077,7 @@
 				AA606D43B803F69364668F84 /* TwoLanguageMergeTests.swift */,
 				AA305E0B65DD0FA12BE7BE26 /* KeyLookRenderTests.swift */,
 				AA30088F1B92A2E5D0EEDC8D /* KeyColorsAndFlicksTests.swift */,
+				AA500A5E266E773D40C7101E /* InkBoxTests.swift */,
 				AA504AC3659F5D72DDDEE726 /* SwipeTrailTests.swift */,
 				AA50A253BD469BE65E82C75B /* KeyboardLookTests.swift */,
 				AA507A15C4F090A6EFFC4236 /* HapticStrengthTests.swift */,
@@ -1659,6 +1662,7 @@
 				AA60657F1A89CFFFD4D1EF05 /* SpokenSymbolsLanguages.swift in Sources */,
 				AA60E7FDB88E686C6BE91DB9 /* MultilingualDictation.swift in Sources */,
 				AA3061F0A4A627076DD18AF4 /* KeyColorsAndFlicksTests.swift in Sources */,
+				AA50236BDD0DF2AC3C6F62E6 /* InkBoxTests.swift in Sources */,
 				AA5012C0EFCF9AA1ABCA1AAA /* SwipeTrailTests.swift in Sources */,
 				AA50E5C4CD0126259CD0AC98 /* KeyboardLookTests.swift in Sources */,
 				AA508F2A502CC26286A2CB15 /* SwipeTrail.swift in Sources */,
