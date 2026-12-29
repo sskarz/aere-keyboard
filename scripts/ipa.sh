@@ -43,8 +43,12 @@ PROBLEMS=0
 # Says what is wrong and in which file, never the text that matched: it could be a key, and CI logs are public.
 problem() { printf '  FAIL  %s\n' "$*" >&2; PROBLEMS=$((PROBLEMS + 1)); }
 
-# The runs of printable ASCII in a file, one per line. Every byte is read, whatever kind of file it is.
-printable() { LC_ALL=C tr -cs '[:print:]' '\n' <"$1"; }
+# The runs of printable ASCII in a file, one per line, then those stored as UTF-16. Every byte is read, whatever kind
+# of file it is.
+printable() {
+  LC_ALL=C tr -cs '[:print:]' '\n' <"$1"
+  LC_ALL=C perl -0777 -ne 'while (/((?:[\x20-\x7e]\x00){8,})/g) { (my $s = $1) =~ tr/\0//d; print "\n$s\n" }' "$1"
+}
 
 # Whether a file is a copy of one that is in the repository, so already public. The packed word tables hold random-looking
 # bytes that now and then read like an e-mail address.
@@ -84,7 +88,8 @@ check_text() { # <file> <name to show>
   done <<'RULES'
 an App Store Connect key|AuthKey_[A-Z0-9]
 a private key|BEGIN ([A-Z0-9]+ )*PRIVATE KEY
-an sk- API key|(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20}
+an sk- or csk- API key|(^|[^A-Za-z0-9])c?sk-[A-Za-z0-9_-]{20}
+an AWS key|(^|[^A-Za-z0-9])AKIA[0-9A-Z]{16}
 a GitHub token|(gh[opsur]_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20})
 a Google API key|AIza[A-Za-z0-9_-]{30}
 a Groq API key|gsk_[A-Za-z0-9]{20}
@@ -96,7 +101,7 @@ RULES
   emails="$(LC_ALL=C grep -oE '[A-Za-z0-9._%+-]{2,}@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}' "$text" \
     | grep -vxF -- "$ALLOWED_EMAILS" | grep -vE '@[23]x\.png$' || true)" # AppIcon60x60@2x.png is no address
   if [ -n "$emails" ] && ! is_repo_file "$file"; then
-    problem "$name: an e-mail address that isn't in ALLOWED_EMAILS"
+    problem "$name: an e-mail address that isn't in ALLOWED_EMAILS (or a word table from another commit: check a file with the script of the commit it was built from)"
   fi
 }
 

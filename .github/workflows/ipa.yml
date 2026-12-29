@@ -49,6 +49,9 @@ jobs:
             exit 1
           fi
           echo "DEVELOPER_DIR=${newest#* }/Contents/Developer" | tee -a "$GITHUB_ENV"
+      - name: Say that no draft is made
+        if: ${{ inputs.draft_release }}
+        run: echo "::warning::A draft release is made only from main, so this run just builds and checks."
       - &build
         name: Build and check
         run: scripts/ipa.sh
@@ -66,7 +69,7 @@ jobs:
       - *build
       - name: Make the draft release
         env:
-          GH_TOKEN: ${{ github.token }} # only here: the build never sees it
+          GH_TOKEN: ${{ github.token }} # only in this step, not in the build's environment
           GH_REPO: ${{ github.repository }}
         run: |
           ipa="$(ls build/ipa/*/Aere-Keyboard-*.ipa)"

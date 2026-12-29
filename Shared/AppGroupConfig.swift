@@ -74,8 +74,9 @@ public enum AppGroupConfig {
         return appGroup(among: appGroups(inProfile: profile))
     }
 
-    /// Which of a profile's groups is ours. Several groups that are all someone else's: none of them, so nothing is
-    /// shared. Other apps signed with the same certificate could read such a group, and dictations are kept there.
+    /// Which of a profile's groups is ours. One group under another name is taken as ours, renamed: without it the
+    /// keyboard would get no settings at all. Of several strange ones none is taken, so nothing is shared: other apps
+    /// signed with the same certificate may use them, and dictations are kept there.
     static func appGroup(among groups: [String]) -> String {
         if groups.contains(usualSuiteName) { return usualSuiteName }
         // min: the app and the keyboard have a profile each and must agree, whatever order the groups are in.

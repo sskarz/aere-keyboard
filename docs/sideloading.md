@@ -16,9 +16,10 @@ With a Mac and Xcode you can also [build it yourself](../README.md#build-it-your
 
 ## Good to know
 
-- **Free Apple accounts:** the app works for 7 days, then the tool has to sign it again. It uses 3 App IDs (the app, the keyboard, the Control Center button) of the 10 a free account gets each week.
+- **Free Apple accounts:** the app works for 7 days, then the tool has to sign it again. It uses 3 App IDs (the app, the keyboard, the Control Center button) of the 10 a free account gets each week, and one of the 3 places AltStore gives a free account for active apps.
 - **Updates** aren't automatic. Install the newer `.ipa` over the old one.
-- **Next to the App Store version** it's a separate copy, with its own settings, its own keyboard in the list and its own speech model download.
+- **Next to the App Store version** it's a separate copy, with its own settings, its own keyboard in the list and its own speech model download. With both installed, one app's setup page can show its keyboard as added because it heard from the other's.
+- **Use your own Apple account, not a signing service.** Other apps signed with the same certificate may be able to read what Aere shares with its keyboard, including kept dictations.
 - **Not tested:** we haven't tried this file on a real iPhone, or with each of these tools. If something doesn't work, please [open an issue](https://github.com/sskarz/aere-keyboard/issues) and name the tool.
 
 ## Make the file
