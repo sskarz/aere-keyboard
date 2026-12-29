@@ -88,18 +88,24 @@ is empty; add a photo with text first (`xcrun simctl addmedia <udid> <png>`). It
     the read: a deleted clip doesn't come back, and a copy that ends the keyboard isn't tried again at every opening.
     `changeCount` starts again when the iPhone restarts: at a lower count, the copy there now is let go, unread.
   - Password, code and card fields and Incognito: not read, and never saved later from another field. A copy saved in the
-    field before (a sign-in page's email field) is taken out again unless it is pinned. A field iOS hasn't described
-    (`isBlank`): not read, decided again at the next look; pasted there through Aere, it is never saved.
+    field before (a sign-in page's email field) is taken out again unless it is pinned or was saved on
+    purpose too. A field iOS hasn't described (`isBlank`): not read, decided again at the next look; pasted there through
+    Aere, it is never saved.
   - **Most password fields show Apple's keyboard, so Aere never sees them.** A password still on the clipboard at the next
     opening is read, and kept if it doesn't look like one. Never write that passwords are never saved.
   - After the read everything is checked again, the settings too. The keyboard having gone away is fine; the text field
-    isn't touched. A read iOS doesn't answer holds up others for 60 s or until the keyboard next appears.
+    isn't touched. A password field or Incognito during the read, or a paste through Aere in a field iOS hasn't described,
+    cancels it: the answer isn't saved. A read iOS doesn't answer holds up others for 60 s or until the
+    keyboard next appears.
   - `ClipboardSafety.looksSecret` drops codes, card and social security numbers, generated passwords and keys, "password:
     …", backup codes and recovery phrases, also inside a longer text. In doubt it drops. It can't know a password that
     looks like a word.
   - The text is read as a file (`SystemClipboardReader`), so at most 16 KB of it is ever loaded. What iOS itself holds in
     this process while it hands over a big copy isn't documented: `testMemoryOfReadingBigCopies` measures it. iOS's file
-    stays if the keyboard ends during the read; the next opening deletes it (`deleteLeftovers`).
+    is deleted right after the read. If iOS ended the keyboard meanwhile it stays, and an opening at least 5 minutes later
+    deletes it (`deleteLeftovers`).
+  - In the first milliseconds after a copy its count is new, but `hasStrings` may be false and the text can't be loaded.
+    So a new copy is looked at twice, 0.3 s apart (`settleTime`), and only the second look reads it or lets it go.
   - Not known yet, needs an iPhone: whether `changeCount` or `detectPatterns` on the main thread waits while iOS asks
     "Allow Paste" for the read (then the looks must pause meanwhile), what a refusal looks like, whether a copied link
     offers plain text, and what a tap on the Paste chip does during a read.

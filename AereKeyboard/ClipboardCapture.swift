@@ -52,6 +52,8 @@ final class ClipboardCapture {
         case passOver
         /// Not here or not now; the next look decides again.
         case later
+        /// Just copied: what iOS says about it isn't certain yet. Another look in `SystemClipboardReader.settleTime` decides.
+        case settling
         case read
     }
 
@@ -64,6 +66,8 @@ final class ClipboardCapture {
     var conditions: () -> Conditions? = { nil }
     /// A clip was saved or taken out again: an open Clipboard panel shows it.
     var onChange: (() -> Void)?
+    /// Asks for one more look after this long, if the keyboard is still shown then. Set by its controller.
+    var lookAgain: ((TimeInterval) -> Void)?
 
     private let reader: ClipboardReading
     private let files: ClipFiles
@@ -74,6 +78,12 @@ final class ClipboardCapture {
     private var readNumber = 0
     /// When that read began; nil once it was answered, or once another may start without waiting for it.
     private var readingSince: TimeInterval?
+    /// The copy last found ready to read, and when that was first so. It is read only `settleTime` later.
+    private var settling: (changeCount: Int, since: TimeInterval)?
+    /// Where the keyboard was at the last look, for an answer that comes when its controller is gone.
+    private var lastConditions = Conditions()
+    /// The copy last seen in a password field or in Incognito.
+    private var seenInPrivate: Int?
     /// The last ordinary copy read here, in memory only and only while the keyboard is up in an ordinary field: tapping its
     /// Paste chip then doesn't make iOS ask a second time.
     private var remembered: (changeCount: Int, text: String)?
@@ -97,13 +107,19 @@ final class ClipboardCapture {
     /// The keyboard appears: a read still open from the last time doesn't hold up the next.
     func keyboardAppears() {
         readingSince = nil
+        settling = nil
+    }
+
+    func keyboardDisappears() {
+        settling = nil
+        releaseMemory()
     }
 
     // MARK: Each look
 
     /// The rules, in order. `look` is asked for more than its number only at the end.
     static func decide(_ now: Conditions, look: PasteboardLook, handled: Int?, isOwnCopy: Bool, mayRead: Bool = true,
-                       isReading: Bool = false, availableMemory: Int = 0) -> Decision {
+                       isReading: Bool = false, availableMemory: Int = 0, isSettled: Bool = true) -> Decision {
         guard now.isOn, look.changeCount != handled else { return .nothing }
         // The count starts again when the iPhone restarts, so a lower one says nothing about whether this copy was handled
         // (or seen in a password field). It is let go once; from there the count goes up as usual.
@@ -113,23 +129,32 @@ final class ClipboardCapture {
         if isOwnCopy { return .passOver } // `barNoteOwnCopy` has saved it
         if now.isBlank || now.isDictating || !now.isShown || !mayRead || isReading { return .later }
         if availableMemory > 0, availableMemory < memoryFloor { return .later }
+        // Also before "no text" or "secret" lets a copy go for good.
+        if !isSettled { return .settling }
         return look.hasText && !look.isConcealed ? .read : .passOver
     }
 
     /// `mayRead` false: the keyboard is only just coming up.
     func handle(_ look: PasteboardLook, isOwnCopy: Bool, mayRead: Bool = true) {
         guard let now = conditions() else { return }
+        lastConditions = now
         guard now.isOn else {
+            settling = nil
             releaseMemory()
             return
         }
         let handled = AppGroupConfig.clipboardCaptureHandledChange
         if let handled, look.changeCount < handled { AppGroupConfig.clipboardCaptureLastClip = nil }
         if now.isPrivate || now.isIncognito { takeBack(look.changeCount) }
+        let isSettled = settling.map { $0.changeCount == look.changeCount && clock() - $0.since >= SystemClipboardReader.settleTime } ?? false
         switch Self.decide(now, look: look, handled: handled, isOwnCopy: isOwnCopy, mayRead: mayRead,
-                           isReading: isReading, availableMemory: availableMemory()) {
+                           isReading: isReading, availableMemory: availableMemory(), isSettled: isSettled) {
         case .nothing, .later:
             return
+        case .settling:
+            guard settling?.changeCount != look.changeCount else { return } // its second look is on the way
+            settling = (look.changeCount, clock())
+            lookAgain?(SystemClipboardReader.settleTime)
         case .passOver:
             AppGroupConfig.clipboardCaptureHandledChange = look.changeCount
         case .read:
@@ -140,7 +165,7 @@ final class ClipboardCapture {
                 save(remembered.text, change: look.changeCount)
                 return
             }
-            read(look.changeCount, startedIn: now, handledBefore: handled)
+            read(look.changeCount, handledBefore: handled)
         }
     }
 
@@ -148,12 +173,24 @@ final class ClipboardCapture {
     /// email field of a sign-in page), it was probably the password: its clip goes, unless the user pinned it.
     private func takeBack(_ change: Int) {
         releaseMemory()
+        cancelRead()
+        seenInPrivate = change
         guard let last = AppGroupConfig.clipboardCaptureLastClip, last.change == change else { return }
-        AppGroupConfig.clipboardCaptureLastClip = nil
-        files.run({ $0.remove(last.id, onlyIfUnpinned: true) }, then: { [weak self] _ in self?.onChange?() })
+        files.run({ store in
+            // Asked again right before: the user may have saved this clip on purpose since (`ClipboardSaver`, in the app).
+            guard let now = AppGroupConfig.clipboardCaptureLastClip, now == last else { return false }
+            AppGroupConfig.clipboardCaptureLastClip = nil
+            return store.remove(last.id, onlyIfUnpinned: true)
+        }, then: { [weak self] isRemoved in if isRemoved { self?.onChange?() } })
     }
 
-    private func read(_ change: Int, startedIn: Conditions, handledBefore: Int?) {
+    /// The answer to an open read won't count. Its copy stays handled: iOS has asked for it.
+    private func cancelRead() {
+        readNumber += 1
+        readingSince = nil
+    }
+
+    private func read(_ change: Int, handledBefore: Int?) {
         readNumber += 1
         let number = readNumber
         readingSince = clock()
@@ -165,22 +202,24 @@ final class ClipboardCapture {
                 MainActor.assumeIsolated {
                     guard number == self.readNumber else { return }
                     self.readingSince = nil
-                    self.finish(result, isSecret: isSecret, change: change, startedIn: startedIn, handledBefore: handledBefore)
+                    self.finish(result, isSecret: isSecret, change: change, handledBefore: handledBefore)
                 }
             }
         }
     }
 
-    private func finish(_ result: ClipboardRead, isSecret: Bool, change: Int, startedIn: Conditions, handledBefore: Int?) {
+    private func finish(_ result: ClipboardRead, isSecret: Bool, change: Int, handledBefore: Int?) {
         // A newer copy came during the read: this text may be either's. The next look sees the new one.
         guard case .text(let text) = result.outcome, result.changeCount == change, !isSecret else { return }
-        var now = conditions() ?? startedIn
+        var now = conditions() ?? lastConditions
         if conditions() == nil { now.isShown = false }
         // The switches as they are now: the answer can come long after the question, and the keyboard may be gone.
         guard now.isOn, AppGroupConfig.clipboardCaptureEnabled, !now.isPrivate, !now.isIncognito,
               !AppGroupConfig.isIncognitoActive else { return }
         if now.isShown { remembered = (change, text) }
-        // Hidden is fine: the person allowed it, and saving doesn't touch the text field.
+        // Hidden is fine: the person allowed it, and saving doesn't touch the text field. Not after a field iOS never
+        // described, though: it may have been for a password.
+        if now.isBlank, !now.isShown { return }
         if now.isShown, now.isBlank || now.isDictating {
             if AppGroupConfig.clipboardCaptureHandledChange == change {
                 AppGroupConfig.clipboardCaptureHandledChange = handledBefore
@@ -194,13 +233,20 @@ final class ClipboardCapture {
     private func save(_ text: String, change: Int, isChecked: Bool = true) {
         files.run({ store -> UUID? in
             // Switched off, or Incognito switched on, while this waited its turn.
-            guard isChecked || !ClipboardSafety.looksSecret(text), AppGroupConfig.clipboardCaptureEnabled, store.record(text) else { return nil }
-            return store.items.first { $0.text == text }?.id
+            guard isChecked || !ClipboardSafety.looksSecret(text), AppGroupConfig.clipboardCaptureEnabled,
+                  let clip = store.recordClip(text) else { return nil }
+            // A clip that was there already may have been saved on purpose: a password field doesn't take that out.
+            if clip.isNew || AppGroupConfig.clipboardCaptureLastClip?.id == clip.id {
+                AppGroupConfig.clipboardCaptureLastClip = (change, clip.id)
+            }
+            return clip.id
         }, then: { [weak self] id in
-            guard let self, let id else { return }
-            AppGroupConfig.clipboardCaptureLastClip = (change, id)
-            if let now = self.conditions(), now.isOn, now.isShown {
-                if now.isPrivate || now.isIncognito { self.takeBack(change) } else { self.remembered = (change, text) }
+            guard let self, id != nil else { return }
+            let now = self.conditions()
+            if self.seenInPrivate == change || now?.isPrivate == true || now?.isIncognito == true {
+                self.takeBack(change) // the password field came while this waited its turn
+            } else if let now, now.isOn, now.isShown {
+                self.remembered = (change, text)
             }
             self.onChange?()
         })
@@ -222,7 +268,7 @@ final class ClipboardCapture {
         let handled = AppGroupConfig.clipboardCaptureHandledChange
         if now.isPrivate || now.isIncognito || now.isBlank {
             AppGroupConfig.clipboardCaptureHandledChange = change
-            if !now.isBlank { takeBack(change) }
+            if now.isBlank { cancelRead() } else { takeBack(change) }
         } else if let text, !text.isEmpty, text.utf8.count <= ClipboardHistoryStore.maxBytes, handled != change {
             AppGroupConfig.clipboardCaptureHandledChange = change
             if !isConcealed { save(text, change: change, isChecked: false) }

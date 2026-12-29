@@ -7,7 +7,8 @@ import UIKit
 /// and the answer can take as long as the person likes. There is no way for an app or a keyboard to read without that:
 /// it takes Apple's `com.apple.Pasteboard.paste-unchecked` entitlement.
 protocol ClipboardReading {
-    /// Reads the first item's text once. `completion` runs on some other thread.
+    /// Reads the first item's text once, now: not in the first `settleTime` after a copy. `completion` runs on some other
+    /// thread.
     func readText(maxBytes: Int, completion: @escaping (ClipboardRead) -> Void)
 }
 
@@ -41,11 +42,12 @@ struct SystemClipboardReader: ClipboardReading {
     var pasteboard: () -> UIPasteboard = { .general }
 
     /// In the first milliseconds after a copy its change count is new, but its text can't be loaded yet, and the same item
-    /// provider keeps failing (measured, iOS 27.3 simulator). Waiting once is better than reading twice: iOS may ask at each.
-    private static let settleTime: TimeInterval = 0.3
+    /// provider keeps failing (measured, iOS 27.3 simulator). Whoever reads waits this long first, then looks at the copy
+    /// again: waiting once is better than reading twice, since iOS may ask at each.
+    static let settleTime: TimeInterval = 0.3
 
     func readText(maxBytes: Int, completion: @escaping (ClipboardRead) -> Void) {
-        Self.queue.asyncAfter(deadline: .now() + Self.settleTime) { [pasteboard] in
+        Self.queue.async { [pasteboard] in
             let board = pasteboard()
             guard let (provider, type) = Self.firstText(in: board.itemProviders) else {
                 completion(ClipboardRead(outcome: .noText, changeCount: board.changeCount))
