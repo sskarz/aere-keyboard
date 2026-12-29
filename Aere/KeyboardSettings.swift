@@ -117,6 +117,12 @@ final class KeyboardSettings {
     // Appearance
     /// The keyboard's look (`KeyColorTheme`).
     var keyboardLook: KeyColorTheme { didSet { AppGroupConfig.keyColorTheme = keyboardLook } }
+    /// The swipe trail the person picked, nil until they pick: the default depends on the look.
+    var swipeTrailChoice: SwipeTrailStyle? { didSet { AppGroupConfig.chosenSwipeTrailStyle = swipeTrailChoice } }
+    var swipeTrailStyle: SwipeTrailStyle {
+        get { swipeTrailChoice ?? keyboardLook.defaultSwipeTrail }
+        set { swipeTrailChoice = newValue }
+    }
     /// The dictation effect the person picked, nil until they pick: the default depends on the look.
     var dictationEffectChoice: DictationVisualStyle? { didSet { AppGroupConfig.chosenDictationVisualStyle = dictationEffectChoice } }
     /// What the Dictation Effect picker shows and the keyboard uses; setting it is a pick.
@@ -151,6 +157,7 @@ final class KeyboardSettings {
         hapticStrength = AppGroupConfig.hapticStrength
         keyClickSound = AppGroupConfig.keyClickSound
         keyboardLook = AppGroupConfig.keyColorTheme
+        swipeTrailChoice = AppGroupConfig.chosenSwipeTrailStyle
         dictationEffectChoice = AppGroupConfig.chosenDictationVisualStyle
         touchTelemetryEnabled = AppGroupConfig.touchTelemetryEnabled
         relaxSystemTouchGates = AppGroupConfig.relaxSystemTouchGates
@@ -183,6 +190,7 @@ final class KeyboardSettings {
         sync(\.hapticStrength, AppGroupConfig.hapticStrength)
         sync(\.keyClickSound, AppGroupConfig.keyClickSound)
         sync(\.keyboardLook, AppGroupConfig.keyColorTheme)
+        sync(\.swipeTrailChoice, AppGroupConfig.chosenSwipeTrailStyle)
         sync(\.dictationEffectChoice, AppGroupConfig.chosenDictationVisualStyle)
         sync(\.touchTelemetryEnabled, AppGroupConfig.touchTelemetryEnabled)
         sync(\.relaxSystemTouchGates, AppGroupConfig.relaxSystemTouchGates)

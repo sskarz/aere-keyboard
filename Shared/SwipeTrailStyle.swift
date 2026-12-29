@@ -1,0 +1,45 @@
+import Foundation
+
+/// How the trail behind a finger that slides from letter to letter is drawn (Settings › Appearance › Swipe Trail;
+/// AereKeyboard/SwipeTrail.swift).
+enum SwipeTrailStyle: String, CaseIterable, Identifiable, Sendable {
+    /// Aere's: a pen stroke that swells and tapers, with the cursor's red nib at the finger.
+    case ink
+    /// A translucent tube with a highlight along it.
+    case glass
+    /// One even line in the look's colour.
+    case line
+    /// The same, thin and quiet.
+    case fine
+    case none
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .ink: return "Ink"
+        case .glass: return "Glass"
+        case .line: return "Line"
+        case .fine: return "Fine"
+        case .none: return "None"
+        }
+    }
+}
+
+extension KeyColorTheme {
+    /// The trail until the person picks one.
+    var defaultSwipeTrail: SwipeTrailStyle { self == .glass ? .glass : .ink }
+}
+
+extension AppGroupConfig {
+    private static let swipeTrailStyleKey = "keyboard.swipeTrailStyle"
+
+    /// The trail the person picked, nil until they pick one.
+    static var chosenSwipeTrailStyle: SwipeTrailStyle? {
+        get { defaults.string(forKey: swipeTrailStyleKey).flatMap(SwipeTrailStyle.init(rawValue:)) }
+        set { defaults.set(newValue?.rawValue, forKey: swipeTrailStyleKey) }
+    }
+
+    /// The trail in use: the picked one, else the look's. The keyboard re-reads it each time it appears.
+    static var swipeTrailStyle: SwipeTrailStyle { chosenSwipeTrailStyle ?? keyColorTheme.defaultSwipeTrail }
+}

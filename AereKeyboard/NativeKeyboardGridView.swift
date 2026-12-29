@@ -99,6 +99,7 @@ final class NativeKeyboardGridView: UIView {
                         || oldValue.keyFlicks != keysConfig.keyFlicks {
                 refreshKeyAppearance()
             }
+            if oldValue.swipeTrail != keysConfig.swipeTrail { releaseSwipeTrail() }
             if oldValue.editingPanel != keysConfig.editingPanel { updateEditingPanel() }
         }
     }
@@ -156,16 +157,8 @@ final class NativeKeyboardGridView: UIView {
     /// its case (its touch may have begun during the swipe). Normally a few ms, and nothing without a pending swipe.
     var onFlushPendingSwipe: (() -> Void)?
     private var lastTapCommitTime: TimeInterval = 0
-    private lazy var swipeTrailLayer: CAShapeLayer = {
-        let trail = CAShapeLayer()
-        trail.fillColor = nil
-        trail.lineWidth = 6
-        trail.lineCap = .round
-        trail.lineJoin = .round
-        trail.zPosition = 50
-        layer.addSublayer(trail)
-        return trail
-    }()
+    /// The trail behind a swipe, made by the first one that shows it (SwipeTrail.swift).
+    private(set) var swipeTrail: SwipeTrail?
 
     /// Every centre of each rendered letter key (lowercase), left to right: the split keyboard draws G and V in both
     /// halves. What a swipe reports; `SwipePlane` makes one keyboard of them for the decoder.
@@ -200,36 +193,21 @@ final class NativeKeyboardGridView: UIView {
     }
 
     private func updateSwipeTrail(_ points: [CGPoint]) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        swipeTrailLayer.removeAllAnimations()
-        swipeTrailLayer.opacity = 1
-        let trail = keyColorPalette?.colors(dark: isDarkMode).trailColor ?? (isDarkMode ? UIColor.white : UIColor.systemBlue)
-        swipeTrailLayer.strokeColor = trail.withAlphaComponent(0.55).cgColor
-        let recent = points.suffix(48)
-        let path = UIBezierPath()
-        var previous: CGPoint?
-        for p in recent {
-            if let prev = previous {
-                let mid = CGPoint(x: (prev.x + p.x) / 2, y: (prev.y + p.y) / 2)
-                path.addQuadCurve(to: mid, controlPoint: prev)
-            } else {
-                path.move(to: p)
-            }
-            previous = p
+        if swipeTrail == nil, let trail = SwipeTrail.make(keysConfig.swipeTrail) {
+            layer.addSublayer(trail)
+            swipeTrail = trail
         }
-        if let last = previous { path.addLine(to: last) }
-        swipeTrailLayer.path = path.cgPath
-        CATransaction.commit()
+        swipeTrail?.show(points, theme: keysConfig.keyColors, dark: isDarkMode)
     }
 
     private func fadeSwipeTrail() {
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = swipeTrailLayer.opacity
-        fade.toValue = 0
-        fade.duration = 0.3
-        swipeTrailLayer.opacity = 0
-        swipeTrailLayer.add(fade, forKey: "fade")
+        swipeTrail?.fade()
+    }
+
+    /// Another trail was picked, the keyboard goes away or memory is short: the next swipe makes it again.
+    func releaseSwipeTrail() {
+        swipeTrail?.removeFromSuperlayer()
+        swipeTrail = nil
     }
 
     private func beginSwipe(_ state: inout ActiveTouch, touchID: ObjectIdentifier, travel: CGFloat, sinceLastTap: TimeInterval) {

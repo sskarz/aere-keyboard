@@ -812,6 +812,7 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.saveTypingLanguageModels()
         gridView.discardPendingTaps()
         // On a plain dismiss this is the last call the controller gets (`viewDidDisappear` often never comes).
+        gridView.releaseSwipeTrail()
         KeyboardLookCaches.removeAll()
         let perf = KeyboardPerfStats.shared.report()
         AppGroupConfig.appendLog("Perf", (perf.isEmpty ? "" : perf + "; ") + EmojiMemoryProbe.summary() + "; " +
@@ -1413,6 +1414,7 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.dictationMemoryWarning() // mid-dictation: hold what was heard, then finish now
         EmojiGlyphRenderer.shared.purge()
         viewModel.releaseCaches()
+        gridView.releaseSwipeTrail()
         KeyboardLookCaches.removeAll()
         releaseHiddenEmojiView()
         viewModel.webViewEngine.releaseRecognizer()
