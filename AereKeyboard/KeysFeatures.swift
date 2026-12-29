@@ -411,10 +411,13 @@ struct HostTextWalker {
 
     private static func utf16(_ s: String) -> Int { s.utf16.count }
 
+    // Every loop stops when its task is cancelled (the panel closed, the keyboard went away): `pause` returns at once then, so
+    // it would run on, without pauses, in a field nobody is editing any more.
+
     /// Moves the cursor to the end of the document.
     func moveToEnd() async {
         var steps = 0
-        while steps < maxSteps {
+        while steps < maxSteps, !Task.isCancelled {
             steps += 1
             let a = after() ?? ""
             if !a.isEmpty {
@@ -436,7 +439,7 @@ struct HostTextWalker {
         await moveToEnd()
         var text = ""
         var steps = 0
-        while steps < maxSteps {
+        while steps < maxSteps, !Task.isCancelled {
             steps += 1
             let b = before() ?? ""
             if b.isEmpty { break }
@@ -452,7 +455,7 @@ struct HostTextWalker {
         await moveToEnd()
         var deleted = ""
         var steps = 0
-        while steps < maxSteps {
+        while steps < maxSteps, !Task.isCancelled {
             steps += 1
             let b = before() ?? ""
             if b.isEmpty { break }

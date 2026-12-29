@@ -433,6 +433,19 @@ final class KeyboardStabilityTests: XCTestCase {
         XCTAssertNil(HeldDictationStore.current())
     }
 
+    /// Clear All stops where it is when its panel closes or the keyboard goes.
+    func testACancelledWalkStops() async {
+        var paragraphs = 40
+        let walker = HostTextWalker(before: { paragraphs > 0 ? "text" : "" }, after: { "" }, adjust: { _ in },
+                                    deleteBackward: { _ in paragraphs -= 1 },
+                                    pause: { try? await Task.sleep(nanoseconds: 5_000_000) })
+        let task = Task { await walker.deleteAll() }
+        while paragraphs > 35 { await Task.yield() }
+        task.cancel()
+        _ = await task.value
+        XCTAssertGreaterThanOrEqual(paragraphs, 33)
+    }
+
     /// A late touch on the bar of a keyboard that is gone does nothing.
     func testTheBarsTapLayerOutlivesItsKeyboard() {
         var vm: KeyboardViewModel? = KeyboardViewModel()
