@@ -1205,6 +1205,12 @@ extension KeyboardViewModel {
         #if DEBUG
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.voiceDebugLog("0.3 s after the end") }
         #endif
+        if !canWriteHost() { // the keyboard went without a word
+            voice.pendingAfter = []
+            voice.openMicContinues = false
+            if voiceWordsAreMarked { voiceNoteLeftWords() }
+            voice.live = nil
+        }
         voiceRunPendingAfter()
         if voice.clearAll == .cutShort { voice.clearAll = .idle }
         voice.knownContext = nil
@@ -1528,6 +1534,7 @@ extension KeyboardViewModel {
 
     private func voiceFinishEdit(generation: UInt64, edited: String?, target: EditTargetResolved) {
         guard voice.editGeneration == generation, state == .cleaningUp else { return }
+        guard canWriteHost() else { return cancelDictation(offeringUndo: false) } // the text to edit is gone
         voice.editGeneration &+= 1
         voice.typing.isRewriting = false
         if let edited, edited != target.text {

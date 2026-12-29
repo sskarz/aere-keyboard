@@ -905,6 +905,65 @@ final class OpenMicTests: XCTestCase {
         XCTAssertEqual(host.visible, "On my way.\n")
     }
 
+    /// The keyboard went without a word: the text is held once, nothing is sent, and the microphone stays off.
+    func testNothingRunsOnAfterTheKeyboardIsGone() async throws {
+        defer { HeldDictationStore.removeAll() }
+        for (cleanup, showsLiveWords) in [(nil, false), (VoiceUpperCleanup(), false), (nil, true)] as [(DictationPostProcessor?, Bool)] {
+            HeldDictationStore.removeAll()
+            vm.postProcessorProvider = { cleanup }
+            vm.handleTextDidChange(traits: FieldTraits(returnKeyType: .send))
+            vm.startDictation()
+            clock += 0.2
+            vm.confirmDictationFromTap()
+            XCTAssertTrue(vm.voice.openMic)
+            vm.voice.openMicContinues = true
+            if showsLiveWords {
+                backend.hear("On my way")
+                host.endTurn()
+                XCTAssertEqual(host.marked, "On my way")
+            }
+            let changes = host.changes, marks = host.markedCalls.count
+            vm.canWriteHost = { false }
+            vm.dismissBarNotice()
+            vm.finishDictation(with: "On my way. Send.")
+            for _ in 0..<20 { try await Task.sleep(nanoseconds: 10_000_000) }
+            XCTAssertEqual(vm.state, .idle, "not listening again")
+            XCTAssertFalse(vm.voice.openMic)
+            XCTAssertTrue(vm.voice.pendingAfter.isEmpty)
+            XCTAssertNil(vm.voice.live)
+            XCTAssertNil(vm.barNotice, "nothing was sent")
+            XCTAssertEqual(host.changes, changes)
+            XCTAssertEqual(host.markedCalls.count, marks)
+            if showsLiveWords {
+                XCTAssertNil(HeldDictationStore.current(), "the words are in the field already")
+            } else {
+                XCTAssertEqual(HeldDictationStore.current()?.text, "On my way. Send.")
+            }
+            vm.canWriteHost = { true }
+        }
+    }
+
+    /// The same when it goes during the cleanup.
+    func testAKeyboardThatGoesDuringCleanupHoldsTheText() async throws {
+        final class Slow: DictationPostProcessor {
+            func process(_ transcript: String) async throws -> String {
+                try await Task.sleep(nanoseconds: 100_000_000)
+                return transcript + " (cleaned)"
+            }
+            func fallback(for transcript: String) -> String { transcript }
+        }
+        defer { HeldDictationStore.removeAll() }
+        vm.postProcessorProvider = { Slow() }
+        vm.startDictation()
+        vm.finishDictation(with: "On my way.")
+        XCTAssertEqual(vm.state, .cleaningUp)
+        let changes = host.changes
+        vm.canWriteHost = { false }
+        try await waitFor(.idle)
+        XCTAssertEqual(HeldDictationStore.current()?.text, "On my way.")
+        XCTAssertEqual(host.changes, changes)
+    }
+
     /// Open mic goes on after it, and doesn't push the return into the text before it.
     func testOpenMicListensAgainAfterSend() async throws {
         vm.handleTextDidChange(traits: FieldTraits(returnKeyType: .send))

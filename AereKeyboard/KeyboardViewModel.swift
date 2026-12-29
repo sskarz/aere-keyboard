@@ -2741,6 +2741,7 @@ final class KeyboardViewModel: ObservableObject {
     /// `DictationPostProcessor` (Apple Intelligence cleanup) under `cleanupTimeout`, then inserts the result. A
     /// failure or timeout inserts the processor's fallback instead; ✕ during cleanup (`cancelDictation`) inserts nothing.
     func finishDictation(with transcript: String) {
+        if holdsUnwritableDictation(transcript) { return }
         flushPendingSwipe()
         let whole = voiceTakeCarry(before: transcript)
         if voiceWordsLeftBehind(whole) { // voice: the cursor was moved away from the words, which stay there
@@ -2809,6 +2810,7 @@ final class KeyboardViewModel: ObservableObject {
     private func finishCleanup(generation: UInt64, raw: String, framing: DictationFraming, cleaned: String,
                                translator: TranslatingPostProcessor? = nil, timedOut: Bool = false) {
         guard generation == cleanupGeneration, state == .cleaningUp else { return }
+        guard canWriteHost() else { return interruptDictationForDisappearance() }
         cleanupGeneration &+= 1
         cleanupTask?.cancel()
         cleanupTimeoutTask?.cancel()
@@ -2938,10 +2940,6 @@ final class KeyboardViewModel: ObservableObject {
     func insertDictatedTranscript(_ transcript: String, framing: DictationFraming = .init(),
                                           capitalizes: Bool = true) -> (inserted: String, context: String)? {
         flushPendingSwipe() // a cleanup ends long after `finishDictation`
-        guard canWriteHost() else {
-            holdUnwrittenDictation(framing.leading + transcript + framing.trailing)
-            return nil
-        }
         // voice: typed since ✓, so the text doesn't belong at the cursor.
         if voicePlacesFinalText(transcript, framing: framing, capitalizes: capitalizes) { return nil }
         // voice: while words are marked in the field, they go after the text that was there before them.
