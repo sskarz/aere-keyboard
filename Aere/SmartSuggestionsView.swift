@@ -8,13 +8,15 @@ struct SmartSuggestionsView: View {
     @State private var calculatorOn = AppGroupConfig.calculatorChipEnabled
     @State private var clipboardOn = AppGroupConfig.clipboardChipEnabled
     @State private var clipboardHistoryOn = AppGroupConfig.clipboardHistoryEnabled
+    @State private var clipboardCaptureOn = AppGroupConfig.clipboardCaptureEnabled
+    @State private var showsClipboardShortcut = false
     @State private var proofreadOn = AppGroupConfig.proofreadEnabled
     @State private var scanTextOn = AppGroupConfig.scanTextEnabled
 
     var body: some View {
         StyledPage(title: Page.smart.title) {
             StyledSection(title: "In the Suggestion Bar",
-                          footer: "Clipboard needs Full Access. Aere checks what kind of thing you copied (a code, a link, a phone number) without reading it. It reads the text only when you tap a 📋 chip, and iOS may ask you first.") {
+                          footer: "Clipboard needs Full Access. Aere checks what kind of thing you copied (a code, a link, a phone number) without reading it. For a 📋 chip it reads the text only when you tap, and iOS may ask you first.") {
                 StyledToggleRow(title: "Emoji Suggestions",
                                 subtitle: "Offers 🍕 after “pizza”, ❤️ after “love”.",
                                 isOn: $emojiOn, identifier: "toggle.emojiSuggestions")
@@ -28,10 +30,11 @@ struct SmartSuggestionsView: View {
             }
 
             StyledSection(title: "Tools in the ••• Menu",
-                          footer: "Clipboard keeps text on this iPhone only, never passwords or anything an app marks as secret, and nothing from password or code fields. Fix and Writing Tools use Apple Intelligence on this iPhone, only when you tap, and you can undo every change. Scan Text needs no access to your photos: you pick one photo, and it's read on this iPhone.") {
+                          footer: "Clipboard keeps text on this iPhone only, and nothing from password, code or card fields. Save What You Copy reads each new copy while the keyboard is open, except in those fields and in Incognito. It leaves out what looks like a password, code or card number, but can't recognise every one. Fix and Writing Tools use Apple Intelligence on this iPhone, only when you tap, and you can undo every change. Scan Text needs no access to your photos: you pick one photo, and it's read on this iPhone.") {
                 StyledToggleRow(title: "Clipboard",
                                 subtitle: "Keeps what you copy with Aere's Copy or Cut, and clips you pin. Unpinned clips go after an hour. Touch and hold a 📋 chip to open it.",
                                 isOn: $clipboardHistoryOn, identifier: "toggle.clipboardHistory")
+                if clipboardHistoryOn { clipboardRows }
                 StyledToggleRow(title: "Fix & Writing Tools",
                                 subtitle: "After a sentence that looks wrong, offers Fix. Writing Tools can proofread, shorten, or make text friendlier or more professional.",
                                 isOn: $proofreadOn, identifier: "toggle.proofread")
@@ -53,9 +56,39 @@ struct SmartSuggestionsView: View {
         .onChange(of: emojiOn) { _, new in AppGroupConfig.emojiSuggestionsEnabled = new }
         .onChange(of: calculatorOn) { _, new in AppGroupConfig.calculatorChipEnabled = new }
         .onChange(of: clipboardOn) { _, new in AppGroupConfig.clipboardChipEnabled = new }
-        .onChange(of: clipboardHistoryOn) { _, new in AppGroupConfig.clipboardHistoryEnabled = new } // off also clears it
+        .onChange(of: clipboardHistoryOn) { _, new in
+            AppGroupConfig.clipboardHistoryEnabled = new // off also clears it
+            if !new { clipboardCaptureOn = false }
+        }
+        .onChange(of: clipboardCaptureOn) { _, new in AppGroupConfig.clipboardCaptureEnabled = new }
+        .sheet(isPresented: $showsClipboardShortcut) { ClipboardShortcutSheet() }
         .onChange(of: proofreadOn) { _, new in AppGroupConfig.proofreadEnabled = new }
         .onChange(of: scanTextOn) { _, new in AppGroupConfig.scanTextEnabled = new }
+    }
+
+    /// Under the Clipboard toggle, while it is on.
+    @ViewBuilder private var clipboardRows: some View {
+        StyledToggleRow(title: "Save What You Copy", subtitle: "From any app, while the keyboard is open.",
+                        isOn: $clipboardCaptureOn, identifier: "toggle.clipboardCapture")
+        if clipboardCaptureOn {
+            Button {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            } label: {
+                NavRowLabel(title: "Paste from Other Apps", systemImage: "gearshape",
+                            subtitle: AppGroupConfig.clipboardCaptureWasRefused
+                                ? "iOS didn't allow the last copy. Set it to Allow."
+                                : "iOS asks at every copy until this is Allow.")
+            }
+            .styledRowButton()
+            .accessibilityIdentifier("clipboard.pasteSettings")
+        }
+        Button {
+            showsClipboardShortcut = true
+        } label: {
+            NavRowLabel(title: "Save with the Action Button", systemImage: "button.horizontal.top.press")
+        }
+        .styledRowButton()
+        .accessibilityIdentifier("clipboard.shortcutSetup")
     }
 
     /// One entry of a list field (emails / phones), growing the list as needed.

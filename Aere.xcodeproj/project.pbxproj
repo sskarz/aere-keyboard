@@ -429,6 +429,19 @@
 		5B2E42DB7D6C7B7A3784B135 /* SwipeNamesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B2E296C9DC7C3DEB06FA662 /* SwipeNamesTests.swift */; };
 		5B2E2980E13C5ADB86179210 /* SupplementaryLexiconTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B2EF012EA063D108FA0F7A8 /* SupplementaryLexiconTests.swift */; };
 		5B2ECC7D88D9A28118DA392B /* ContactNamesLiveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B2E7CC560974DD1923494A0 /* ContactNamesLiveTests.swift */; };
+		AA80367589DCAE379618688F /* ClipboardHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA80DAF42EE000F92F1D5224 /* ClipboardHistoryStore.swift */; };
+		AA80A7035A18A0D57A26F11C /* ClipboardHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA80DAF42EE000F92F1D5224 /* ClipboardHistoryStore.swift */; };
+		AA804C433EF0BE9F8C354A1F /* ClipboardHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA80DAF42EE000F92F1D5224 /* ClipboardHistoryStore.swift */; };
+		AA80587734AF40CDD117754F /* ClipboardReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA80234822826F7688FF30F9 /* ClipboardReader.swift */; };
+		AA80384C51D715D03E0ADC58 /* ClipboardReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA80234822826F7688FF30F9 /* ClipboardReader.swift */; };
+		AA808089892212EDABC5D863 /* ClipboardReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA80234822826F7688FF30F9 /* ClipboardReader.swift */; };
+		AA808B9332FD5437F4988318 /* ClipboardCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA80A4237DE39CF66E1F3216 /* ClipboardCapture.swift */; };
+		AA80A717AF4EE15A08EF50F6 /* ClipboardCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA80A4237DE39CF66E1F3216 /* ClipboardCapture.swift */; };
+		AA8013647DA8C7813479AE05 /* ClipboardSaver.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA805365E710640CBBEC9712 /* ClipboardSaver.swift */; };
+		AA80936981E6E7500F18CE93 /* ClipboardSaver.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA805365E710640CBBEC9712 /* ClipboardSaver.swift */; };
+		AA8028453FA18293CC8A06CA /* SaveClipboardIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA8086931BAEF21B544DA47C /* SaveClipboardIntent.swift */; };
+		AA806CB8844C6ABE3CF3137B /* ClipboardShortcutSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA800E2929CD1742209FAD4A /* ClipboardShortcutSheet.swift */; };
+		AA806E48CF59A9D594ECD52E /* ClipboardCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA805BE7E50FE9BA483EC52A /* ClipboardCaptureTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -741,6 +754,13 @@
 		5B2E296C9DC7C3DEB06FA662 /* SwipeNamesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeNamesTests.swift; sourceTree = "<group>"; };
 		5B2EF012EA063D108FA0F7A8 /* SupplementaryLexiconTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupplementaryLexiconTests.swift; sourceTree = "<group>"; };
 		5B2E7CC560974DD1923494A0 /* ContactNamesLiveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactNamesLiveTests.swift; sourceTree = "<group>"; };
+		AA80DAF42EE000F92F1D5224 /* ClipboardHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardHistoryStore.swift; sourceTree = "<group>"; };
+		AA80234822826F7688FF30F9 /* ClipboardReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardReader.swift; sourceTree = "<group>"; };
+		AA80A4237DE39CF66E1F3216 /* ClipboardCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardCapture.swift; sourceTree = "<group>"; };
+		AA805365E710640CBBEC9712 /* ClipboardSaver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardSaver.swift; sourceTree = "<group>"; };
+		AA8086931BAEF21B544DA47C /* SaveClipboardIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveClipboardIntent.swift; sourceTree = "<group>"; };
+		AA800E2929CD1742209FAD4A /* ClipboardShortcutSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardShortcutSheet.swift; sourceTree = "<group>"; };
+		AA805BE7E50FE9BA483EC52A /* ClipboardCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardCaptureTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -827,6 +847,8 @@
 				AA300D375C100384DD93AFD5 /* KeyColors.swift */,
 				AA30E54CA779E35E6968F4D0 /* KeyFlickSettings.swift */,
 				AA204DE71176CE185D0B2A52 /* ContextSmartsSettings.swift */,
+				AA80DAF42EE000F92F1D5224 /* ClipboardHistoryStore.swift */,
+				AA80234822826F7688FF30F9 /* ClipboardReader.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -874,6 +896,9 @@
 				AA51CD89D7AA9E3FEBB97B28 /* LanguagesSettingsView.swift */,
 				AA3026033F86A3688FA4C314 /* KeyLookSettingsSection.swift */,
 				AA20BE1DE860803D14FC3596 /* ContextSmartsToggleRows.swift */,
+				AA805365E710640CBBEC9712 /* ClipboardSaver.swift */,
+				AA8086931BAEF21B544DA47C /* SaveClipboardIntent.swift */,
+				AA800E2929CD1742209FAD4A /* ClipboardShortcutSheet.swift */,
 			);
 			path = Aere;
 			sourceTree = "<group>";
@@ -972,6 +997,7 @@
 				5B1D25DC8AFCBA9947089933 /* Swipe.kbswipe */,
 				5B2E5549665C5B2AE54B6CA2 /* SwipeWords.swift */,
 				5B2E934769991CCCDA3FD29A /* names.kbnames */,
+				AA80A4237DE39CF66E1F3216 /* ClipboardCapture.swift */,
 			);
 			path = AereKeyboard;
 			sourceTree = "<group>";
@@ -1048,6 +1074,7 @@
 				5B1DDAEC531BEA462A8F9FE4 /* swipe-parity.json */,
 				5B2E296C9DC7C3DEB06FA662 /* SwipeNamesTests.swift */,
 				5B2EF012EA063D108FA0F7A8 /* SupplementaryLexiconTests.swift */,
+				AA805BE7E50FE9BA483EC52A /* ClipboardCaptureTests.swift */,
 			);
 			path = AereKeyboardTests;
 			sourceTree = "<group>";
@@ -1369,6 +1396,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AA806CB8844C6ABE3CF3137B /* ClipboardShortcutSheet.swift in Sources */,
+				AA8028453FA18293CC8A06CA /* SaveClipboardIntent.swift in Sources */,
+				AA8013647DA8C7813479AE05 /* ClipboardSaver.swift in Sources */,
+				AA80587734AF40CDD117754F /* ClipboardReader.swift in Sources */,
+				AA80367589DCAE379618688F /* ClipboardHistoryStore.swift in Sources */,
 				AA7095B3CB34B1D95C45A287 /* LanguageModel.swift in Sources */,
 				AA70B57D4262E20581443C22 /* FieldVocabulary.swift in Sources */,
 				AA70236B76161B381D043E1A /* TwoLanguageMerge.swift in Sources */,
@@ -1463,6 +1495,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AA808B9332FD5437F4988318 /* ClipboardCapture.swift in Sources */,
+				AA80384C51D715D03E0ADC58 /* ClipboardReader.swift in Sources */,
+				AA80A7035A18A0D57A26F11C /* ClipboardHistoryStore.swift in Sources */,
 				5B2E187DFDBD7565EB39B2F9 /* SwipeWords.swift in Sources */,
 				5B1D859C55D2F5A276041CD1 /* SwipeNetwork.swift in Sources */,
 				5B1DD714F5E9C7E14676196E /* SwipePlane.swift in Sources */,
@@ -1562,6 +1597,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AA806E48CF59A9D594ECD52E /* ClipboardCaptureTests.swift in Sources */,
+				AA80936981E6E7500F18CE93 /* ClipboardSaver.swift in Sources */,
+				AA80A717AF4EE15A08EF50F6 /* ClipboardCapture.swift in Sources */,
+				AA808089892212EDABC5D863 /* ClipboardReader.swift in Sources */,
+				AA804C433EF0BE9F8C354A1F /* ClipboardHistoryStore.swift in Sources */,
 				5B2E2980E13C5ADB86179210 /* SupplementaryLexiconTests.swift in Sources */,
 				5B2E42DB7D6C7B7A3784B135 /* SwipeNamesTests.swift in Sources */,
 				5B2E472602FA4076DD40B103 /* SwipeWords.swift in Sources */,

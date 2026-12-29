@@ -58,6 +58,7 @@ final class BarToolsState: ObservableObject {
         didSet {
             guard oldValue != panel else { return }
             if oldValue == .writingTools { cancelWritingTool() }
+            if oldValue == .clipboard { clips = []; clipsAreLoaded = false } // not kept in memory behind the keys
             onPanelChange?(panel)
         }
     }
@@ -72,8 +73,12 @@ final class BarToolsState: ObservableObject {
     var grammarCheckingDeclined = false
 
     // MARK: Clipboard
-    private(set) lazy var clipStore = ClipboardHistoryStore()
+    /// The clips, read and changed off the main thread. Tests use their own.
+    var clipFiles = ClipFiles.shared
+    /// What the open panel shows (empty while it is closed).
     @Published private(set) var clips: [ClipItem] = []
+    /// False until the files have been read for the open panel.
+    @Published private(set) var clipsAreLoaded = false
     @Published var clipPage = 0
     /// What the user last pasted through Aere, this session only (in memory), so the panel can offer to pin it.
     @Published var recentPaste: String?
@@ -82,10 +87,22 @@ final class BarToolsState: ObservableObject {
     /// The last copy Aere itself made (Copy / Cut), so the fresh-copy chip can show its start.
     var ownCopy: (changeCount: Int, text: String)?
 
-    func reloadClips() {
-        clipStore.load()
-        clips = clipStore.sortedItems
-        clipPage = min(clipPage, max(0, pageCount(clips.count, perPage: Self.clipsPerPage) - 1))
+    /// Makes a change to the clips (or none) and shows the result in the panel, if it is still open.
+    func updateClips(_ change: @escaping (ClipboardHistoryStore) -> Void = { _ in }) {
+        clipFiles.run({ store in
+            change(store)
+            return store.sortedItems
+        }, then: { [weak self] items in
+            guard let self, self.panel == .clipboard else { return }
+            self.clips = items
+            self.clipsAreLoaded = true
+            self.clipPage = min(self.clipPage, max(0, self.pageCount(items.count, perPage: Self.clipsPerPage) - 1))
+        })
+    }
+
+    /// A copy was saved while the keyboard is up.
+    func reloadOpenClipboard() {
+        if panel == .clipboard { updateClips() }
     }
 
     static let clipsPerPage = 3
@@ -246,13 +263,13 @@ extension KeyboardViewModel {
     // MARK: Clipboard
 
     func openClipboardPanel() {
-        barTools.reloadClips()
         barTools.clipPage = 0
         openBarPanel(.clipboard)
+        barTools.updateClips()
     }
 
     func insertClip(_ id: UUID) {
-        guard let item = barTools.clipStore.item(id) else { return }
+        guard let item = barTools.clips.first(where: { $0.id == id }) else { return }
         feedback.playKeyTap()
         closeBarPanel()
         barInsert(item.text)
@@ -267,37 +284,38 @@ extension KeyboardViewModel {
 
     func setClipPinned(_ id: UUID, _ pinned: Bool) {
         feedback.playModifierTap()
-        barTools.clipStore.setPinned(id, pinned)
-        barTools.reloadClips()
+        barTools.updateClips { $0.setPinned(id, pinned) }
     }
 
     func pinRecentPaste() {
         guard let text = barTools.recentPaste, hasFullAccess, AppGroupConfig.clipboardHistoryEnabled else { return }
         feedback.playModifierTap()
-        barTools.clipStore.record(text, pinned: true)
         barTools.recentPaste = nil
-        barTools.reloadClips()
+        barTools.updateClips { $0.record(text, pinned: true) }
     }
 
     func deleteClip(_ id: UUID) {
         feedback.playModifierTap()
-        barTools.clipStore.remove(id)
-        barTools.reloadClips()
+        // Pasted a moment ago too: it doesn't stay as the "just pasted" row.
+        if let recent = barTools.recentPaste, barTools.clips.contains(where: { $0.id == id && $0.text == recent }) {
+            barTools.recentPaste = nil
+        }
+        barTools.updateClips { $0.remove(id) }
     }
 
     /// "Clear": the unpinned clips (pinned ones stay until unpinned).
     func clearUnpinnedClips() {
         feedback.playModifierTap()
-        for item in barTools.clipStore.items where !item.pinned { barTools.clipStore.remove(item.id) }
         barTools.recentPaste = nil
-        barTools.reloadClips()
+        barTools.updateClips { $0.removeUnpinned() }
     }
 
     /// Aere copied `text` itself (Copy / Cut): it goes in the clipboard panel (unpinned, an hour) unless the field
     /// is a password / code field (or may be: `FieldTraits.isBlank`) or the panel is off.
     func barNoteOwnCopy(_ text: String) {
         guard hasFullAccess, !isPrivacyMode, !fieldTraits.isBlank, AppGroupConfig.clipboardHistoryEnabled else { return }
-        barTools.clipStore.record(text)
+        let isIncognito = self.isIncognito
+        barTools.clipFiles.run { $0.record(text, isIncognito: isIncognito) }
     }
 
     /// The user pasted `text` through a 📋 chip: kept in memory so the clipboard panel can offer to pin it. A copy
@@ -794,8 +812,12 @@ struct BarPanelView: View {
             message("Turn on Allow Full Access for Aere in Settings to use the clipboard.")
         } else {
             let rows = clipRows
-            if rows.isEmpty {
-                message(AppGroupConfig.clipboardHistoryEnabled
+            if rows.isEmpty, !tools.clipsAreLoaded {
+                Spacer(minLength: 0) // a moment, while the files are read
+            } else if rows.isEmpty {
+                message(AppGroupConfig.clipboardCaptureEnabled
+                        ? "What you copy shows here for an hour. Pin a clip to keep it."
+                        : AppGroupConfig.clipboardHistoryEnabled
                         ? "Text you copy with Aere's Copy or Cut shows here for an hour. Pin a clip to keep it."
                         : "Clipboard history is off. Turn it on in the Aere app, in Smart Suggestions.")
             } else {

@@ -56,6 +56,7 @@ struct AereApp: App {
                     // The Parakeet download runs in the background session; this re-checks it, queues what's
                     // missing (after a force quit, say) and lands pieces that finished while we were away.
                     ParakeetModelDownload.shared.startIfWanted()
+                    ClipFiles.shared.deleteExpired() // clips older than an hour, also when the keyboard isn't used
                 }
         }
     }

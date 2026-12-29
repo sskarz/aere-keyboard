@@ -1,0 +1,655 @@
+import UIKit
+import XCTest
+
+// "Save What You Copy" (AereKeyboard/ClipboardCapture.swift), the clips' files (Shared/ClipboardHistoryStore.swift), the
+// clipboard reader and the "Save Clipboard to Aere" shortcut's logic (Aere/ClipboardSaver.swift). No test reads the
+// general pasteboard: the reader is a fake, or reads a pasteboard of its own.
+
+// MARK: - Fakes
+
+private final class FakeReader: ClipboardReading {
+    /// Answers at once with this, or keeps the question in `pending` when nil.
+    var answer: ClipboardRead?
+    private(set) var reads = 0
+    private(set) var pending: [(ClipboardRead) -> Void] = []
+
+    init(_ answer: ClipboardRead? = nil) { self.answer = answer }
+
+    func readText(maxBytes: Int, completion: @escaping (ClipboardRead) -> Void) {
+        reads += 1
+        XCTAssertEqual(maxBytes, ClipboardHistoryStore.maxBytes)
+        if let answer { completion(answer) } else { pending.append(completion) }
+    }
+
+    func finish(_ outcome: ClipboardRead.Outcome, changeCount: Int) {
+        pending.removeFirst()(ClipboardRead(outcome: outcome, changeCount: changeCount))
+    }
+}
+
+private func temporaryClipsURL() -> URL {
+    FileManager.default.temporaryDirectory.appendingPathComponent("clips-\(UUID().uuidString).json")
+}
+
+/// Puts the three capture settings back as they were.
+private struct SavedSettings {
+    private static let keys = ["bar.clipboardHistory", "bar.clipboardCapture", "bar.clipboardCapture.handledChange",
+                               "bar.clipboardCapture.refused"]
+    private let values = keys.map { AppGroupConfig.defaults.object(forKey: $0) }
+
+    func restore() {
+        for (key, value) in zip(Self.keys, values) {
+            if let value { AppGroupConfig.defaults.set(value, forKey: key) } else { AppGroupConfig.defaults.removeObject(forKey: key) }
+        }
+    }
+}
+
+// MARK: - The rules
+
+@MainActor
+final class ClipboardCaptureDecisionTests: XCTestCase {
+    private var asked: [String] = []
+
+    private func look(_ change: Int = 7, hasText: Bool = true, types: [String] = ["public.utf8-plain-text"]) -> PasteboardLook {
+        PasteboardLook(changeCount: change, hasText: { self.asked.append("text"); return hasText },
+                       types: { self.asked.append("types"); return types })
+    }
+
+    private func decide(_ conditions: ClipboardCapture.Conditions = .init(), look: PasteboardLook? = nil, handled: Int? = 6,
+                        own: Bool = false, mayRead: Bool = true, reading: Bool = false, memory: Int = 0) -> ClipboardCapture.Decision {
+        ClipboardCapture.decide(conditions, look: look ?? self.look(), handled: handled, isOwnCopy: own, mayRead: mayRead,
+                                isReading: reading, availableMemory: memory)
+    }
+
+    func testANewCopyIsRead() {
+        XCTAssertEqual(decide(), .read)
+        XCTAssertEqual(decide(handled: nil), .read, "the first copy ever seen")
+    }
+
+    func testOffOrHandledDoesNothingAndAsksNothing() {
+        XCTAssertEqual(decide(.init(isOn: false)), .nothing)
+        XCTAssertEqual(decide(handled: 7), .nothing)
+        XCTAssertEqual(decide(.init(isOn: false, isPrivate: true)), .nothing)
+        XCTAssertEqual(asked, [], "only the change count was looked at")
+    }
+
+    func testPrivateFieldsAndIncognitoPassACopyOverForGood() {
+        XCTAssertEqual(decide(.init(isPrivate: true)), .passOver)
+        XCTAssertEqual(decide(.init(isIncognito: true)), .passOver)
+        XCTAssertEqual(decide(.init(isPrivate: true), mayRead: false), .passOver, "also while the keyboard comes up")
+        XCTAssertEqual(decide(.init(isPrivate: true, isDictating: true), reading: true), .passOver)
+        XCTAssertEqual(asked, [])
+    }
+
+    func testABlankFieldWaits() {
+        XCTAssertEqual(decide(.init(isBlank: true)), .later)
+        XCTAssertEqual(decide(.init(isPrivate: true, isBlank: true)), .passOver)
+        XCTAssertEqual(asked, [])
+    }
+
+    func testNotNow() {
+        XCTAssertEqual(decide(.init(isDictating: true)), .later)
+        XCTAssertEqual(decide(.init(isShown: false)), .later)
+        XCTAssertEqual(decide(mayRead: false), .later, "not in the keyboard's first frames")
+        XCTAssertEqual(decide(reading: true), .later, "one read at a time")
+        XCTAssertEqual(asked, [])
+    }
+
+    func testLittleMemoryWaits() {
+        XCTAssertEqual(decide(memory: ClipboardCapture.memoryFloor - 1), .later)
+        XCTAssertEqual(decide(memory: ClipboardCapture.memoryFloor), .read)
+        XCTAssertEqual(decide(memory: 0), .read, "0: no limit (the simulator)")
+    }
+
+    func testAeresOwnCopySecretsAndPicturesAreNotRead() {
+        XCTAssertEqual(decide(own: true), .passOver)
+        XCTAssertEqual(asked, [])
+        XCTAssertEqual(decide(look: look(types: ["public.utf8-plain-text", "org.nspasteboard.ConcealedType"])), .passOver)
+        XCTAssertEqual(decide(look: look(types: ["org.nspasteboard.TransientType"])), .passOver)
+        XCTAssertEqual(decide(look: look(hasText: false)), .passOver)
+    }
+
+    func testALookAsksEachThingOnce() {
+        let look = look()
+        _ = (look.hasText, look.hasText, look.isConcealed, look.isConcealed)
+        XCTAssertEqual(asked, ["text", "types"])
+    }
+}
+
+// MARK: - Reading and saving
+
+@MainActor
+final class ClipboardCaptureTests: XCTestCase {
+    private var url: URL!
+    private var files: ClipFiles!
+    private var reader: FakeReader!
+    private var capture: ClipboardCapture!
+    private var conditions: ClipboardCapture.Conditions? = .init()
+    private var settings: SavedSettings!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        settings = SavedSettings()
+        AppGroupConfig.clipboardHistoryEnabled = true
+        AppGroupConfig.clipboardCaptureEnabled = true
+        AppGroupConfig.clipboardCaptureHandledChange = 1
+        AppGroupConfig.clipboardCaptureWasRefused = false
+        let url = temporaryClipsURL()
+        self.url = url
+        files = ClipFiles { ClipboardHistoryStore(url: url) }
+        reader = FakeReader()
+        capture = newCapture()
+        conditions = .init()
+    }
+
+    override func tearDown() async throws {
+        AppGroupConfig.deleteClips(at: url)
+        settings.restore()
+        try await super.tearDown()
+    }
+
+    private func newCapture() -> ClipboardCapture {
+        let capture = ClipboardCapture(reader: reader, files: files, availableMemory: { 0 })
+        capture.conditions = { [unowned self] in self.conditions }
+        return capture
+    }
+
+    private func copy(_ change: Int, own: Bool = false, mayRead: Bool = true) {
+        capture.handle(PasteboardLook(changeCount: change, hasText: { true }, types: { ["public.utf8-plain-text"] }),
+                       isOwnCopy: own, mayRead: mayRead)
+    }
+
+    /// Everything queued so far has run: the read's answer on main, then the files.
+    private func settle() async {
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        _ = await files.run { _ in }
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+    }
+
+    private func clips() async -> [String] {
+        await settle()
+        return await files.run { $0.sortedItems.map(\.text) }
+    }
+
+    func testACopyIsReadOnceAndSavedUnpinned() async {
+        var saves = 0
+        capture.onSaved = { saves += 1 }
+        copy(2)
+        copy(2)
+        XCTAssertEqual(reader.reads, 1)
+        reader.finish(.text("see you at noon"), changeCount: 2)
+        let saved = await clips()
+        XCTAssertEqual(saved, ["see you at noon"])
+        XCTAssertEqual(saves, 1, "an open panel is told")
+        let pinned = await files.run { $0.items.contains(where: \.pinned) }
+        XCTAssertFalse(pinned)
+        copy(2)
+        XCTAssertEqual(reader.reads, 1)
+    }
+
+    func testADeletedClipDoesNotComeBackInALaterKeyboard() async {
+        reader.answer = ClipboardRead(outcome: .text("see you at noon"), changeCount: 2)
+        copy(2)
+        _ = await clips()
+        await files.run { $0.removeAll() }
+        capture = newCapture() // a new process knows only what is stored
+        copy(2)
+        let saved = await clips()
+        XCTAssertEqual(saved, [])
+        XCTAssertEqual(reader.reads, 1)
+    }
+
+    func testMarkedBeforeTheReadEnds() {
+        copy(2)
+        XCTAssertEqual(AppGroupConfig.clipboardCaptureHandledChange, 2, "a keyboard that ends during the read doesn't retry")
+    }
+
+    func testACopySeenInAPasswordFieldIsNeverSavedLater() async {
+        conditions?.isPrivate = true
+        copy(2)
+        conditions?.isPrivate = false
+        copy(2)
+        XCTAssertEqual(reader.reads, 0)
+        conditions?.isIncognito = true
+        copy(3)
+        conditions?.isIncognito = false
+        copy(3)
+        XCTAssertEqual(reader.reads, 0)
+    }
+
+    func testABlankFieldIsLookedAtAgain() {
+        conditions?.isBlank = true
+        copy(2)
+        XCTAssertEqual(reader.reads, 0)
+        XCTAssertEqual(AppGroupConfig.clipboardCaptureHandledChange, 1)
+        conditions?.isBlank = false
+        copy(2)
+        XCTAssertEqual(reader.reads, 1)
+    }
+
+    func testPastedInABlankFieldItIsNeverSaved() {
+        conditions?.isBlank = true
+        capture.notePasted("maybe a password", change: 2)
+        conditions?.isBlank = false
+        copy(2)
+        XCTAssertEqual(reader.reads, 0)
+        XCTAssertNil(capture.rememberedText(for: 2))
+    }
+
+    func testPastedInAnOrdinaryFieldItIsSavedWithoutAnotherRead() async {
+        capture.notePasted("see you at noon", change: 2)
+        copy(2)
+        let saved = await clips()
+        XCTAssertEqual(saved, ["see you at noon"])
+        XCTAssertEqual(reader.reads, 0)
+    }
+
+    func testThePlaceIsCheckedAgainAfterTheRead() async {
+        copy(2)
+        conditions?.isPrivate = true
+        reader.finish(.text("from before the password field"), changeCount: 2)
+        copy(3)
+        conditions = .init(isOn: false)
+        reader.answer = nil
+        var saved = await clips()
+        XCTAssertEqual(saved, [])
+
+        conditions = .init()
+        copy(4)
+        conditions?.isIncognito = true
+        reader.finish(.text("now in Incognito"), changeCount: 4)
+        saved = await clips()
+        XCTAssertEqual(saved, [])
+
+        conditions = .init()
+        copy(5)
+        conditions?.isOn = false
+        reader.finish(.text("switched off meanwhile"), changeCount: 5)
+        saved = await clips()
+        XCTAssertEqual(saved, [])
+    }
+
+    func testDictationOrABlankFieldAfterTheReadSavesLaterWithoutReadingAgain() async {
+        for (change, set) in [(2, \ClipboardCapture.Conditions.isDictating), (3, \.isBlank)] {
+            conditions = .init()
+            copy(change)
+            conditions?[keyPath: set] = true
+            reader.finish(.text("copy \(change)"), changeCount: change)
+            await settle()
+            copy(change)
+            var saved = await clips()
+            XCTAssertFalse(saved.contains("copy \(change)"))
+            conditions = .init()
+            copy(change)
+            saved = await clips()
+            XCTAssertTrue(saved.contains("copy \(change)"))
+        }
+        XCTAssertEqual(reader.reads, 2)
+    }
+
+    func testANewerCopyDuringTheReadIsReadOnItsOwn() async {
+        copy(2)
+        reader.finish(.text("which copy is this?"), changeCount: 3)
+        var saved = await clips()
+        XCTAssertEqual(saved, [])
+        copy(3)
+        reader.finish(.text("the newer copy"), changeCount: 3)
+        saved = await clips()
+        XCTAssertEqual(saved, ["the newer copy"])
+    }
+
+    func testSavedAlsoWhenTheKeyboardWentAwayDuringTheRead() async {
+        copy(2)
+        conditions = nil // the controller is gone
+        reader.finish(.text("allowed after a while"), changeCount: 2)
+        let saved = await clips()
+        XCTAssertEqual(saved, ["allowed after a while"])
+        XCTAssertNil(capture.rememberedText(for: 2), "nothing stays in memory without a keyboard")
+    }
+
+    func testRefusedIsNotedOnceAndClearedByTheNextRead() async {
+        copy(2)
+        reader.finish(.refused, changeCount: 2)
+        await settle()
+        XCTAssertTrue(AppGroupConfig.clipboardCaptureWasRefused)
+        copy(2)
+        XCTAssertEqual(reader.reads, 1, "no second question for the same copy")
+        copy(3)
+        reader.finish(.text("allowed now"), changeCount: 3)
+        await settle()
+        XCTAssertFalse(AppGroupConfig.clipboardCaptureWasRefused)
+    }
+
+    func testTooLongAndSecretLookingCopiesAreNotKept() async {
+        copy(2)
+        reader.finish(.tooLong, changeCount: 2)
+        await settle()
+        copy(3)
+        reader.finish(.text(String(repeating: "a ", count: ClipboardHistoryStore.maxLength)), changeCount: 3)
+        await settle()
+        copy(4)
+        reader.finish(.text("dubcyz-7mezto-Qohcub"), changeCount: 4)
+        let saved = await clips()
+        XCTAssertEqual(saved, [])
+        XCTAssertEqual(capture.rememberedText(for: 4), "dubcyz-7mezto-Qohcub", "its Paste chip still doesn't ask twice")
+    }
+
+    func testMemoryIsGivenBack() async {
+        copy(2)
+        reader.finish(.text("see you at noon"), changeCount: 2)
+        await settle()
+        XCTAssertEqual(capture.rememberedText(for: 2), "see you at noon")
+        XCTAssertNil(capture.rememberedText(for: 3))
+        capture.releaseMemory()
+        XCTAssertNil(capture.rememberedText(for: 2))
+    }
+
+    func testOwnCopyAndFirstFrames() {
+        copy(2, own: true)
+        copy(2)
+        XCTAssertEqual(reader.reads, 0)
+        copy(3, mayRead: false)
+        XCTAssertEqual(reader.reads, 0)
+        copy(3)
+        XCTAssertEqual(reader.reads, 1)
+    }
+
+    func testOffByDefaultAndOffWithTheHistory() {
+        AppGroupConfig.defaults.removeObject(forKey: "bar.clipboardCapture")
+        XCTAssertFalse(AppGroupConfig.clipboardCaptureEnabled)
+        AppGroupConfig.clipboardCaptureEnabled = true
+        // Not through the setter, which would delete the clips of the simulator's own keyboard.
+        AppGroupConfig.defaults.set(false, forKey: "bar.clipboardHistory")
+        XCTAssertFalse(AppGroupConfig.clipboardCaptureEnabled, "only while the history is on")
+        AppGroupConfig.defaults.set(true, forKey: "bar.clipboardHistory")
+        XCTAssertTrue(AppGroupConfig.clipboardCaptureEnabled)
+        AppGroupConfig.clipboardCaptureWasRefused = true
+        AppGroupConfig.clipboardCaptureEnabled = false
+        XCTAssertFalse(AppGroupConfig.clipboardCaptureWasRefused)
+    }
+}
+
+// MARK: - What looks secret
+
+final class ClipboardLooksSecretTests: XCTestCase {
+    func testSecrets() {
+        for text in ["4821", "123456", "12345678", "123 456", "123-456", " 123456\n",
+                     "4111 1111 1111 1111", "4111111111111111", "3782-822463-10005",
+                     "dubcyz-7mezto-Qohcub", "Xk9mQ2vL", "k8Fj!qLp2x", "Tr0ub4dor&3", "P@ssw0rd", "Summer2026!", "hunter$Xq",
+                     "dQw4w9WgXcQ", "A1B2C3D4", "fT7zKq2LwB9x", "qZrTxWvKbNmGdH", "k3v9x2m7q1z8", "9f86d081884c7d659a2feaa0c55ad015",
+                     "sk-proj-abcdefghijklmnopqrstuvwx", "ghp_abcdefghijklmnopqrstuvwxyz0123456789", "AKIAIOSFODNN7EXAMPLE",
+                     "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.dozjgNryP4J3jVmNHl0w5N",
+                     "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNz\n-----END OPENSSH PRIVATE KEY-----",
+                     "legal winner thank year wave sausage worth useful legal winner thank yellow",
+                     "legal\nwinner\nthank\nyear\nwave\nsausage\nworth\nuseful\nlegal\nwinner\nthank\nyellow"] {
+            XCTAssertTrue(ClipboardSafety.looksSecret(text), text)
+        }
+    }
+
+    func testOrdinaryCopies() {
+        for text in ["", "hello", "Congratulations", "JavaScript", "state-of-the-art", "Jean-Luc", "Yahoo!", "don't",
+                     "iPhone15Pro", "MacBookPro16", "iPhone17ProMax", "camelCaseVariableName", "NSMutableAttributedString", "int16ToBase64", "Windows11",
+                     "550e8400-e29b-41d4-a716-446655440000", "GB29NWBK60161331926819", "WH-1000XM5", "COVID19", "h264encoder", "mp3player",
+                     "ORD-2026-00123", "112-3456789-1234567", "1Z999AA10123456784", "Your order number is 48213377",
+                     "Your code is 123456", "#Throwback2024", "@sam_smith99", "sam@example.com", "Sam.Smith99@mail.example.co.uk",
+                     "example.com", "https://example.com/a?id=Xk9mQ2vL", "www.example.com/Xk9mQ2vL", "maps.example.com/Ab1Cd2Ef3",
+                     "/Users/sam/File1a2B.txt", "~/Documents/A1b2C3.md", "IMG_1234.HEIC", "Report2026.pdf", "src/App3.swift",
+                     "+1 (415) 555-0199", "415-555-0199", "12:30pm-4:15pm", "2026-12-29", "2026-12-29T17:34:17Z", "v2.10.3-beta1",
+                     "1h30m45s", "$19.99", "123", "123456789", "1234 5678 9012 3456",
+                     "今日は2026年12月29日です", "Привет2026мир", "🎉🎉🎉🎉",
+                     "i think we should go to the park at noon today ok",
+                     "one two three four five six seven eight nine ten eleven"] {
+            XCTAssertFalse(ClipboardSafety.looksSecret(text), text)
+        }
+    }
+}
+
+// MARK: - The files
+
+final class ClipboardFilesTests: XCTestCase {
+    private var url: URL!
+    private var recentURL: URL { AppGroupConfig.clipboardRecentFolder(for: url).appendingPathComponent("recent.json") }
+    private let now = Date(timeIntervalSince1970: 1_000_000)
+
+    override func setUp() {
+        super.setUp()
+        url = temporaryClipsURL()
+    }
+
+    override func tearDown() {
+        for file in [url!, recentURL] { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path) }
+        AppGroupConfig.deleteClips(at: url)
+        super.tearDown()
+    }
+
+    private func texts(at date: Date? = nil) -> [String] {
+        ClipboardHistoryStore(url: url, now: date ?? now).sortedItems.map(\.text)
+    }
+
+    func testTwoWritersKeepEachOthersClips() {
+        let app = ClipboardHistoryStore(url: url, now: now), keyboard = ClipboardHistoryStore(url: url, now: now)
+        XCTAssertTrue(keyboard.record("from the keyboard", now: now))
+        XCTAssertTrue(app.record("from the app", now: now.addingTimeInterval(1)))
+        XCTAssertEqual(texts(), ["from the app", "from the keyboard"])
+        let id = app.items.first { $0.text == "from the app" }!.id
+        XCTAssertTrue(keyboard.setPinned(id, true, now: now))
+        XCTAssertTrue(app.remove(app.items.first { $0.text == "from the keyboard" }!.id, now: now))
+        XCTAssertEqual(texts(), ["from the app"])
+        XCTAssertTrue(keyboard.record("a third", now: now), "the removed clip isn't written back")
+        XCTAssertEqual(texts(), ["from the app", "a third"])
+        XCTAssertTrue(app.removeUnpinned(now: now))
+        XCTAssertEqual(texts(), ["from the app"])
+    }
+
+    func testAFileThatCannotBeReadIsNeverWrittenOver() throws {
+        let store = ClipboardHistoryStore(url: url, now: now)
+        store.record("pinned", pinned: true, now: now)
+        store.record("recent", now: now)
+        for file in [url!, recentURL] {
+            let before = try Data(contentsOf: file)
+            try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+            try XCTSkipIf((try? Data(contentsOf: file)) != nil, "file permissions don't stop this process")
+            let locked = ClipboardHistoryStore(url: url, now: now)
+            XCTAssertFalse(locked.isReadable)
+            XCTAssertEqual(locked.items, [])
+            XCTAssertFalse(locked.record("new", now: now))
+            XCTAssertFalse(locked.record("new", pinned: true, now: now))
+            XCTAssertFalse(locked.removeUnpinned(now: now))
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            XCTAssertEqual(try Data(contentsOf: file), before)
+        }
+        XCTAssertEqual(texts(), ["pinned", "recent"])
+    }
+
+    func testADamagedFileCountsAsEmpty() throws {
+        try Data("not json".utf8).write(to: url)
+        let store = ClipboardHistoryStore(url: url, now: now)
+        XCTAssertTrue(store.isReadable)
+        XCTAssertTrue(store.record("new", pinned: true, now: now))
+        XCTAssertEqual(texts(), ["new"])
+    }
+
+    func testTheOldSingleFileIsSplitAndOnlyPinnedClipsAreBackedUp() throws {
+        let old = [ClipItem(text: "pinned", date: now.addingTimeInterval(-9000), pinned: true), ClipItem(text: "recent", date: now),
+                   ClipItem(text: "expired", date: now.addingTimeInterval(-3700))]
+        try JSONEncoder().encode(old).write(to: url)
+        XCTAssertEqual(texts(), ["pinned", "recent"])
+        func stored(_ file: URL) throws -> [String] {
+            try JSONDecoder().decode([ClipItem].self, from: Data(contentsOf: file)).map(\.text)
+        }
+        XCTAssertEqual(try stored(url), ["pinned"])
+        XCTAssertEqual(try stored(recentURL), ["recent"])
+        let folder = AppGroupConfig.clipboardRecentFolder(for: url)
+        XCTAssertEqual(try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+        XCTAssertNotEqual(try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+    }
+
+    func testAClipInBothFilesShowsOnce() throws {
+        let clip = ClipItem(text: "being pinned", date: now)
+        var pinned = clip
+        pinned.pinned = true
+        let store = ClipboardHistoryStore(url: url, now: now)
+        store.record("other", now: now) // makes the folder
+        try JSONEncoder().encode([clip]).write(to: recentURL)
+        try JSONEncoder().encode([pinned]).write(to: url)
+        XCTAssertEqual(ClipboardHistoryStore(url: url, now: now).items, [pinned])
+    }
+
+    func testOpeningDeletesExpiredClipsFromTheFile() {
+        ClipboardHistoryStore(url: url, now: now).record("old", now: now)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recentURL.path))
+        XCTAssertEqual(texts(at: now.addingTimeInterval(3601)), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recentURL.path))
+    }
+
+    func testIncognitoKeepsOnlyWhatIsSavedOnPurpose() {
+        let store = ClipboardHistoryStore(url: url, now: now)
+        XCTAssertFalse(store.record("copied", isIncognito: true, now: now))
+        XCTAssertTrue(store.record("shortcut", isDeliberate: true, isIncognito: true, now: now))
+        XCTAssertTrue(store.record("pinned", pinned: true, isIncognito: true, now: now))
+        XCTAssertEqual(texts(), ["pinned", "shortcut"])
+    }
+
+    func testClearingDeletesBothFiles() {
+        let store = ClipboardHistoryStore(url: url, now: now)
+        store.record("pinned", pinned: true, now: now)
+        store.record("recent", now: now)
+        AppGroupConfig.deleteClips(at: url)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recentURL.path))
+    }
+
+    func testNowhereToKeepAnything() {
+        XCTAssertFalse(ClipboardHistoryStore(url: nil, now: now).record("text", now: now))
+    }
+}
+
+// MARK: - The reader, on a pasteboard of its own
+
+final class SystemClipboardReaderTests: XCTestCase {
+    private func read(_ prepare: (UIPasteboard) -> Void) async -> (ClipboardRead, UIPasteboard) {
+        let board = UIPasteboard.withUniqueName()
+        prepare(board)
+        let result = await withCheckedContinuation { done in
+            SystemClipboardReader(pasteboard: { board }).readText(maxBytes: ClipboardHistoryStore.maxBytes) { done.resume(returning: $0) }
+        }
+        return (result, board)
+    }
+
+    func testReadsTextLinksInTextAndNothingElse() async {
+        var (result, board) = await read { $0.string = "Café at 8 🎉" }
+        XCTAssertEqual(result, ClipboardRead(outcome: .text("Café at 8 🎉"), changeCount: board.changeCount))
+        UIPasteboard.remove(withName: board.name)
+        (result, board) = await read { $0.image = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { _ in } }
+        XCTAssertEqual(result.outcome, .noText)
+        UIPasteboard.remove(withName: board.name)
+    }
+
+    func testAHugeCopyIsNotLoaded() async {
+        let (result, board) = await read { $0.string = String(repeating: "word ", count: 1_000_000) } // 5 MB
+        XCTAssertEqual(result.outcome, .tooLong)
+        UIPasteboard.remove(withName: board.name)
+    }
+
+    func testTheLimitIsExact() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("read-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(repeating: 97, count: 10).write(to: file)
+        XCTAssertEqual(SystemClipboardReader.text(at: file, type: "public.utf8-plain-text", maxBytes: 10), .text("aaaaaaaaaa"))
+        XCTAssertEqual(SystemClipboardReader.text(at: file, type: "public.utf8-plain-text", maxBytes: 9), .tooLong)
+    }
+
+    /// iOS 27.3's `concealed` option isn't something a reader can see (ClipboardSafety.concealedTypes). If this fails, iOS
+    /// started to show it: use it.
+    func testIOSDoesNotShowItsConcealedMark() throws {
+        guard #available(iOS 27.3, *) else { throw XCTSkip("iOS 27.3") }
+        let board = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: board.name) }
+        board.setItems([["public.utf8-plain-text": "secret"]], options: [.concealed: true])
+        add(XCTAttachment(string: board.types.joined(separator: "\n")))
+        XCTAssertFalse(ClipboardSafety.isConcealed(types: board.types), "\(board.types)")
+    }
+}
+
+// MARK: - Save Clipboard to Aere
+
+final class ClipboardSaverTests: XCTestCase {
+    private var url: URL!
+    private var files: ClipFiles!
+    private var settings: SavedSettings!
+
+    override func setUp() {
+        super.setUp()
+        settings = SavedSettings()
+        let url = temporaryClipsURL()
+        self.url = url
+        files = ClipFiles { ClipboardHistoryStore(url: url) }
+    }
+
+    override func tearDown() {
+        AppGroupConfig.setIncognito(false)
+        AppGroupConfig.resetIncognitoProcessStateForTesting()
+        AppGroupConfig.deleteClips(at: url)
+        settings.restore()
+        super.tearDown()
+    }
+
+    private func saver(_ outcome: ClipboardRead.Outcome = .text("copied"), on: Bool = true, hasText: Bool = true,
+                       types: [String] = ["public.utf8-plain-text"]) -> ClipboardSaver {
+        ClipboardSaver(files: files, reader: FakeReader(ClipboardRead(outcome: outcome, changeCount: 12)),
+                       isHistoryOn: { on }, hasText: { hasText }, types: { types })
+    }
+
+    private func failure(_ work: () async throws -> Void) async -> ClipboardSaver.Failure? {
+        do { try await work(); return nil } catch { return error as? ClipboardSaver.Failure }
+    }
+
+    private func clips() async -> [ClipItem] { await files.run { $0.sortedItems } }
+
+    func testSavesTheClipboardAndTheKeyboardDoesNotReadItAgain() async throws {
+        try await saver().saveClipboard(pinned: false)
+        var saved = await clips()
+        XCTAssertEqual(saved.map(\.text), ["copied"])
+        XCTAssertEqual(saved.map(\.pinned), [false])
+        XCTAssertEqual(AppGroupConfig.clipboardCaptureHandledChange, 12)
+        try await saver().save(text: "from a shortcut", pinned: true)
+        saved = await clips()
+        XCTAssertEqual(saved.map(\.text), ["from a shortcut", "copied"])
+        XCTAssertEqual(saved.first?.pinned, true)
+    }
+
+    func testADeliberateSaveGoesInWithCaptureOffInIncognitoAndWhateverItLooksLike() async throws {
+        AppGroupConfig.clipboardCaptureEnabled = false
+        AppGroupConfig.setIncognito(true)
+        try await saver(.text("dubcyz-7mezto-Qohcub")).saveClipboard(pinned: false)
+        let saved = await clips()
+        XCTAssertEqual(saved.map(\.text), ["dubcyz-7mezto-Qohcub"])
+    }
+
+    func testFailuresSayWhy() async {
+        let cases: [(ClipboardSaver, ClipboardSaver.Failure)] = [
+            (saver(on: false), .historyOff), (saver(hasText: false), .noText), (saver(.noText), .noText),
+            (saver(types: ["org.nspasteboard.ConcealedType"]), .concealed), (saver(.refused), .refused),
+            (saver(.tooLong), .tooLong), (saver(.text("  \n")), .empty),
+        ]
+        for (saver, expected) in cases {
+            let result = await failure { try await saver.saveClipboard(pinned: false) }
+            XCTAssertEqual(result, expected)
+        }
+        let off = await failure { try await saver(on: false).save(text: "text", pinned: false) }
+        XCTAssertEqual(off, .historyOff)
+        let long = await failure { try await saver().save(text: String(repeating: "a", count: 4001), pinned: false) }
+        XCTAssertEqual(long, .tooLong)
+        let nowhere = ClipboardSaver(files: ClipFiles { ClipboardHistoryStore(url: nil) }, isHistoryOn: { true })
+        let locked = await failure { try await nowhere.save(text: "text", pinned: false) }
+        XCTAssertEqual(locked, .locked)
+        let saved = await clips()
+        XCTAssertEqual(saved, [])
+    }
+
+    /// App Store Connect refuses intent texts that name Apple's products (error 90626).
+    func testMessagesDoNotNameApplesProducts() {
+        for failure in [ClipboardSaver.Failure.historyOff, .empty, .noText, .tooLong, .concealed, .refused, .locked] {
+            XCTAssertNil(failure.message.range(of: "iphone|ios|siri|apple", options: [.regularExpression, .caseInsensitive]), failure.message)
+        }
+    }
+}
