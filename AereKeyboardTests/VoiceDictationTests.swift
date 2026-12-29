@@ -503,6 +503,8 @@ final class VoiceCommandTests: XCTestCase {
         clock = 104.2; vm.voiceTick()
         XCTAssertNotEqual(vm.state, .recording, "\"send\" at a pause finished the dictation")
         try await waitUntilIdle()
+        // The return goes in on its own, a moment after the text.
+        for _ in 0..<100 where !host.text.hasSuffix("\n") { try await Task.sleep(nanoseconds: 10_000_000) }
         XCTAssertEqual(host.text, "Running late, see you soon.\n")
     }
 
