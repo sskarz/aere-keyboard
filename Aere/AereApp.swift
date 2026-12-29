@@ -49,6 +49,10 @@ struct AereApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
+                    // Keys iOS kept from an Aere that was deleted. Not at launch: an intent can start the app before the
+                    // iPhone is first unlocked, when a mark in the App Group can't be read.
+                    OwnKeySettings().removeKeysOfAnEarlierInstall(from: KeychainOwnKeyStore(),
+                                                                  isUnlocked: UIApplication.shared.isProtectedDataAvailable)
                     // The keyboard may have changed settings (••• menu) or reported in while we were away.
                     model.settings.reload()
                     model.monitor.refresh()

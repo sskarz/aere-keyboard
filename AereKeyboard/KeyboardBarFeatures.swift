@@ -68,8 +68,32 @@ enum DictationStyleChoice: Equatable, Hashable {
         [.asSaid] + DictationCleanupStyle.allCases.map { .style($0) }
     }
 
-    static var current: DictationStyleChoice {
+    /// What the next dictation gets: the current app's own style, else the usual one. The one place that decides it
+    /// (the cleaner, the tray and Dictate Anywhere all ask here).
+    static var current: DictationStyleChoice { current(in: AppStyleStore()) }
+
+    static func current(in apps: AppStyleStore, now: Date = Date()) -> DictationStyleChoice {
+        apps.currentApp(now: now).flatMap { apps.entry(for: $0) }.flatMap { DictationStyleChoice(stored: $0.style) } ?? usual
+    }
+
+    /// The style chosen in the app (Dictation Cleanup), for every app without its own.
+    static var usual: DictationStyleChoice {
         AppGroupConfig.dictationCleanupEnabled ? .style(AppGroupConfig.dictationCleanupStyle) : .asSaid
+    }
+
+    /// As kept in `AppStyleEntry.style`; nil for anything unknown (a style a later version had), which means the usual one.
+    init?(stored: String?) {
+        guard let stored else { return nil }
+        if stored == Self.asSaid.stored { self = .asSaid; return }
+        guard let style = DictationCleanupStyle(rawValue: stored) else { return nil }
+        self = .style(style)
+    }
+
+    var stored: String {
+        switch self {
+        case .asSaid: return "asSaid"
+        case .style(let style): return style.rawValue
+        }
     }
 
     var title: String {
@@ -79,7 +103,7 @@ enum DictationStyleChoice: Equatable, Hashable {
         }
     }
 
-    /// Saves the choice as the app's cleanup setting (the app and the tray stay in step, like Hex).
+    /// Saves the choice as the usual style, the app's cleanup setting (the app and the tray stay in step, like Hex).
     func apply() {
         switch self {
         case .asSaid:
@@ -140,13 +164,23 @@ final class TranslatingPostProcessor: DictationPostProcessor {
 }
 
 enum DictationPostProcessing {
-    /// What the settings ask for: cleanup, translation, both, or nothing.
-    static func fromSettings() -> DictationPostProcessor? {
-        let cleaner = DictationCleaner.fromSettings()
+    /// What the settings ask for: cleanup, translation, both, or nothing. `style`: picked for one dictation only.
+    static func fromSettings(style: DictationStyleChoice = .current) -> DictationPostProcessor? {
+        let cleaner = DictationCleaner.fromSettings(style: style).map(cleanup)
         if let target = AppGroupConfig.dictationTranslateTarget {
             return TranslatingPostProcessor(inner: cleaner, target: target)
         }
         return cleaner
+    }
+
+    /// This iPhone does the cleanup, or the person's own provider first when they turned one on.
+    static func cleanup(_ cleaner: DictationCleaner) -> DictationPostProcessor {
+        OwnKeySettings().active == nil ? cleaner : OwnKeyCleaner(local: cleaner)
+    }
+
+    /// The part of a processor that may ask the person's provider, also behind a translation.
+    static func ownKeyCleaner(of processor: DictationPostProcessor?) -> OwnKeyCleaner? {
+        processor as? OwnKeyCleaner ?? (processor as? TranslatingPostProcessor)?.inner as? OwnKeyCleaner
     }
 }
 

@@ -643,6 +643,7 @@ struct KeyboardView: View {
 
     /// The live transcript, or "Release to insert" while the mic is held (push-to-talk) before any words.
     private var recordingCaption: String {
+        if let notice = viewModel.styleNotice { return notice }
         if viewModel.partialText.isEmpty && viewModel.isPushToTalkHeld { return "Release to insert" }
         if viewModel.partialText.isEmpty, let hint = viewModel.voiceRecordingHint { return hint } // voice: open mic / edit
         return viewModel.partialText
@@ -726,7 +727,7 @@ struct KeyboardView: View {
             Text(label)
                 .font(.system(size: 14, weight: .semibold, design: .serif).italic())
                 .foregroundStyle(secondaryText)
-                .lineLimit(1)
+                .lineLimit(2) // "Cleaning up with OpenRouter…"
                 .minimumScaleFactor(0.75)
                 .frame(width: ScribbleInkLayout.progressLabelWidth, alignment: .leading)
                 .accessibilityElement(children: .combine)

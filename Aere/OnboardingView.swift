@@ -240,7 +240,7 @@ struct OnboardingView: View {
                 featureRow("slider.horizontal.3", "Your settings", "Settings you choose here reach the keyboard.")
             }
             StyledSection(title: "Never") {
-                featureRow("wifi.slash", "Nothing leaves your iPhone", "The keyboard has no network code. What you type stays on this iPhone.")
+                featureRow("wifi.slash", "By default, nothing leaves your iPhone", "What you type and say stays on this iPhone, unless you turn on cleanup with your own key.")
                 featureRow("text.book.closed", "Only what helps you", "It keeps words it learns from you and your recent dictations, on this iPhone.")
             }
             StyledSection {
@@ -254,7 +254,7 @@ struct OnboardingView: View {
         case .dictation:
             let monitor = model.monitor
             HeroHeader(title: "Allow Dictation",
-                       subtitle: "Dictation happens on your iPhone. Audio and text never leave the device.",
+                       subtitle: "Your voice never leaves your iPhone, and by default your text doesn't either.",
                        symbol: "mic.fill", illustration: .dictation)
                 .accessibilityIdentifier("onboarding.dictation")
             StyledSection(title: "Permissions",

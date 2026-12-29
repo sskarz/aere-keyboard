@@ -26,7 +26,7 @@ final class KeyboardPipelinePolisher: OutsideDictationPolishing {
         self.formats = formats
     }
 
-    func polish(_ transcript: String) async -> String {
+    func polish(_ transcript: String, staysOnPhone: Bool) async -> String {
         let vocabulary = loadVocabulary()
         let spoken = DictationTextFormatter.applySpokenCommands(transcript.trimmingCharacters(in: .whitespacesAndNewlines))
         let formatted = format(spoken)
@@ -34,13 +34,14 @@ final class KeyboardPipelinePolisher: OutsideDictationPolishing {
         let body = worded.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty else { return body }
         let processor = makeProcessor()
+        if staysOnPhone { DictationPostProcessing.ownKeyCleaner(of: processor)?.staysOnPhone = true }
         var cleaned = body
         if let processor {
             cleaned = await Self.run(processor, on: body)
         }
         let text = vocabulary.finalSpelling(format(cleaned.trimmingCharacters(in: .whitespacesAndNewlines)))
         let final = text.isEmpty ? body : text
-        let casual = (processor as? DictationCleaner)?.style == .casual && final != body
+        let casual = processor?.writesLowerCase == true && final != body
         return DictationTextFormatter.adaptToContext(final, before: "", capitalizesSentenceStart: !casual)
     }
 
@@ -48,7 +49,8 @@ final class KeyboardPipelinePolisher: OutsideDictationPolishing {
         formats() ? SpokenFormatting.apply(text, language: SpokenFormatting.dictationLanguage) : text
     }
 
-    /// The processor's answer, or its fallback when it fails or runs past its time limit.
+    /// The processor's answer, or its fallback when it fails or runs past its time limit. Cancelling ends its work too, with
+    /// a request that is out.
     static func run(_ processor: DictationPostProcessor, on text: String) async -> String {
         if let instant = processor.immediateResult(for: text) { return instant }
         processor.prepare()
@@ -58,7 +60,11 @@ final class KeyboardPipelinePolisher: OutsideDictationPolishing {
         let work = Task { @MainActor in
             box.value = try? await processor.process(text)
         }
-        _ = await OneShotSignal.wait(for: work, timeout: timeout)
+        await withTaskCancellationHandler {
+            _ = await OneShotSignal.wait(for: work, timeout: timeout)
+        } onCancel: {
+            work.cancel()
+        }
         work.cancel()
         return box.value ?? processor.fallback(for: text)
     }

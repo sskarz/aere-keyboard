@@ -82,7 +82,9 @@ struct OutsideDictationAudioSettings: Equatable {
 /// responsiveness warnings); buffers and levels hop to the main actor in order.
 @MainActor
 final class SystemOutsideDictationAudio: OutsideDictationAudioSource {
-    private let queue = DispatchQueue(label: "com.sanskarthapa.aere.outside-dictation.audio")
+    /// Every change to the app's audio session happens here, in order (also AppStylesGuidePlayer.swift's).
+    nonisolated static let sessionQueue = DispatchQueue(label: "com.sanskarthapa.aere.outside-dictation.audio")
+    private let queue = SystemOutsideDictationAudio.sessionQueue
     private nonisolated(unsafe) var engine: AVAudioEngine?
     private var interruptionObserver: NSObjectProtocol?
 
@@ -102,6 +104,8 @@ final class SystemOutsideDictationAudio: OutsideDictationAudioSource {
                onLevel: @escaping @MainActor (Float) -> Void,
                onInterruption: @escaping @MainActor () -> Void) async throws {
         let settings = OutsideDictationAudioSettings.current()
+        // The setup's floating window gives up the audio session: from here on it is the recording's.
+        AppStylesGuideWindow.shared.endForRecording()
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             queue.async { [self] in
                 do {
@@ -406,6 +410,7 @@ enum OutsideDictationSynthetic {
         func start(onBuffer: @escaping @MainActor (AVAudioPCMBuffer) -> Void,
                    onLevel: @escaping @MainActor (Float) -> Void,
                    onInterruption: @escaping @MainActor () -> Void) async throws {
+            AppStylesGuideWindow.shared.endForRecording()
             let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
             var phase: Float = 0
             timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in

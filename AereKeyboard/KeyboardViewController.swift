@@ -851,6 +851,7 @@ final class KeyboardViewController: UIInputViewController {
         // The field is going away: don't insert a late result into whatever comes next. What was heard so far
         // is offered back as "Paste Dictation" next time.
         viewModel.interruptDictationForDisappearance()
+        viewModel.stopAskingProvider()
         viewModel.wordsKeyboardWillHide() // words: settles the dictation followed for fixes
         KeyboardLifecycleLog.logger.info("Keyboard will disappear")
     }
@@ -1433,6 +1434,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
+        OwnKeyConnection.cancelAll() // this iPhone finishes the cleanup
         viewModel.dictationMemoryWarning() // mid-dictation: hold what was heard, then finish now
         EmojiGlyphRenderer.shared.purge()
         viewModel.releaseCaches()

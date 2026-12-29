@@ -575,6 +575,30 @@ final class HeldDictationFlowTests: XCTestCase {
         vm.keys.toggleIncognito()
     }
 
+    private func holdADictation(privateForAMoment: Bool) throws -> HeldDictation {
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: FieldTraits())
+        vm.startDictation()
+        speak("call the plumber tomorrow")
+        vm.checkpointDictation()
+        XCTAssertEqual(try XCTUnwrap(InProgressRecording.load()).mayLeavePhone, true)
+        if privateForAMoment {
+            vm.keys.toggleIncognito()
+            XCTAssertEqual(try XCTUnwrap(InProgressRecording.load()).mayLeavePhone, false, "at once: iOS may end the keyboard now")
+            vm.keys.toggleIncognito()
+        }
+        vm.interruptDictationForDisappearance()
+        return try XCTUnwrap(HeldDictationStore.current())
+    }
+
+    func testAHeldDictationMayGoToThePersonsProvider() throws {
+        XCTAssertEqual(try holdADictation(privateForAMoment: false).mayLeavePhone, true)
+    }
+
+    /// Public again when the keyboard goes: kept, but only for this iPhone.
+    func testAHeldDictationRemembersThatItWasPrivate() throws {
+        XCTAssertEqual(try holdADictation(privateForAMoment: true).mayLeavePhone, false)
+    }
+
     /// iOS can report a field without settings while the keyboard goes away: that is no password field.
     func testABlankReadingAtTheEndDoesNotDropTheDictation() {
         vm.startDictation()
