@@ -197,7 +197,7 @@ final class PersonalLanguage {
     static let maxSpellings = 1500
     static let maxSpellingsPerSound = 4
 
-    /// The user typed `word`, one of the spellings of the word that sounds like `sound` (`TeluguSpelling.soundKey`).
+    /// The user typed `word`, one of the spellings of the word that sounds like `sound` (`TeluguSpelling.offerKey`).
     func noteSpelling(_ word: String, sound: String) {
         var all = state.spellings ?? [:]
         let word = word.lowercased()

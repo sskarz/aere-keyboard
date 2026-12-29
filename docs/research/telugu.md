@@ -4,9 +4,9 @@ Most people type Telugu with English letters ("em chestunnav", "nenu repu vastan
 types it as one more language, alone or beside English (bilingual typing). The text stays in English letters; nothing
 is turned into the Telugu script.
 
-**State (2026-12-29): written, not compiled or run yet.** Every number here comes from the Python build and from a
-Python simulation of the decision rules on the shipped models. The Swift numbers (replays, memory, the time Telugu
-takes to come in) belong in "To measure" below.
+**State (2026-12-29): built, and its unit tests pass.** Numbers marked as the keyboard's code were measured in the
+simulator; those marked as simulated come from a Python simulation of the decision rules on the shipped models. What is
+still open is in "To measure" below.
 
 ## What the person sees
 
@@ -105,6 +105,16 @@ Telugu. And where English would change one of its own words ("vet" to "get", "mi
 spelling no longer stops it while the sentence isn't Telugu. Telugu's own results stayed the same: 3 of 480 correct words
 changed, 20.06% wrong words alone (33.74% typed), 9.61% mixed (25.98% typed). Still lost: "are" typed "ade", "me" typed
 "e" (everyday Telugu words), "aim" (ain), and slips that also go wrong in English alone.
+
+**English slips that end like Telugu** ("thinga" is "thin" + "ga", "songa" "son" + "ga") were kept as Telugu words with a
+case ending. After something English they are now fixed when a common English word is one letter away or two common ones
+only lack their space ("feel a"). "officeki" and "movieki" stay whole: cutting an ending off is two letters.
+
+**Words told apart by a doubled letter.** The sound key treats "vadu" (he) and "vaddu" (don't) as one word, so one hid the
+other in the bar and in swipes. 18 such pairs are listed in `TeluguSpelling.toldApartByDoubling`, taken from our own word
+list. It is a list because how common the words are doesn't tell: of the 62 pairs of common words that differ only in a
+doubled consonant or in d/dh, most are one word spelled two ways ("ippudu/ipudu", "undi/undhi", "ledu/ledhu"; 28 of the
+29 d/dh pairs), and the bar must not show those twice.
 
 Missing spaces, simulated the same way: of 118 pairs of listed words typed without their space, 88 are split, 85 of them
 right. Of Dakshina's 1,409 unlisted words 38 would be split, some of them truly two words ("railwaystation"). Keeping

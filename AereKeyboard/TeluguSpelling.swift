@@ -52,6 +52,24 @@ enum TeluguSpelling {
         return String(decoding: out, as: UTF8.self)
     }
 
+    /// `soundKey`, but with the words apart that only a doubled letter tells apart ("vadu" he, "vaddu" don't). For what the
+    /// bar and swipes offer and for the user's own spellings. Other doubled letters are only spelling ("ipudu", "ippudu"),
+    /// as are d and dh ("undi", "undhi").
+    static func offerKey(_ word: String) -> String {
+        let sound = soundKey(word)
+        guard toldApartByDoubling.contains(sound) else { return sound }
+        let letters = word.lowercased().utf8.filter { !"aeiouh".utf8.contains($0) }
+        return withoutDoubles(word).filter { !"aeiouh".utf8.contains($0) }.count < letters.count ? sound + "+" : sound
+    }
+
+    /// The sounds of two everyday words that differ in a doubled consonant, from our own word list (tools/langdata):
+    /// that/all, game/aunt, leg/eyes, fort/new, milk/teeth, finger/go, go/having gone, room/grass, fish/said, won't/cancel,
+    /// but/melon, tap/lane, my/black, cow/become, this side/pancake, he/don't, its/it, a few/buy.
+    private static let toldApartByDoubling: Set<String> = [
+        "ani", "ata", "kalu", "kota", "palu", "velu", "vela", "gadi", "cepa", "radu", "gani", "gali", "nala", "avu", "atu", "vadu",
+        "dani", "koni"
+    ]
+
     /// Whether `a` and `b` are the same word, spelled the same or not.
     static func isSameWord(_ a: String, _ b: String) -> Bool {
         a.lowercased() == b.lowercased() || soundKey(a) == soundKey(b)
@@ -81,6 +99,16 @@ enum TeluguSpelling {
 
     private static func withoutDoubles(_ word: String) -> [UInt8] {
         word.lowercased().utf8.reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+    }
+
+    /// Whether one missing, extra, wrong or swapped letter makes `typed` out of `word`.
+    static func isOneSlip(_ typed: String, of word: String) -> Bool {
+        let a = Array(typed.lowercased()), b = Array(word.lowercased())
+        guard a != b, abs(a.count - b.count) <= 1 else { return false }
+        let start = zip(a, b).prefix { $0 == $1 }.count
+        let end = min(zip(a.reversed(), b.reversed()).prefix { $0 == $1 }.count, min(a.count, b.count) - start)
+        let x = a[start..<(a.count - end)], y = b[start..<(b.count - end)]
+        return x.count <= 1 && y.count <= 1 || x.count == 2 && y.count == 2 && x.elementsEqual(y.reversed())
     }
 
     // MARK: Endings written on the word

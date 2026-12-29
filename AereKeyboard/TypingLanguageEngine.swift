@@ -521,7 +521,10 @@ final class TypingLanguageEngine {
     func ignoreLiteralWord(_ word: String) { for e in listeners { e.ignoreLiteralWord(word) } }
     func learnAndIgnoreWord(_ word: String) {
         // Until Telugu is in, whose word it is can't be told: it is kept as typed, and learned the next time.
-        guard !isWaitingForTelugu else { ignoreLiteralWord(word); return }
+        guard !isWaitingForTelugu else {
+            if !isPrivate { ignoreLiteralWord(word) }
+            return
+        }
         guard isBilingual else { primary.learnAndIgnoreWord(word); return }
         // The word is kept in both (never corrected by either), learned in the language it was typed in.
         let owner = engineOwning(word: word, contextBefore: nil)
@@ -798,7 +801,8 @@ final class TypingLanguageEngine {
             // The user's own text replacements and fixes come before either language.
             if pair.other.hasOwnReplacement(for: word) { return other }
             if pair.telugu.hasOwnReplacement(for: word) { return telugu }
-            knowsTelugu = protects(pair.telugu, word, languageWeight: teluguWeight)
+            let isUsersOwn = pair.telugu.isLearnedWord(word) || isOwnSpelling(word, pair.telugu)
+            knowsTelugu = isUsersOwn || protects(pair.telugu, word, languageWeight: teluguWeight)
             knowsOther = protects(pair.other, word, languageWeight: 1 - teluguWeight)
             if knowsTelugu, knowsOther, let auto = other.first(where: { $0.kind == .autocorrect }),
                auto.text.lowercased() == word.lowercased(), word.count > 1 || teluguWeight < 0.5 {
@@ -806,27 +810,33 @@ final class TypingLanguageEngine {
             }
             // One of English's own words that English would change here ("vet" → "get"): as with English alone, unless the
             // sentence is Telugu or the word is an everyday or the user's own Telugu word.
-            if knowsOther, pair.other.profile.isEnglish, teluguWeight < 0.5,
+            if knowsOther, !isUsersOwn, pair.other.profile.isEnglish, teluguWeight < 0.5,
                let auto = other.first(where: { $0.kind == .autocorrect }), auto.text.lowercased() != word.lowercased(),
                pair.telugu.modelContains(word) || !knowsTelugu,
                (pair.telugu.unigramLogProb(of: word) ?? -99) < Self.commonWordLogProb {
                 (knowsTelugu, knowsOther, isEnglishsOwn) = (false, false, true)
                 telugu = telugu.map { $0.kind == .autocorrect ? TextSuggestion(text: $0.text, kind: .prediction) : $0 }
             }
-            // Another word's ending on it ("officeki"): a Telugu word too.
-            if !knowsTelugu, !knowsOther, !isEnglishsOwn, !(teluguWeight < 0.5 && pair.other.hasWrittenRule(for: word)),
+            // Another word's ending on it ("officeki"): a Telugu word too, but not in an English sentence when it is one slip
+            // away from a common word ("songa": "son" + "ga", or "song").
+            let isSlipWithEnding = isSlipDespiteEnding(word, of: other.first { $0.kind == .autocorrect }?.text, pair.other,
+                                                       teluguWeight: teluguWeight)
+            var isKnownByEnding = false
+            if !isSlipWithEnding, !knowsTelugu, !knowsOther, !isEnglishsOwn, !(teluguWeight < 0.5 && pair.other.hasWrittenRule(for: word)),
                pair.telugu.knowsStem(of: word) || pair.other.knowsStem(of: word) {
-                knowsTelugu = true
+                (knowsTelugu, isKnownByEnding) = (true, true)
             }
             if pair.other.profile.isEnglish {
                 other.removeAll { $0.kind != .literal && TeluguSpelling.cutsEnding($0.text, orTo: false) }
             }
             // English's guesses at a Telugu word ("chestunnav" → "chestnut") say nothing.
-            if knowsTelugu, !pair.other.modelContains(word) { other = [] }
+            if knowsTelugu, !pair.other.modelContains(word), !(isKnownByEnding && teluguWeight < Self.clearlyEnglishWeight) { other = [] }
             if !knowsTelugu, !knowsOther, !isEnglishsOwn, !(teluguWeight < 0.5 && pair.other.hasWrittenRule(for: word)),
                let cost = pair.telugu.profile.literalCost(of: word.lowercased()) {
                 isEnglishSlip = isSlipOfCommonEnglish(word, pair, telugu: telugu, other: other, teluguWeight: teluguWeight)
-                let bonus = isEnglishSlip && pair.telugu.profile.letters?.looksTelugu(word) != true ? Self.commonEnglishBonus : 0
+                    || isSlipWithEnding && other.contains { $0.kind == .autocorrect && $0.text.contains(" ") }
+                let bonus = isEnglishSlip && (isSlipWithEnding || pair.telugu.profile.letters?.looksTelugu(word) != true)
+                    ? Self.commonEnglishBonus : 0
                 literal = cost + bonus - (pair.teluguIsActive ? BilingualMerge.prior(activeWeight: w) : 0)
             }
             if isEnglishSlip { // no rare Telugu word, nor two, in its place: only offered
@@ -872,15 +882,33 @@ final class TypingLanguageEngine {
         guard pair.other.profile.isEnglish, teluguWeight < Self.clearlyTeluguWeight, word.count >= 2,
               let fix = other.first(where: { $0.kind == .autocorrect })?.text, fix.count >= 3, !fix.contains(" "),
               (pair.other.unigramLogProb(of: fix) ?? -99) >= Self.commonEnglishLogProb else { return false }
-        if !pair.telugu.isPrivate, pair.telugu.personal.spelling(forSound: TeluguSpelling.soundKey(word)) == word.lowercased() { return false }
+        if isOwnSpelling(word, pair.telugu) { return false }
         return !telugu.contains {
             $0.kind != .literal && (pair.telugu.unigramLogProb(of: $0.text) ?? -99) >= Self.commonWordLogProb
                 && TeluguSpelling.mayBeSpelling(word, of: $0.text, letters: pair.telugu.profile.letters)
         }
     }
 
+    /// Whether the user writes a Telugu word this way.
+    private func isOwnSpelling(_ word: String, _ telugu: TextPredictionEngine) -> Bool {
+        !telugu.isPrivate && telugu.personal.spelling(forSound: TeluguSpelling.offerKey(word)) == word.lowercased()
+    }
+
+    /// Whether a word that reads as another with a Telugu ending ("thinga": "thin" + "ga") is, in an English sentence, one
+    /// slip away from the common English word `fix`, or lacks the space between two ("feela": "feel a"). Cutting the ending
+    /// off ("movieki") is two slips.
+    private func isSlipDespiteEnding(_ word: String, of fix: String?, _ other: TextPredictionEngine, teluguWeight: Double) -> Bool {
+        guard let fix, teluguWeight < Self.clearlyEnglishWeight, other.profile.isEnglish else { return false }
+        let words = fix.split(separator: " ").map(String.init)
+        guard words.count == 1 ? TeluguSpelling.isOneSlip(word, of: fix)
+            : words.joined().lowercased() == word.lowercased() && !TeluguSpelling.cutsEnding(fix) else { return false }
+        return words.allSatisfy { (other.unigramLogProb(of: $0) ?? -99) >= Self.commonEnglishLogProb }
+    }
+
     /// The share of Telugu from which a sentence is clearly Telugu; one just begun is at 0.4 or 0.6.
     private static let clearlyTeluguWeight = 0.65
+    /// Under it there is something English before the word.
+    private static let clearlyEnglishWeight = 0.4
     /// ln P of the 3,000th commonest English word.
     private static let commonEnglishLogProb = -9.92
     /// What leaving a slip of such a word costs more, and what a Telugu reading must win by (docs/research/telugu.md).
@@ -890,7 +918,7 @@ final class TypingLanguageEngine {
     /// ("see" and "si" in Spanish, "tin" and "thin" in English).
     private func isOneWord(_ x: String, _ y: String, _ pair: TeluguPair?) -> Bool {
         if x.lowercased() == y.lowercased() { return true }
-        guard TeluguSpelling.soundKey(x) == TeluguSpelling.soundKey(y) else { return false }
+        guard TeluguSpelling.offerKey(x) == TeluguSpelling.offerKey(y) else { return false }
         return !(pair?.other.modelContains(x) == true && pair?.other.modelContains(y) == true)
     }
 
@@ -922,7 +950,8 @@ final class TypingLanguageEngine {
             defer { before += fixed + " " }
             if typed.lowercased() == fixed.lowercased() { continue } // unchanged, or a capital
             if isTelugu(typed) { return false }
-            if other?.modelContains(typed) != true, telugu.knowsStem(of: typed) || other?.knowsStem(of: typed) == true { return false }
+            if other?.modelContains(typed) != true, telugu.knowsStem(of: typed) || other?.knowsStem(of: typed) == true,
+               other.map({ isSlipDespiteEnding(typed, of: fixed, $0, teluguWeight: teluguWeight) }) != true { return false }
             if TeluguSpelling.mayBeSpelling(typed, of: fixed, letters: telugu.profile.letters), other?.modelContains(fixed) != true { return false }
             if protects(telugu, typed, languageWeight: teluguWeight), lead === telugu { return false }
             if let other, lead === telugu, protects(other, typed, languageWeight: 1 - teluguWeight) { return false }
@@ -946,7 +975,7 @@ final class TypingLanguageEngine {
         let pair = other.map { TeluguPair(telugu: telugu, other: $0, teluguIsActive: active == .telugu) }
         var out: [String] = []
         for word in words where !out.contains(where: { isOneWord($0, word, pair) }) { out.append(word) }
-        if let first = out.first, !telugu.isPrivate, let own = telugu.personal.spelling(forSound: TeluguSpelling.soundKey(first)),
+        if let first = out.first, !telugu.isPrivate, let own = telugu.personal.spelling(forSound: TeluguSpelling.offerKey(first)),
            words.contains(own), isOneWord(first, own, pair) { out[0] = own }
         return Array(out.prefix(3))
     }

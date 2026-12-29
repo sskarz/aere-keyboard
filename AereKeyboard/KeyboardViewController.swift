@@ -284,7 +284,14 @@ final class KeyboardViewController: UIInputViewController {
     /// The keyboard's view is in a window but its content was taken out (`viewDidDisappear` ran) and no
     /// `viewWillAppear` followed: put the bar and grid back, so the platter is never left empty.
     private func restoreContentIfShownWithoutIt(reason: String) {
-        guard view.window != nil, accessoryHostingController == nil else { return }
+        guard view.window != nil else { return }
+        if !isShownOrAppearing { // else `viewWillAppear` sees to it
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                guard let self, self.view.window != nil, self.accessoryHostingController != nil else { return }
+                self.viewModel.loadLanguagesAfterAppearing()
+            }
+        }
+        guard accessoryHostingController == nil else { return }
         trace("restoring content (\(reason))")
         KeyboardLifecycleLog.logger.error("Keyboard shown without content (\(reason, privacy: .public)): rebuilding")
         AppGroupConfig.appendLog("KeyboardExt", "Keyboard shown without content (\(reason)): rebuilt")

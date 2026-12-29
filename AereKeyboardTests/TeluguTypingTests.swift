@@ -51,7 +51,7 @@ final class TeluguTypingTests: XCTestCase {
         for (i, a) in texts.enumerated() {
             for b in texts.dropFirst(i + 1) where a.lowercased() != b.lowercased() {
                 let bothEnglish = LanguageModel.shared?.contains(a) == true && LanguageModel.shared?.contains(b) == true
-                XCTAssertTrue(bothEnglish || !TeluguSpelling.isSameWord(a, b), "\(a) and \(b) after \(context)", file: file, line: line)
+                XCTAssertTrue(bothEnglish || TeluguSpelling.offerKey(a) != TeluguSpelling.offerKey(b), "\(a) and \(b) after \(context)", file: file, line: line)
             }
             XCTAssertFalse(texts.dropFirst(i + 1).contains { $0.lowercased() == a.lowercased() }, "\(a) twice after \(context)", file: file, line: line)
         }
@@ -139,7 +139,60 @@ final class TeluguTypingTests: XCTestCase {
         XCTAssertNil(letters.nats(""))
     }
 
+    /// A doubled letter that makes another word keeps it apart; one that is only spelling doesn't, nor do d and dh.
+    func testWordsADoubledLetterTellsApart() {
+        for (a, b) in [("vadu", "vaddu"), ("vaadu", "vaddhu"), ("chepa", "cheppa"), ("raadu", "raddu"), ("paalu", "pallu"), ("ani", "anni")] {
+            XCTAssertNotEqual(TeluguSpelling.offerKey(a), TeluguSpelling.offerKey(b), "\(a) \(b)")
+        }
+        for (a, b) in [("vadu", "vaadu"), ("vaddu", "vaddhu"), ("ippudu", "ipudu"), ("undi", "undhi"), ("kada", "kadha"),
+                       ("nuvvu", "nuvu"), ("cheppa", "cheppaa")] {
+            XCTAssertEqual(TeluguSpelling.offerKey(a), TeluguSpelling.offerKey(b), "\(a) \(b)")
+        }
+        let router = router(Self.withEnglish)
+        XCTAssertEqual(router.distinctSwipedWords(["vaddu", "vadu", "vaadu", "vaddhu"]), ["vaddu", "vadu"])
+        XCTAssertEqual(router.distinctSwipedWords(["ippudu", "ipudu", "undi", "undhi"]), ["ippudu", "undi"])
+    }
+
+    func testOneSlip() {
+        for (typed, word) in [("thinga", "things"), ("songa", "song"), ("personla", "personal"), ("nigt", "night")] {
+            XCTAssertTrue(TeluguSpelling.isOneSlip(typed, of: word), typed)
+        }
+        for (typed, word) in [("movieki", "movie"), ("officeki", "offices"), ("song", "song"), ("abcd", "badc"), ("aab", "a")] {
+            XCTAssertFalse(TeluguSpelling.isOneSlip(typed, of: word), typed)
+        }
+    }
+
     // MARK: The space bar
+
+    /// In an English sentence a slip that happens to end like a Telugu word is fixed as with English alone, and what English
+    /// would offer stays in the bar.
+    func testEnglishSlipsThatEndLikeTelugu() {
+        let both = router(Self.withEnglish), alone = router(KeyboardLanguageSettings())
+        for (before, typed) in [("These are the ", "thinga"), ("I love this ", "songa"), ("How do you ", "feela"),
+                                ("This is a ", "personla"), ("That is not ", "normla"), ("What is the ", "totla")] {
+            let english = alone.pendingAutocorrect(forContextBeforeInput: before + typed, enabled: true)?.replacement
+            XCTAssertNotNil(english, typed)
+            XCTAssertEqual(both.pendingAutocorrect(forContextBeforeInput: before + typed, enabled: true)?.replacement, english, typed)
+        }
+        for text in ["officeki", "movieki", "I will come to the officeki", "We are going to the movieki", "nenu officeki", "nenu movieki"] {
+            XCTAssertNil(both.pendingAutocorrect(forContextBeforeInput: text, enabled: true), text)
+        }
+    }
+
+    /// A word the user took back from a correction twice stays, also when English has it and would change it.
+    func testAWordTheUserKeptTwiceStays() throws {
+        for active in [KeyboardLanguage.english, .telugu] {
+            let router = router(Self.withEnglish)
+            router.apply(Self.withEnglish, active: active)
+            let text = "Can you call me when you vet"
+            XCTAssertEqual(router.pendingAutocorrect(forContextBeforeInput: text, enabled: true)?.replacement, "get", "\(active)")
+            let telugu = try XCTUnwrap(router.engine(for: .telugu))
+            defer { telugu.forgetWord("vet") }
+            for _ in 0..<2 { telugu.learnAndIgnoreWord("vet") }
+            XCTAssertTrue(telugu.isLearnedWord("vet"))
+            XCTAssertNil(router.pendingAutocorrect(forContextBeforeInput: text, enabled: true), "\(active)")
+        }
+    }
 
     /// Every decision of telugu-cases.tsv: spellings stay, English slips are corrected.
     func testDecisions() throws {
@@ -256,7 +309,7 @@ final class TeluguTypingTests: XCTestCase {
 
     func testTheUsersOwnSpellingWins() {
         let personal = PersonalLanguage(defaults: nil)
-        let sound = TeluguSpelling.soundKey("vastunna")
+        let sound = TeluguSpelling.offerKey("vastunna")
         personal.noteSpelling("vasthunnaa", sound: sound)
         XCTAssertNil(personal.spelling(forSound: sound), "once is not a habit")
         personal.noteSpelling("vasthunnaa", sound: sound)
@@ -270,7 +323,7 @@ final class TeluguTypingTests: XCTestCase {
         XCTAssertTrue(own.contains { $0.text == "vasthunnaa" }, "\(own.map(\.text))")
         XCTAssertFalse(bar(router, "Nenu 10 minutes lo vast").contains { $0.text == "vastunna" }, "not the other spelling too")
         // What is typed stays: on the way to the user's "vasthanu" the list's "vastanu" is never offered.
-        for _ in 0..<2 { personal.noteSpelling("vasthanu", sound: TeluguSpelling.soundKey("vasthanu")) }
+        for _ in 0..<2 { personal.noteSpelling("vasthanu", sound: TeluguSpelling.offerKey("vasthanu")) }
         for typed in ["vasth", "vastha", "vasthan"] {
             let offered = bar(router, "Nenu repu " + typed).filter { $0.kind == .prediction }.map(\.text)
             XCTAssertFalse(offered.contains { !$0.hasPrefix(typed) && router.isTeluguWord($0) }, "\(typed): \(offered)")
@@ -278,7 +331,7 @@ final class TeluguTypingTests: XCTestCase {
         XCTAssertTrue(bar(router, "Nenu repu vasthan").contains { $0.text == "vasthanu" })
         // Typing teaches it.
         for _ in 0..<2 { router.notePersonalPair(contextBefore: "nenu repu osthaanu ") }
-        XCTAssertEqual(personal.spelling(forSound: TeluguSpelling.soundKey("osthaanu")), "osthaanu")
+        XCTAssertEqual(personal.spelling(forSound: TeluguSpelling.offerKey("osthaanu")), "osthaanu")
     }
 
     /// A model saved before spellings were kept still loads, and spellings are saved.
@@ -386,7 +439,7 @@ final class TeluguTypingTests: XCTestCase {
     }
 
     /// English beside Telugu before it is in, and after it goes: no English word is learned from a Telugu sentence.
-    func testNothingIsLearnedWhileTeluguIsMissing() {
+    func testNothingIsLearnedWhileTeluguIsMissing() throws {
         TypingLanguageEngine.loadsTeluguAtOnce = false
         let router = router(Self.withEnglish)
         for _ in 0..<3 {
@@ -394,6 +447,11 @@ final class TeluguTypingTests: XCTestCase {
             router.notePersonalFix(typed: "vastnu", picked: "vastanu")
             router.learnAndIgnoreWord("zqvastanu")
         }
+        XCTAssertTrue(try XCTUnwrap(router.engine(for: .english)).isIgnoredForTesting("zqvastanu"), "kept as typed meanwhile")
+        router.isPrivate = true
+        router.learnAndIgnoreWord("zqsecret")
+        router.isPrivate = false
+        XCTAssertFalse(try XCTUnwrap(router.engine(for: .english)).isIgnoredForTesting("zqsecret"), "nothing in a private field")
         XCTAssertFalse(router.learnWordNow("zqvastanu"))
         XCTAssertFalse(router.isLearnedWord("zqvastanu"))
         XCTAssertEqual(router.personal.nextCounts(after: "nenu"), [:])
@@ -436,6 +494,43 @@ final class TeluguTypingTests: XCTestCase {
         vm.handleCharacterTap("n")
         await waitUntil("loaded by the first key") { !vm.isWaitingForLanguages }
         vm.releaseLanguagesAfterHiding()
+    }
+
+    func testASwipeStartsTheLoadToo() async {
+        TypingLanguageEngine.loadsTeluguAtOnce = false
+        AppGroupConfig.keyboardLanguages = Self.withEnglish
+        AppGroupConfig.activeTypingLanguage = nil
+        var text = ""
+        let vm = KeyboardViewModel()
+        vm.insertTextHandler = { text.append($0) }
+        vm.documentContextBeforeInputProvider = { text }
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: true, traits: FieldTraits())
+        XCTAssertTrue(vm.isWaitingForLanguages)
+        let grid = KeyboardTestLayout.phone.makeGrid()
+        vm.handleSwipe(path: syntheticPath("hello", centers: grid.letterKeyCenters), keyPositions: grid.letterKeyCenters.mapValues { [$0] },
+                       keyWidth: grid.letterKeyWidth)
+        await waitUntil("loaded by the first swipe") { !vm.isWaitingForLanguages }
+        vm.flushPendingSwipe()
+        vm.releaseLanguagesAfterHiding()
+    }
+
+    /// The Duo can show the keyboard's view with no appearance callback at all.
+    func testTeluguLoadsWithoutViewWillAppear() async throws {
+        TypingLanguageEngine.loadsTeluguAtOnce = false
+        AppGroupConfig.keyboardLanguages = Self.withEnglish
+        AppGroupConfig.activeTypingLanguage = nil
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let controller = KeyboardViewController()
+        window.isHidden = false
+        window.addSubview(controller.view)
+        controller.view.frame = window.bounds
+        let model = controller.viewModelForTesting
+        XCTAssertTrue(model.isWaitingForLanguages, "nothing is read before the first frame")
+        await waitUntil("loaded without viewWillAppear") { !model.isWaitingForLanguages }
+        controller.view.removeFromSuperview()
+        window.isHidden = true
+        model.releaseLanguagesAfterHiding()
     }
 
     /// Hiding while the files are read leaves nothing of them, the user's Telugu store included.
@@ -513,7 +608,7 @@ extension TypingLanguagesTests {
         print("TELUGU-ENGLISH lost=\(lost.count): \(lost.joined(separator: ", "))")
         print("TELUGU-ENGLISH saved=\(saved.count): \(saved.joined(separator: ", "))")
         let fixedOn = Double(on.rawErrors - on.errors), fixedAlone = Double(alone.rawErrors - alone.errors)
-        XCTAssertGreaterThan(fixedOn, 0.9 * fixedAlone, "\(on) / \(alone)")
+        XCTAssertGreaterThan(fixedOn, 0.97 * fixedAlone, "\(on) / \(alone)") // measured: 0.984
         XCTAssertLessThanOrEqual(on.falseCorrections, alone.falseCorrections + 3, "\(on) / \(alone)")
     }
 
