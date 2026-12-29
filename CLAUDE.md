@@ -64,7 +64,8 @@ The file imported above has the original architecture notes (the hidden WKWebVie
   - `TrackpadTextMap` follows the moves itself, because hosts show only the paragraphs around the cursor and update late.
 - Two-thumb selection extends vertically too.
 
-**Bottom-row editor** (`Aere/BottomRowEditorView.swift`, `AereKeyboard/BottomRowSolver.swift`): in the app, not the keyboard. It reorders and resizes the bottom-row keys, adds or removes emoji, period and comma, and sets the key height (S/M/L/XL). The globe key is forced back when iOS needs it. 
+**Bottom-row editor** (`Aere/BottomRowEditorView.swift`, `AereKeyboard/BottomRowSolver.swift`): in the app, not the keyboard. It reorders and resizes the bottom-row keys, adds or removes emoji, period and comma, and sets the key height (S/M/L/XL). The globe key is forced back when iOS needs it.
+
 **Keyboard looks (2026-12-29)** (`Shared/KeyboardLook.swift`, `KeyColors.swift`, `docs/research/keyboard-looks.md`): Appearance › Keyboard Look, one setting (`KeyColorTheme`) for the whole keyboard: iPhone (default), Liquid Glass, and the five hand-drawn key colours.
 - **The chrome follows from the look** (`KeyboardChrome`: drawn, clean, glass), it is no setting. It travels as a UIKit trait bridged to SwiftUI (`\.keyboardLook`). Build new bar controls and panels from the shared primitives (`InkRoundButton`, `InkFace`, `InkIconView`, `KeyboardBarGlyph` …) and they follow by themselves; never draw a pen stroke or a hatched shadow directly.
 - The dictation bar is hand-drawn around the Scribble effect and clean around the others, in every look. Under Liquid Glass it is not glass (owner, 2026-12-29) but the iPhone look's bar, with Light until the person picks an effect.
