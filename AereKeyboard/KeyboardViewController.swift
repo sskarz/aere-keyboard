@@ -763,10 +763,6 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        if let backdrop {
-            updateBackdropEdge()
-            backdrop.layout(in: view.bounds)
-        }
         // System recognizers can be (re)installed after appearance (rotation, unfold, platter changes).
         configureTouchDeliveryChain(reason: "layout")
     }
@@ -1554,8 +1550,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     /// The look every view below reads (Shared/KeyboardLook.swift), and light or dark: a host that asks for a dark
-    /// keyboard (`keyboardAppearance = .dark`) gets the dark palette even in light mode, like Apple's keyboard, and the
-    /// Black look is dark everywhere.
+    /// keyboard (`keyboardAppearance = .dark`) gets the dark palette even in light mode, like Apple's keyboard.
     private func applyKeyboardAppearance() {
         let look = KeyboardLook(AppGroupConfig.keyColorTheme)
         if shownLook != look {
@@ -1563,42 +1558,13 @@ final class KeyboardViewController: UIInputViewController {
             shownLook = look
         }
         let hostIsDark = textDocumentProxy.keyboardAppearance == .dark
-        let style: UIUserInterfaceStyle = hostIsDark || look.theme.isAlwaysDark ? .dark : .unspecified
+        let style: UIUserInterfaceStyle = hostIsDark ? .dark : .unspecified
         if view.overrideUserInterfaceStyle != style {
             view.overrideUserInterfaceStyle = style
         }
-        guard look.theme == .black else {
-            backdrop?.removeFromSuperview()
-            backdrop = nil
-            return
-        }
-        updateBackdropEdge()
     }
 
     private var shownLook = KeyboardLook.iPhone
-    /// The Black look's background; nil in every other look.
-    private(set) var backdrop: KeyboardBackdropView?
-    private var followsHostStyle = false
-
-    /// The platter follows the host, not our own forced dark. That is set on `view`, and a controller's own traits come from
-    /// outside its view, so `traitCollection` here still says what the host is.
-    private func updateBackdropEdge() {
-        let isDark = textDocumentProxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
-        let edge = KeyboardBackdropEdge.inUse(platterIsDark: isDark)
-        if let backdrop {
-            backdrop.edge = edge
-        } else {
-            let backdrop = KeyboardBackdropView(edge: edge)
-            view.insertSubview(backdrop, at: 0)
-            self.backdrop = backdrop
-            backdrop.layout(in: view.bounds)
-            guard !followsHostStyle else { return }
-            followsHostStyle = true
-            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: KeyboardViewController, _) in
-                if self.backdrop != nil { self.updateBackdropEdge() }
-            }
-        }
-    }
 
     private func currentFieldTraits() -> FieldTraits {
         let proxy = textDocumentProxy

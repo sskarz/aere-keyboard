@@ -4,8 +4,7 @@ import UIKit
 
 /// The keyboard's look. `.standard`, the default, draws the iPhone keys exactly as before (no extra layers at all).
 ///
-/// - `.black` and `.glass` are looks of the whole keyboard: the bar, the panels and the callouts follow
-///   (`KeyboardChrome`), and Black also paints the background (`KeyboardBackdrop`).
+/// - `.glass` is a look of the whole keyboard: the bar, the panels and the callouts follow (`KeyboardChrome`).
 /// - The colours are looks of the keys only, drawn with Aere's hand-drawn ink edges and hatched shadow; the background
 ///   stays the system's own platter in light and dark, and the bar and panels stay as in the iPhone look.
 ///
@@ -15,8 +14,6 @@ import UIKit
 enum KeyColorTheme: String, CaseIterable, Identifiable, Sendable {
     /// The iPhone look (default).
     case standard
-    /// Pure black behind charcoal keys with white letters, in light mode too (OLED screens).
-    case black
     /// Translucent keys and controls with a bright rim.
     case glass
     /// Aere's cards: warm paper faces with ink letters and an ink edge (slate and chalk in dark).
@@ -35,7 +32,6 @@ enum KeyColorTheme: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .standard: return "iPhone"
-        case .black: return "Black"
         case .glass: return "Liquid Glass"
         case .card: return "Paper"
         case .ink: return "Ink"
@@ -49,7 +45,6 @@ enum KeyColorTheme: String, CaseIterable, Identifiable, Sendable {
     var palette: KeyColorPalette? {
         switch self {
         case .standard: return nil
-        case .black: return .black
         case .glass: return .glass
         case .card: return .card
         case .ink: return .ink
@@ -64,8 +59,6 @@ enum KeyColorTheme: String, CaseIterable, Identifiable, Sendable {
 enum KeyFinish: Sendable {
     /// A rough ink edge and a hatched shadow (KeyInkKeycaps.swift).
     case ink
-    /// One flat colour, as the iPhone's own keys.
-    case flat
     /// Drawn glass (KeyboardGlass.swift); `KeyColorSet.face` is what it amounts to on the platter, and what Reduce
     /// Transparency shows.
     case glass
@@ -131,16 +124,8 @@ extension KeyColorPalette {
     // text), and each key's edge or face is at least 3:1 against the platter (AA for UI components); see
     // `KeyColorsTests`.
 
-    /// The action colour of the smooth looks: the iPhone's blue, dark enough for a white label (5.5:1) and still 3:1 on
-    /// a black or charcoal surface.
+    /// The action colour of the smooth looks: the iPhone's blue, dark enough for a white label (5.5:1).
     static let actionBlue: UInt32 = 0x0A64D6
-
-    static let black: KeyColorPalette = {
-        let colors = KeyColorSet(face: 0x1C1C1E, pressed: 0x3A3A3C, label: 0xFFFFFF, hint: 0xA8A8AD, outline: 0x48484A,
-                                 shadow: 0x000000, callout: 0x2C2C2E, selectedFill: actionBlue, selectedLabel: 0xFFFFFF,
-                                 actionFill: actionBlue, actionLabel: 0xFFFFFF, trail: 0xFFFFFF)
-        return KeyColorPalette(light: colors, dark: colors, finish: .flat)
-    }()
 
     static let glass = KeyColorPalette(
         light: KeyColorSet(face: 0xF1F1F4, pressed: 0xFFFFFF, label: 0x000000, hint: 0x4A4A4F, outline: 0xB4B5BB,

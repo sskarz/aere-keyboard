@@ -22,12 +22,14 @@ final class KeyColorsAndFlicksTests: XCTestCase {
         }
         AppGroupConfig.defaults.set("paper-on-paper", forKey: "keyboard.keyColors")
         XCTAssertEqual(AppGroupConfig.keyColorTheme, .standard, "an unknown value falls back to the iPhone look")
+        AppGroupConfig.defaults.set("black", forKey: "keyboard.keyColors")
+        XCTAssertEqual(AppGroupConfig.keyColorTheme, .standard, "so does the black look, which was dropped before release")
     }
 
     func testThePaletteIsSmallAndHasAeresInkAndRed() {
         let themed = KeyColorTheme.allCases.compactMap(\.palette)
         XCTAssertEqual(themed.filter { $0.finish == .ink }.count, 5, "a small curated palette")
-        XCTAssertEqual(KeyColorTheme.allCases, [.standard, .black, .glass, .card, .ink, .red, .blue, .green], "the picker's order")
+        XCTAssertEqual(KeyColorTheme.allCases, [.standard, .glass, .card, .ink, .red, .blue, .green], "the picker's order")
         XCTAssertEqual(KeyColorPalette.ink.light.face & 0xF0F0F0, 0x101010, "Ink keys are the app's ink")
         XCTAssertEqual(KeyColorPalette.card.light.label, 0x151515, "Paper keys carry the app's ink")
         XCTAssertEqual(KeyColorPalette.card.light.selectedFill, 0xC92A2A, "the cursor red marks the chosen alternate")
@@ -36,7 +38,7 @@ final class KeyColorsAndFlicksTests: XCTestCase {
 
     /// WCAG AA: letters, hints and flick characters, callout letters, the chosen alternate and the action key at
     /// 4.5:1 or more on their faces, pressed included; each hand-drawn key's face or edge at 3:1 or more against the
-    /// platter (Black's charcoal keys and the glass ones are as quiet as the iPhone's own; Increase Contrast outlines them).
+    /// platter (the glass ones are as quiet as the iPhone's own; Increase Contrast outlines them).
     func testEveryThemeMeetsWCAGAAInLightAndDark() {
         for theme in KeyColorTheme.allCases {
             guard let palette = theme.palette else { continue }

@@ -63,11 +63,11 @@ The file imported above has the original architecture notes (the hidden WKWebVie
 - Two-thumb selection extends vertically too.
 
 **Bottom-row editor** (`Aere/BottomRowEditorView.swift`, `AereKeyboard/BottomRowSolver.swift`): in the app, not the keyboard. It reorders and resizes the bottom-row keys, adds or removes emoji, period and comma, and sets the key height (S/M/L/XL). The globe key is forced back when iOS needs it. 
-**Keyboard looks (2026-12-29)** (`Shared/KeyboardLook.swift`, `KeyColors.swift`, `docs/research/keyboard-looks.md`): Appearance › Keyboard Look, one setting (`KeyColorTheme`) for the whole keyboard: iPhone (default), Black, Liquid Glass, and the five hand-drawn key colours.
+**Keyboard looks (2026-12-29)** (`Shared/KeyboardLook.swift`, `KeyColors.swift`, `docs/research/keyboard-looks.md`): Appearance › Keyboard Look, one setting (`KeyColorTheme`) for the whole keyboard: iPhone (default), Liquid Glass, and the five hand-drawn key colours.
 - **The chrome follows from the look** (`KeyboardChrome`: drawn, clean, glass), it is no setting. It travels as a UIKit trait bridged to SwiftUI (`\.keyboardLook`). Build new bar controls and panels from the shared primitives (`InkRoundButton`, `InkFace`, `InkIconView`, `KeyboardBarGlyph` …) and they follow by themselves; never draw a pen stroke or a hatched shadow directly.
-- The dictation bar is hand-drawn only around the Scribble effect. Until the person picks an effect, Black and Liquid Glass use Light.
+- The dictation bar is hand-drawn around the Scribble effect and clean around the others. Under Liquid Glass it is not glass (owner, 2026-12-29): the hand-drawn bar as always, with Light until the person picks an effect.
 - **Glass is drawn**, as nine-part images shared by every key of a radius (`KeyboardGlass.swift`), never a `UIGlassEffect` per key: iOS ends this extension over its memory limit. The system's own glass in the bar is behind a switch that is off.
-- **Black** can't recolour the system's strip with the globe: `KeyboardBackdropEdge` says how the black ends.
+- **No black look:** built, seen in a mockup and dropped by the owner on 2026-12-29. Don't propose it again unless asked.
 - Every cache of a look or trail goes in `KeyboardLookCaches` (all of it goes at a memory warning, only the glass when the keyboard hides); nothing is made for a look or trail that isn't chosen.
 - The app itself stays hand-drawn in every look.
 - **Swipe Trail** (`SwipeTrailStyle`, `AereKeyboard/SwipeTrail.swift`): Ink (default), Glass (default under Liquid Glass), Line, Fine or None. It draws the last 48 points only; the pen's wobble hangs on a point's place in the swipe, so it never shimmers.

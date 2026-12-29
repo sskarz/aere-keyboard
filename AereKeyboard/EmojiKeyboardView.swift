@@ -1086,10 +1086,10 @@ final class EmojiKeyboardView: UIView {
         }
         static let selectionFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.18) : UIColor(white: 0, alpha: 0.09) }
         static let pressedFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.2) : UIColor(white: 0, alpha: 0.1) }
-        static let fieldFill = UIColor { $0.keyboardLook.theme == .black ? KeyColorPalette.black.dark.faceColor : $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.14) : UIColor(white: 1, alpha: 0.92) }
+        static let fieldFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.14) : UIColor(white: 1, alpha: 0.92) }
         /// iOS 26-style glass pill behind ABC / delete.
-        static let pillFill = UIColor { $0.keyboardLook.theme == .black ? KeyColorPalette.black.dark.faceColor : $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.16) : UIColor(white: 1, alpha: 0.7) }
-        static let popupFill = UIColor { $0.keyboardLook.theme == .black ? KeyColorPalette.black.dark.calloutColor : $0.userInterfaceStyle == .dark ? UIColor(red: 0.36, green: 0.36, blue: 0.38, alpha: 1) : UIColor.white }
+        static let pillFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.16) : UIColor(white: 1, alpha: 0.7) }
+        static let popupFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.36, green: 0.36, blue: 0.38, alpha: 1) : UIColor.white }
     }
 
     // Metrics

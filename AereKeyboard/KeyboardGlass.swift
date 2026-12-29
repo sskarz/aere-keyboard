@@ -297,3 +297,23 @@ extension UIColor {
                        blue: a.b * amount + b.b * (1 - amount), alpha: b.a)
     }
 }
+
+// MARK: - Caches
+
+/// What the looks and the hand-drawn controls keep between draws. Whatever is on screen keeps what it shows.
+@MainActor
+enum KeyboardLookCaches {
+    /// The keyboard went away: the glass images go, a handful that are quickly made again. The pen's paths and icons stay,
+    /// so that the next appearance doesn't draw them all again.
+    static func keyboardHid() {
+        KeyboardGlass.removeAll()
+    }
+
+    /// Memory is short: everything goes.
+    static func removeAll() {
+        KeyboardGlass.removeAll()
+        InkPathCache.removeAll()
+        InkIcon.removeImages()
+        KeyInkPaths.removeAll()
+    }
+}

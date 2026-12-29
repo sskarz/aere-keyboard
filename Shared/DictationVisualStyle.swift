@@ -4,7 +4,7 @@ import Foundation
 /// keyboard each time it appears.
 public enum DictationVisualStyle: String, CaseIterable, Identifiable {
     /// Aere's hand-drawn look: an ink line scribbles with your voice on a paper note and untangles into one
-    /// clean line at a red text cursor when you finish. The default, except under the Black and Liquid Glass looks.
+    /// clean line at a red text cursor when you finish. The default, except under the Liquid Glass look.
     case scribble
     /// Classic level bars.
     case bars
@@ -36,7 +36,7 @@ extension AppGroupConfig {
     }
 
     /// The effect in use: the picked one, else the look's (`KeyColorTheme.defaultDictationEffect`: scribble, or Light
-    /// under Black and Liquid Glass).
+    /// under Liquid Glass).
     public static var dictationVisualStyle: DictationVisualStyle {
         get { chosenDictationVisualStyle ?? keyColorTheme.defaultDictationEffect }
         set { chosenDictationVisualStyle = newValue }

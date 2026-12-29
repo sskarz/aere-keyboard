@@ -74,19 +74,18 @@ struct KeyboardLookPreview: View {
             + geometry.bottom.map {
                 KeycapPreview.Key(id: "b.\($0.key.rawValue)", kind: $0.key.nativeKind, frame: $0.visualFrame)
             }
-        let isDark = dark || theme.isAlwaysDark
         let barHeight = geometry.metrics.suggestionBarHeight
         let height = barHeight + geometry.height
         VStack(spacing: 0) {
-            PreviewDictationBar(effect: effect, isDark: isDark)
+            PreviewDictationBar(effect: effect, isDark: dark)
                 .padding(.horizontal, max(6, geometry.metrics.sideMargin))
                 .frame(width: geometry.width, height: barHeight)
                 .environment(\.keyboardLook, KeyboardLook(theme).dictationBar(effect: effect))
-                .environment(\.colorScheme, isDark ? .dark : .light)
-            KeycapPreview(keys: keys, dark: isDark, cornerRadius: geometry.metrics.keyCornerRadius, keyColors: theme.palette)
+                .environment(\.colorScheme, dark ? .dark : .light)
+            KeycapPreview(keys: keys, dark: dark, cornerRadius: geometry.metrics.keyCornerRadius, keyColors: theme.palette)
                 .frame(width: geometry.width, height: geometry.height)
         }
-        .background(Color(uiColor: KeycapPreviewView.background(theme.palette, dark: isDark)))
+        .background(Color(uiColor: KeycapPreviewView.platter(dark: dark)))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .scaleEffect(scale, anchor: .topLeading)
         .frame(width: geometry.width * scale, height: height * scale, alignment: .topLeading)
@@ -194,14 +193,13 @@ struct KeyColorSwatches: View {
             let label = theme.palette?.colors(dark: dark).labelColor ?? NativeKeyboardPalette.label(dark: dark)
             ZStack {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color(uiColor: KeycapPreviewView.background(theme.palette, dark: dark)))
+                    .fill(Color(uiColor: KeycapPreviewView.platter(dark: dark)))
                     .padding(-3)
                 if theme == .glass {
                     GlassFace(tone: .clear, cornerRadius: 7).padding(2)
                 } else {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(Color(uiColor: theme.palette?.colors(dark: dark).faceColor ?? NativeKeyboardPalette.keyFill(dark: dark)))
-                        .padding(theme == .black ? 2 : 0)
+                        .fill(Color(uiColor: NativeKeyboardPalette.keyFill(dark: dark)))
                 }
                 Text("Aa").font(.system(size: 17)).foregroundStyle(Color(uiColor: label))
             }
@@ -220,7 +218,7 @@ struct SwipeTrailPicker: View {
             ForEach(SwipeTrailStyle.allCases) { style in
                 PickerTile(title: style.title, seed: ScribbleKit.seed(for: "trail." + style.rawValue), isOn: style == selection,
                            identifier: "swipeTrail.\(style.rawValue)") { selection = style } picture: {
-                    SwipeTrailPreview(style: style, theme: theme, dark: dark || theme.isAlwaysDark)
+                    SwipeTrailPreview(style: style, theme: theme, dark: dark)
                         .frame(width: SwipeTrailPreview.size.width, height: SwipeTrailPreview.size.height)
                 }
             }

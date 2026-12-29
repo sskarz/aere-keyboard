@@ -647,10 +647,10 @@ enum LessonCatalog {
     static let keyColors = Lesson(
         id: "keyColors", title: "Change the look", symbol: "paintpalette",
         prompt: .action("Pick a look for the keyboard"),
-        hint: "Black, Liquid Glass, or keys drawn by hand in a color. The keyboard changes the next time it comes up.",
+        hint: "Liquid Glass, or keys drawn by hand in a color. The keyboard changes the next time it comes up.",
         steps: ["Pick a look below.", "Hide the keyboard and bring it back to see it.",
                 "Change it any time in Appearance › Keyboard Look."],
-        demo: .chip(label: "Black", before: "", after: ""),
+        demo: .chip(label: "Glass", before: "", after: ""),
         setup: .keyColorPicker, feature: .setting("keyColors") { true }, release: 3, cheer: "Your keyboard, your look."
     ) { o in
         o.saw(.keyColorsPicked) && o.keyColorTheme != .standard

@@ -38,35 +38,25 @@ final class KeyLookUITests: XCTestCase {
 
     // MARK: Looks
 
-    /// Each smooth look on the live keyboard: the key's face, the bar with suggestions, the dictation bar, a swipe.
-    func testBlackAndGlassLooksOnTheLiveKeyboard() throws {
+    /// Liquid Glass on the live keyboard: the key's face, the bar with suggestions, the dictation bar, a swipe.
+    func testLiquidGlassOnTheLiveKeyboard() throws {
         defer { chooseKeyColors("standard", screenshot: nil) }
-        for (theme, faces) in [("black", [(0x1C, 0x1C, 0x1E)]), ("glass", [(0xF1, 0xF1, 0xF4), (0x43, 0x43, 0x44)])] {
-            chooseKeyColors(theme, screenshot: "look-settings-\(theme)")
-            let keyboard = LiveKeyboard.launch(self, prefill: "Go")
-            Thread.sleep(forTimeInterval: 0.6)
-            keyboard.screenshot("look-\(theme)")
-            let face = try XCTUnwrap(keyFace(keyboard, "w"), "the w key's face")
-            XCTAssertLessThan(faces.map { ScreenPixels.distance(face, $0) }.min() ?? 999, 40, "\(theme): \(face)")
-            if theme == "black" {
-                let q = try XCTUnwrap(keyboard.frames()?.key("q")), a = try XCTUnwrap(keyboard.frames()?.key("a"))
-                // Left of a and below q: nothing but the background in a full keyboard.
-                if KeyboardTestConfiguration.current != .duoUnfolded {
-                    let behind = try XCTUnwrap(ScreenPixels().rgb(q.minX + 6, a.midY))
-                    XCTAssertLessThan(max(behind.0, behind.1, behind.2), 6, "pure black behind the keys: \(behind)")
-                }
-            }
-            keyboard.tapKey("e", wait: 0.4)
-            XCTAssertTrue(waitFor(keyboard, value: "Goe", timeout: 2), "typing works: \(keyboard.value)")
-            keyboard.screenshot("look-\(theme)-typed")
-            let mic = keyboard.element("keyboard.dictation")
-            if mic.exists {
-                mic.tap()
-                Thread.sleep(forTimeInterval: 1.5)
-                keyboard.screenshot("look-\(theme)-dictating")
-            }
-            keyboard.app.terminate()
+        chooseKeyColors("glass", screenshot: "look-settings-glass")
+        let keyboard = LiveKeyboard.launch(self, prefill: "Go")
+        Thread.sleep(forTimeInterval: 0.6)
+        keyboard.screenshot("look-glass")
+        let face = try XCTUnwrap(keyFace(keyboard, "w"), "the w key's face")
+        XCTAssertLessThan([(0xF1, 0xF1, 0xF4), (0x43, 0x43, 0x44)].map { ScreenPixels.distance(face, $0) }.min() ?? 999, 40, "glass: \(face)")
+        keyboard.tapKey("e", wait: 0.4)
+        XCTAssertTrue(waitFor(keyboard, value: "Goe", timeout: 2), "typing works: \(keyboard.value)")
+        keyboard.screenshot("look-glass-typed")
+        let mic = keyboard.element("keyboard.dictation")
+        if mic.exists {
+            mic.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            keyboard.screenshot("look-glass-dictating")
         }
+        keyboard.app.terminate()
     }
 
     /// Every trail can be picked, stays picked, and swiping still types with it.

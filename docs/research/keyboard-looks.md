@@ -1,6 +1,6 @@
 # Keyboard looks and swipe trails (2026-12-29)
 
-Asked for by users: a pure black keyboard, Liquid Glass for everything in the keyboard and not only its keys (the ✕, the
+Asked for by users: Liquid Glass for everything in the keyboard and not only its keys (the ✕, the
 style and language pills, ✓ and the chips kept their hand-drawn borders and dot shadows), and a swipe trail that can be
 chosen.
 
@@ -14,36 +14,22 @@ How everything that isn't a key is drawn follows from it (`KeyboardChrome`) and 
 | Look | Keys | Bar, chips, panels, callouts |
 |---|---|---|
 | iPhone | iPhone's | drawn: Aere's pen |
-| Black | flat 1C1C1E on 000000 | clean: smooth shapes, SF Symbols |
-| Liquid Glass | drawn glass | glass |
+| Liquid Glass | drawn glass | glass, except the dictation bar |
 | Paper, Ink, Red, Blue, Green | pen, hatched shadow | drawn |
 
 Two rules go across it:
 
-- The dictation bar is hand-drawn only around the hand-drawn effect: with Bars, Dither or Light it is clean, in every look.
-- Until the person picks a dictation effect, Black and Liquid Glass use Light. "Never picked" and "picked Scribble" are
-  stored apart, and a picked Scribble stays.
+- The dictation bar isn't glass under Liquid Glass (owner, 2026-12-29): it is Aere's own bar, as it was before there were
+  looks. In the other looks it is hand-drawn around Scribble and clean around Bars, Dither and Light.
+- Until the person picks a dictation effect, Liquid Glass uses Light. "Never picked" and "picked Scribble" are stored
+  apart, and a picked Scribble stays.
+
+A pure black look was built and dropped before release (owner, 2026-12-29). Don't propose it again unless asked.
 
 The keyboard sets the look once, as a UIKit trait on its input view (`KeyboardLookTrait`). The trait is bridged to SwiftUI
 (`\.keyboardLook`), so UIKit controls and hosted views read the same value. The switch between styles is inside the shared
 primitives of `InkBarControls.swift` and `InkPanelControls.swift`; their smooth counterparts are in `SmoothControls.swift`.
 Frames are the same in every look, because the bar's taps are matched by position.
-
-## Black
-
-iOS draws the platter around the keyboard and the strip with the globe and the dictation key. An extension can't paint
-there. So the black has to end on purpose, and `KeyboardBackdropEdge` holds how: corner radii, an inset, a fade at the bottom.
-
-- `fade`: round top corners, and the last 22 points fade into the platter. The bottom row lies over the fade, so the gaps
-  between its keys turn the platter's grey.
-- `panel`: a black panel with round corners at the top and the bottom.
-
-`KeyboardBackdropEdge.choice` picks one, for now by the platter: the fade on a dark one, the panel on a light one. The edge
-follows when the app behind the keyboard goes light or dark. Up to iOS 18 the platter's top corners are square, so the
-black's are too. The numbers are a first guess, to be tuned against screenshots. `debug.backdropEdge` (`fade` or `panel`,
-Debug builds) forces either one.
-
-The look is dark in light mode too. The input view's style is overridden, so labels, status colours and panels follow.
 
 ## Liquid Glass
 
@@ -87,7 +73,6 @@ Never picked: Glass under Liquid Glass, otherwise Ink. Appearance shows the choi
 ## Tests
 
 - `KeyboardLookTests`: what follows from a look, contrast, the bar's controls against the ranges the tap layer uses, the glass
-  cache, the backdrop, no hand-drawn path or icon in the
-  smooth looks, and contact sheets of every look (`TEST_RUNNER_KEYLOOK_DIR`).
+  cache, no hand-drawn path or icon in Liquid Glass outside dictation, no glass in its dictation bar, and contact sheets of every look (`TEST_RUNNER_KEYLOOK_DIR`).
 - `SwipeTrailTests`: the window, the steady hand, visibility on every look, and the cost of a move against the old trail.
 - `KeyColorsAndFlicksTests`, `KeyLookRenderTests`: the keys; `KeyLookUITests`: the live keyboard.

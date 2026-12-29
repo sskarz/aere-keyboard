@@ -231,7 +231,7 @@ final class KeycapView: UIView {
     let keyColors: KeyColorPalette?
     /// `KeyFinish.ink` only.
     private let ink: KeyInkLayers?
-    /// `KeyFinish.glass` only. The flat finish is the view's own background, as on the iPhone's keys.
+    /// `KeyFinish.glass` only.
     private let glass: GlassLayer?
     private let cornerRadius: CGFloat
     /// Key flicks (`KeyFlicks`): the character drawn small above the letter, created only for keys that flick.
@@ -474,7 +474,7 @@ final class KeycapView: UIView {
     private func applyColors(animated: Bool) {
         if let keyColors {
             let colors = keyColors.colors(dark: isDarkMode)
-            if keyColors.finish == .ink { applyInkColors(colors) } else { applySmoothColors(colors) }
+            if keyColors.finish == .ink { applyInkColors(colors) } else { applyGlassColors(colors) }
             return
         }
         let dark = isDarkMode
@@ -524,19 +524,16 @@ final class KeycapView: UIView {
         }
     }
 
-    /// Black and Liquid Glass: one flat or glass face per key, the labels in the look's colours; a press swaps the face.
-    private func applySmoothColors(_ c: KeyColorSet) {
+    /// Liquid Glass: one glass face per key, the labels in the look's colours; a press swaps the face.
+    private func applyGlassColors(_ c: KeyColorSet) {
         var tone = GlassTone.clear
-        var face = c.faceColor
         var fg = c.labelColor
         var contentAlpha: CGFloat = isDimmedState ? 0.22 : 1.0
         if isPrimaryHighlighted {
             tone = isPressedState ? .pressed : .action
-            face = isPressedState ? c.pressedColor : c.actionFillColor
             fg = isPressedState ? c.labelColor : c.actionLabelColor
         } else if isPressedState {
             tone = .pressed
-            face = c.pressedColor
         } else if isGrayKey {
             contentAlpha = min(contentAlpha, 0.4)
         }
@@ -548,11 +545,6 @@ final class KeycapView: UIView {
                                      solid: UIAccessibility.isReduceTransparencyEnabled,
                                      highContrast: traitCollection.accessibilityContrast == .high))
             }
-        } else {
-            backgroundColor = hidden ? .clear : face
-            let edged = !hidden && traitCollection.accessibilityContrast == .high
-            layer.borderWidth = edged ? 1 : 0
-            layer.borderColor = edged ? c.labelColor.withAlphaComponent(0.7).cgColor : nil
         }
         titleLabel.textColor = fg
         iconView.tintColor = fg

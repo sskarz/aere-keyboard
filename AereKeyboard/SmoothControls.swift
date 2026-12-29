@@ -24,7 +24,7 @@ struct SmoothFaceStyle {
         // The look's own key colours when its keys are smooth too; around the drawn looks, the iPhone keys'.
         let palette = look.theme.palette.flatMap { $0.finish == .ink ? nil : $0 }?.colors(dark: dark)
         let ink = NativeKeyboardPalette.label(dark: dark)
-        let blue = KeyColorPalette.black.dark.actionFillColor
+        let blue = KeyColorSet.color(KeyColorPalette.actionBlue)
         let card = palette?.faceColor ?? face ?? NativeKeyboardPalette.keyFill(dark: dark)
         let down = palette?.pressedColor ?? NativeKeyboardPalette.pressedFill(dark: dark)
         let isGlass = look.chrome == .glass
@@ -221,7 +221,7 @@ struct SmoothTickBox: View {
     var body: some View {
         ZStack {
             if isOn {
-                Circle().fill(Color(uiColor: KeyColorPalette.black.dark.actionFillColor))
+                Circle().fill(Color(uiColor: KeyColorSet.color(KeyColorPalette.actionBlue)))
                 Image(systemName: "checkmark").font(.system(size: size * 0.55, weight: .bold)).foregroundStyle(.white)
             } else {
                 Circle().inset(by: 0.6)

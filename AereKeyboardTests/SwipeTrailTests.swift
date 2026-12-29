@@ -124,9 +124,9 @@ final class SwipeTrailTests: XCTestCase {
             return mix(r, 16) | mix(g, 8) | mix(b, 0)
         }
         for theme in KeyColorTheme.allCases {
-            for dark in theme.isAlwaysDark ? [true] : [false, true] {
+            for dark in [false, true] {
                 let face = theme.palette?.colors(dark: dark).face ?? (dark ? 0x464646 : 0xFDFDFD)
-                let behind = theme == .black ? 0 : KeyColorContrast.platter(dark: dark)
+                let behind = KeyColorContrast.platter(dark: dark)
                 for style in [SwipeTrailStyle.ink, .glass] {
                     let c = SwipeTrailColors(style, theme: theme, dark: dark)
                     for (what, base) in [("key", face), ("gap", behind)] {

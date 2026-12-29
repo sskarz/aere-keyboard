@@ -60,7 +60,7 @@ struct InkBarColors {
             card = Color(uiColor: NativeKeyboardPalette.keyFill(dark: dark))
         } else {
             // A blue that reads as a glyph on the faces.
-            accent = dark ? Color(red: 0.42, green: 0.7, blue: 1) : Color(uiColor: KeyColorPalette.black.light.actionFillColor)
+            accent = dark ? Color(red: 0.42, green: 0.7, blue: 1) : Color(uiColor: KeyColorSet.color(KeyColorPalette.actionBlue))
             card = Color(uiColor: SmoothFaceStyle(.card, look: look, dark: dark).fill)
         }
         onInk = dark ? .black : .white

@@ -12,7 +12,7 @@ import UIKit
 enum KeyboardChrome: String, CaseIterable, Sendable {
     /// Aere's pen: rough outlines, hatched shadows, ink icons (the iPhone look and the coloured keys).
     case drawn
-    /// Smooth flat shapes and SF Symbols (Black, and the dictation bar around an effect that isn't Scribble).
+    /// Smooth flat shapes and SF Symbols: the dictation bar around an effect that isn't Scribble.
     case clean
     /// The same shapes in glass.
     case glass
@@ -29,10 +29,12 @@ struct KeyboardLook: Equatable, Sendable {
         chrome = theme.chrome
     }
 
-    /// The dictation bar's controls sit right beside the dictation effect: hand-drawn only around the hand-drawn one.
+    /// The dictation bar's controls sit right beside the dictation effect: hand-drawn only around the hand-drawn one. Under
+    /// Liquid Glass the bar isn't glass: it is Aere's own dictation bar, as it was before there were looks.
     func dictationBar(effect: DictationVisualStyle) -> KeyboardLook {
+        guard isDrawn else { return .iPhone }
         var look = self
-        if chrome == .drawn, effect != .scribble { look.chrome = .clean }
+        if effect != .scribble { look.chrome = .clean }
         return look
     }
 
@@ -43,15 +45,11 @@ extension KeyColorTheme {
     var chrome: KeyboardChrome {
         switch self {
         case .standard, .card, .ink, .red, .blue, .green: return .drawn
-        case .black: return .clean
         case .glass: return .glass
         }
     }
 
-    /// Dark in light mode too (labels, status colours, panels and the dictation effect then all resolve as dark).
-    var isAlwaysDark: Bool { self == .black }
-
-    /// What dictation shows until the person picks an effect: the hand-drawn one needs hand-drawn surroundings.
+    /// What dictation shows until the person picks an effect: Light under Liquid Glass.
     var defaultDictationEffect: DictationVisualStyle { chrome == .drawn ? .scribble : .glow }
 }
 

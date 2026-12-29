@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 import XCTest
 
-/// The keyboard's looks (Shared/KeyboardLook.swift): what follows from the picked theme, the drawn glass, the black
-/// backdrop, and that nothing hand-drawn is left in the clean and glass looks.
+/// The keyboard's looks (Shared/KeyboardLook.swift): what follows from the picked theme, the drawn glass,
+/// and that nothing hand-drawn is left in the glass look outside its dictation bar.
 @MainActor
 final class KeyboardLookTests: XCTestCase {
     private let keys = ["keyboard.keyColors", "keyboard.dictationVisualStyle", "keyboard.swipeTrailStyle"]
@@ -31,24 +31,36 @@ final class KeyboardLookTests: XCTestCase {
 
     func testEveryLookHasOneChrome() {
         for theme in KeyColorTheme.allCases {
-            let expected: KeyboardChrome = theme == .black ? .clean : theme == .glass ? .glass : .drawn
-            XCTAssertEqual(KeyboardLook(theme).chrome, expected, theme.rawValue)
-            XCTAssertEqual(theme.isAlwaysDark, theme == .black)
+            XCTAssertEqual(KeyboardLook(theme).chrome, theme == .glass ? .glass : .drawn, theme.rawValue)
         }
     }
 
     func testTheDictationBarIsHandDrawnOnlyAroundTheHandDrawnEffect() {
         for theme in KeyColorTheme.allCases {
             let look = KeyboardLook(theme)
-            for effect in DictationVisualStyle.allCases {
+            for effect in DictationVisualStyle.allCases where theme != .glass {
                 let bar = look.dictationBar(effect: effect)
                 XCTAssertEqual(bar.theme, theme)
-                switch look.chrome {
-                case .drawn: XCTAssertEqual(bar.chrome, effect == .scribble ? .drawn : .clean, "\(theme) \(effect)")
-                case .clean, .glass: XCTAssertEqual(bar, look, "\(theme) \(effect)")
-                }
+                XCTAssertEqual(bar.chrome, effect == .scribble ? .drawn : .clean, "\(theme) \(effect)")
             }
         }
+    }
+
+    /// Liquid Glass doesn't touch dictation: Aere's own bar, with Light until another effect is picked.
+    func testDictationUnderLiquidGlassIsTheBarThereAlwaysWas() throws {
+        XCTAssertEqual(KeyColorTheme.glass.defaultDictationEffect, .glow)
+        for effect in DictationVisualStyle.allCases {
+            XCTAssertEqual(KeyboardLook(.glass).dictationBar(effect: effect), .iPhone, "\(effect)")
+        }
+        let h = try KeyboardLookHarness(theme: .glass, dark: false, width: 402)
+        defer { h.tearDown() }
+        h.viewModel.state = .recording
+        h.settle(0.6) // the idle bar has faded out
+        KeyboardLookCaches.removeAll()
+        h.viewModel.toggleDictationTray(.style)
+        h.settle(0.3)
+        XCTAssertGreaterThan(InkPathCache.count, 0, "the tray's hand-drawn controls")
+        XCTAssertEqual(KeyboardGlass.cachedCount, 0, "none of them glass")
     }
 
     func testNeverPickedAndPickedScribbleAreKeptApart() {
@@ -105,9 +117,9 @@ final class KeyboardLookTests: XCTestCase {
         defer { window.isHidden = true }
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         XCTAssertEqual(seen.look, KeyboardLook(.glass))
-        root.view.traitOverrides.keyboardLook = KeyboardLook(.black)
+        root.view.traitOverrides.keyboardLook = KeyboardLook(.red)
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        XCTAssertEqual(seen.look, KeyboardLook(.black), "and follows a change")
+        XCTAssertEqual(seen.look, KeyboardLook(.red), "and follows a change")
     }
 
     // MARK: Frames
@@ -168,15 +180,15 @@ final class KeyboardLookTests: XCTestCase {
 
     /// A view's first colours come before its first layout: an empty face makes no layer frame out of the null rect.
     func testAnEmptyFaceIsLeftAlone() {
-        for theme in [KeyColorTheme.black, .glass, .standard] {
+        for look in [KeyboardLook(.glass), .iPhone, KeyboardLook(.standard).dictationBar(effect: .bars)] {
             let face = InkFaceLayers(seed: 1, cornerRadius: 9)
             let host = CALayer()
             face.install(in: host)
             for size in [CGSize.zero, CGSize(width: 1, height: 40), CGSize(width: 60, height: 40)] {
-                face.apply(.card, pressed: false, dark: false, highContrast: false, scale: 3, look: KeyboardLook(theme))
+                face.apply(.card, pressed: false, dark: false, highContrast: false, scale: 3, look: look)
                 face.layout(in: CGRect(origin: .zero, size: size))
                 for layer in host.sublayers ?? [] {
-                    XCTAssertTrue(layer.frame.width.isFinite && layer.frame.minX.isFinite, "\(theme) \(size)")
+                    XCTAssertTrue(layer.frame.width.isFinite && layer.frame.minX.isFinite, "\(look) \(size)")
                 }
             }
         }
@@ -225,66 +237,6 @@ final class KeyboardLookTests: XCTestCase {
         }
     }
 
-    // MARK: Black
-
-    func testBlackIsBlackWithCharcoalKeysInLightAndDark() {
-        for dark in [false, true] {
-            let c = KeyColorPalette.black.colors(dark: dark)
-            XCTAssertEqual(c.face, 0x1C1C1E)
-            XCTAssertEqual(c.label, 0xFFFFFF)
-        }
-        let grid = KeyboardTestLayout.phone.makeGrid { $0.keysConfig.keyColors = .black }
-        XCTAssertNil(grid.keyShadowLayer, "no hatched shadow")
-        for cap in grid.subviews.compactMap({ $0 as? KeycapView }) {
-            XCTAssertEqual(cap.backgroundColor, KeyColorPalette.black.dark.faceColor, "\(cap.kind): modifiers match the letters")
-        }
-    }
-
-    func testTheBackdropCoversItsEdge() {
-        let bounds = CGRect(x: 0, y: 0, width: 402, height: 262)
-        for edge in [KeyboardBackdropEdge.fade, .panel] {
-            let view = KeyboardBackdropView(edge: edge)
-            view.layout(in: bounds)
-            XCTAssertEqual(view.frame, bounds.inset(by: edge.inset))
-            XCTAssertFalse(view.isUserInteractionEnabled)
-            let gradient = view.layer as? CAGradientLayer
-            if edge.bottomFade > 0 {
-                XCTAssertEqual(gradient?.colors?.count, gradient?.locations?.count)
-                XCTAssertEqual(gradient?.locations?.last, 1)
-            } else {
-                XCTAssertNil(gradient?.colors)
-                XCTAssertEqual(view.backgroundColor, .black)
-            }
-        }
-        func edge(_ choice: KeyboardBackdropEdge.Choice, dark: Bool, rounded: Bool = true) -> KeyboardBackdropEdge {
-            .inUse(platterIsDark: dark, choice: choice, platterIsRounded: rounded)
-        }
-        for dark in [false, true] {
-            XCTAssertEqual(edge(.fade, dark: dark), .fade)
-            XCTAssertEqual(edge(.panel, dark: dark), .panel)
-            for choice in [KeyboardBackdropEdge.Choice.fade, .panel] {
-                XCTAssertEqual(edge(choice, dark: dark, rounded: false).topRadius, 0, "square up to iOS 18")
-                XCTAssertEqual(edge(choice, dark: dark, rounded: false).bottomRadius, edge(choice, dark: dark).bottomRadius)
-            }
-        }
-        XCTAssertEqual(edge(.byPlatter, dark: true), .fade)
-        XCTAssertEqual(edge(.byPlatter, dark: false), .panel)
-    }
-
-    /// Black stays up while the app behind it goes from light to dark: the edge follows, the look doesn't.
-    func testTheBlackEdgeFollowsTheHostsStyle() throws {
-        let (window, controller) = try present(.black)
-        defer { window.isHidden = true; window.rootViewController = nil }
-        XCTAssertEqual(controller.backdrop?.edge, .inUse(platterIsDark: false))
-        window.overrideUserInterfaceStyle = .dark
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        XCTAssertEqual(controller.backdrop?.edge, .inUse(platterIsDark: true))
-        window.overrideUserInterfaceStyle = .light
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        XCTAssertEqual(controller.backdrop?.edge, .inUse(platterIsDark: false))
-        XCTAssertEqual(controller.view.traitCollection.userInterfaceStyle, .dark)
-    }
-
     // MARK: Quiet and red words
 
     private func hex(_ color: UIColor, over base: UInt32) -> UInt32 {
@@ -302,17 +254,16 @@ final class KeyboardLookTests: XCTestCase {
         UITraitCollection { $0.userInterfaceStyle = dark ? .dark : .light; $0.keyboardLook = look }
     }
 
-    /// Black, Liquid Glass and the clean dictation bar: quiet text, Delete and an error at 4.5:1 or more on the platter, on a
+    /// Liquid Glass and the clean dictation bar: quiet text, Delete and an error at 4.5:1 or more on the platter, on a
     /// chip and on the error's red note; the emoji panel's quiet text on its fields.
     func testQuietAndRedWordsReadInTheSmoothLooks() {
-        let looks: [(String, KeyboardLook, [Bool])] = [
-            ("black", KeyboardLook(.black), [true]), ("glass", KeyboardLook(.glass), [false, true]),
-            ("clean bar", KeyboardLook(.standard).dictationBar(effect: .bars), [false, true]),
+        let looks: [(String, KeyboardLook)] = [
+            ("glass", KeyboardLook(.glass)), ("clean bar", KeyboardLook(.standard).dictationBar(effect: .bars)),
         ]
-        for (name, look, styles) in looks {
-            for dark in styles {
+        for (name, look) in looks {
+            for dark in [false, true] {
                 let seenWith = traits(look, dark: dark)
-                let platter: UInt32 = look.theme == .black ? 0 : KeyColorContrast.platter(dark: dark)
+                let platter = KeyColorContrast.platter(dark: dark)
                 func check(_ color: UIColor, _ behind: UInt32, _ what: String) {
                     let ratio = KeyColorContrast.ratio(hex(color, over: behind), behind)
                     XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(name) \(dark ? "dark" : "light"): \(what)")
@@ -439,14 +390,13 @@ final class KeyboardLookTests: XCTestCase {
         return (window, controller)
     }
 
-    func testOnlyBlackHasABackdropAndItIsDarkInLightMode() throws {
+    func testTheControllerSetsTheLookAndNothingElse() throws {
         for theme in KeyColorTheme.allCases {
             KeyboardLookCaches.removeAll() // what the look before left
             let (window, controller) = try present(theme)
             defer { window.isHidden = true; window.rootViewController = nil }
             XCTAssertEqual(controller.view.traitCollection.keyboardLook, KeyboardLook(theme))
-            XCTAssertEqual(controller.backdrop != nil, theme == .black, theme.rawValue)
-            XCTAssertEqual(controller.view.traitCollection.userInterfaceStyle, theme == .black ? .dark : .light, theme.rawValue)
+            XCTAssertEqual(controller.view.traitCollection.userInterfaceStyle, .light, theme.rawValue)
             XCTAssertEqual(controller.view.backgroundColor, KeyboardTouchSurface.color, "never fully transparent")
             if theme != .glass { XCTAssertEqual(KeyboardGlass.cachedCount, 0, theme.rawValue) }
             let grid = controller.view.subviews.compactMap { $0 as? NativeKeyboardGridView }.first
@@ -456,18 +406,17 @@ final class KeyboardLookTests: XCTestCase {
 
     // MARK: Nothing hand-drawn
 
-    /// Every state of the bar and every panel, in the smooth looks: no ink outline, ink icon or hatched image is made.
-    func testNothingHandDrawnIsMadeInTheSmoothLooks() throws {
-        for theme in [KeyColorTheme.black, .glass] {
-            for dark in [false, true] {
-                KeyboardLookCaches.removeAll()
-                let h = try KeyboardLookHarness(theme: theme, dark: dark, width: 402)
-                defer { h.tearDown() }
-                h.everyState { name in
-                    XCTAssertEqual(InkPathCache.count, 0, "\(theme) \(dark) \(name): an ink outline")
-                    XCTAssertEqual(InkIcon.imageCount, 0, "\(theme) \(dark) \(name): an ink icon")
-                    XCTAssertEqual(KeyInkPaths.count + KeyInkPaths.calloutCount, 0, "\(theme) \(dark) \(name): an ink key")
-                }
+    /// Every state of the bar outside dictation and every panel, in Liquid Glass: no ink outline, ink icon or hatched image
+    /// is made.
+    func testNothingHandDrawnIsMadeInLiquidGlassOutsideDictation() throws {
+        for dark in [false, true] {
+            KeyboardLookCaches.removeAll()
+            let h = try KeyboardLookHarness(theme: .glass, dark: dark, width: 402)
+            defer { h.tearDown() }
+            h.everyState(dictation: false) { name in
+                XCTAssertEqual(InkPathCache.count, 0, "\(dark) \(name): an ink outline")
+                XCTAssertEqual(InkIcon.imageCount, 0, "\(dark) \(name): an ink icon")
+                XCTAssertEqual(KeyInkPaths.count + KeyInkPaths.calloutCount, 0, "\(dark) \(name): an ink key")
             }
         }
     }
@@ -546,13 +495,7 @@ final class KeyboardLookHarness {
 
         input.frame = CGRect(x: 6, y: 0, width: width, height: metrics.totalHeight)
         input.traitOverrides.keyboardLook = KeyboardLook(theme)
-        if theme.isAlwaysDark { input.overrideUserInterfaceStyle = .dark }
         root.view.addSubview(input)
-        if theme == .black {
-            let backdrop = KeyboardBackdropView(edge: .inUse(platterIsDark: dark))
-            input.addSubview(backdrop)
-            backdrop.layout(in: input.bounds)
-        }
         let hosting = UIHostingController(rootView: KeyboardView(viewModel: viewModel))
         hosting.safeAreaRegions = []
         hosting.view.backgroundColor = KeyboardTouchSurface.color
@@ -581,8 +524,31 @@ final class KeyboardLookHarness {
 
     func settle(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
-    /// Shows each state in turn and calls `body` with its name.
-    func everyState(_ body: (String) -> Void) {
+    private func showDictation(_ shown: (String, TimeInterval) -> Void) {
+        let vm = viewModel
+        vm.state = .recording
+        vm.partialText = "meet me at five"
+        for i in 0..<12 { vm.pushSyntheticSample(KeyboardViewModel.syntheticLevel(at: Double(i) / 24)); settle(1.0 / 24) }
+        shown("dictating", 0.25)
+        vm.pressedBarControl = .confirm
+        shown("confirm pressed", 0.25)
+        vm.pressedBarControl = nil
+        vm.toggleDictationTray(.style)
+        shown("style tray", 0.25)
+        vm.toggleDictationTray(.language)
+        shown("language tray", 0.25)
+        vm.state = .transcribing
+        shown("transcribing", 0.25)
+        vm.state = .cleaningUp
+        shown("cleaning up", 0.25)
+        vm.state = .error("No speech heard")
+        shown("error", 0.25)
+        vm.state = .idle
+        settle(0.4)
+    }
+
+    /// Shows each state in turn (`dictation`: the dictation bar's too) and calls `body` with its name.
+    func everyState(dictation: Bool = true, _ body: (String) -> Void) {
         let vm = viewModel
         func shown(_ name: String, _ wait: TimeInterval = 0.25) { settle(wait); body(name) }
         vm.suggestions = [TextSuggestion(text: "the", kind: .literal), TextSuggestion(text: "they", kind: .autocorrect),
@@ -597,25 +563,7 @@ final class KeyboardLookHarness {
         vm.keysBarContent = .deleteSwipe(kept: "the quick ", doomed: "brown fox")
         shown("delete swipe")
         vm.keysBarContent = nil
-        vm.state = .recording
-        vm.partialText = "meet me at five"
-        for i in 0..<12 { vm.pushSyntheticSample(KeyboardViewModel.syntheticLevel(at: Double(i) / 24)); settle(1.0 / 24) }
-        shown("dictating")
-        vm.pressedBarControl = .confirm
-        shown("confirm pressed")
-        vm.pressedBarControl = nil
-        vm.toggleDictationTray(.style)
-        shown("style tray")
-        vm.toggleDictationTray(.language)
-        shown("language tray")
-        vm.state = .transcribing
-        shown("transcribing")
-        vm.state = .cleaningUp
-        shown("cleaning up")
-        vm.state = .error("No speech heard")
-        shown("error")
-        vm.state = .idle
-        settle(0.4)
+        if dictation { showDictation(shown) }
         grid.isHidden = true
         panel.view.isHidden = false
         vm.barTools.recentPaste = "Gate B12, 6:40 pm"

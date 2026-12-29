@@ -2154,7 +2154,7 @@ final class NativeKeyboardGridView: UIView {
     /// The colours of `keysConfig.keyColors`, or nil for the iPhone look.
     var keyColorPalette: KeyColorPalette? { keysConfig.keyColors.palette }
 
-    /// Rebuilds the hatched shadow under the hand-drawn keys (once per layout; nothing for the iPhone, Black and glass looks).
+    /// Rebuilds the hatched shadow under the hand-drawn keys (once per layout; nothing for the iPhone and glass looks).
     private func updateKeyShadow() {
         guard keyColorPalette?.finish == .ink else {
             keyShadowLayer?.removeFromSuperlayer()

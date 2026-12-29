@@ -588,11 +588,6 @@ final class KeycapPreviewView: UIView {
              : UIColor(red: 226 / 255, green: 227 / 255, blue: 232 / 255, alpha: 1)
     }
 
-    /// What lies behind the keys in a look: the platter, or the Black look's black.
-    static func background(_ keyColors: KeyColorPalette?, dark: Bool) -> UIColor {
-        keyColors?.finish == .flat ? .black : platter(dark: dark)
-    }
-
     func update(keys: [KeycapPreview.Key], dark: Bool, cornerRadius: CGFloat, keyColors: KeyColorPalette? = nil,
                 letterSize: CGFloat = 24.15) {
         guard keys != lastKeys || dark != lastDark || keyColors != lastKeyColors else { return }
@@ -606,7 +601,7 @@ final class KeycapPreviewView: UIView {
         lastKeys = keys
         lastDark = dark
         lastKeyColors = keyColors
-        backgroundColor = Self.background(keyColors, dark: dark)
+        backgroundColor = Self.platter(dark: dark)
         updateShadow(keys: keys, dark: dark, cornerRadius: cornerRadius, keyColors: keyColors)
 
         let ids = Set(keys.map(\.id))
@@ -641,7 +636,7 @@ final class KeycapPreviewView: UIView {
         }
     }
 
-    /// The ring round the selected key, a layer of its own: the key's border is Increase Contrast's in the Black look.
+    /// The ring round the selected key, a layer of its own with the key's round corners, whatever draws the key.
     private static func showRing(_ shown: Bool, on cap: KeycapView, cornerRadius: CGFloat, dark: Bool) {
         let name = "selection"
         let existing = cap.layer.sublayers?.first { $0.name == name }
