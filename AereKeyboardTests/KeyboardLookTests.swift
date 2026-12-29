@@ -592,7 +592,7 @@ final class KeyboardLookHarness {
         vm.state = .cleaningUp
         shown("cleaning up")
         vm.state = .error("No speech heard")
-        shown("error")
+        shown("error", 1) // once the paper has gone
         vm.state = .idle
         settle(0.4)
         grid.isHidden = true

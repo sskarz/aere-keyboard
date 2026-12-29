@@ -178,6 +178,7 @@ struct StyledSection<Content: View>: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading) // every card as wide as the page
             .scribbleCard(seed: seed)
             if let footer {
                 Text(footer)

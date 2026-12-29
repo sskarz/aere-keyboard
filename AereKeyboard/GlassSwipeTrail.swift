@@ -25,7 +25,9 @@ struct GlassTrailPath {
     private static let tailWidths: (thin: CGFloat, full: CGFloat) = (8, 36)
     // The ribbon: one width, thin only where it starts.
     static let ribbonWidth: CGFloat = 16, ribbonMemory: TimeInterval = 0.52
-    private static let ribbonStep: CGFloat = 24, ribbonTaper: CGFloat = 72
+    private static let ribbonStep: CGFloat = 18, ribbonTaper: CGFloat = 108, ribbonThin: CGFloat = 0.5
+    /// The ribbon goes round a corner this far before it and after it.
+    private static let ribbonBend: CGFloat = 14
     /// Coming out under the finger, and going when it lifts.
     static let growing: TimeInterval = 0.1, shrinking: TimeInterval = 0.26
 
@@ -50,7 +52,7 @@ struct GlassTrailPath {
     }
 
     /// How many capsules there can be.
-    var count: Int { shape == .drop ? 8 : 14 }
+    var count: Int { shape == .drop ? 8 : 18 }
     var isEmpty: Bool { samples.isEmpty }
     var sampleCount: Int { samples.count }
     private var memory: TimeInterval { shape == .drop ? Self.tailMemory : Self.ribbonMemory }
@@ -102,10 +104,13 @@ struct GlassTrailPath {
             let start = max(started, end - step * CGFloat(count - 1))
             let taper = min(Self.ribbonTaper * scale, (end - start) * 0.6)
             var k = Int((start / step).rounded(.down)), used = 0
+            var from = roundedPoint(at: start)
             repeat {
-                let a = max(start, CGFloat(k) * step), b = min(end, CGFloat(k + 1) * step)
+                let a = max(start, CGFloat(k) * step), b = max(a, min(end, CGFloat(k + 1) * step))
                 let along = taper > 1 ? min(1, max(0, ((a + b) / 2 - start) / taper)) : 1
-                places[k % count] = capsule(from: point(at: a), to: point(at: max(a, b)), width: full * (0.25 + 0.75 * along))
+                let to = roundedPoint(at: b)
+                places[k % count] = capsule(from: from, to: to, width: full * (Self.ribbonThin + (1 - Self.ribbonThin) * along))
+                from = to
                 k += 1
                 used += 1
             } while CGFloat(k) * step < end && used < count
@@ -122,6 +127,20 @@ struct GlassTrailPath {
                          transform: CGAffineTransform(translationX: c.center.x, y: c.center.y).rotated(by: c.angle))
         }
         return path.normalized()
+    }
+
+    /// Whether the glass comes within `reach` of `point`.
+    static func covers(_ point: CGPoint, reach: CGFloat, _ capsules: [Capsule?]) -> Bool {
+        for case let c? in capsules {
+            let half = (c.length - c.width) / 2, dx = point.x - c.center.x, dy = point.y - c.center.y
+            let near = c.width / 2 + reach
+            guard abs(dx) < half + near, abs(dy) < half + near else { continue }
+            let ux = cos(c.angle), uy = sin(c.angle)
+            let along = max(-half, min(half, dx * ux + dy * uy))
+            let x = dx - along * ux, y = dy - along * uy
+            if x * x + y * y < near * near { return true }
+        }
+        return false
     }
 
     /// Nothing changes any more until the finger moves: the tail is in the head, the ribbon a dot.
@@ -144,8 +163,27 @@ struct GlassTrailPath {
         return a.distance + (b.distance - a.distance) * CGFloat((time - a.time) / max(b.time - a.time, 0.0001))
     }
 
+    /// The path with its corners rounded; its ends stay where they are.
+    private func roundedPoint(at distance: CGFloat) -> CGPoint {
+        let bend = min(Self.ribbonBend * scale, distance - samples[0].distance, samples[samples.count - 1].distance - distance)
+        guard bend > 0.5 else { return point(at: distance) }
+        var x: CGFloat = 0, y: CGFloat = 0
+        for (offset, weight) in [(-1, 1), (-0.5, 2), (0, 3), (0.5, 2), (1, 1)] as [(CGFloat, CGFloat)] {
+            let p = point(at: distance + offset * bend)
+            x += p.x * weight
+            y += p.y * weight
+        }
+        return CGPoint(x: x / 9, y: y / 9)
+    }
+
     private func point(at distance: CGFloat) -> CGPoint {
-        guard let next = samples.lastIndex(where: { $0.distance <= distance }).map({ $0 + 1 }) else { return samples[0].point }
+        // The first sample further along.
+        var next = 0, after = samples.count
+        while next < after {
+            let middle = (next + after) / 2
+            if samples[middle].distance <= distance { next = middle + 1 } else { after = middle }
+        }
+        guard next > 0 else { return samples[0].point }
         guard next < samples.count else { return samples[samples.count - 1].point }
         let a = samples[next - 1], b = samples[next]
         let t = (distance - a.distance) / max(b.distance - a.distance, 0.0001)
@@ -159,6 +197,10 @@ struct GlassTrailPath {
 @MainActor
 protocol SwipeTrailing: AnyObject {
     func attach(to view: UIView)
+    /// The keys it lies over, in the same view, and whether they are dark now.
+    func lies(over keys: @escaping () -> [KeycapView], dark: Bool)
+    /// Those keys are about to go.
+    func putKeysBack()
     /// The swipe so far; `times` are the points' `UITouch.timestamp`s.
     func show(_ points: [CGPoint], times: [TimeInterval], theme: KeyColorTheme, dark: Bool)
     /// The whole of `points` as one picture that doesn't move, for Settings.
@@ -166,6 +208,11 @@ protocol SwipeTrailing: AnyObject {
     /// The finger lifted.
     func fade(animated: Bool)
     func detach()
+}
+
+extension SwipeTrailing {
+    func lies(over keys: @escaping () -> [KeycapView], dark: Bool) {}
+    func putKeysBack() {}
 }
 
 extension SwipeTrailStyle {
@@ -226,6 +273,10 @@ final class GlassSwipeTrailView: UIView, SwipeTrailing {
     private let shadow = CALayer()
     /// Everything but the glass.
     private let around = CAShapeLayer()
+    /// The keys under the glass, with what is drawn on them above it: sharp, as on the system's own glass buttons.
+    private(set) var liftedKeys: [(key: KeycapView, holder: UIView)] = []
+    private var spareHolders: [UIView] = []
+    private var keys: () -> [KeycapView] = { [] }
     private(set) var path: GlassTrailPath
     private let fresh: GlassTrailPath
     /// Points of the swipe already in `path`.
@@ -241,12 +292,11 @@ final class GlassSwipeTrailView: UIView, SwipeTrailing {
         self.path = path
         fresh = path
         let container = UIGlassContainerEffect()
-        // Wide enough that the capsules' steps and joints melt away.
-        container.spacing = 28 * path.scale
+        // Enough that the capsules' steps and joints melt away. The ribbon's are small, and more would fill the inside of a bend.
+        container.spacing = (path.shape == .drop ? 28 : 8) * path.scale
         glass = UIVisualEffectView(effect: container)
         super.init(frame: .zero)
-        shadow.shadowOpacity = 0.32
-        shadow.shadowRadius = 2.5
+        shadow.shadowRadius = 3
         shadow.shadowOffset = CGSize(width: 0, height: 1)
         around.fillRule = .evenOdd
         shadow.mask = around
@@ -258,14 +308,13 @@ final class GlassSwipeTrailView: UIView, SwipeTrailing {
         layer.zPosition = 50
         isHidden = true
         pieces = (0..<path.count).map { _ in
-            let effect = UIGlassEffect(style: .clear)
-            effect.tintColor = UIColor(white: 0, alpha: 0.05)
-            let piece = UIVisualEffectView(effect: effect)
+            let piece = UIVisualEffectView()
             piece.cornerConfiguration = .capsule()
             piece.isHidden = true
             glass.contentView.addSubview(piece)
             return piece
         }
+        adopt(dark: false)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -274,6 +323,43 @@ final class GlassSwipeTrailView: UIView, SwipeTrailing {
         frame = view.bounds
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(self)
+    }
+
+    func lies(over keys: @escaping () -> [KeycapView], dark: Bool) {
+        self.keys = keys
+        adopt(dark: dark)
+    }
+
+    func putKeysBack() {
+        for (key, holder) in liftedKeys { putBack(key, from: holder) }
+        liftedKeys.removeAll()
+    }
+
+    private func putBack(_ key: KeycapView, from holder: UIView) {
+        key.liftContent(into: nil)
+        holder.removeFromSuperview()
+        spareHolders.append(holder)
+    }
+
+    /// How near its key's middle the glass comes when it could touch the letter: the glass is wider than its capsules in a bend.
+    private static let letterReach: CGFloat = 18
+
+    private func liftKeys(under capsules: [GlassTrailPath.Capsule?]) {
+        let reach = Self.letterReach * path.scale
+        func isCovered(_ key: KeycapView) -> Bool { GlassTrailPath.covers(key.center, reach: reach, capsules) }
+        liftedKeys.removeAll { key, holder in
+            guard !isCovered(key) else { return false }
+            putBack(key, from: holder)
+            return true
+        }
+        guard capsules.contains(where: { $0 != nil }) else { return }
+        for key in keys() where isCovered(key) && !liftedKeys.contains(where: { $0.key === key }) {
+            let holder = spareHolders.popLast() ?? UIView()
+            holder.frame = key.frame
+            addSubview(holder)
+            key.liftContent(into: holder)
+            liftedKeys.append((key, holder))
+        }
     }
 
     func show(_ points: [CGPoint], times: [TimeInterval], theme: KeyColorTheme, dark: Bool) {
@@ -323,10 +409,17 @@ final class GlassSwipeTrailView: UIView, SwipeTrailing {
         place([])
     }
 
-    /// The keys can be dark where the app isn't.
+    /// The keys can be dark where the app isn't. White keys need a little more grey and shadow to set the glass off.
     private func adopt(dark: Bool) {
         let style: UIUserInterfaceStyle = dark ? .dark : .light
-        if overrideUserInterfaceStyle != style { overrideUserInterfaceStyle = style }
+        guard overrideUserInterfaceStyle != style else { return }
+        overrideUserInterfaceStyle = style
+        shadow.shadowOpacity = dark ? 0.32 : 0.42
+        for piece in pieces {
+            let effect = UIGlassEffect(style: .clear)
+            effect.tintColor = UIColor(white: 0, alpha: dark ? 0.05 : 0.1)
+            piece.effect = effect
+        }
     }
 
     private func tick() {
@@ -345,9 +438,11 @@ final class GlassSwipeTrailView: UIView, SwipeTrailing {
     }
 
     private func place(_ capsules: [GlassTrailPath.Capsule?]) {
+        // Thinner is a line through the letters, not glass, and it would stand there while the word is worked out.
+        let hairline = 3 * path.scale
         UIView.performWithoutAnimation {
             for (i, piece) in pieces.enumerated() {
-                guard i < capsules.count, let capsule = capsules[i], capsule.width >= 1 else {
+                guard i < capsules.count, let capsule = capsules[i], capsule.width >= hairline else {
                     if !piece.isHidden { piece.isHidden = true }
                     continue
                 }
@@ -366,6 +461,7 @@ final class GlassSwipeTrailView: UIView, SwipeTrailing {
             around.path = outside
             CATransaction.commit()
             let isEmpty = pieces.allSatisfy(\.isHidden)
+            liftKeys(under: isEmpty ? [] : capsules) // no letter stays up in a hidden view
             if isHidden != isEmpty { isHidden = isEmpty }
         }
     }

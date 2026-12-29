@@ -234,7 +234,7 @@ struct SwipeTrailPreview: View {
 
     static let size = CGSize(width: 88, height: 62)
 
-    private static let keys: [KeycapPreview.Key] = {
+    static let keys: [KeycapPreview.Key] = {
         let side: CGFloat = 24, gap: CGFloat = 5
         func key(_ letter: String, _ x: CGFloat, _ y: CGFloat) -> KeycapPreview.Key {
             KeycapPreview.Key(id: letter, kind: .character(raw: letter, isTopRowLetter: false),
@@ -254,13 +254,12 @@ struct SwipeTrailPreview: View {
     }
 
     var body: some View {
-        KeycapPreview(keys: Self.keys, dark: dark, cornerRadius: 6, keyColors: theme.palette, letterSize: 14)
-            .overlay { SwipeTrailLayerView(style: style, theme: theme, dark: dark) }
+        KeysWithSwipeTrail(style: style, theme: theme, dark: dark)
             .accessibilityHidden(true)
     }
 }
 
-private struct SwipeTrailLayerView: UIViewRepresentable {
+private struct KeysWithSwipeTrail: UIViewRepresentable {
     let style: SwipeTrailStyle
     let theme: KeyColorTheme
     let dark: Bool
@@ -269,16 +268,19 @@ private struct SwipeTrailLayerView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        view.isUserInteractionEnabled = false
+    func makeUIView(context: Context) -> KeycapPreviewView {
+        let view = KeycapPreviewView()
         context.coordinator.trail = style.makeTrail(scale: 0.62)
         context.coordinator.trail?.attach(to: view)
+        context.coordinator.trail?.lies(over: { [weak view] in view?.keyViews ?? [] }, dark: dark)
         return view
     }
 
-    func updateUIView(_ view: UIView, context: Context) {
-        context.coordinator.trail?.showStill(SwipeTrailPreview.points, theme: theme, dark: dark)
+    func updateUIView(_ view: KeycapPreviewView, context: Context) {
+        let trail = context.coordinator.trail
+        trail?.putKeysBack()
+        view.update(keys: SwipeTrailPreview.keys, dark: dark, cornerRadius: 6, keyColors: theme.palette, letterSize: 14)
+        trail?.showStill(SwipeTrailPreview.points, theme: theme, dark: dark)
     }
 }
 

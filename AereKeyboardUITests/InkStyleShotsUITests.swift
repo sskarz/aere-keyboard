@@ -79,6 +79,30 @@ final class InkStyleShotsUITests: XCTestCase {
         }
     }
 
+    /// The picked trail over a straight line, a sharp corner, a zigzag, a loop and a way back, as fast as a finger swipes:
+    /// to be filmed (`simctl io recordVideo`).
+    @MainActor
+    func testSwipeTrailShapes() throws {
+        let keyboard = LiveKeyboard.launch(self, prefill: "")
+        Thread.sleep(forTimeInterval: 1)
+        guard let fingers = SyntheticFingers(), let frames = keyboard.frames() else { throw XCTSkip("no event synthesizer") }
+        let center = { (key: String) in frames.key(key).map { CGPoint(x: $0.midX, y: $0.midY) } }
+        guard let e = center("e"), let i = center("i"), let b = center("b"), let g = center("g") else { return XCTFail("keys") }
+        fingers.calibrate([e, i, b]) { keyboard.tap($0, wait: 0.2) }
+        let radius = (b.y - e.y) / 2
+        let loop = (0...16).map { step -> CGPoint in
+            let angle = CGFloat(step) / 16 * 2 * .pi
+            return CGPoint(x: g.x + radius * 1.2 * sin(angle), y: g.y - radius * cos(angle))
+        }
+        let shapes = ["adgjl", "hugs", "wxrvyn", "pop"].map { $0.compactMap { center(String($0)) } } + [loop]
+        for points in shapes {
+            let length = zip(points, points.dropFirst()).reduce(0) { $0 + hypot($1.1.x - $1.0.x, $1.1.y - $1.0.y) }
+            let gesture = fingers.start([.path(points, start: 0, duration: max(0.4, Double(length) / 480))])
+            wait(for: [gesture], timeout: 12)
+            Thread.sleep(forTimeInterval: 0.7)
+        }
+    }
+
     private func walk(_ tag: String) {
         let keyboard = LiveKeyboard.launch(self, prefill: "See you ")
         keyboard.reshowIfClosedByTheApp("launch")

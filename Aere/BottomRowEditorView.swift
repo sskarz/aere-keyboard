@@ -566,6 +566,7 @@ struct KeycapPreview: UIViewRepresentable {
 
 final class KeycapPreviewView: UIView {
     private var caps: [String: KeycapView] = [:]
+    var keyViews: [KeycapView] { Array(caps.values) }
     private var lastKeys: [KeycapPreview.Key] = []
     private var lastDark: Bool?
     private var lastKeyColors: KeyColorPalette?
