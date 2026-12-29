@@ -468,6 +468,8 @@ final class KeyboardViewModel: ObservableObject {
     private var hostShadow = HostTextShadow()
     /// Whether the host's text can be read: only while the keyboard is shown (set by the controller).
     var canReadHost: () -> Bool = { true }
+    /// Whether edits still reach the host (set by the controller).
+    var canWriteHost: () -> Bool = { true }
     /// Whether this field has shown any text (some apps never do).
     private(set) var hostHasShownText = false
     /// The field the shadow is about, as far as iOS has said.
@@ -2936,6 +2938,10 @@ final class KeyboardViewModel: ObservableObject {
     func insertDictatedTranscript(_ transcript: String, framing: DictationFraming = .init(),
                                           capitalizes: Bool = true) -> (inserted: String, context: String)? {
         flushPendingSwipe() // a cleanup ends long after `finishDictation`
+        guard canWriteHost() else {
+            holdUnwrittenDictation(framing.leading + transcript + framing.trailing)
+            return nil
+        }
         // voice: typed since ✓, so the text doesn't belong at the cursor.
         if voicePlacesFinalText(transcript, framing: framing, capitalizes: capitalizes) { return nil }
         // voice: while words are marked in the field, they go after the text that was there before them.

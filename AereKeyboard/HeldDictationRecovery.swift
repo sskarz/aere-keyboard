@@ -195,6 +195,15 @@ extension KeyboardViewModel {
         dictationStartedAt = nil
     }
 
+    /// The keyboard was gone when the text came, and nothing had said so (`interruptDictationForDisappearance`), as in split view:
+    /// Paste Dictation has it then.
+    func holdUnwrittenDictation(_ text: String) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard mayHoldDictation, !text.isEmpty else { return }
+        HeldDictationStore.hold(HeldDictation(source: .interruptedKeyboard, text: text, createdAt: dictationNow()))
+        AppGroupConfig.appendLog("HeldDictation", "The keyboard was gone: held the text (\(text.count) chars)")
+    }
+
     /// Typing ended a piece of the dictation: its words are in the field, so its recording's record goes and ✕'s Undo
     /// is about what is said from here on (DictationTyping.swift; the engine drops the recording itself).
     func dictationPieceDidEnd() {

@@ -292,6 +292,13 @@ final class KeyboardViewController: UIInputViewController {
     /// Between `viewWillAppear` and `viewWillDisappear`: the keyboard is (being) shown.
     private var isShownOrAppearing = false
 
+    /// Work that ends late (Clear All, a held delete) must not reach for a host that is gone. A window alone is enough: in
+    /// split view a keyboard can be on screen without `viewWillAppear`, and it has to type. So is `viewWillDisappear`, where the
+    /// last edits go in.
+    var canWriteToHost: Bool { isShownOrAppearing || isLeaving || view.window != nil }
+    /// During `viewWillDisappear`: the host is still connected.
+    private var isLeaving = false
+
     /// The keyboard's view is in a window but its content was taken out (`viewDidDisappear` ran) and no
     /// `viewWillAppear` followed: put the bar and grid back, so the platter is never left empty.
     private func restoreContentIfShownWithoutIt(reason: String) {
@@ -810,6 +817,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        isLeaving = true
+        defer { isLeaving = false }
         viewModel.flushPendingEdits() // while the host is still connected
         super.viewWillDisappear(animated)
         trace("willDisappear")
@@ -992,14 +1001,14 @@ final class KeyboardViewController: UIInputViewController {
             self?.advanceToNextInputMode()
         }
         viewModel.insertTextHandler = { [weak self] text in
-            guard let self else { return }
+            guard let self, self.canWriteToHost else { return }
             self.telemetry.timed("I \(text.debugDescription)") {
                 self.textDocumentProxy.insertText(text)
             }
             if text.last == " " || text.count > 1 { self.checkMemory(.word) } // a space, a swiped or picked word
         }
         viewModel.deleteBackwardHandler = { [weak self] in
-            guard let self else { return }
+            guard let self, self.canWriteToHost else { return }
             self.telemetry.timed("D deleteBackward") {
                 self.textDocumentProxy.deleteBackward()
             }
@@ -1009,12 +1018,14 @@ final class KeyboardViewController: UIInputViewController {
             self?.advanceToNextInputMode()
         }
         viewModel.adjustTextPositionHandler = { [weak self] offset in
-            self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+            guard let self, self.canWriteToHost else { return }
+            self.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
         }
         // Only while the keyboard is (being) shown: after viewWillDisappear the host may already have torn the text
         // proxy down, and reading it crashed (EXC_BAD_ACCESS in documentContextAfterInput, from a suggestion
         // refresh that was still pending; seen on the unfolded iPhone Duo).
         viewModel.canReadHost = { [weak self] in self?.isShownOrAppearing ?? false }
+        viewModel.canWriteHost = { [weak self] in self?.canWriteToHost ?? false }
         viewModel.documentContextBeforeInputProvider = { [weak self] in
             guard let self, self.isShownOrAppearing else { return nil }
             return self.textDocumentProxy.documentContextBeforeInput

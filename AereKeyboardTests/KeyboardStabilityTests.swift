@@ -389,6 +389,50 @@ final class KeyboardStabilityTests: XCTestCase {
         NeuralPredictor.shared.unload()
     }
 
+    /// Hidden and out of its window: nothing is typed any more. In split view a keyboard may only ever get a window.
+    func testTheKeyboardWritesOnlyWhileItCanBeSeen() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene), controller = KeyboardViewController()
+        XCTAssertFalse(controller.canWriteToHost)
+        window.frame = CGRect(x: 0, y: 300, width: 402, height: 300)
+        window.rootViewController = controller
+        window.isHidden = false
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertTrue(controller.canWriteToHost)
+        controller.beginAppearanceTransition(false, animated: false)
+        controller.endAppearanceTransition()
+        XCTAssertTrue(controller.canWriteToHost, "in its window still")
+        window.rootViewController = nil
+        window.isHidden = true
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertNil(controller.view.window)
+        XCTAssertFalse(controller.canWriteToHost)
+        controller.viewModelForTesting.insertTextHandler?("late")
+        controller.viewModelForTesting.deleteBackwardHandler?()
+    }
+
+    /// Split view can take a keyboard away without saying so. A dictation that ends then isn't written, and isn't lost.
+    func testADictationThatCannotBeWrittenIsHeld() {
+        HeldDictationStore.removeAll()
+        defer { HeldDictationStore.removeAll() }
+        var typed = "", isThere = false
+        let vm = KeyboardViewModel()
+        vm.canWriteHost = { isThere }
+        vm.insertTextHandler = { typed += $0 }
+        vm.documentContextBeforeInputProvider = { typed }
+        vm.postProcessorProvider = { nil }
+        vm.hasFullAccess = true
+        vm.finishDictation(with: "call Sam tomorrow")
+        XCTAssertEqual(typed, "")
+        XCTAssertEqual(vm.state, .idle)
+        XCTAssertEqual(HeldDictationStore.current()?.text.lowercased(), "call sam tomorrow")
+        isThere = true
+        vm.offerInterruptedDictationIfAny()
+        vm.pasteRecoverableDictation()
+        XCTAssertEqual(typed, "Call Sam tomorrow")
+        XCTAssertNil(HeldDictationStore.current())
+    }
+
     /// A dictation that is still running or stopping when the keyboard goes must not leave a recording page behind.
     func testADictationThatEndsAfterTheKeyboardLeavesNoPage() async throws {
         let engine = WebViewDictationEngine(), container = UIView()
