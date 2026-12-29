@@ -841,6 +841,7 @@ final class KeyboardViewController: UIInputViewController {
         barToolsWillDisappear()
         viewModel.endDeletePress()
         viewModel.endTrackpadMode()
+        viewModel.cancelPendingSuggestionRefresh() // again: those two may have asked for one
         // The field is going away: don't insert a late result into whatever comes next. What was heard so far
         // is offered back as "Paste Dictation" next time.
         viewModel.interruptDictationForDisappearance()

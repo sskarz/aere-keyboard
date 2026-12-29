@@ -362,6 +362,33 @@ final class KeyboardStabilityTests: XCTestCase {
         for _ in 0..<200 where parakeet.isLoading { try await Task.sleep(nanoseconds: 10_000_000) }
     }
 
+    // MARK: After the host has gone
+
+    /// The next-word model's answer comes back later, maybe when the app is gone: it must not read the field again.
+    func testTheModelsAnswerDoesNotReadTheField() async throws {
+        try XCTSkipUnless(NeuralPredictor.shared.isAvailable, "neural model not bundled")
+        TextPredictionEngine.neuralOverride = true
+        NeuralPredictor.shared.prewarm()
+        for _ in 0..<200 where NeuralPredictor.shared.loadState != .loaded { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertEqual(NeuralPredictor.shared.loadState, .loaded)
+        NeuralPredictor.shared.dropCachedStates()
+
+        var reads = 0
+        let vm = KeyboardViewModel()
+        vm.documentContextBeforeInputProvider = { reads += 1; return "my cousin wants the yellow umbrella back by " }
+        vm.documentContextAfterInputProvider = { reads += 1; return "" }
+        vm.hasTextProvider = { true }
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: true, traits: FieldTraits())
+        NeuralPredictor.shared.dropCachedStates()
+        vm.refreshSuggestionsImmediate()
+        let before = vm.suggestions
+        reads = 0
+        for _ in 0..<100 where vm.suggestions == before { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertNotEqual(vm.suggestions, before, "the model's words arrived")
+        XCTAssertEqual(reads, 0)
+        NeuralPredictor.shared.unload()
+    }
+
     /// A dictation that is still running or stopping when the keyboard goes must not leave a recording page behind.
     func testADictationThatEndsAfterTheKeyboardLeavesNoPage() async throws {
         let engine = WebViewDictationEngine(), container = UIView()

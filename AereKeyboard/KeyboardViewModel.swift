@@ -2494,10 +2494,15 @@ final class KeyboardViewModel: ObservableObject {
     func waitForBackgroundWork() { predictionEngine.waitForBackgroundWork() }
 
     func refreshSuggestionsImmediate(contextBefore preFetchedBefore: String? = nil) {
-        suggestionDebounceTask?.cancel()
-        suggestionRequestGeneration &+= 1
         let contextAfter = documentContextAfterInputProvider?()
         let contextBefore: String? = preFetchedBefore ?? resolveContextBefore(documentContextBeforeInputProvider?(), after: contextAfter).text
+        refreshSuggestions(contextBefore: contextBefore, contextAfter: contextAfter)
+    }
+
+    /// Never asks the host: background work ends here too, maybe after the host app has gone.
+    private func refreshSuggestions(contextBefore: String?, contextAfter: String?) {
+        suggestionDebounceTask?.cancel()
+        suggestionRequestGeneration &+= 1
         let next = withSmartChips(displayable(predictionEngine.suggestions(
             forContextBeforeInput: contextBefore,
             contextAfterInput: contextAfter,
@@ -2511,8 +2516,9 @@ final class KeyboardViewModel: ObservableObject {
         // with it, unless something newer has refreshed the bar since.
         let generation = suggestionRequestGeneration
         predictionEngine.prefetchNeuralBoundary(contextBefore: contextBefore) { [weak self] in
+            // The same text as when the pass was asked for: anything typed since has refreshed the bar itself.
             guard let self, self.suggestionRequestGeneration == generation else { return }
-            self.refreshSuggestionsImmediate()
+            self.refreshSuggestions(contextBefore: contextBefore, contextAfter: contextAfter)
         }
     }
 
