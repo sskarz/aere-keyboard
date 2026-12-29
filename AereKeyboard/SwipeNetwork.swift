@@ -123,6 +123,9 @@ final class SwipeNetwork: @unchecked Sendable {
     }
 
     private let url: URL?
+    /// Held for a whole load or pass: never taken on the main thread.
+    private let work = NSLock()
+    /// Held for a moment, for what is below. Taken inside `work`, never the other way round.
     private let lock = NSLock()
     private var network: Network?
     private var state: LoadState = .notLoaded
@@ -138,7 +141,8 @@ final class SwipeNetwork: @unchecked Sendable {
 
     var loadState: LoadState { lock.withLock { state } }
 
-    static func availableMemory() -> Int {
+    /// Swappable for tests.
+    static var availableMemory: () -> Int = {
         #if os(iOS)
         return Int(os_proc_available_memory())
         #else
@@ -148,9 +152,9 @@ final class SwipeNetwork: @unchecked Sendable {
 
     /// Loads the weights if memory allows, so that the first swipe doesn't wait for them. Any thread.
     func prewarm() {
-        lock.withLock {
-            if state == .backedOff { state = .notLoaded }
-            _ = loadIfNeeded()
+        work.withLock {
+            lock.withLock { if state == .backedOff { state = .notLoaded } }
+            _ = loadedNetwork()
         }
     }
 
@@ -187,28 +191,33 @@ final class SwipeNetwork: @unchecked Sendable {
         state = newState
     }
 
-    /// Lock held.
-    private func loadIfNeeded() -> Bool {
+    /// The network, loaded first when it isn't and may be. `work` held, `lock` not.
+    private func loadedNetwork() -> Network? {
         let available = Self.availableMemory()
-        if network != nil {
-            if available != 0, available < Self.keepHeadroom { drop(.backedOff) }
-            return network != nil
+        let (loaded, mayLoad) = lock.withLock { () -> (Network?, Bool) in
+            if network != nil, available != 0, available < Self.keepHeadroom { drop(.backedOff) }
+            return (network, !dictating && state == .notLoaded)
         }
-        guard let url, !dictating, state == .notLoaded else { return false }
+        if let loaded { return loaded }
+        guard let url, mayLoad else { return nil }
         if available != 0, available < Self.loadHeadroom {
-            state = .backedOff
+            lock.withLock { state = .backedOff }
             AppGroupConfig.appendLog("Keyboard", String(format: "[Swipe] network not loaded: %.0f MB free (needs %.0f)",
                                                        Double(available) / 1_048_576, Double(Self.loadHeadroom) / 1_048_576))
-            return false
+            return nil
         }
         guard let data = try? Data(contentsOf: url, options: .alwaysMapped), let parsed = Self.parse(data) else {
-            state = .failed
+            lock.withLock { state = .failed }
             NSLog("SwipeNetwork: %@ can't be read", url.lastPathComponent)
-            return false
+            return nil
         }
-        network = parsed
-        state = .loaded
-        return true
+        return lock.withLock {
+            // Let go of, or a dictation started, while it was loading.
+            guard state == .notLoaded, !dictating else { return nil }
+            network = parsed
+            state = .loaded
+            return parsed
+        }
     }
 
     /// The file `tools/train_swipe/export.py` writes, or nil if anything about it is off.
@@ -277,13 +286,16 @@ final class SwipeNetwork: @unchecked Sendable {
             centres[2 * k] = keyX[k] - middleX
             centres[2 * k + 1] = keyY[k] - middleY
         }
-        return lock.withLock {
-            guard loadIfNeeded(), let network else { return nil }
+        return work.withLock {
+            guard let network = loadedNetwork() else { return nil }
             let start = DispatchTime.now().uptimeNanoseconds
             let features = Self.features(points, length: length, timed: times != nil)
             let reading = Self.run(network, features: features, points: points, centres: centres)
-            if milliseconds.count >= 256 { milliseconds.removeFirst(128) }
-            milliseconds.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
+            let took = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+            lock.withLock {
+                if milliseconds.count >= 256 { milliseconds.removeFirst(128) }
+                milliseconds.append(took)
+            }
             return reading
         }
     }

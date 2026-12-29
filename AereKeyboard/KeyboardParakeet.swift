@@ -36,9 +36,16 @@ final class KeyboardParakeet {
     /// ends. A v3 set aside during a migration leaves v2 in use (it's only deleted once v3 is ready).
     private var setAsideVersions: Set<ParakeetModelVersion> = []
     private var memoryWarnedAt: Date?
+    /// The load in progress, told to stop at its next part by a memory warning.
+    private var loadInProgress: LoadInProgress?
     private(set) var isTranscribing = false
     private var releasesAfterTranscription = false
     private var lastNote = ""
+    /// Swappable for tests, which have neither the model nor a process to lose.
+    var loader: (_ onCPU: Bool, ParakeetModelVersion, _ check: @escaping @Sendable () throws -> Void) async throws -> AsrManager = {
+        try await KeyboardParakeet.load(onCPU: $0, version: $1, check: $2)
+    }
+    var record = KeyboardRunRecord.shared
 
     /// Past this the keyboard stops saying it's getting ready (iOS ends nothing for a slow load).
     static let loadPatience: TimeInterval = 180
@@ -65,10 +72,14 @@ final class KeyboardParakeet {
 
     /// After the keyboard's first frame, with Full Access: notes the keyboard's memory limit for the app, then loads
     /// the model when the plan, the memory and the hardware allow.
-    func warmUp() {
+    func warmUp(isDictating: Bool = false) {
+        // How the last process ended is read off the main thread: nearly always done by now.
+        guard record.whenRead({ [weak self] in self?.warmUp(isDictating: isDictating) }) else { return }
         let settings = KeyboardParakeetSettings()
         let memory = Self.memory()
         if memory.available > 0 { settings.recordKeyboardLimit(memory.footprint + memory.available) }
+        // Never swapped or dropped under a dictation, or while it still writes the last one. The next appearance looks again.
+        guard loaded == nil || !(isTranscribing || isDictating) else { return }
         let plan = KeyboardParakeetPlan.current(settings: settings)
         if !plan.keyboardLoads, loaded != nil, loadTask == nil {
             release(reason: "plan \(plan)")
@@ -85,28 +96,41 @@ final class KeyboardParakeet {
             plan: plan, alreadyLoaded: loaded != nil, loading: loadTask != nil, setAside: candidate == nil,
             secondsSinceMemoryWarning: memoryWarnedAt.map { Date().timeIntervalSince($0) },
             footprint: memory.footprint, available: memory.available,
-            hasNeuralEngine: Self.hasNeuralEngine, allowsCPU: Self.allowsCPU
+            hasNeuralEngine: Self.hasNeuralEngine, allowsCPU: Self.allowsCPU,
+            endedInLoad: !record.speechModelMayLoad()
         )
         guard decision == .load else {
             if case .skip(let why) = decision {
                 note("not loading: \(why) \(memory)")
                 if plan.keyboardLoads, loaded == nil, loadTask == nil,
-                   why == "short of memory" || why == "no Neural Engine" || why == "set aside in this process" {
+                   why == "short of memory" || why == "no Neural Engine" || why == "set aside in this process"
+                    || why == KeyboardParakeetLoadDecision.endedInLoadReason {
                     settings.setKeyboardState(.unavailable, detail: why)
                 }
             }
             return
         }
         guard let version = candidate else { return }
+        startLoad(version, settings: settings, memory: memory)
+    }
+
+    /// `warmUp` decided to.
+    func startLoad(_ version: ParakeetModelVersion, settings: KeyboardParakeetSettings, memory: ProcessMemory) {
         settings.setKeyboardState(.preparing)
         AppGroupConfig.appendLog("Parakeet", "loading \(version.rawValue) \(memory)")
         let started = Date()
         loadStartedAt = started
         let onCPU = !Self.hasNeuralEngine
-        loadTask = Task { [weak self] in
+        let progress = LoadInProgress()
+        loadInProgress = progress
+        loadTask = Task { [weak self, loader, record] in
             let neuralBefore = Self.memory().neural
+            // Should the load end this process, the next one knows (`KeyboardRunRecord`).
+            await Task.detached(priority: .utility) { record.willLoad(KeyboardRunRecord.speechModel) }.value
+            var succeeded = false
+            defer { record.didLoad(KeyboardRunRecord.speechModel, succeeded: succeeded) }
             do {
-                let manager = try await Self.load(onCPU: onCPU, version: version)
+                let manager = try await loader(onCPU, version, progress.check)
                 let after = Self.memory()
                 let onEngine: Bool
                 if onCPU {
@@ -118,7 +142,12 @@ final class KeyboardParakeet {
                     onEngine = after.neural == 0 ? await Self.plansNeuralEngine(version: version) : false
                 }
                 guard let self else { await manager.cleanup(); return }
+                if progress.isWarned { // after the last part
+                    await manager.cleanup()
+                    throw KeyboardParakeetLoadCheck.Stop.memoryWarning
+                }
                 self.loadTask = nil
+                self.loadInProgress = nil
                 let seconds = Date().timeIntervalSince(started)
                 guard onEngine else {
                     await manager.cleanup()
@@ -128,6 +157,7 @@ final class KeyboardParakeet {
                     return
                 }
                 let cold = seconds >= Self.compilingLoad
+                succeeded = true
                 self.loaded = Loaded(manager: manager, seconds: seconds, cold: cold, version: version)
                 settings.setKeyboardState(.ready, detail: onCPU ? "CPU (simulator test)" : "")
                 settings.keyboardReadyVersion = version
@@ -142,6 +172,14 @@ final class KeyboardParakeet {
             } catch {
                 guard let self else { return }
                 self.loadTask = nil
+                self.loadInProgress = nil
+                if let stop = error as? KeyboardParakeetLoadCheck.Stop {
+                    // Memory, not the model: it may be tried again, but not at once.
+                    self.memoryWarnedAt = Date()
+                    settings.setKeyboardState(.unavailable, detail: stop.rawValue)
+                    AppGroupConfig.appendLog("Parakeet", "stopped loading: \(stop.rawValue) \(Self.memory())")
+                    return
+                }
                 self.setAsideVersions.insert(version)
                 settings.setKeyboardState(.unavailable, detail: "load failed")
                 AppGroupConfig.appendLog("Parakeet", "didn't load: \(error.localizedDescription) \(Self.memory())")
@@ -150,7 +188,7 @@ final class KeyboardParakeet {
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(Self.loadPatience * 1_000_000_000))
             guard let self, self.loadTask != nil, self.loaded == nil, self.loadStartedAt == started else { return }
-            KeyboardParakeetSettings().setKeyboardState(.unavailable, detail: "still loading")
+            settings.setKeyboardState(.unavailable, detail: "still loading")
             AppGroupConfig.appendLog("Parakeet", "still loading after \(Int(Self.loadPatience)) s")
         }
     }
@@ -216,6 +254,7 @@ final class KeyboardParakeet {
     /// starts in this process for `KeyboardParakeetLoadDecision.reloadAfterWarning`.
     func handleMemoryWarning() {
         memoryWarnedAt = Date()
+        loadInProgress?.warn()
         guard loaded != nil else { return }
         if isTranscribing {
             releasesAfterTranscription = true
@@ -240,6 +279,20 @@ final class KeyboardParakeet {
 
     // MARK: - Loading
 
+    /// One load, as its background thread and a memory warning on the main thread see it.
+    private final class LoadInProgress: @unchecked Sendable {
+        private let lock = NSLock()
+        private var warned = false
+
+        var isWarned: Bool { lock.withLock { warned } }
+        func warn() { lock.withLock { warned = true } }
+
+        /// After each part.
+        @Sendable func check() throws {
+            if let stop = KeyboardParakeetLoadCheck.stop(warned: isWarned, now: .now()) { throw stop }
+        }
+    }
+
     /// Whether this process may load on the CPU: only the simulator in Debug builds, with the App Group switch on
     /// (it has no Neural Engine; this exercises the path, it doesn't measure a device).
     nonisolated static var allowsCPU: Bool {
@@ -251,12 +304,13 @@ final class KeyboardParakeet {
     }
 
     /// The four models as Hex loads them: the preprocessor on the CPU, the rest on the CPU and Neural Engine (never the
-    /// GPU, which iOS gives a keyboard only in the background role), one chunk at a time, off the main thread.
-    nonisolated static func load(onCPU: Bool, version: ParakeetModelVersion = .v2,
-                                 directory: URL? = nil) async throws -> AsrManager {
+    /// GPU, which iOS gives a keyboard only in the background role), one chunk at a time, off the main thread. `check` runs after
+    /// each model and may throw to stop there.
+    nonisolated static func load(onCPU: Bool, version: ParakeetModelVersion = .v2, directory: URL? = nil,
+                                 check: @escaping @Sendable () throws -> Void = {}) async throws -> AsrManager {
         let directory = directory ?? ParakeetModelStore.directory(for: version)
         let models = try await Task.detached(priority: .utility) {
-            try loadModels(directory: directory, neuralUnits: onCPU ? .cpuOnly : .cpuAndNeuralEngine, version: version)
+            try loadModels(directory: directory, neuralUnits: onCPU ? .cpuOnly : .cpuAndNeuralEngine, version: version, check: check)
         }.value
         let manager = AsrManager(config: ASRConfig(parallelChunkConcurrency: 1))
         try await manager.loadModels(models)
@@ -264,11 +318,13 @@ final class KeyboardParakeet {
     }
 
     nonisolated private static func loadModels(directory: URL, neuralUnits: MLComputeUnits,
-                                               version: ParakeetModelVersion) throws -> AsrModels {
+                                               version: ParakeetModelVersion, check: () throws -> Void) throws -> AsrModels {
         func model(_ name: String, _ units: MLComputeUnits) throws -> MLModel {
             let configuration = AsrModels.defaultConfiguration()
             configuration.computeUnits = units
-            return try MLModel(contentsOf: directory.appendingPathComponent(name), configuration: configuration)
+            let model = try MLModel(contentsOf: directory.appendingPathComponent(name), configuration: configuration)
+            try check()
+            return model
         }
         let preprocessor = try model(ModelNames.ASR.preprocessorFile, .cpuOnly)
         let encoder = try model(ModelNames.ASR.encoderFile, neuralUnits)
@@ -316,67 +372,9 @@ final class KeyboardParakeet {
 
     // MARK: - Memory
 
-    struct Memory: CustomStringConvertible {
-        let footprint: Int
-        /// `os_proc_available_memory()`: 0 where iOS sets no limit (the simulator).
-        let available: Int
-        /// The Neural Engine's memory for this process, outside the footprint iOS limits.
-        let neural: Int
+    nonisolated static func memory() -> ProcessMemory { .now() }
 
-        var description: String {
-            String(format: "[limit %.0f MB, footprint %.1f MB, available %.1f MB, neural %.0f MB]",
-                   KeyboardParakeet.mb(footprint + available), KeyboardParakeet.mb(footprint),
-                   KeyboardParakeet.mb(available), KeyboardParakeet.mb(neural))
-        }
-    }
-
-    nonisolated static func memory() -> Memory {
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
-            }
-        }
-        let available = Int(os_proc_available_memory())
-        guard result == KERN_SUCCESS else { return Memory(footprint: 0, available: available, neural: 0) }
-        return Memory(footprint: Int(info.phys_footprint), available: available,
-                      neural: Int(info.ledger_tag_neural_nofootprint + info.ledger_tag_neural_nofootprint_compressed))
-    }
-
-    nonisolated static func mb(_ bytes: Int) -> Double {
-        Double(bytes) / Double(KeyboardParakeetBudget.megabyte)
-    }
-}
-
-/// The highest footprint while a transcription runs, sampled every 20 ms.
-private final class FootprintPeak: @unchecked Sendable {
-    private let lock = NSLock()
-    private var peak = 0
-    private var timer: DispatchSourceTimer?
-
-    func start() {
-        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-        timer.schedule(deadline: .now(), repeating: .milliseconds(20), leeway: .milliseconds(5))
-        timer.setEventHandler { [weak self] in self?.record(KeyboardParakeet.memory().footprint) }
-        timer.resume()
-        self.timer = timer
-    }
-
-    private func record(_ footprint: Int) {
-        lock.lock()
-        peak = max(peak, footprint)
-        lock.unlock()
-    }
-
-    func stop() -> Int {
-        timer?.cancel()
-        timer = nil
-        record(KeyboardParakeet.memory().footprint)
-        lock.lock()
-        defer { lock.unlock() }
-        return peak
-    }
+    nonisolated static func mb(_ bytes: Int) -> Double { ProcessMemory.mb(bytes) }
 }
 
 // MARK: - Audio for Parakeet

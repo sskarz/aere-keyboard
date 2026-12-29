@@ -401,6 +401,9 @@ struct EditingTextModel: Equatable {
 /// Steps through a whole document a keyboard only sees a paragraph of (hosts show the text around the cursor), for
 /// Select All and Clear All. Each step moves the cursor or deletes, waits for the host to show the new text, and reads
 /// it again. Capped, so a huge document stops after `maxSteps`.
+///
+/// On the main actor: without it, async functions run on a background thread, and the field may only be used on the main one.
+@MainActor
 struct HostTextWalker {
     var before: () -> String?
     var after: () -> String?
@@ -411,10 +414,13 @@ struct HostTextWalker {
 
     private static func utf16(_ s: String) -> Int { s.utf16.count }
 
+    // Every loop stops when its task is cancelled (the panel closed, the keyboard went away): `pause` returns at once then, so
+    // it would run on, without pauses, in a field nobody is editing any more.
+
     /// Moves the cursor to the end of the document.
     func moveToEnd() async {
         var steps = 0
-        while steps < maxSteps {
+        while steps < maxSteps, !Task.isCancelled {
             steps += 1
             let a = after() ?? ""
             if !a.isEmpty {
@@ -436,7 +442,7 @@ struct HostTextWalker {
         await moveToEnd()
         var text = ""
         var steps = 0
-        while steps < maxSteps {
+        while steps < maxSteps, !Task.isCancelled {
             steps += 1
             let b = before() ?? ""
             if b.isEmpty { break }
@@ -452,7 +458,7 @@ struct HostTextWalker {
         await moveToEnd()
         var deleted = ""
         var steps = 0
-        while steps < maxSteps {
+        while steps < maxSteps, !Task.isCancelled {
             steps += 1
             let b = before() ?? ""
             if b.isEmpty { break }
@@ -751,7 +757,7 @@ final class KeysController: KeysGridActions {
             editing?.didInsert(text)
         case .undoClear(let text):
             viewModel.keysInsert(text)
-            editing = EditingTextModel(before: text, after: "")
+            if editing != nil { editing = EditingTextModel(before: text, after: "") }
         }
         viewModel.keysResyncAfterEdit()
         refreshPanel()
@@ -982,10 +988,19 @@ final class KeysController: KeysGridActions {
         guard walkTask == nil else { return }
         isWalking = true
         showNotice("Clearing…", action: nil, lifetime: 10)
-        let walker = self.walker
+        let walker = self.walker, document = viewModel.voice.documentIdentifier?()
         walkTask = Task { [weak self] in
             let deleted = await walker.deleteAll()
-            guard let self, !Task.isCancelled else { return }
+            guard let self else { return }
+            guard !Task.isCancelled else {
+                // Its panel closed. What is gone already can come back, while the keyboard is still in that field.
+                if !deleted.isEmpty, self.walkTask == nil, self.viewModel.canReadHost(),
+                   self.viewModel.voice.documentIdentifier?() == document {
+                    self.viewModel.keysResyncAfterEdit()
+                    self.showNotice("Cleared some text", action: ("Undo", .undoClear(text: deleted)), lifetime: 8)
+                }
+                return
+            }
             if self.editing != nil { self.editing = EditingTextModel(before: "", after: "") }
             self.finishWalk()
             self.viewModel.keysResyncAfterEdit()

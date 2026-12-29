@@ -25,6 +25,58 @@ How Keyfold is measured, the current numbers, and what was optimized (2026-11-21
   - Add `--sample 0.5` to record a timeline while you type, swipe and scroll emoji.
   - The simulator has no jetsam limit, so read `os_proc_available_memory()` from the `[Perf]` line on a device.
 
+## Memory limit for a change
+
+iOS gives a keyboard far less memory than an app: 77 MB on an iPhone 12 Pro Max, about 177 MB on an iPhone 16 or 17 Pro
+(measured; other models aren't). Over that it ends the keyboard at once and shows Apple's. The limits are in
+`KeyboardMemoryBudget` (`Shared/ProcessMemory.swift`):
+
+| | At rest | Peak |
+|---|---|---|
+| The whole keyboard, without the speech model | 60 MB | 65 MB |
+| What one change adds | 1 MB | 4 MB |
+
+The keyboard itself uses up to 55 MB at rest and 58 MB at its highest in the simulator (the table's Debug build). The limits
+leave 12 MB below 77 MB at the peak, because megabytes in the simulator aren't exactly an iPhone's.
+
+A change also:
+- loads nothing before the first frame;
+- gives back what it loaded at a memory warning and when the keyboard hides.
+
+To measure one change, add a test. It prints a `MEMORY` line and fails over the limit:
+
+```swift
+extension KeyboardMemoryTests {
+    func testMemoryMyPanel() async throws {
+        try await KeyboardMemoryMeter.measure("my panel", warmUp: { /* what is there anyway */ },
+                                              giveBack: { /* memory warning or hide */ }) {
+            // open it, use it, close it
+        }
+    }
+}
+```
+
+To measure the whole keyboard, use a simulator of your own, prepared with `scripts/prepare-sim.sh`:
+
+```bash
+scripts/keyboard-memory.sh <udid> <derivedDataPath> --changes
+```
+
+It prints one table for the real `AereKeyboard` process: warmed up, typing, swiping, emoji, each ••• panel, dictation, 25 times
+away and back, and a memory warning. `--languages en,fr` measures it with two typing languages. A new ••• panel gets a line in `KeyboardMemoryUITests`. The simulator has no limit and
+runs Core ML differently, so the speech model and the Neural Engine can only be measured on an iPhone.
+
+What the footprint is made of (iPhone 17 Pro simulator, iOS 27.3, Debug build, December 2026):
+
+- About 37 MB once warm, 45–46 MB after typing and swiping, 50–57 MB after emoji, panels and a dictation.
+- **The hidden page that records** is the largest optional part. About 8 MB arrive in one step some time after it was made, at a
+  different moment in every run. Without the page the same typing and swiping stays at 33 MB. Closing it gives back next to
+  nothing, so it isn't made ahead of the first dictation when less than 48 MB is free (`KeyboardMemoryGuard.captureHeadroom`), as
+  in a keyboard with a 77 MB limit. That dictation then waits for the page to load.
+- **Leaving emoji doesn't give everything back:** the keyboard stays 2–6 MB higher. The hidden emoji view is 0.5 MB of that.
+- **A memory warning gives back 3.5–4 MB:** 2.2 MB the swipe network, 1.3 MB the next-word model. What stays is about 18 MB of
+  memory without a label (probably the system frameworks' own), about 22 MB of live objects and 5 MB of freed heap.
+
 ## Numbers (iPhone Duo simulator, Debug build, M-series Mac)
 
 | Path | Before | After |
@@ -33,9 +85,9 @@ How Keyfold is measured, the current numbers, and what was optimized (2026-11-21
 | Suggestions appear after a keystroke | 85 ms coalesce + compute | **16 ms** coalesce + compute (compute p50 0.02 ms, p95 ~1 ms) |
 | Swipe decode (off main) | p50 3.5 ms, p95 19.7 ms | **p50 2.1 ms, p95 10.3 ms** (no per-candidate String, bounded top-K with exact pruning) |
 | Emoji catalog parse | 15.6 ms on main at first open | prewarmed on a background queue after appear |
-| Keyboard footprint, idle | 23 MB | 23 MB |
+| Keyboard footprint, idle (then; for now, see above) | 23 MB | 23 MB |
 | Peak footprint while scrolling all emoji | 36 MB | **~27 MB** (glyph cache 12 MB → 6 MB) |
-| Footprint after leaving emoji | 27 MB | 23 MB (hidden emoji view released on disappear / memory warning) |
+| Footprint after leaving emoji (then) | 27 MB | 23 MB (hidden emoji view released on disappear / memory warning) |
 | Key-down haptic / click | touch-down | touch-down (unchanged) |
 | Per-keystroke view-model work | p50 0.002 ms | unchanged |
 | `nextLetterPrior` + `wordEnd` per tap | 0.008 ms | unchanged |
@@ -428,7 +480,15 @@ the joint decision, the n-gram next-word ranking. The cold space tap got 7× fas
 - **Models:** the language model is a read-only `mmap`. Dictation uses SpeechAnalyzer, which runs out of
   process and starts only with 32 MB of headroom. Apple Intelligence cleanup also runs out of process.
 - **Emoji:** glyphs are rasterised off main into a capped `NSCache`, and the font is released when idle.
-- **Memory warning:** purges the glyph cache, the prediction caches and the hidden emoji view.
+- **Memory warning:** purges the glyph cache and the prediction caches, unloads the models, stops a running load of the speech
+  model, and drops the hidden emoji view, the closed ••• panel and an idle recording page.
+- **Short of memory:** `KeyboardMemoryGuard` lets go of the same things in order before iOS warns.
+- **The field:** every read and edit goes through `FieldProxy`. iOS replaces the state behind `textDocumentProxy` on another thread
+  between `textWillChange` and `textDidChange`, and a keyboard that uses the proxy meanwhile can crash. Until `textDidChange`, 0.1 s at
+  most, edits wait in order and reads get the text from before with those edits.
+- **How the last keyboard ended:** `KeyboardRunRecord` logs when it ended while shown, with its last memory reading and what was
+  loading. After a second end in a row in the middle of loading the speech model, the next load waits 10 minutes, then 1 hour, then 6 hours.
+  A hidden keyboard, one frozen with its app, a restart of the phone and an update don't count.
 
 ## Ideas not done yet (see docs/research/hex-performance.md)
 

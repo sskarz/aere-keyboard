@@ -195,6 +195,18 @@ extension KeyboardViewModel {
         dictationStartedAt = nil
     }
 
+    /// The text came, but the keyboard is gone and nothing had said so, as in split view: what `interruptDictationForDisappearance`
+    /// would have done then. Returns whether that is so. Nothing else of the dictation runs (its commands, open mic).
+    func holdsUnwritableDictation(_ transcript: String) -> Bool {
+        guard !canWriteHost() else { return false }
+        AppGroupConfig.appendLog("HeldDictation", "The keyboard was gone when the text came")
+        voice.typing.carried.removeAll { !$0.piece.mayHold } // before they become part of the text
+        heldRecovery.transcriptInFlight = voiceTakeCarry(before: transcript)
+        state = .cleaningUp // the text is known
+        interruptDictationForDisappearance()
+        return true
+    }
+
     /// Typing ended a piece of the dictation: its words are in the field, so its recording's record goes and ✕'s Undo
     /// is about what is said from here on (DictationTyping.swift; the engine drops the recording itself).
     func dictationPieceDidEnd() {

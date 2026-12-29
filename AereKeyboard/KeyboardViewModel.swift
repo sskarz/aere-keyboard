@@ -468,6 +468,8 @@ final class KeyboardViewModel: ObservableObject {
     private var hostShadow = HostTextShadow()
     /// Whether the host's text can be read: only while the keyboard is shown (set by the controller).
     var canReadHost: () -> Bool = { true }
+    /// Whether edits still reach the host (set by the controller).
+    var canWriteHost: () -> Bool = { true }
     /// Whether this field has shown any text (some apps never do).
     private(set) var hostHasShownText = false
     /// The field the shadow is about, as far as iOS has said.
@@ -2494,10 +2496,15 @@ final class KeyboardViewModel: ObservableObject {
     func waitForBackgroundWork() { predictionEngine.waitForBackgroundWork() }
 
     func refreshSuggestionsImmediate(contextBefore preFetchedBefore: String? = nil) {
-        suggestionDebounceTask?.cancel()
-        suggestionRequestGeneration &+= 1
         let contextAfter = documentContextAfterInputProvider?()
         let contextBefore: String? = preFetchedBefore ?? resolveContextBefore(documentContextBeforeInputProvider?(), after: contextAfter).text
+        refreshSuggestions(contextBefore: contextBefore, contextAfter: contextAfter)
+    }
+
+    /// Never asks the host: background work ends here too, maybe after the host app has gone.
+    private func refreshSuggestions(contextBefore: String?, contextAfter: String?) {
+        suggestionDebounceTask?.cancel()
+        suggestionRequestGeneration &+= 1
         let next = withSmartChips(displayable(predictionEngine.suggestions(
             forContextBeforeInput: contextBefore,
             contextAfterInput: contextAfter,
@@ -2511,8 +2518,9 @@ final class KeyboardViewModel: ObservableObject {
         // with it, unless something newer has refreshed the bar since.
         let generation = suggestionRequestGeneration
         predictionEngine.prefetchNeuralBoundary(contextBefore: contextBefore) { [weak self] in
+            // The same text as when the pass was asked for: anything typed since has refreshed the bar itself.
             guard let self, self.suggestionRequestGeneration == generation else { return }
-            self.refreshSuggestionsImmediate()
+            self.refreshSuggestions(contextBefore: contextBefore, contextAfter: contextAfter)
         }
     }
 
@@ -2733,6 +2741,7 @@ final class KeyboardViewModel: ObservableObject {
     /// `DictationPostProcessor` (Apple Intelligence cleanup) under `cleanupTimeout`, then inserts the result. A
     /// failure or timeout inserts the processor's fallback instead; ✕ during cleanup (`cancelDictation`) inserts nothing.
     func finishDictation(with transcript: String) {
+        if holdsUnwritableDictation(transcript) { return }
         flushPendingSwipe()
         let whole = voiceTakeCarry(before: transcript)
         if voiceWordsLeftBehind(whole) { // voice: the cursor was moved away from the words, which stay there
@@ -2801,6 +2810,7 @@ final class KeyboardViewModel: ObservableObject {
     private func finishCleanup(generation: UInt64, raw: String, framing: DictationFraming, cleaned: String,
                                translator: TranslatingPostProcessor? = nil, timedOut: Bool = false) {
         guard generation == cleanupGeneration, state == .cleaningUp else { return }
+        guard canWriteHost() else { return interruptDictationForDisappearance() }
         cleanupGeneration &+= 1
         cleanupTask?.cancel()
         cleanupTimeoutTask?.cancel()

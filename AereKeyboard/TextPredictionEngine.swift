@@ -967,7 +967,7 @@ final class TextPredictionEngine {
         retroPrefetch = nil
         mergePrefetch = nil
         neuralTokenCache = nil
-        NeuralPredictor.shared.unload()
+        NeuralPredictor.shared.unload(backOff: true) // else a pass asked for before this has run loads it again
     }
 
     func clearLastAutocorrect() {

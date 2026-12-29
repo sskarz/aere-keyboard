@@ -98,7 +98,10 @@ enum DictationStyleChoice: Equatable, Hashable {
 final class TranslatingPostProcessor: DictationPostProcessor {
     let inner: DictationPostProcessor?
     let target: String
-    private(set) var failure: DictationTranslation.Failure?
+    /// Set wherever `process` runs, and read on the main thread, at a timeout while it still runs.
+    var failure: DictationTranslation.Failure? { lock.withLock { _failure } }
+    private var _failure: DictationTranslation.Failure?
+    private let lock = NSLock()
     /// Swappable for tests.
     var translate: (String, String) async throws -> String = { try await DictationTranslation.translate($0, to: $1) }
 
@@ -123,10 +126,10 @@ final class TranslatingPostProcessor: DictationPostProcessor {
         do {
             return try await translate(text, target)
         } catch let failure as DictationTranslation.Failure {
-            self.failure = failure
+            lock.withLock { _failure = failure }
             return text
         } catch {
-            self.failure = .failed
+            lock.withLock { _failure = .failed }
             return text
         }
     }

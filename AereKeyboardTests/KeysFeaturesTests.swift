@@ -518,6 +518,58 @@ final class KeysFeaturesTests: XCTestCase {
         XCTAssertEqual(host.string, "Line one\nLine two")
     }
 
+    /// Its panel closed midway: what is gone can come back.
+    func testAClearAllThatWasStoppedHasUndo() async throws {
+        let text = (1...40).map { "Line \($0)" }.joined(separator: "\n")
+        place(text, paragraphs: true)
+        vm.keys.openEditingPanel()
+        vm.keys.performEditingAction(.clearAll)
+        for _ in 0..<200 where host.string.count > text.count - 20 { try await Task.sleep(nanoseconds: 20_000_000) }
+        vm.keys.closeEditingPanel(notify: true)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        let left = host.string
+        XCTAssertFalse(left.isEmpty)
+        XCTAssertLessThan(left.count, text.count)
+        XCTAssertEqual(vm.keysBarContent, .notice(message: "Cleared some text", actionTitle: "Undo"))
+        vm.keys.performBarAction()
+        XCTAssertEqual(host.string, text)
+        XCTAssertNil(vm.keys.editing, "the panel stays closed")
+    }
+
+    /// With the keyboard gone nobody could tap it, and in another field it would put the text into that one.
+    func testAStoppedClearAllOffersNoUndoElsewhere() async throws {
+        for isHidden in [true, false] {
+            vm.canReadHost = { true }
+            var document = UUID()
+            vm.voice.documentIdentifier = { document }
+            place((1...40).map { "Line \($0)" }.joined(separator: "\n"), paragraphs: true)
+            let count = host.string.count
+            vm.keys.openEditingPanel()
+            vm.keys.performEditingAction(.clearAll)
+            for _ in 0..<200 where host.string.count == count { try await Task.sleep(nanoseconds: 20_000_000) }
+            XCTAssertLessThan(host.string.count, count)
+            if isHidden { vm.canReadHost = { false } } else { document = UUID() }
+            vm.keys.closeEditingPanel(notify: false)
+            try await Task.sleep(nanoseconds: 200_000_000)
+            if case .notice(_, "Undo")? = vm.keysBarContent { XCTFail("hidden: \(isHidden)") }
+        }
+    }
+
+    /// The field may only be used on the main thread.
+    func testTheWalkerStaysOnTheMainThread() async {
+        let host = FakeTextHost("One.\nTwo.\nThree.", cursor: 2, limitsToParagraph: true)
+        var isElsewhere = false
+        func look() { if !Thread.isMainThread { isElsewhere = true } }
+        let walker = HostTextWalker(before: { look(); return host.before }, after: { look(); return host.after },
+                                    adjust: { look(); host.adjust($0) },
+                                    deleteBackward: { n in look(); for _ in 0..<n { host.deleteBackward() } },
+                                    pause: { try? await Task.sleep(nanoseconds: 1_000_000) })
+        _ = await walker.readAll()
+        _ = await walker.deleteAll()
+        XCTAssertEqual(host.string, "")
+        XCTAssertFalse(isElsewhere)
+    }
+
     func testSelectAllSelectsTheWholeDocument() async throws {
         place("Alpha\nBeta", cursor: 2, paragraphs: true)
         vm.keys.openEditingPanel()

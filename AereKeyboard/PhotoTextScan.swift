@@ -43,8 +43,16 @@ enum PhotoTextScanError: Error, Equatable {
 final class PhotoTextScanner: NSObject, PHPickerViewControllerDelegate {
     /// The picker needs a taller keyboard (report 02: it presented at 402×420 inside a keyboard).
     nonisolated static let pickerHeight: CGFloat = 430
-    /// Long side the photo is shrunk to before analysis (screenshots stay sharp; ~12 MB of pixels at most).
+    /// Long side the photo is shrunk to before analysis: screenshots stay sharp. A square photo that size is 22 MB of pixels.
     nonisolated static let maxPixelSize: CGFloat = 2400
+    /// Printed text is still read at this size (4 MB at most).
+    nonisolated static let minPixelSize: CGFloat = 1000
+
+    /// The long side for the memory there is: the pixels of a square photo take a quarter of it at most. `available` 0: no limit.
+    nonisolated static func pixelSize(available: Int) -> CGFloat {
+        guard available > 0 else { return maxPixelSize }
+        return min(maxPixelSize, max(minPixelSize, (CGFloat(available) / 4 / 4).squareRoot().rounded(.down)))
+    }
 
     /// Called when the picker is about to show (true) and after it went away (false), to raise / restore the height.
     var onPickerVisible: ((Bool) -> Void)?
@@ -99,7 +107,7 @@ final class PhotoTextScanner: NSObject, PHPickerViewControllerDelegate {
         let type = provider.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: .image) == true } ?? UTType.image.identifier
         provider.loadFileRepresentation(forTypeIdentifier: type) { [weak self] url, _ in
             // The file is deleted when this returns: shrink it now (off the main thread).
-            let image = url.flatMap { Self.downsampledImage(at: $0, maxPixelSize: Self.maxPixelSize) }
+            let image = url.flatMap { Self.downsampledImage(at: $0, maxPixelSize: Self.pixelSize(available: ProcessMemory.now().available)) }
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 guard let image else {
@@ -131,7 +139,7 @@ final class PhotoTextScanner: NSObject, PHPickerViewControllerDelegate {
     /// analyzer saw a code).
     static func analyze(_ image: CGImage) async -> Result<ScannedText, PhotoTextScanError> {
         guard ImageAnalyzer.isSupported else { return .failure(.unsupported) }
-        let before = PhotoScanMemory.footprintMB()
+        let before = ProcessMemory.now().footprint
         do {
             let analyzer = ImageAnalyzer()
             let analysis = try await analyzer.analyze(image, orientation: .up,
@@ -143,7 +151,7 @@ final class PhotoTextScanner: NSObject, PHPickerViewControllerDelegate {
             }
             AppGroupConfig.appendLog("KeyboardExt", String(format: "Scan Text: %d lines, %d codes, %dx%d px, footprint %.1f → %.1f MB",
                                                            scanned.lines.count, scanned.codes.count, image.width, image.height,
-                                                           before, PhotoScanMemory.footprintMB()))
+                                                           ProcessMemory.mb(before), ProcessMemory.mb(ProcessMemory.now().footprint)))
             return scanned.all.isEmpty ? .failure(.nothingFound) : .success(scanned)
         } catch {
             AppGroupConfig.appendLog("KeyboardExt", "Scan Text failed: \(error.localizedDescription)")
@@ -155,19 +163,5 @@ final class PhotoTextScanner: NSObject, PHPickerViewControllerDelegate {
         guard let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: nil,
                                         options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]) else { return [] }
         return detector.features(in: CIImage(cgImage: image)).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
-    }
-}
-
-enum PhotoScanMemory {
-    /// The process's physical footprint (what jetsam counts), in MB.
-    static func footprintMB() -> Double {
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
-            }
-        }
-        return result == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
     }
 }

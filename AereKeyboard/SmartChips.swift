@@ -329,6 +329,8 @@ enum SmartChips {
 /// Objective-C exceptions on malformed input that Swift can't catch).
 enum Calculator {
     static func evaluate(_ expression: String) -> Double? {
+        // Nobody types a longer sum, and every "(" or "-" goes a call deeper: a long pasted run would overflow the stack.
+        guard expression.utf8.count <= 200 else { return nil }
         var parser = Parser(Array(expression.replacingOccurrences(of: " ", with: "")))
         guard let value = parser.parseExpression(), parser.isAtEnd else { return nil }
         return value

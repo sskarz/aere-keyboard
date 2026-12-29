@@ -1090,6 +1090,25 @@ final class DictationTypingTests: XCTestCase {
         XCTAssertNil(HeldDictationStore.current())
     }
 
+    /// The keyboard went without a word before ✓'s text came: the same rule.
+    func testWordsSaidInIncognitoAreNotHeldWhenTheyCannotBeWritten() async throws {
+        for wasPrivate in [true, false] {
+            HeldDictationStore.removeAll()
+            host.text = ""
+            start()
+            if wasPrivate { vm.keys.toggleIncognito() }
+            defer { if vm.isIncognito { vm.keys.toggleIncognito() } }
+            try await dictateWithCarriedWord()
+            if wasPrivate { vm.keys.toggleIncognito() }
+            XCTAssertFalse(vm.isIncognito)
+            vm.canWriteHost = { false }
+            vm.finishDictation(with: "again")
+            XCTAssertEqual(vm.state, .idle)
+            try await Task.sleep(nanoseconds: 200_000_000)
+            XCTAssertEqual(HeldDictationStore.current()?.text, wasPrivate ? nil : "friend. again")
+        }
+    }
+
     /// ✕ drops what was said since the last edit ("again"), not a word from before it that was waiting to go in.
     func testCancelKeepsCarriedWords() async throws {
         try await dictateWithCarriedWord()
