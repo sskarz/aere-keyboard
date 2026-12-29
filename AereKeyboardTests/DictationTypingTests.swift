@@ -1482,6 +1482,49 @@ final class DictationTypingTests: XCTestCase {
         XCTAssertNil(vm.cleanupUndo)
     }
 
+    private struct OneKey: OwnKeyStoring {
+        func key(for provider: CleanupProvider) throws -> String? { "not-a-real-key" }
+        func save(_ key: String, for provider: CleanupProvider) throws {}
+        func removeKey(for provider: CleanupProvider) throws {}
+    }
+
+    /// With the person's own key: the provider refuses, and this iPhone's model takes too long. The piece gets the rules' text
+    /// after the model's usual time, and the late answer goes nowhere.
+    func testAPieceOutOfTimeGetsTheRulesOnce() async throws {
+        let suite = "aere.tests.ownKey.typing"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = OwnKeySettings(defaults: defaults)
+        settings.turnOn(.groq)
+        final class Late: @unchecked Sendable { var isThere = false } // main thread only
+        let late = Late()
+        let cleanup = OwnKeyCleaner(local: DictationCleaner(style: .polished, languageCode: "en", cleanupLanguage: nil), settings: settings,
+                                    store: OneKey(), send: { _, _, _ in OwnKeyReply(status: 401, retryAfter: nil, data: Data()) }, warmUp: {},
+                                    onDevice: { _ in
+                                        await withCheckedContinuation { done in
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                                late.isThere = true
+                                                done.resume()
+                                            }
+                                        }
+                                        return "Could you send the slides, please?"
+                                    })
+        cleanup.onDeviceLimit = { _ in 0.3 }
+        start(cleanup: cleanup)
+        vm.startDictation()
+        let said = "um can you send the slides"
+        speaker.hear(said)
+        typeKeys("\n")
+        try await waitForPiece(2)
+        try await waitUntil("placed") { self.host.text == FillerWordCleaner.clean(said) + "\n" }
+        XCTAssertFalse(late.isThere)
+        XCTAssertEqual(settings.health.problem, .keyRefused)
+        try await waitUntil("the late answer") { late.isThere }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(host.text, FillerWordCleaner.clean(said) + "\n")
+    }
+
     // MARK: Commands
 
     func testCommandsInAPieceEndedByTypingNeverActOnTheField() async throws {
