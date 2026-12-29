@@ -28,7 +28,7 @@ struct KeyboardView: View {
     }
 
     private var secondaryText: Color {
-        isDark ? Color.white.opacity(0.62) : Color.black.opacity(0.5)
+        InkBarColors(dark: isDark, look: viewModel.state == .idle ? look : dictationBarLook).secondary
     }
 
     private var subtleButtonFill: Color {
