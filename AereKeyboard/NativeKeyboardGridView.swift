@@ -201,7 +201,7 @@ final class NativeKeyboardGridView: UIView {
     }
 
     private func fadeSwipeTrail() {
-        swipeTrail?.fade()
+        swipeTrail?.fade(animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
     /// Another trail was picked, the keyboard goes away or memory is short: the next swipe makes it again.

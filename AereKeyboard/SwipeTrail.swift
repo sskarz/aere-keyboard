@@ -189,7 +189,7 @@ final class SwipeTrail: CALayer {
     }
 
     /// The finger lifted.
-    func fade(animated: Bool = !UIAccessibility.isReduceMotionEnabled) {
+    func fade(animated: Bool) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }

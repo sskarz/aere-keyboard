@@ -174,7 +174,7 @@ private struct BottomRowPreviewEditor: View {
         ZStack(alignment: .topLeading) {
             KeycapPreview(keys: geometry.keys(lifted: dragging, selected: selected), dark: colorScheme == .dark,
                           cornerRadius: geometry.metrics.keyCornerRadius,
-                          keyColors: AppGroupConfig.keyColorTheme.palette) // follows Key Colors
+                          keyColors: AppGroupConfig.keyColorTheme.palette) // follows Keyboard Look
                 .frame(width: geometry.width, height: geometry.height)
                 .accessibilityHidden(true)
 
@@ -553,13 +553,14 @@ struct KeycapPreview: UIViewRepresentable {
     let keys: [Key]
     let dark: Bool
     let cornerRadius: CGFloat
-    /// Key colours (Layout › Key Colors); nil: the iPhone keys.
+    /// The look's key colours (Appearance › Keyboard Look); nil: the iPhone keys.
     var keyColors: KeyColorPalette? = nil
+    var letterSize: CGFloat = 24.15
 
     func makeUIView(context: Context) -> KeycapPreviewView { KeycapPreviewView() }
 
     func updateUIView(_ view: KeycapPreviewView, context: Context) {
-        view.update(keys: keys, dark: dark, cornerRadius: cornerRadius, keyColors: keyColors)
+        view.update(keys: keys, dark: dark, cornerRadius: cornerRadius, keyColors: keyColors, letterSize: letterSize)
     }
 }
 
@@ -587,7 +588,13 @@ final class KeycapPreviewView: UIView {
              : UIColor(red: 226 / 255, green: 227 / 255, blue: 232 / 255, alpha: 1)
     }
 
-    func update(keys: [KeycapPreview.Key], dark: Bool, cornerRadius: CGFloat, keyColors: KeyColorPalette? = nil) {
+    /// What lies behind the keys in a look: the platter, or the Black look's black.
+    static func background(_ keyColors: KeyColorPalette?, dark: Bool) -> UIColor {
+        keyColors?.finish == .flat ? .black : platter(dark: dark)
+    }
+
+    func update(keys: [KeycapPreview.Key], dark: Bool, cornerRadius: CGFloat, keyColors: KeyColorPalette? = nil,
+                letterSize: CGFloat = 24.15) {
         guard keys != lastKeys || dark != lastDark || keyColors != lastKeyColors else { return }
         if keyColors != lastKeyColors {
             // New colours: new keycaps (a keycap's colours are fixed when it is made, as in the keyboard).
@@ -599,7 +606,7 @@ final class KeycapPreviewView: UIView {
         lastKeys = keys
         lastDark = dark
         lastKeyColors = keyColors
-        backgroundColor = Self.platter(dark: dark)
+        backgroundColor = Self.background(keyColors, dark: dark)
         updateShadow(keys: keys, dark: dark, cornerRadius: cornerRadius, keyColors: keyColors)
 
         let ids = Set(keys.map(\.id))
@@ -626,7 +633,7 @@ final class KeycapPreviewView: UIView {
                 cap.layer.zPosition = key.lifted ? 10 : 0
                 cap.layer.borderWidth = key.selected ? 2 : 0
                 cap.layer.borderColor = ScribbleKit.Swatch.accent.resolved(dark ? .dark : .light).cgColor
-                Self.configure(cap, kind: key.kind, dark: dark)
+                Self.configure(cap, kind: key.kind, dark: dark, letterSize: letterSize)
             }
         }
         if animate {
@@ -636,9 +643,9 @@ final class KeycapPreviewView: UIView {
         }
     }
 
-    /// The hatched shadow under coloured keys, at their resting frames (none for the iPhone keys).
+    /// The hatched shadow under hand-drawn keys, at their resting frames (none for the other looks).
     private func updateShadow(keys: [KeycapPreview.Key], dark: Bool, cornerRadius: CGFloat, keyColors: KeyColorPalette?) {
-        guard let keyColors else {
+        guard let keyColors, keyColors.finish == .ink else {
             shadowLayer?.removeFromSuperlayer()
             shadowLayer = nil
             return
@@ -659,11 +666,11 @@ final class KeycapPreviewView: UIView {
 
     /// The same glyphs the keyboard draws (see `NativeKeyboardGridView.refreshKeyAppearance`), at the
     /// keyboard's iPhone sizes.
-    static func configure(_ cap: KeycapView, kind: NativeKeyKind, dark: Bool) {
+    static func configure(_ cap: KeycapView, kind: NativeKeyKind, dark: Bool, letterSize: CGFloat = 24.15) {
         switch kind {
         case .character(let raw, _):
             let isLetter = raw.first?.isLetter == true
-            cap.configure(text: raw, symbolName: nil, fontSize: isLetter ? 24.15 : 21.75,
+            cap.configure(text: raw, symbolName: nil, fontSize: isLetter ? letterSize : 21.75,
                           opticalYOffset: isLetter ? -0.5 : 0.33, isDarkMode: dark)
         case .shift:
             cap.configure(text: nil, symbolName: "shift", symbolPointSize: 19, isDarkMode: dark)

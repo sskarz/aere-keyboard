@@ -114,7 +114,7 @@ struct LayoutSettingsView: View {
             }
 
             KeysSettingsSection() // keys: delete-swipe, symbols on letters, shortcodes, one-handed
-            KeyLookSettingsSection() // key colours and key flicks
+            KeyFlicksSettingsSection()
         }
     }
 
@@ -459,12 +459,13 @@ struct AppearanceSettingsView: View {
     var body: some View {
         @Bindable var settings = model.settings
         StyledPage(title: Page.appearance.title) {
-            StyledSection(title: "Dictation",
-                          footer: "How the suggestion bar shows your voice while you dictate. Key colors are on the Layout page.") {
+            KeyboardLookSettingsSection(settings: settings)
+            StyledSection(title: "Dictation") {
                 StyledChoiceRow(title: "Dictation Effect", options: DictationVisualStyle.allCases, optionTitle: \.title,
                                 selection: $settings.dictationVisualStyle, identifier: "picker.dictationEffect")
             }
         }
+        .onAppear { settings.reload() } // a lesson or the keyboard may have changed something
     }
 }
 

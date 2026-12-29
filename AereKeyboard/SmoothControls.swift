@@ -170,7 +170,7 @@ final class SmoothFaceLayer: CALayer {
         guard half > 1 else { return }
         let r = min(radius ?? half, half)
         layer.show(GlassSpec(tone: tone, dark: dark, radius: r, continuous: radius != nil && r * 1.53 < half, scale: scale,
-                             solid: UIAccessibility.isReduceTransparencyEnabled, highContrast: highContrast))
+                             solid: MainActor.assumeIsolated { UIAccessibility.isReduceTransparencyEnabled }, highContrast: highContrast))
         layer.layout(over: bounds)
     }
 }

@@ -395,7 +395,7 @@ private struct LessonStylePicker: View {
     }
 }
 
-/// Layout › Key Colors' swatches on the card: changes the real setting, and tells the lesson a colour was picked.
+/// Appearance › Keyboard Look's swatches on the card: changes the real setting, and tells the lesson a look was picked.
 private struct LessonKeyColorPicker: View {
     var session: LessonSession
     @State private var theme = AppGroupConfig.keyColorTheme

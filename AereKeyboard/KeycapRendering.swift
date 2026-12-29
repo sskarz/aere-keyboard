@@ -234,6 +234,8 @@ final class KeycapView: UIView {
     /// `KeyFinish.glass` only. The flat finish is the view's own background, as on the iPhone's keys.
     private let glass: GlassLayer?
     private let cornerRadius: CGFloat
+    /// Increase Contrast's outline on a flat key.
+    private var isEdged = false
     /// Key flicks (`KeyFlicks`): the character drawn small above the letter, created only for keys that flick.
     private var flickLabel: UILabel?
     private(set) var flickText: String?
@@ -551,8 +553,11 @@ final class KeycapView: UIView {
         } else {
             backgroundColor = hidden ? .clear : face
             let edged = !hidden && traitCollection.accessibilityContrast == .high
-            layer.borderWidth = edged ? 1 : 0
-            layer.borderColor = edged ? c.labelColor.withAlphaComponent(0.7).cgColor : nil
+            if edged || isEdged { // (the app's preview draws its selection ring with the same border)
+                isEdged = edged
+                layer.borderWidth = edged ? 1 : 0
+                layer.borderColor = edged ? c.labelColor.withAlphaComponent(0.7).cgColor : nil
+            }
         }
         titleLabel.textColor = fg
         iconView.tintColor = fg
