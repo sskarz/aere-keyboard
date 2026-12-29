@@ -497,6 +497,14 @@ final class KeyboardStabilityTests: XCTestCase {
         XCTAssertEqual(container.subviews.count, 0, "cancelled instead")
     }
 
+    // MARK: Unusual input
+
+    func testAnEndlessSumIsNotCalculated() {
+        XCTAssertEqual(Calculator.evaluate("(1+2)*-3"), -9)
+        XCTAssertNil(Calculator.evaluate(String(repeating: "(", count: 100_000)))
+        XCTAssertNil(Calculator.evaluate(String(repeating: "-", count: 100_000) + "1"))
+    }
+
     // MARK: Nothing waits on the main thread
 
     /// Holds up a load where it asks for the free memory, 2 s at most, so that a wait for it fails the test and doesn't hang it.
