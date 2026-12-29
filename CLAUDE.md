@@ -21,6 +21,8 @@ The file imported above has the original architecture notes (the hidden WKWebVie
 - Runs Apple's on-device Foundation Model, Rambler-style: it removes fillers and resolves changes of mind ("at 5, nevermind 6" → 6).
 - **Casual** style is all lower case, with commas only and never periods.
 - Write-ups: `docs/research/rambler-cleanup.md`, `casual-style.md`.
+- **Your own key** (`Shared/OwnKeyCleanup.swift`, `OwnKeyCleaner.swift`, off by default): Groq, Cerebras or OpenRouter does the cleanup, then Apple's model, then the rules. The only network code in the keyboard. The key is only in the Keychain, with `AppGroupConfig.suiteName` as its access group. Nothing goes out where `keepsNothing` is true, checked right before each request. New kinds of text or a new provider need a higher `consentVersion`. Write-up: `docs/research/own-key-cleanup.md`.
+- **A style for each app** (`Shared/AppStyles.swift`, `UseStyleForAppIntent`): a Shortcuts automation names the app. `DictationStyleChoice.current` is the one place that decides the style. Write-up: `docs/research/style-per-app.md`.
 
 **Spoken symbols** (`AereKeyboard/SpokenSymbols.swift`): "question mark", "new line", "laughing emoji" → symbols, for every engine. Write-up: `docs/research/spoken-symbols.md`.
 
@@ -181,7 +183,7 @@ The file imported above has the original architecture notes (the hidden WKWebVie
 - **`adjustTextPosition(byCharacterOffset:)` counts UTF-16 units, not `Character`s** (measured: −8 over 8 emoji moved back 4). The vertical trackpad converts. The horizontal two-thumb selection still counts characters, so a selection across emoji can be off.
 - **App Store Connect rejects Siri-facing App Intent text that names Apple products** (error 90626: an `IntentDescription` "cannot contain iphone"). Say "your phone" in intent titles and descriptions.
 - **iPhone only since 2026-11-30** (`TARGETED_DEVICE_FAMILY = 1` in every target), so no iPad screenshots or iPad review. App Store screenshots and their re-render command are in `marketing/app-store-screenshots/` (PLAN.md); iPhone Duo has its own screenshot slot.
-- **Privacy policy:** `website/privacy.html` mirrors the live page in `sskarz/aere-site`. Update both, and the in-app About › Privacy page, when data handling changes.
+- **Privacy policy:** `website/privacy.html` mirrors the live page in `sskarz/aere-site`. Update both, the in-app About › Privacy page and both `PrivacyInfo.xcprivacy` files when data handling changes. The App Store privacy label must match them.
 - **Use your own simulator.** Several agents and sessions use simulators on this Mac, so create or clone one rather than grabbing a booted one.
 
 ## How the user works

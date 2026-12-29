@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <b>A dictation keyboard for iPhone: say it messy, send it clean, and nothing leaves your phone.</b><br>
+  <b>A dictation keyboard for iPhone: say it messy, send it clean, and by default nothing leaves your phone.</b><br>
   <sub>iOS 18+ · Swift · SwiftUI · on-device speech · GPLv3</sub>
 </p>
 
@@ -14,7 +14,7 @@
   <img src="marketing/app-store-screenshots/iphone-6.3/01-dictate-in-any-app.png" alt="Dictating in Messages with Aere: live ink scribble in the keyboard bar, words landing in the field" width="320">
 </p>
 
-Aere is a third-party iOS keyboard with **inline dictation in every app**. Tap the mic in the suggestion bar, talk, and your words appear right where you are typing, in Messages, Mail, Notes or anywhere else. Speech is turned into text on your iPhone, cleaned up on your iPhone, and corrected on your iPhone. There is no account, no analytics and no server for your words.
+Aere is a third-party iOS keyboard with **inline dictation in every app**. Tap the mic in the suggestion bar, talk, and your words appear right where you are typing, in Messages, Mail, Notes or anywhere else. Speech is turned into text on your iPhone, cleaned up on your iPhone, and corrected on your iPhone. There is no account, no analytics and no server of ours. If you like, bring your own API key for cleanup: then your dictated text, never your voice, goes to the provider you chose.
 
 It is also a full keyboard (autocorrect, predictions, swipe, emoji, five languages) tuned for iPhone Duo, and everything unique to Aere is drawn in its **Scribble** style: ink outlines, hard checker shadows, dot-grid paper and one red accent used like a text cursor.
 
@@ -58,8 +58,9 @@ If your phone locks or you switch apps mid-sentence, what you said is kept and o
 
 ## ✎ Private by design
 
-- No account, no ads, no analytics, no tracking. The keyboard has no network code.
+- No account, no ads, no analytics, no tracking. By default the keyboard sends nothing anywhere.
 - Dictation, cleanup and corrections run on the device. Cleanup, Fix and Writing Tools use Apple's on-device Foundation Models.
+- **Your own key, if you want one**: Groq, Cerebras or OpenRouter can do the cleanup instead. Off by default. The text goes straight from the phone to that provider under its terms, never to us, and never from Incognito or password fields. The key stays in the iPhone's Keychain, and the phone takes over whenever the provider can't answer.
 - Typing works without Full Access. Dictation needs Full Access and the microphone, and the microphone is used only while you dictate.
 - Incognito stops Aere from learning while it is on, and password, code and card fields are always private.
 

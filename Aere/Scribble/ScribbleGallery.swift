@@ -379,7 +379,7 @@ struct ScribbleOnboardingPreview: View {
         case .welcome: "Say it messy. Get it tidy."
         case .addKeyboard: "Turn on \(AppBrand.keyboardName) in Settings."
         case .fullAccess: "iOS shows a warning when you allow Full Access. Here's what it's used for."
-        case .dictation: "Dictation happens on your iPhone. Audio and text never leave the device."
+        case .dictation: "Your voice never leaves your iPhone, and by default your text doesn't either."
         case .tryIt: "Tap 🌐 and choose \(AppBrand.keyboardName)."
         }
     }
@@ -509,7 +509,7 @@ struct ScribbleOnboardingPreview: View {
                 feature("slider.horizontal.3", "Your settings", "Settings you choose here reach the keyboard.")
             }
             ScribbleCardSection(title: "Never") {
-                feature("wifi.slash", "Nothing leaves your iPhone", "The keyboard has no network code.")
+                feature("wifi.slash", "By default, nothing leaves your iPhone", "Unless you turn on cleanup with your own key.")
             }
         case .dictation:
             ScribbleCardSection(title: "Permissions", footer: "Dictation needs both.") {

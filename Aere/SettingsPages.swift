@@ -209,7 +209,7 @@ struct DictationSettingsView: View {
                           footer: "Dictation needs Full Access and a language your iPhone can recognize on device.") {
                 HStack(alignment: .top, spacing: 12) {
                     IconTile(systemName: "lock.fill")
-                    Text("Dictation happens on your iPhone. Audio and text never leave the device.")
+                    Text("Your voice never leaves your iPhone, and by default your text doesn't either.")
                         .font(.body).foregroundStyle(.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
