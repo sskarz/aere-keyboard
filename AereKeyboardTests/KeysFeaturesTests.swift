@@ -518,6 +518,21 @@ final class KeysFeaturesTests: XCTestCase {
         XCTAssertEqual(host.string, "Line one\nLine two")
     }
 
+    /// The field may only be used on the main thread.
+    func testTheWalkerStaysOnTheMainThread() async {
+        let host = FakeTextHost("One.\nTwo.\nThree.", cursor: 2, limitsToParagraph: true)
+        var isElsewhere = false
+        func look() { if !Thread.isMainThread { isElsewhere = true } }
+        let walker = HostTextWalker(before: { look(); return host.before }, after: { look(); return host.after },
+                                    adjust: { look(); host.adjust($0) },
+                                    deleteBackward: { n in look(); for _ in 0..<n { host.deleteBackward() } },
+                                    pause: { try? await Task.sleep(nanoseconds: 1_000_000) })
+        _ = await walker.readAll()
+        _ = await walker.deleteAll()
+        XCTAssertEqual(host.string, "")
+        XCTAssertFalse(isElsewhere)
+    }
+
     func testSelectAllSelectsTheWholeDocument() async throws {
         place("Alpha\nBeta", cursor: 2, paragraphs: true)
         vm.keys.openEditingPanel()

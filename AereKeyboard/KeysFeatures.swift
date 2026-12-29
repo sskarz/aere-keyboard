@@ -401,6 +401,9 @@ struct EditingTextModel: Equatable {
 /// Steps through a whole document a keyboard only sees a paragraph of (hosts show the text around the cursor), for
 /// Select All and Clear All. Each step moves the cursor or deletes, waits for the host to show the new text, and reads
 /// it again. Capped, so a huge document stops after `maxSteps`.
+///
+/// On the main actor: without it, async functions run on a background thread, and the field may only be used on the main one.
+@MainActor
 struct HostTextWalker {
     var before: () -> String?
     var after: () -> String?
