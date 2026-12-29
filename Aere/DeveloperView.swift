@@ -38,14 +38,17 @@ struct DeveloperView: View {
                         UIPasteboard.general.string = HostTouchTelemetry.mergedTrace()
                         copiedTrace = true
                     }
+                    .secondaryButtonStyle(seed: "Copy Trace", compact: true)
                     .disabled(traceLineCount == 0)
                     ShareLink(item: HostTouchTelemetry.mergedTrace()) { Text("Share Trace") }
+                        .secondaryButtonStyle(seed: "Share Trace", compact: true)
                         .disabled(traceLineCount == 0)
                     Button("Clear Trace", role: .destructive) {
                         AppGroupConfig.clearTouchTrace()
                         traceLineCount = 0
                         copiedTrace = false
                     }
+                    .secondaryButtonStyle(seed: "Clear Trace", compact: true)
                     if copiedTrace { StatusTag(text: "Copied", tone: .ok) }
                 }
             }
@@ -72,12 +75,14 @@ struct DeveloperView: View {
                         UIPasteboard.general.string = logs.joined(separator: "\n")
                         copiedLog = true
                     }
+                    .secondaryButtonStyle(seed: "Copy Log", compact: true)
                     .disabled(logs.isEmpty)
                     Button("Clear Log", role: .destructive) {
                         AppGroupConfig.clearLogs()
                         logs = []
                         copiedLog = false
                     }
+                    .secondaryButtonStyle(seed: "Clear Log", compact: true)
                     if copiedLog { StatusTag(text: "Copied", tone: .ok) }
                 }
                 if logs.isEmpty {
@@ -111,11 +116,13 @@ struct DeveloperView: View {
                 .accessibilityIdentifier("developer.heartbeat")
                 buttonRow {
                     Button("Reset Heartbeat") { model.monitor.resetHeartbeat() }
+                        .secondaryButtonStyle(seed: "Reset Heartbeat", compact: true)
                     Button("Reset Onboarding") { model.resetOnboarding() }
+                        .secondaryButtonStyle(seed: "Reset Onboarding", compact: true)
                 }
             }
 
-            StyledSection {
+            StyledSection(seed: "developer.hide") {
                 Button("Hide Developer Menu") {
                     settings.developerMenuUnlocked = false
                 }
@@ -150,7 +157,6 @@ struct DeveloperView: View {
 
     private func buttonRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         FlowRow(spacing: 8) { content() }
-            .secondaryButtonStyle(compact: true)
             .rowPadding()
     }
 

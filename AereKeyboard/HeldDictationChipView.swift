@@ -47,8 +47,7 @@ struct HeldDictationChipView: View {
             .accessibilityIdentifier("keyboard.dictation.pasteDictation")
 
             // A template image, not a Shape: a Shape-only label makes XCUITest report it in the extension's coordinates.
-            Image(uiImage: Self.crossImage)
-                .renderingMode(.template)
+            KeyboardBarGlyph(kind: .dismiss)
                 .foregroundStyle(secondaryText)
                 .frame(width: Self.dismissWidth - 8, height: chipFrame.height)
                 .contentShape(Rectangle())
@@ -62,25 +61,6 @@ struct HeldDictationChipView: View {
         .offset(y: chipFrame.top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
-}
-
-extension HeldDictationChipView {
-    /// The ✕'s ink cross (`InkCross`, 9 pt) drawn once as a template image.
-    static let crossImage: UIImage = {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 3
-        format.opaque = false
-        let side: CGFloat = 9, pad: CGFloat = 1.6
-        return UIGraphicsImageRenderer(size: CGSize(width: side + 2 * pad, height: side + 2 * pad), format: format).image { ctx in
-            let cg = ctx.cgContext
-            cg.addPath(InkCross(seed: 47).path(in: CGRect(x: pad, y: pad, width: side, height: side)).cgPath)
-            cg.setLineWidth(1.6)
-            cg.setLineCap(.round)
-            cg.setLineJoin(.round)
-            cg.setStrokeColor(UIColor.black.cgColor)
-            cg.strokePath()
-        }.withRenderingMode(.alwaysTemplate)
-    }()
 }
 
 /// "Paste" gets the bar's ink underline once it can be tapped.

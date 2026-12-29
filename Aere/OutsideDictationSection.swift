@@ -49,10 +49,10 @@ struct OutsideDictationSection: View {
                 }
                 HStack(spacing: 10) {
                     Button("Done") { Task { await controller.stop() } }
-                        .primaryCTAStyle(fullWidth: false)
+                        .primaryCTAStyle(seed: "outside.stop", fullWidth: false)
                         .accessibilityIdentifier("outside.stop")
                     Button("Cancel", role: .cancel) { controller.cancel() }
-                        .secondaryButtonStyle(compact: true)
+                        .secondaryButtonStyle(seed: "outside.cancel", compact: true)
                         .accessibilityIdentifier("outside.cancel")
                 }
             }

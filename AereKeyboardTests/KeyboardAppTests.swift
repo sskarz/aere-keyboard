@@ -6,12 +6,12 @@ final class KeyboardAppTests: XCTestCase {
 
     func testSettingsWriteThroughToSharedContainer() {
         let originalNumberRow = AppGroupConfig.showNumberRow
-        let originalHaptics = AppGroupConfig.hapticIntensity
-        let originalEffect = AppGroupConfig.dictationVisualStyle
+        let originalHaptics = AppGroupConfig.hapticStrength
+        let originalEffect = AppGroupConfig.chosenDictationVisualStyle
         defer {
             AppGroupConfig.showNumberRow = originalNumberRow
-            AppGroupConfig.hapticIntensity = originalHaptics
-            AppGroupConfig.dictationVisualStyle = originalEffect
+            AppGroupConfig.hapticStrength = originalHaptics
+            AppGroupConfig.chosenDictationVisualStyle = originalEffect
         }
 
         let settings = KeyboardSettings()
@@ -20,7 +20,8 @@ final class KeyboardAppTests: XCTestCase {
         settings.showNumberRow = !originalNumberRow
         XCTAssertEqual(AppGroupConfig.showNumberRow, !originalNumberRow)
 
-        settings.hapticIntensity = .strong
+        settings.hapticStrength = 0.8
+        XCTAssertEqual(AppGroupConfig.hapticStrength, 0.8)
         XCTAssertEqual(AppGroupConfig.hapticIntensity, .strong)
 
         settings.dictationVisualStyle = .glow

@@ -1,8 +1,8 @@
 import XCTest
 
-/// Layout › Key Colors and Key Flicks on the live keyboard. Like the other live tests they read key positions from the
+/// Appearance › Keyboard Look and Swipe Trail, and Layout › Key Flicks, on the live keyboard. Like the other live tests they read key positions from the
 /// keyboard itself, so they run on a regular iPhone and the iPhone Duo in both postures (`TEST_RUNNER_DUO_POSTURE`).
-/// Each test puts the settings back to their defaults (iPhone colours; flicks on unfolded only).
+/// Each test puts the settings back to their defaults (the iPhone look; flicks off).
 final class KeyLookUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = true
@@ -11,7 +11,7 @@ final class KeyLookUITests: XCTestCase {
 
     // MARK: Key colours
 
-    /// Choosing Red in Layout › Key Colors recolours the keys (sampled on screen, light or dark), and iPhone puts the
+    /// Choosing Red in Appearance › Keyboard Look recolours the keys (sampled on screen, light or dark), and iPhone puts the
     /// iPhone keys back.
     func testKeyColorsRecolourTheKeysAndTurnBackOff() throws {
         chooseKeyColors("red", screenshot: "key-colors-settings-red")
@@ -34,6 +34,72 @@ final class KeyLookUITests: XCTestCase {
         XCTAssertLessThan(toIPhone, 40, "the iPhone keys' face: \(plain)")
         XCTAssertLessThan(toIPhone, redFaces.map { ScreenPixels.distance(plain, $0) }.min() ?? 0,
                           "the iPhone keys are back, not red: \(plain)")
+    }
+
+    // MARK: Looks
+
+    /// Liquid Glass on the live keyboard: the key's face, the bar with suggestions, the dictation bar, a swipe.
+    func testLiquidGlassOnTheLiveKeyboard() throws {
+        defer { chooseKeyColors("standard", screenshot: nil) }
+        chooseKeyColors("glass", screenshot: "look-settings-glass")
+        let keyboard = LiveKeyboard.launch(self, prefill: "Go")
+        Thread.sleep(forTimeInterval: 0.6)
+        keyboard.screenshot("look-glass")
+        let face = try XCTUnwrap(keyFace(keyboard, "w"), "the w key's face")
+        XCTAssertLessThan([(0xF1, 0xF1, 0xF4), (0x43, 0x43, 0x44)].map { ScreenPixels.distance(face, $0) }.min() ?? 999, 40, "glass: \(face)")
+        keyboard.tapKey("e", wait: 0.4)
+        XCTAssertTrue(waitFor(keyboard, value: "Goe", timeout: 2), "typing works: \(keyboard.value)")
+        keyboard.screenshot("look-glass-typed")
+        let mic = keyboard.element("keyboard.dictation")
+        if mic.exists {
+            mic.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            keyboard.screenshot("look-glass-dictating")
+        }
+        keyboard.app.terminate()
+    }
+
+    /// Every trail can be picked, stays picked, and swiping still types with it.
+    func testEverySwipeTrailCanBePickedAndSwipedWith() throws {
+        for style in ["glass", "glassRibbon", "line", "fine", "none", "ink"] {
+            let app = open(page: "appearance")
+            let tile = app.buttons["swipeTrail.\(style)"]
+            scrollTo(tile, in: app)
+            XCTAssertTrue(tile.waitForExistence(timeout: 4), "Appearance › Swipe Trail › \(style)")
+            tile.tap()
+            Thread.sleep(forTimeInterval: 0.4)
+            XCTAssertTrue(tile.isSelected, "\(style) must show as chosen")
+            app.terminate()
+            let keyboard = LiveKeyboard.launch(self, prefill: "")
+            guard let from = keyboard.frames()?.key("t"), let to = keyboard.frames()?.key("o") else { return XCTFail("keys") }
+            keyboard.coordinate(CGPoint(x: from.midX, y: from.midY))
+                .press(forDuration: 0.02, thenDragTo: keyboard.coordinate(CGPoint(x: to.midX, y: to.midY)), withVelocity: 500,
+                       thenHoldForDuration: 0)
+            Thread.sleep(forTimeInterval: 0.8)
+            XCTAssertGreaterThan(keyboard.value.trimmingCharacters(in: .whitespaces).count, 1, "\(style): a swiped word, not a letter")
+            keyboard.app.terminate()
+        }
+    }
+
+    /// Sounds & Haptics › the strength slider moves and keeps its value.
+    func testHapticStrengthSliderKeepsItsValue() throws {
+        func slider(_ app: XCUIApplication) -> XCUIElement {
+            let slider = app.sliders["slider.haptics"]
+            scrollTo(slider, in: app)
+            XCTAssertTrue(slider.waitForExistence(timeout: 4), "Sounds & Haptics › the slider")
+            return slider
+        }
+        var app = open(page: "sounds")
+        let before = slider(app).value as? String
+        slider(app).adjust(toNormalizedSliderPosition: 0.9)
+        Thread.sleep(forTimeInterval: 0.4)
+        let set = slider(app).value as? String
+        XCTAssertNotEqual(set, before)
+        app.terminate()
+        app = open(page: "sounds")
+        XCTAssertEqual(slider(app).value as? String, set, "kept after a relaunch")
+        slider(app).adjust(toNormalizedSliderPosition: 0.5)
+        app.terminate()
     }
 
     // MARK: Key flicks
@@ -84,18 +150,18 @@ final class KeyLookUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.4)
     }
 
-    private func openLayout() -> XCUIApplication {
+    private func open(page: String) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["--skip-onboarding", "--open-page", "layout"]
+        app.launchArguments = ["--skip-onboarding", "--open-page", page]
         app.launch()
         return app
     }
 
     private func chooseKeyColors(_ theme: String, screenshot: String?) {
-        let app = openLayout()
+        let app = open(page: "appearance")
         let swatch = app.buttons["keyColors.\(theme)"]
         scrollTo(swatch, in: app)
-        XCTAssertTrue(swatch.waitForExistence(timeout: 4), "Layout › Key Colors › \(theme)")
+        XCTAssertTrue(swatch.waitForExistence(timeout: 4), "Appearance › Keyboard Look › \(theme)")
         swatch.tap()
         Thread.sleep(forTimeInterval: 0.5)
         XCTAssertTrue(swatch.isSelected, "\(theme) must show as chosen")
@@ -116,7 +182,7 @@ final class KeyLookUITests: XCTestCase {
     }
 
     private func setSwitch(_ identifier: String, on: Bool) {
-        let app = openLayout()
+        let app = open(page: "layout")
         // The section is at the end of the page (a lazy stack): find it by identifier whatever its element type.
         let toggle = app.descendants(matching: .any)[identifier]
         scrollTo(toggle, in: app)

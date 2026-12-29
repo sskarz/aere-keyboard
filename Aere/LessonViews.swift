@@ -180,7 +180,7 @@ struct LessonPracticeView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading)
-            .scribbleCard(seed: 31)
+            .scribbleCard(seed: ScribbleKit.seed(for: "lesson.field"))
             .accessibilityIdentifier("lesson.field")
     }
 
@@ -197,7 +197,7 @@ struct LessonPracticeView: View {
             } label: {
                 Text(session.primaryTitle).frame(minWidth: 64)
             }
-            .primaryCTAStyle(fullWidth: false)
+            .primaryCTAStyle(seed: "lesson.primary", fullWidth: false)
             .fixedSize()
             .accessibilityIdentifier("lesson.primary")
         }
@@ -266,7 +266,7 @@ struct LessonCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay {
             if session.phase != .trying {
-                LessonCelebration(cheer: lesson.cheer)
+                LessonCelebration(cheer: lesson.cheer, seed: ScribbleKit.seed(for: lesson.id))
                     .accessibilityIdentifier("lesson.success")
             }
         }
@@ -312,20 +312,20 @@ struct LessonCard: View {
                         KeyboardStatusMonitor.openAppSettings()
                     }
                 }
-                .secondaryButtonStyle(compact: true)
+                .secondaryButtonStyle(seed: "lesson.allow", compact: true)
             case .fullAccess:
                 Text("This one needs Full Access. In Settings, tap Keyboards and turn on Allow Full Access.")
                     .font(.subheadline)
                     .foregroundStyle(ScribbleKit.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Open Settings") { KeyboardStatusMonitor.openAppSettings() }
-                    .secondaryButtonStyle(compact: true)
+                    .secondaryButtonStyle(seed: "Open Settings", compact: true)
             case .cleanup:
                 Text("This one uses Dictation Cleanup, which is off.")
                     .font(.subheadline)
                     .foregroundStyle(ScribbleKit.ink)
                 Button("Turn On Cleanup") { model.settings.dictationCleanupEnabled = true }
-                    .secondaryButtonStyle(compact: true)
+                    .secondaryButtonStyle(seed: "Turn On Cleanup", compact: true)
             }
         }
         .accessibilityElement(children: .contain)
@@ -349,7 +349,7 @@ struct LessonCard: View {
             } label: {
                 Label("Copy “\(text)”", systemImage: "doc.on.doc")
             }
-            .secondaryButtonStyle(compact: true)
+            .secondaryButtonStyle(seed: "lesson.copy", compact: true)
             .accessibilityIdentifier("lesson.copy")
         case .keyColorPicker:
             LessonKeyColorPicker(session: session)
@@ -395,7 +395,7 @@ private struct LessonStylePicker: View {
     }
 }
 
-/// Layout › Key Colors' swatches on the card: changes the real setting, and tells the lesson a colour was picked.
+/// Appearance › Keyboard Look's swatches on the card: changes the real setting, and tells the lesson a look was picked.
 private struct LessonKeyColorPicker: View {
     var session: LessonSession
     @State private var theme = AppGroupConfig.keyColorTheme
@@ -469,12 +469,14 @@ struct LessonDots: View {
 /// the lesson's line. About a second; a still frame under Reduce Motion.
 struct LessonCelebration: View {
     var cheer: String
+    /// The card's, so that the wash has its shape.
+    var seed: Int
 
     var body: some View {
         ScribbleTimeline(fps: 30, duration: 1.1) { clock in
             let t = clock.isStatic ? 1.1 : clock.time
             ZStack {
-                ScribbleRoughRect(seed: 41, cornerRadius: ScribbleKit.cornerRadius, outline: false)
+                ScribbleRoughRect(seed: seed, cornerRadius: ScribbleKit.cornerRadius, outline: false, anchored: true)
                     .fill(ScribbleKit.card.opacity(0.94 * ScribbleEase.segment(t, 0, 0.18)))
                 HStack(spacing: 14) {
                     ZStack {
@@ -852,7 +854,7 @@ struct LearnView: View {
                         .foregroundStyle(ScribbleKit.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Practice All") { model.openLessons(lessons) }
-                        .primaryCTAStyle(fullWidth: false)
+                        .primaryCTAStyle(seed: "Practice All", fullWidth: false)
                         .fixedSize()
                         .accessibilityIdentifier("learn.practiceAll")
                 }
@@ -884,11 +886,11 @@ struct LearnView: View {
             }
             Spacer(minLength: 8)
             if lesson.feature.isPending {
-                StatusTag(text: "Preview", tone: .neutral)
+                StatusTag(text: "Preview", tone: .neutral, seed: lesson.id)
             } else if completed.contains(lesson.id) {
-                StatusTag(text: "Done", tone: .ok)
+                StatusTag(text: "Done", tone: .ok, seed: lesson.id)
             } else if environment.unmet(lesson)?.skipsFirstRun == true {
-                StatusTag(text: "Needs setup", tone: .warning)
+                StatusTag(text: "Needs setup", tone: .warning, seed: lesson.id)
             }
             RowChevron()
         }
@@ -922,7 +924,7 @@ struct WhatsNewSection: View {
                     }
                     HStack(spacing: 12) {
                         Button("Try Them") { model.openLessons(lessons, marksSeen: true) }
-                            .primaryCTAStyle(fullWidth: false)
+                            .primaryCTAStyle(seed: "Try Them", fullWidth: false)
                             .fixedSize()
                             .accessibilityIdentifier("whatsNew.try")
                         Button("Later") { model.markLessonsSeen() }

@@ -514,8 +514,10 @@ struct KeysGridConfiguration: Equatable {
     var showsIncognito = false
     var learnsTouches = true
     var editingPanel: EditingPanelState?
-    /// Key colours (Settings › Layout › Key Colors; KeyColors.swift).
+    /// The look (Settings › Appearance › Keyboard Look; KeyColors.swift).
     var keyColors: KeyColorTheme = .standard
+    /// Settings › Appearance › Swipe Trail (SwipeTrail.swift).
+    var swipeTrail = SwipeTrailStyle.ink
     /// Key flicks per width (Settings › Layout › Key Flicks; KeyFlicks.swift).
     var keyFlicks = KeyFlickPreference()
 }
@@ -560,6 +562,7 @@ final class KeysController: KeysGridActions {
     private var symbolHintsEnabled = AppGroupConfig.symbolHintsEnabled
     private var shortcodesEnabled = AppGroupConfig.emojiShortcodesEnabled
     private var keyColors = AppGroupConfig.keyColorTheme
+    private var swipeTrail = AppGroupConfig.swipeTrailStyle
     private var keyFlicks = AppGroupConfig.keyFlickPreference
 
     /// The keyboard appeared: re-read the settings; Incognito ends after a long absence.
@@ -569,6 +572,7 @@ final class KeysController: KeysGridActions {
         symbolHintsEnabled = AppGroupConfig.symbolHintsEnabled
         shortcodesEnabled = AppGroupConfig.emojiShortcodesEnabled
         keyColors = AppGroupConfig.keyColorTheme
+        swipeTrail = AppGroupConfig.swipeTrailStyle
         keyFlicks = AppGroupConfig.keyFlickPreference
         oneHandedSide = AppGroupConfig.oneHandedSide
         setIncognitoState(AppGroupConfig.refreshIncognitoOnAppear())
@@ -611,6 +615,7 @@ final class KeysController: KeysGridActions {
             learnsTouches: !isIncognito,
             editingPanel: editing == nil ? nil : panelState,
             keyColors: keyColors,
+            swipeTrail: swipeTrail,
             keyFlicks: keyFlicks)
     }
 

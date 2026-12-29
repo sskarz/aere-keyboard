@@ -116,7 +116,7 @@ struct OnboardingView: View {
             Button(action: primaryAction) {
                 Text(primaryTitle).frame(maxWidth: .infinity)
             }
-            .primaryCTAStyle()
+            .primaryCTAStyle(seed: "onboarding.continue")
                 .accessibilityIdentifier("onboarding.continue")
             if step == .speechModel && offersDownload {
                 // Here "Not Now" would read as "not the download": this skips only the download.
@@ -243,7 +243,7 @@ struct OnboardingView: View {
                 featureRow("wifi.slash", "By default, nothing leaves your iPhone", "What you type and say stays on this iPhone, unless you turn on cleanup with your own key.")
                 featureRow("text.book.closed", "Only what helps you", "It keeps words it learns from you and your recent dictations, on this iPhone.")
             }
-            StyledSection {
+            StyledSection(seed: "onboarding.privacyPolicy") {
                 Link(destination: AppBrand.privacyPolicyURL) {
                     NavRowLabel(title: "Privacy Policy", systemImage: "doc.text.magnifyingglass")
                 }
@@ -390,9 +390,9 @@ struct OnboardingView: View {
                 HStack(spacing: 8) {
                     Text(title).font(.body.weight(.semibold)).foregroundStyle(.ink)
                     Spacer(minLength: 8)
-                    StatusTag(text: tag, tone: .neutral)
+                    StatusTag(text: tag, tone: .neutral, seed: "speechModel")
                 }
-                StyledProgressBar(value: fraction).padding(.vertical, 2)
+                StyledProgressBar(value: fraction, seed: "speechModel.download").padding(.vertical, 2)
                 Text(detail).font(.subheadline).foregroundStyle(.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -411,7 +411,7 @@ struct OnboardingView: View {
                     Text(title).font(.body.weight(.semibold)).foregroundStyle(.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
-                    if let tag { StatusTag(text: tag, tone: tone) }
+                    if let tag { StatusTag(text: tag, tone: tone, seed: title) }
                 }
                 Text(detail).font(.subheadline).foregroundStyle(.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -444,7 +444,7 @@ struct OnboardingView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             if let done {
-                StatusTag(text: done ? "Done" : "Not yet", tone: done ? .ok : .neutral)
+                StatusTag(text: done ? "Done" : "Not yet", tone: done ? .ok : .neutral, seed: title)
             }
         }
         .rowPadding()

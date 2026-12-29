@@ -114,7 +114,7 @@ struct LayoutSettingsView: View {
             }
 
             KeysSettingsSection() // keys: delete-swipe, symbols on letters, shortcodes, one-handed
-            KeyLookSettingsSection() // key colours and key flicks
+            KeyFlicksSettingsSection()
         }
     }
 
@@ -292,10 +292,10 @@ struct ParakeetStatusRow: View {
                 HStack(spacing: 8) {
                     Text(status.title).font(.body).foregroundStyle(.ink)
                     Spacer(minLength: 8)
-                    StatusTag(text: status.tag, tone: status.tone.tagTone)
+                    StatusTag(text: status.tag, tone: status.tone.tagTone, seed: "parakeet.status")
                 }
                 if let progress = status.progress {
-                    StyledProgressBar(value: progress).padding(.vertical, 2)
+                    StyledProgressBar(value: progress, seed: "parakeet.download").padding(.vertical, 2)
                 }
                 Text(status.detail)
                     .font(.footnote).foregroundStyle(.inkSecondary)
@@ -332,12 +332,12 @@ struct ParakeetStatusRow: View {
         switch action {
         case .download:
             Button("Download") { download.requestDownload() }
-            .secondaryButtonStyle(compact: true)
+            .secondaryButtonStyle(seed: "Download", compact: true)
             .fixedSize()
             .accessibilityIdentifier("parakeet.download")
         case .downloadNow:
             Button("Use Cellular") { download.downloadNow() }
-                .secondaryButtonStyle(compact: true)
+                .secondaryButtonStyle(seed: "Use Cellular", compact: true)
                 .fixedSize()
                 .accessibilityIdentifier("parakeet.downloadNow")
         case .stop:
@@ -409,7 +409,7 @@ struct PermissionRow: View {
     }
 
     private var tag: some View {
-        StatusTag(text: state.tagText, tone: state.tagTone)
+        StatusTag(text: state.tagText, tone: state.tagTone, seed: identifier)
     }
 
     @ViewBuilder
@@ -419,12 +419,12 @@ struct PermissionRow: View {
             EmptyView()
         case .notDetermined:
             Button("Allow", action: request)
-                .secondaryButtonStyle(compact: true)
+                .secondaryButtonStyle(seed: identifier + ".allow", compact: true)
                 .fixedSize()
                 .accessibilityIdentifier("\(identifier).allow")
         case .denied:
             Button("Open Settings") { KeyboardStatusMonitor.openAppSettings() }
-                .secondaryButtonStyle(compact: true)
+                .secondaryButtonStyle(seed: identifier + ".openSettings", compact: true)
                 .fixedSize()
                 .accessibilityIdentifier("\(identifier).openSettings")
         }
@@ -439,47 +439,14 @@ struct FeedbackSettingsView: View {
     var body: some View {
         @Bindable var settings = model.settings
         StyledPage(title: Page.sounds.title) {
-            StyledSection(title: "Haptics", footer: "Plays a light tap as you type.") {
-                ForEach(HapticIntensity.allCases) { level in
-                    Button {
-                        settings.hapticIntensity = level
-                        Self.previewHaptic(level)
-                    } label: {
-                        HStack {
-                            Text(level.title).font(.body).foregroundStyle(.ink)
-                            Spacer()
-                            if settings.hapticIntensity == level {
-                                Image(systemName: "checkmark")
-                                    .font(.body.weight(.bold))
-                                    .foregroundStyle(.brandAccent)
-                            }
-                        }
-                        .rowPadding()
-                    }
-                    .styledRowButton()
-                    .accessibilityAddTraits(settings.hapticIntensity == level ? .isSelected : [])
-                    .accessibilityIdentifier("picker.haptics.\(level.rawValue)")
-                }
+            StyledSection(title: "Haptics") {
+                HapticStrengthSlider(strength: $settings.hapticStrength)
             }
-            .accessibilityIdentifier("picker.haptics")
 
             StyledSection(title: "Sound") {
                 StyledToggleRow(title: "Sound", subtitle: "Plays a click as you type.",
                                 isOn: $settings.keyClickSound, identifier: "toggle.keyClickSound")
             }
-        }
-    }
-
-    static func previewHaptic(_ level: HapticIntensity) {
-        switch level {
-        case .off:
-            break
-        case .light:
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.62)
-        case .medium:
-            UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.84)
-        case .strong:
-            UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.90)
         }
     }
 }
@@ -492,12 +459,13 @@ struct AppearanceSettingsView: View {
     var body: some View {
         @Bindable var settings = model.settings
         StyledPage(title: Page.appearance.title) {
-            StyledSection(title: "Dictation",
-                          footer: "How the suggestion bar shows your voice while you dictate. Key colors are on the Layout page.") {
+            KeyboardLookSettingsSection(settings: settings)
+            StyledSection(title: "Dictation") {
                 StyledChoiceRow(title: "Dictation Effect", options: DictationVisualStyle.allCases, optionTitle: \.title,
                                 selection: $settings.dictationVisualStyle, identifier: "picker.dictationEffect")
             }
         }
+        .onAppear { settings.reload() } // a lesson or the keyboard may have changed something
     }
 }
 

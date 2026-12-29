@@ -17,7 +17,7 @@ struct AboutView: View {
             HeroHeader(title: AppBrand.appName, subtitle: AppBrand.tagline, symbol: "keyboard.fill", artHeight: 150,
                        illustration: .welcome)
 
-            StyledSection(footer: developerToast) {
+            StyledSection(footer: developerToast, seed: "about.version") {
                 HStack {
                     Text("Version").font(.body).foregroundStyle(.ink)
                     Spacer()
@@ -143,7 +143,7 @@ struct PrivacyView: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-            StyledSection {
+            StyledSection(seed: "about.links") {
                 Link(destination: AppBrand.privacyPolicyURL) {
                     NavRowLabel(title: "Privacy Policy", systemImage: "doc.text.magnifyingglass",
                                 subtitle: "aere.sanskar.dev/privacy")

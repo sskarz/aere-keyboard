@@ -99,6 +99,9 @@ final class KeyboardViewController: UIInputViewController {
         // Never fully transparent: iOS drops keyboard touches on fully transparent pixels (see KeyboardTouchSurface).
         view.backgroundColor = KeyboardTouchSurface.color
         view.clipsToBounds = false
+        // Before the content is built, so that its first frame is already in the look.
+        // (Light or dark waits for viewWillAppear: that asks the field.)
+        applyKeyboardLook()
 
         let audioHelper = AudioFeedbackHelperView(frame: .zero)
         audioHelper.isUserInteractionEnabled = false
@@ -374,6 +377,7 @@ final class KeyboardViewController: UIInputViewController {
         PersonalLanguage.forgetIfResetInTheApp()
         installKeyboardContent()
         ensureKeyboardContentVisible()
+        gridView.swipeTrailMayBeGlassAgain()
         hasDictationKey = !AppGroupConfig.showSystemDictationKey
         applyKeyboardAppearance()
         updateLayoutWidthForCurrentFrame()
@@ -810,6 +814,7 @@ final class KeyboardViewController: UIInputViewController {
             }
             // The swipe network last: small, and without it swipes are still read by geometry.
             self.viewModel.keys.prepareSwipeNetwork()
+            if self.isShownOrAppearing { self.gridView.prepareSwipeTrail() }
         }
     }
 
@@ -828,6 +833,9 @@ final class KeyboardViewController: UIInputViewController {
         PersonalLanguage.shared.save()
         viewModel.saveTypingLanguageModels()
         gridView.discardPendingTaps()
+        // On a plain dismiss this is the last call the controller gets (`viewDidDisappear` often never comes).
+        gridView.releaseSwipeTrail()
+        KeyboardLookCaches.keyboardHid()
         let perf = KeyboardPerfStats.shared.report()
         AppGroupConfig.appendLog("Perf", (perf.isEmpty ? "" : perf + "; ") + EmojiMemoryProbe.summary() + "; " +
                                  NeuralPredictor.shared.summary() + "; " + SwipeNetwork.shared.summary())
@@ -1438,6 +1446,8 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.dictationMemoryWarning() // mid-dictation: hold what was heard, then finish now
         EmojiGlyphRenderer.shared.purge()
         viewModel.releaseCaches()
+        gridView.releaseSwipeTrail(backOff: true)
+        KeyboardLookCaches.removeAll()
         releaseHiddenPanels()
         if viewModel.webViewEngine.hasIdleCapture { viewModel.webViewEngine.releaseCapture() }
         viewModel.webViewEngine.releaseRecognizer()
@@ -1581,7 +1591,7 @@ final class KeyboardViewController: UIInputViewController {
         let screen = view.window?.windowScene?.screen
         let fps = screen?.maximumFramesPerSecond ?? 0
         let size = view.bounds.size
-        return "ios=\(UIDevice.current.systemVersion) model=\(UIDevice.current.model) view=\(Int(size.width))x\(Int(size.height)) fps=\(fps) relaxGates=\(AppGroupConfig.relaxSystemTouchGates) fullAccess=\(hasFullAccess) autocorrect=\(AppGroupConfig.autocorrectEnabled) popups=\(AppGroupConfig.keyPopupsEnabled) haptics=\(AppGroupConfig.hapticIntensity) sound=\(AppGroupConfig.keyClickSound)"
+        return "ios=\(UIDevice.current.systemVersion) model=\(UIDevice.current.model) view=\(Int(size.width))x\(Int(size.height)) fps=\(fps) relaxGates=\(AppGroupConfig.relaxSystemTouchGates) fullAccess=\(hasFullAccess) autocorrect=\(AppGroupConfig.autocorrectEnabled) popups=\(AppGroupConfig.keyPopupsEnabled) haptics=\(AppGroupConfig.hapticStrength) sound=\(AppGroupConfig.keyClickSound)"
     }
 
     // MARK: - Helpers
@@ -1613,14 +1623,25 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    /// A host that asks for a dark keyboard (`keyboardAppearance = .dark`) gets the dark palette even
-    /// in light mode, like Apple's keyboard.
+    /// The look every view below reads (Shared/KeyboardLook.swift).
+    private func applyKeyboardLook() {
+        let look = KeyboardLook(AppGroupConfig.keyColorTheme)
+        guard shownLook != look else { return }
+        view.traitOverrides.keyboardLook = look
+        shownLook = look
+    }
+
+    /// The look, and light or dark: a host that asks for a dark keyboard (`keyboardAppearance = .dark`) gets the dark
+    /// palette even in light mode, like Apple's keyboard.
     private func applyKeyboardAppearance() {
+        applyKeyboardLook()
         let style: UIUserInterfaceStyle = field.traits.keyboardAppearance == .dark ? .dark : .unspecified
         if view.overrideUserInterfaceStyle != style {
             view.overrideUserInterfaceStyle = style
         }
     }
+
+    private var shownLook = KeyboardLook.iPhone
 }
 
 /// Handles taps on the suggestion bar in UIKit. Taps on the SwiftUI bar never reached the extension (its layers

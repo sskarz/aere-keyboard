@@ -111,11 +111,25 @@ final class KeyboardSettings {
     var dictationCleanupCustomPrompt: String { didSet { AppGroupConfig.dictationCleanupCustomPrompt = dictationCleanupCustomPrompt } }
 
     // Sounds & Haptics
-    var hapticIntensity: HapticIntensity { didSet { AppGroupConfig.hapticIntensity = hapticIntensity } }
+    var hapticStrength: Double { didSet { AppGroupConfig.hapticStrength = hapticStrength } }
     var keyClickSound: Bool { didSet { AppGroupConfig.keyClickSound = keyClickSound } }
 
     // Appearance
-    var dictationVisualStyle: DictationVisualStyle { didSet { AppGroupConfig.dictationVisualStyle = dictationVisualStyle } }
+    /// The keyboard's look (`KeyColorTheme`).
+    var keyboardLook: KeyColorTheme { didSet { AppGroupConfig.keyColorTheme = keyboardLook } }
+    /// The swipe trail the person picked, nil until they pick: the default depends on the look.
+    var swipeTrailChoice: SwipeTrailStyle? { didSet { AppGroupConfig.chosenSwipeTrailStyle = swipeTrailChoice } }
+    var swipeTrailStyle: SwipeTrailStyle {
+        get { swipeTrailChoice ?? keyboardLook.defaultSwipeTrail }
+        set { swipeTrailChoice = newValue }
+    }
+    /// The dictation effect the person picked, nil until they pick: the default depends on the look.
+    var dictationEffectChoice: DictationVisualStyle? { didSet { AppGroupConfig.chosenDictationVisualStyle = dictationEffectChoice } }
+    /// What the Dictation Effect picker shows and the keyboard uses; setting it is a pick.
+    var dictationVisualStyle: DictationVisualStyle {
+        get { dictationEffectChoice ?? keyboardLook.defaultDictationEffect }
+        set { dictationEffectChoice = newValue }
+    }
 
     // Developer
     var touchTelemetryEnabled: Bool { didSet { AppGroupConfig.touchTelemetryEnabled = touchTelemetryEnabled } }
@@ -140,9 +154,11 @@ final class KeyboardSettings {
         dictationCleanupEnabled = AppGroupConfig.dictationCleanupEnabled
         dictationCleanupStyle = AppGroupConfig.dictationCleanupStyle
         dictationCleanupCustomPrompt = AppGroupConfig.dictationCleanupCustomPrompt
-        hapticIntensity = AppGroupConfig.hapticIntensity
+        hapticStrength = AppGroupConfig.hapticStrength
         keyClickSound = AppGroupConfig.keyClickSound
-        dictationVisualStyle = AppGroupConfig.dictationVisualStyle
+        keyboardLook = AppGroupConfig.keyColorTheme
+        swipeTrailChoice = AppGroupConfig.chosenSwipeTrailStyle
+        dictationEffectChoice = AppGroupConfig.chosenDictationVisualStyle
         touchTelemetryEnabled = AppGroupConfig.touchTelemetryEnabled
         relaxSystemTouchGates = AppGroupConfig.relaxSystemTouchGates
         developerMenuUnlocked = AppGroupConfig.developerMenuUnlocked
@@ -171,9 +187,11 @@ final class KeyboardSettings {
         sync(\.dictationCleanupEnabled, AppGroupConfig.dictationCleanupEnabled)
         sync(\.dictationCleanupStyle, AppGroupConfig.dictationCleanupStyle)
         sync(\.dictationCleanupCustomPrompt, AppGroupConfig.dictationCleanupCustomPrompt)
-        sync(\.hapticIntensity, AppGroupConfig.hapticIntensity)
+        sync(\.hapticStrength, AppGroupConfig.hapticStrength)
         sync(\.keyClickSound, AppGroupConfig.keyClickSound)
-        sync(\.dictationVisualStyle, AppGroupConfig.dictationVisualStyle)
+        sync(\.keyboardLook, AppGroupConfig.keyColorTheme)
+        sync(\.swipeTrailChoice, AppGroupConfig.chosenSwipeTrailStyle)
+        sync(\.dictationEffectChoice, AppGroupConfig.chosenDictationVisualStyle)
         sync(\.touchTelemetryEnabled, AppGroupConfig.touchTelemetryEnabled)
         sync(\.relaxSystemTouchGates, AppGroupConfig.relaxSystemTouchGates)
         sync(\.developerMenuUnlocked, AppGroupConfig.developerMenuUnlocked)

@@ -74,3 +74,15 @@ after every stop reason, a silent stop, a reset and a hung start.
 Type a fast burst for 30 s in Notes, hide the keyboard, then Aere › Developer › log: a `[Haptics]` line with
 `backend=coreHaptics`, `requested` = `played` + `burst`, `chPlayed` close to `played`, and `chStops` / `chPlayErrors`
 / `chStartFailures` (each stop is also logged with its reason).
+
+## The strength slider (2026-12-29)
+
+Off, Light, Medium and Strong became one value from 0 to 1 (`HapticStrength`, stored as `keyboard.hapticStrength`), on a
+slider with a mark at each old setting. A setting made before is read as its mark, and every haptic there has exactly the
+intensity and sharpness it had (`HapticStrengthTests` holds the old table). Between the marks both run in a straight line;
+below Light they go down to a tap that can just be felt, above Strong up to Core Haptics' maximum.
+
+UIKit's fallback scales its impact generator. The selection and notification ones have no strength, so off their marks a
+medium tick and a result are played on the impact generator too, with the pattern's own intensities.
+
+The values below Light and at 100% were chosen on paper and have to be felt on a phone.

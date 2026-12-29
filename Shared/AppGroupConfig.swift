@@ -124,6 +124,7 @@ public enum AppGroupConfig {
         static let splitKeyboardPortrait = "keyboard.splitKeyboardPortrait"
         static let showTopRowDigitHints = "keyboard.showTopRowDigitHints"
         static let hapticIntensity = "keyboard.hapticIntensity"
+        static let hapticStrength = "keyboard.hapticStrength"
         static let keyClickSound = "keyboard.keyClickSound"
         static let autocorrectEnabled = "keyboard.autocorrectEnabled"
         static let autoCapitalizationEnabled = "keyboard.autoCapitalizationEnabled"
@@ -443,17 +444,26 @@ public enum AppGroupConfig {
         set { defaults.set(newValue, forKey: Keys.showTopRowDigitHints) }
     }
 
-    public static var hapticIntensity: HapticIntensity {
+    /// How strong the haptics are, 0 (off) to 1 (`HapticStrength`). Until it has been set, the old four-step setting
+    /// counts; setting it also writes the nearest old value, so an older version of Aere keeps working.
+    public static var hapticStrength: Double {
         get {
-            guard let raw = defaults.string(forKey: Keys.hapticIntensity),
-                  let parsed = HapticIntensity(rawValue: raw) else {
-                return .medium
-            }
-            return parsed
+            HapticStrength.resolved(
+                strength: (defaults.object(forKey: Keys.hapticStrength) as? NSNumber)?.doubleValue,
+                legacy: defaults.string(forKey: Keys.hapticIntensity).flatMap(HapticIntensity.init(rawValue:))
+            )
         }
         set {
-            defaults.set(newValue.rawValue, forKey: Keys.hapticIntensity)
+            let value = HapticStrength.clamped(newValue)
+            defaults.set(value, forKey: Keys.hapticStrength)
+            defaults.set(HapticIntensity(nearest: value).rawValue, forKey: Keys.hapticIntensity)
         }
+    }
+
+    /// The old setting nearest to `hapticStrength`; setting it puts the strength at that setting's mark.
+    public static var hapticIntensity: HapticIntensity {
+        get { HapticIntensity(nearest: hapticStrength) }
+        set { hapticStrength = newValue.strength }
     }
 
     public static var keyClickSound: Bool {

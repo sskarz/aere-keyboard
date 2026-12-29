@@ -26,6 +26,7 @@ enum KeyInkPaths {
     }
 
     /// A few dozen key sizes per layout; folds, rotations and the number row add more. Never grows past this.
+    /// A count, not bytes: the entries are short vector paths, not images.
     static let limit = 600
     nonisolated(unsafe) private static var store: [Key: Paths] = [:]
     nonisolated(unsafe) private static var callouts: [String: CGPath] = [:]
@@ -67,12 +68,12 @@ enum KeyInkPaths {
                     radius: Int((radius * 2).rounded()), seed: seed)
         if let hit = store[k] { return hit }
         buildCount += 1
-        // The pen's closing stroke drifts outward a little; keep the whole outline inside the key's frame.
+        // The pen's closing stroke lands up to 0.4 pt outside; keep the whole outline inside the key's frame.
         let inset = KeyInkStyle.lineWidth / 2 + 0.4
         let rect = CGRect(origin: .zero, size: size).insetBy(dx: inset, dy: inset)
         let fill = InkPen.roughRect(rect, radius: radius, seed: seed, wobble: KeyInkStyle.wobble, outline: false)
         let outline = InkPen.roughRect(rect, radius: radius, seed: seed, wobble: KeyInkStyle.wobble, outline: true,
-                                       overshoot: 0.45, lapScale: 0.3)
+                                       overshoot: 0.4, lapScale: 0.6)
         var move = CGAffineTransform(translationX: KeyInkStyle.shadowOffset, y: KeyInkStyle.shadowOffset)
         let moved = fill.copy(using: &move) ?? fill
         let paths = Paths(fill: fill, outline: outline, shadow: moved.subtracting(fill))

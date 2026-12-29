@@ -79,7 +79,7 @@ private struct CleanupAvailabilityRow: View {
                 HStack(spacing: 8) {
                     Text("Status").font(.body).foregroundStyle(.ink)
                     Spacer(minLength: 8)
-                    StatusTag(text: availability.title, tone: tone)
+                    StatusTag(text: availability.title, tone: tone, seed: "cleanup.status")
                 }
                 Text(availability.detail)
                     .font(.footnote).foregroundStyle(.inkSecondary)
@@ -190,7 +190,7 @@ private struct CleanupTextEditor: View {
                     if let limit, newValue.count > limit { text = String(newValue.prefix(limit)) }
                 }
         }
-        .styledInputField()
+        .styledInputField(seed: identifier)
         .rowPadding()
     }
 }
@@ -221,7 +221,7 @@ private struct CleanupTryItSection: View {
                         Text(isRunning ? "Cleaning Up…" : "Clean Up")
                     }
                 }
-                .secondaryButtonStyle(compact: true)
+                .secondaryButtonStyle(seed: "Clean Up", compact: true)
                 .disabled(isRunning || sample.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityIdentifier("button.cleanupTry")
                 Spacer(minLength: 0)
