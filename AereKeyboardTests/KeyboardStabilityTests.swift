@@ -514,6 +514,30 @@ final class KeyboardStabilityTests: XCTestCase {
         _ = predictor.loadMetrics() // the queue is done
     }
 
+    /// The same for the swipe network, which a dictation's start asks too.
+    func testHidingDoesNotWaitForTheSwipeNetwork() throws {
+        let url = try XCTUnwrap(Bundle(for: SwipeNetwork.self).url(forResource: "Swipe", withExtension: "kbswipe"))
+        let network = SwipeNetwork(url: url), slow = SlowLoad()
+        let saved = SwipeNetwork.availableMemory
+        defer { SwipeNetwork.availableMemory = saved }
+        SwipeNetwork.availableMemory = slow.availableMemory
+        let done = expectation(description: "loaded")
+        DispatchQueue.global().async {
+            network.prewarm()
+            done.fulfill()
+        }
+        XCTAssertEqual(slow.begun.wait(timeout: .now() + 5), .success)
+        let start = CACurrentMediaTime()
+        _ = network.summary()
+        _ = network.loadState
+        network.setDictating(true)
+        network.unload(backOff: true)
+        XCTAssertLessThan(CACurrentMediaTime() - start, 0.5)
+        slow.goOn.signal()
+        wait(for: [done], timeout: 5)
+        XCTAssertNotEqual(network.loadState, .loaded, "let go of before it had loaded")
+    }
+
     /// A pass that was asked for before a memory warning must not load the model again after it.
     func testAMemoryWarningKeepsTheNextWordModelAway() throws {
         try XCTSkipUnless(NeuralPredictor.shared.isAvailable, "neural model not bundled")
