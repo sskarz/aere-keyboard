@@ -429,6 +429,20 @@
 		5B2E42DB7D6C7B7A3784B135 /* SwipeNamesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B2E296C9DC7C3DEB06FA662 /* SwipeNamesTests.swift */; };
 		5B2E2980E13C5ADB86179210 /* SupplementaryLexiconTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B2EF012EA063D108FA0F7A8 /* SupplementaryLexiconTests.swift */; };
 		5B2ECC7D88D9A28118DA392B /* ContactNamesLiveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B2E7CC560974DD1923494A0 /* ContactNamesLiveTests.swift */; };
+		B7E10C1E0000000000000101 /* OwnKeyCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000100 /* OwnKeyCleanup.swift */; };
+		B7E10C1E0000000000000102 /* OwnKeyCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000100 /* OwnKeyCleanup.swift */; };
+		B7E10C1E0000000000000103 /* OwnKeyCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000100 /* OwnKeyCleanup.swift */; };
+		B7E10C1E0000000000000201 /* AppStyles.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000200 /* AppStyles.swift */; };
+		B7E10C1E0000000000000202 /* AppStyles.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000200 /* AppStyles.swift */; };
+		B7E10C1E0000000000000203 /* AppStyles.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000200 /* AppStyles.swift */; };
+		B7E10C1E0000000000000301 /* OwnKeyCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000300 /* OwnKeyCleaner.swift */; };
+		B7E10C1E0000000000000302 /* OwnKeyCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000300 /* OwnKeyCleaner.swift */; };
+		B7E10C1E0000000000000303 /* OwnKeyCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000300 /* OwnKeyCleaner.swift */; };
+		B7E10C1E0000000000000401 /* OwnKeySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000400 /* OwnKeySettingsView.swift */; };
+		B7E10C1E0000000000000501 /* AppStylesSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000500 /* AppStylesSettingsView.swift */; };
+		B7E10C1E0000000000000601 /* UseStyleForAppIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000600 /* UseStyleForAppIntent.swift */; };
+		B7E10C1E0000000000000701 /* OwnKeyCleanupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000700 /* OwnKeyCleanupTests.swift */; };
+		B7E10C1E0000000000000801 /* AppStylesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000800 /* AppStylesTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -741,6 +755,14 @@
 		5B2E296C9DC7C3DEB06FA662 /* SwipeNamesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeNamesTests.swift; sourceTree = "<group>"; };
 		5B2EF012EA063D108FA0F7A8 /* SupplementaryLexiconTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupplementaryLexiconTests.swift; sourceTree = "<group>"; };
 		5B2E7CC560974DD1923494A0 /* ContactNamesLiveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactNamesLiveTests.swift; sourceTree = "<group>"; };
+		B7E10C1E0000000000000100 /* OwnKeyCleanup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OwnKeyCleanup.swift; sourceTree = "<group>"; };
+		B7E10C1E0000000000000200 /* AppStyles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStyles.swift; sourceTree = "<group>"; };
+		B7E10C1E0000000000000300 /* OwnKeyCleaner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OwnKeyCleaner.swift; sourceTree = "<group>"; };
+		B7E10C1E0000000000000400 /* OwnKeySettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OwnKeySettingsView.swift; sourceTree = "<group>"; };
+		B7E10C1E0000000000000500 /* AppStylesSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStylesSettingsView.swift; sourceTree = "<group>"; };
+		B7E10C1E0000000000000600 /* UseStyleForAppIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UseStyleForAppIntent.swift; sourceTree = "<group>"; };
+		B7E10C1E0000000000000700 /* OwnKeyCleanupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OwnKeyCleanupTests.swift; sourceTree = "<group>"; };
+		B7E10C1E0000000000000800 /* AppStylesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStylesTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -817,6 +839,8 @@
 				F10000510000000000000051 /* KeyboardSetupStatus.swift */,
 				B07A00000000000000000F01 /* KeyboardBottomRowLayout.swift */,
 				C1EA00000000000000000001 /* DictationCleanupStyle.swift */,
+				B7E10C1E0000000000000200 /* AppStyles.swift */,
+				B7E10C1E0000000000000100 /* OwnKeyCleanup.swift */,
 				E1A000000000000000000003 /* VoiceSettings.swift */,
 				AA009A71FBC73B62805F4C01 /* HeldDictation.swift */,
 				AA003422AD3C575E51F8DCA5 /* KeyboardLanguages.swift */,
@@ -867,6 +891,9 @@
 				AA4008582E08FCFD2F9426B1 /* OutsideDictationEngine.swift */,
 				AA40CFA6418ED678EDF442A4 /* OutsideDictationLiveActivity.swift */,
 				AA40934EDDCBE86F6B89D51E /* OutsideDictationShortcuts.swift */,
+				B7E10C1E0000000000000600 /* UseStyleForAppIntent.swift */,
+				B7E10C1E0000000000000500 /* AppStylesSettingsView.swift */,
+				B7E10C1E0000000000000400 /* OwnKeySettingsView.swift */,
 				AA40EB5D6ECFAA79A5196B54 /* OutsideDictationKeyboardShims.swift */,
 				AA40B3C5F577C28060160460 /* OutsideDictationSection.swift */,
 				AA4077B62A94A1A67BA4930E /* OutsideDictationPolisher.swift */,
@@ -912,6 +939,7 @@
 				D7A50010000000000000010A /* TouchModelStore.swift */,
 				D7A50011000000000000011A /* PersonalLanguage.swift */,
 				D7A50012000000000000011A /* KeyboardBarFeatures.swift */,
+				B7E10C1E0000000000000300 /* OwnKeyCleaner.swift */,
 				D7A50014000000000000011A /* TrackpadLineNavigator.swift */,
 				F10000170000000000000017 /* KeyboardFeedbackEngine.swift */,
 				F10000180000000000000018 /* KeyboardLayoutData.swift */,
@@ -1028,6 +1056,8 @@
 				AA51B7DCBDD6F7408CA6BAC1 /* pt_fixture.kbdict */,
 				AA50AB3B15ADA00C77766865 /* LanguageDataTests.swift */,
 				AA4094F0B445851BAA7768BA /* OutsideDictationTests.swift */,
+				B7E10C1E0000000000000800 /* AppStylesTests.swift */,
+				B7E10C1E0000000000000700 /* OwnKeyCleanupTests.swift */,
 				AA1064E3017316C59A2D996E /* DictationReliabilityTests.swift */,
 				AA512D1673C820BA2E6253D9 /* typing-sets.txt */,
 				AA60E0187B56FCC4DF8F4AB4 /* MultilingualDictationTests.swift */,
@@ -1369,6 +1399,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B7E10C1E0000000000000601 /* UseStyleForAppIntent.swift in Sources */,
+				B7E10C1E0000000000000501 /* AppStylesSettingsView.swift in Sources */,
+				B7E10C1E0000000000000401 /* OwnKeySettingsView.swift in Sources */,
+				B7E10C1E0000000000000301 /* OwnKeyCleaner.swift in Sources */,
+				B7E10C1E0000000000000201 /* AppStyles.swift in Sources */,
+				B7E10C1E0000000000000101 /* OwnKeyCleanup.swift in Sources */,
 				AA7095B3CB34B1D95C45A287 /* LanguageModel.swift in Sources */,
 				AA70B57D4262E20581443C22 /* FieldVocabulary.swift in Sources */,
 				AA70236B76161B381D043E1A /* TwoLanguageMerge.swift in Sources */,
@@ -1463,6 +1499,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B7E10C1E0000000000000302 /* OwnKeyCleaner.swift in Sources */,
+				B7E10C1E0000000000000202 /* AppStyles.swift in Sources */,
+				B7E10C1E0000000000000102 /* OwnKeyCleanup.swift in Sources */,
 				5B2E187DFDBD7565EB39B2F9 /* SwipeWords.swift in Sources */,
 				5B1D859C55D2F5A276041CD1 /* SwipeNetwork.swift in Sources */,
 				5B1DD714F5E9C7E14676196E /* SwipePlane.swift in Sources */,
@@ -1562,6 +1601,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B7E10C1E0000000000000801 /* AppStylesTests.swift in Sources */,
+				B7E10C1E0000000000000701 /* OwnKeyCleanupTests.swift in Sources */,
+				B7E10C1E0000000000000303 /* OwnKeyCleaner.swift in Sources */,
+				B7E10C1E0000000000000203 /* AppStyles.swift in Sources */,
+				B7E10C1E0000000000000103 /* OwnKeyCleanup.swift in Sources */,
 				5B2E2980E13C5ADB86179210 /* SupplementaryLexiconTests.swift in Sources */,
 				5B2E42DB7D6C7B7A3784B135 /* SwipeNamesTests.swift in Sources */,
 				5B2E472602FA4076DD40B103 /* SwipeWords.swift in Sources */,

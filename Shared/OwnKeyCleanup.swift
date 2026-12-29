@@ -194,6 +194,8 @@ public enum OwnKeyOutcome: Equatable, Sendable {
     case answered
     /// No key on this iPhone (a restored backup has the settings without it).
     case noKey
+    /// The Keychain turned the keyboard away: an Aere signed with another account may share no group with it.
+    case keyUnreadable
     case keyRefused
     case noCredit
     case limitReached(retryAfter: TimeInterval?)
@@ -209,7 +211,7 @@ public enum OwnKeyOutcome: Equatable, Sendable {
 /// How the last requests went: whether to ask at all, so that a dictation doesn't wait for nothing, and what the app says.
 public struct OwnKeyHealth: Codable, Equatable, Sendable {
     public enum Problem: String, Codable, Sendable {
-        case noKey, keyRefused, noCredit, limitReached, modelGone, requestRefused, unreachable, unusable
+        case noKey, keyUnreadable, keyRefused, noCredit, limitReached, modelGone, requestRefused, unreachable, unusable
     }
 
     public var revision: Int
@@ -241,6 +243,9 @@ public struct OwnKeyHealth: Codable, Equatable, Sendable {
         case .noKey:
             next.problem = .noKey
             next.isStopped = true
+        case .keyUnreadable:
+            next.problem = .keyUnreadable
+            pause(Self.creditPause)
         case .keyRefused:
             next.problem = .keyRefused
             next.isStopped = true
@@ -272,6 +277,7 @@ extension OwnKeyHealth.Problem {
     public func message(for provider: CleanupProvider) -> String {
         switch self {
         case .noKey: return "There's no \(provider.title) key on this iPhone. Add it again."
+        case .keyUnreadable: return "The keyboard can't read your \(provider.title) key, so your iPhone does the cleanup."
         case .keyRefused: return "\(provider.title) refused your key. Replace it to go on."
         case .noCredit: return "Your \(provider.title) account has no credit left."
         case .limitReached: return "You reached \(provider.title)'s limit. Aere asks again later."
@@ -301,6 +307,8 @@ public protocol OwnKeyStoring: Sendable {
 
 /// The iOS Keychain, shared by the app and the keyboard through the App Group (an app group is also a keychain access group,
 /// without another entitlement). Only while the iPhone is unlocked, only on this iPhone, never in iCloud Keychain.
+/// Every call names the group: without it a key would land in the app's own group, where the keyboard can't see it. When the
+/// group can't be used the call fails, and there is no other place for a key.
 public struct KeychainOwnKeyStore: OwnKeyStoring {
     private static let service = "com.sanskarthapa.aere.cleanup-key"
 

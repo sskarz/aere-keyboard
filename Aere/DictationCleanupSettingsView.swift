@@ -7,6 +7,7 @@ import SwiftUI
 struct DictationCleanupSettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var availability = DictationCleaner.availability
+    @State private var provider = OwnKeySettings().active?.provider
 
     var body: some View {
         @Bindable var settings = model.settings
@@ -18,6 +19,8 @@ struct DictationCleanupSettingsView: View {
                                 isOn: $settings.dictationCleanupEnabled, identifier: "toggle.dictationCleanup")
             }
 
+            CleanupProviderSection(active: $provider)
+
             StyledSection(title: "Apple Intelligence") {
                 CleanupAvailabilityRow(availability: availability)
             }
@@ -25,7 +28,7 @@ struct DictationCleanupSettingsView: View {
             StyledSection(title: "Style") {
                 ForEach(DictationCleanupStyle.allCases) { style in
                     CleanupStyleRow(style: style, isSelected: settings.dictationCleanupStyle == style,
-                                    needsModel: style != .removeFillers && availability != .available) {
+                                    needsModel: style != .removeFillers && availability != .available && provider == nil) {
                         settings.dictationCleanupStyle = style
                     }
                 }
@@ -42,7 +45,18 @@ struct DictationCleanupSettingsView: View {
                 }
             }
 
-            CleanupTryItSection(style: settings.dictationCleanupStyle, customPrompt: settings.dictationCleanupCustomPrompt)
+            StyledSection(title: "Apps") {
+                NavigationLink {
+                    AppStylesSettingsView()
+                } label: {
+                    NavRowLabel(title: "Style for Each App", systemImage: "square.grid.2x2", subtitle: "Casual in one app, Professional in another")
+                }
+                .styledRowButton()
+                .accessibilityIdentifier("cleanup.appStyles")
+            }
+
+            CleanupTryItSection(style: settings.dictationCleanupStyle, customPrompt: settings.dictationCleanupCustomPrompt,
+                                provider: provider)
         }
         .task {
             // The model can finish downloading (or Apple Intelligence be turned on) while this page is open.
@@ -185,14 +199,17 @@ private struct CleanupTextEditor: View {
 private struct CleanupTryItSection: View {
     var style: DictationCleanupStyle
     var customPrompt: String
+    /// The person's own provider, when one is on: the text goes there, as from the keyboard.
+    var provider: CleanupProvider?
     @State private var sample = DictationCleanupStyle.removeFillers.example.before
     @State private var result: String?
-    @State private var usedModel = false
+    @State private var source = CleanupSource.rules
     @State private var isRunning = false
     @State private var runTask: Task<Void, Never>?
 
     var body: some View {
-        StyledSection(title: "Try It", footer: "Type or dictate a sentence, then tap Clean Up to see what the keyboard would insert.") {
+        StyledSection(title: "Try It", footer: "Type or dictate a sentence, then tap Clean Up to see what the keyboard would insert."
+                          + (provider.map { " It goes to \($0.title)." } ?? "")) {
             CleanupTextEditor(text: $sample, placeholder: "Type something with um and uh…", identifier: "field.cleanupSample",
                               limit: 1000, minHeight: 64)
             HStack(spacing: 12) {
@@ -230,11 +247,18 @@ private struct CleanupTryItSection: View {
             if Self.isUntouchedSample(sample) { sample = newStyle.example.before }
         }
         .onAppear { if Self.isUntouchedSample(sample) { sample = style.example.before } }
+        .onChange(of: provider) { result = nil }
         .onDisappear { runTask?.cancel() }
     }
 
     private var resultSource: String {
-        if usedModel { return "Cleaned up with Apple Intelligence." }
+        switch source {
+        case .provider(let provider): return "Cleaned up with \(provider.title)."
+        case .appleIntelligence:
+            guard let provider else { return "Cleaned up with Apple Intelligence." }
+            return "Cleaned up with Apple Intelligence, because \(provider.title) wasn't used or its answer didn't fit."
+        case .rules: break
+        }
         return style == .removeFillers || (style == .custom && customPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             ? "Cleaned up with built-in rules (Apple Intelligence wasn't used)."
             : "Apple Intelligence wasn't available or couldn't safely rewrite this, so the keyboard would insert it with only filler words removed."
@@ -249,10 +273,16 @@ private struct CleanupTryItSection: View {
         let cleaner = DictationCleaner(style: style, customPrompt: customPrompt)
         isRunning = true
         runTask = Task {
-            let outcome = await cleaner.cleanOrFallback(text)
+            let outcome: (text: String, source: CleanupSource)
+            if let ownKey = DictationPostProcessing.cleanup(cleaner) as? OwnKeyCleaner {
+                outcome = await ownKey.cleanOrFallback(text)
+            } else {
+                let cleaned = await cleaner.cleanOrFallback(text)
+                outcome = (cleaned.text, cleaned.usedModel ? .appleIntelligence : .rules)
+            }
             guard !Task.isCancelled else { return }
             result = outcome.text
-            usedModel = outcome.usedModel
+            source = outcome.source
             isRunning = false
         }
     }

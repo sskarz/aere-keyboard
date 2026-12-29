@@ -2259,7 +2259,12 @@ final class KeyboardViewModel: ObservableObject {
 
     /// `postProcessorProvider`'s, told what it may send and where to say that it does.
     private func makePostProcessor() -> DictationPostProcessor? {
-        let processor = styleForThisDictation.map { DictationPostProcessing.fromSettings(style: $0) } ?? postProcessorProvider()
+        let processor: DictationPostProcessor?
+        if let styleForThisDictation {
+            processor = DictationPostProcessing.fromSettings(style: styleForThisDictation)
+        } else {
+            processor = postProcessorProvider()
+        }
         if let cleaner = DictationPostProcessing.ownKeyCleaner(of: processor) {
             cleaner.staysOnPhone = dictationIsPrivate || keepsNothing
             cleaner.mayLeavePhone = { [weak self] in self.map { !$0.dictationIsPrivate && !$0.keepsNothing } ?? false }

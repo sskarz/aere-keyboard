@@ -251,7 +251,7 @@ final class OwnKeyConnection: NSObject, URLSessionDataDelegate, @unchecked Senda
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         if let error {
-            end(.failure((error as? URLError)?.code == .timedOut ? OwnKeyConnectionError.timedOut : .unreachable))
+            end(.failure((error as? URLError)?.code == .timedOut ? OwnKeyConnectionError.timedOut : OwnKeyConnectionError.unreachable))
             return
         }
         let (response, data) = lock.withLock { (self.response ?? task.response as? HTTPURLResponse, received) }
@@ -463,8 +463,9 @@ final class OwnKeyCleaner: DictationPostProcessor {
             case .dropped: break
             }
             log(configuration, "\(error)", since: start)
-        } catch is OwnKeyStoreError {
-            log(configuration, "the key can't be read now", since: start)
+        } catch let error as OwnKeyStoreError {
+            if case .failed = error { settings.note(.keyUnreadable, for: configuration) }
+            log(configuration, "key \(error)", since: start) // `locked`, or the Keychain's status
         }
         return nil
     }
@@ -513,6 +514,55 @@ final class OwnKeyCleaner: DictationPostProcessor {
 }
 
 // MARK: - The app's page
+
+/// Turn On: checks the key, keeps it, and only then turns the provider on. When any step fails nothing has changed.
+struct OwnKeySetup {
+    enum Problem: Error, Equatable {
+        case notAKey, keyGone, refused, limited, unreachable, notSaved, cancelled
+
+        func message(for provider: CleanupProvider) -> String {
+            switch self {
+            case .notAKey: return "That doesn't look like a key. Copy it again, without spaces or line breaks inside."
+            case .keyGone: return "The key is gone. Paste it again."
+            case .refused: return "\(provider.title) refused this key."
+            case .limited: return "\(provider.title) is limiting this key right now. Try again in a minute."
+            case .unreachable: return "\(provider.title) couldn't be reached. Try again."
+            case .notSaved: return "The key couldn't be saved on this iPhone, so \(provider.title) stays off."
+            case .cancelled: return ""
+            }
+        }
+    }
+
+    var settings = OwnKeySettings()
+    var store: OwnKeyStoring = KeychainOwnKeyStore()
+    var check: (String, CleanupProvider) async -> OwnKeyCheck.Result = { await OwnKeyCheck.check($0, for: $1) }
+
+    /// `pasted` nil: with the key saved before.
+    func turnOn(_ provider: CleanupProvider, pasted: String?) async throws {
+        let key: String
+        if let pasted {
+            guard let cleaned = OwnKeyText.cleaned(pasted) else { throw Problem.notAKey }
+            key = cleaned
+        } else {
+            guard let saved = (try? store.key(for: provider)) ?? nil else { throw Problem.keyGone }
+            key = saved
+        }
+        let result = await check(key, provider)
+        // Left the page meanwhile: nothing was agreed to.
+        guard !Task.isCancelled else { throw Problem.cancelled }
+        switch result {
+        case .works: break
+        case .refused: throw Problem.refused
+        case .limited: throw Problem.limited
+        case .unreachable: throw Problem.unreachable
+        }
+        if pasted != nil {
+            settings.markInstalled()
+            guard (try? store.save(key, for: provider)) != nil else { throw Problem.notSaved }
+        }
+        settings.turnOn(provider)
+    }
+}
 
 /// What the provider's page asks before anything is dictated. No text goes along.
 enum OwnKeyCheck {
