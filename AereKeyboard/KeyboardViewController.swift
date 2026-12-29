@@ -62,6 +62,11 @@ final class KeyboardViewController: UIInputViewController {
     private var parakeetReadyObserver: DarwinNotificationObserver?
     /// The app saved a new bottom row / key height while this keyboard is up (its Try It field): redraw now.
     private var layoutChangedObserver: DarwinNotificationObserver?
+    #if DEBUG
+    /// Tests: a memory warning. The simulator's own (Debug › Simulate Memory Warning) doesn't reach a keyboard.
+    static let debugMemoryWarningNotification = "com.sanskarthapa.aere.debug.memoryWarning"
+    private var debugMemoryWarningObserver: DarwinNotificationObserver?
+    #endif
 
     override func viewDidLoad() {
         launchToken = KeyboardSignpost.begin(.launch)
@@ -79,6 +84,11 @@ final class KeyboardViewController: UIInputViewController {
                 self.viewModel.reloadBottomRowLayout()
             }
         }
+        #if DEBUG
+        debugMemoryWarningObserver = DarwinNotificationObserver(names: [Self.debugMemoryWarningNotification]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.didReceiveMemoryWarning() }
+        }
+        #endif
         // onboarding: hear the app's "a lesson is listening" notices (Shared/KeyboardEvents.swift).
         KeyboardEventChannel.startListening()
 

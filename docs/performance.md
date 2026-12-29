@@ -33,10 +33,11 @@ iOS gives a keyboard far less memory than an app: 77 MB on an iPhone 12 Pro Max,
 
 | | At rest | Peak |
 |---|---|---|
-| The whole keyboard, without the speech model | 45 MB | 60 MB |
+| The whole keyboard, without the speech model | 60 MB | 65 MB |
 | What one change adds | 1 MB | 4 MB |
 
-These are provisional: chosen before the first run of the table below.
+The keyboard itself uses up to 55 MB at rest and 58 MB at its highest in the simulator (the table's Debug build). The limits
+leave 12 MB below 77 MB at the peak, because megabytes in the simulator aren't exactly an iPhone's.
 
 A change also:
 - loads nothing before the first frame;
@@ -61,8 +62,8 @@ To measure the whole keyboard, use a simulator of your own, prepared with `scrip
 scripts/keyboard-memory.sh <udid> <derivedDataPath> --changes
 ```
 
-It prints one table for the real `AereKeyboard` process: fresh, typing, swiping, emoji, each ••• panel, dictation, 25 times
-away and back, and a memory warning. A new ••• panel gets a line in `KeyboardMemoryUITests`. The simulator has no limit and
+It prints one table for the real `AereKeyboard` process: warmed up, typing, swiping, emoji, each ••• panel, dictation, 25 times
+away and back, and a memory warning. `--languages en,fr` measures it with two typing languages. A new ••• panel gets a line in `KeyboardMemoryUITests`. The simulator has no limit and
 runs Core ML differently, so the speech model and the Neural Engine can only be measured on an iPhone.
 
 ## Numbers (iPhone Duo simulator, Debug build, M-series Mac)

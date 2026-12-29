@@ -32,15 +32,16 @@ final class KeyboardMemoryUITests: XCTestCase {
         let app = XCUIApplication()
         app.terminate()
         watch.endRunningKeyboard() // a new process: an old one keeps what it used before
+        let languages = ProcessInfo.processInfo.environment["KEYBOARD_MEMORY_LANGUAGES"] ?? "en"
         app.launchArguments = ["--focus-test-field", "--skip-onboarding", "--no-model-download", "--prefill-text", "",
+                               "--typing-languages", languages,
                                "--synthetic-transcript", "pick up the dry cleaning on the way home and call sam about dinner"]
         watch.start()
         app.launch()
         let keyboard = LiveKeyboard(app: app, test: self)
         XCTAssertTrue(keyboard.field.waitForExistence(timeout: 12), "the Try It field")
         keyboard.requireAere()
-        let fresh = try XCTUnwrap(watch.fresh, "no AereKeyboard process on this simulator")
-        add("fresh (0.2 s)", rest: fresh, peak: fresh)
+        XCTAssertTrue(watch.isFollowing, "no AereKeyboard process on this simulator")
 
         // The warm-up starts 0.35 s after the keyboard appears: the capture page, the emoji list and the models.
         step("appeared, warmed up") { Thread.sleep(forTimeInterval: 4) }
@@ -69,17 +70,25 @@ final class KeyboardMemoryUITests: XCTestCase {
         }
         // A new ••• panel goes here.
         for panel in ["clipboard", "writingTools", "keys.editing", "scanText"] {
-            guard tap("keyboard.more", keyboard), tap("keyboard.more.\(panel)", keyboard, wait: 1.5) else {
+            guard let more = tap("keyboard.more", keyboard), let entry = tap("keyboard.more.\(panel)", keyboard, wait: 1.5) else {
                 XCTFail("••• › \(panel) must open")
                 continue
             }
             step("••• \(panel)") { Thread.sleep(forTimeInterval: 1) }
-            if panel == "scanText" { app.buttons["Cancel"].firstMatch.tap() }
-            if !tap("keyboard.panel.close", keyboard, timeout: 1.5), !keyboard.key("q").exists { _ = tap("keyboard.more", keyboard) }
-            _ = keyboard.waitForKeys()
+            switch panel {
+            case "keys.editing": // ••• › Edit again; by position, because `KeyboardFrames` needs the q key
+                keyboard.tap(CGPoint(x: more.midX, y: more.midY), wait: 0.8)
+                keyboard.tap(CGPoint(x: entry.midX, y: entry.midY), wait: 0.8)
+            case "scanText":
+                app.buttons["Cancel"].firstMatch.tap()
+                tap("keyboard.panel.close", keyboard, timeout: 2)
+            default:
+                tap("keyboard.panel.close", keyboard)
+            }
+            XCTAssertTrue(keyboard.waitForKeys(), "the keys come back after ••• \(panel)")
         }
         step("dictation bar") {
-            guard tap("keyboard.dictation", keyboard, wait: 5) else { return XCTFail("the mic needs Full Access (scripts/prepare-sim.sh)") }
+            guard tap("keyboard.dictation", keyboard, wait: 5) != nil else { return XCTFail("the mic needs Full Access (scripts/prepare-sim.sh)") }
             if let bar = KeyboardFrames.read(app), let style = bar.elements["keyboard.dictation.styleChip"] {
                 keyboard.tap(CGPoint(x: bar.view.minX + 24, y: style.midY), wait: 1) // ✕
             }
@@ -92,9 +101,9 @@ final class KeyboardMemoryUITests: XCTestCase {
             }
         }
         step("after a memory warning") {
-            // What Simulator › Debug › Simulate Memory Warning posts.
+            // `KeyboardViewController.debugMemoryWarningNotification`
             CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-                                                 CFNotificationName("UISimulatedMemoryWarningNotification" as CFString), nil, nil, true)
+                                                 CFNotificationName("com.sanskarthapa.aere.debug.memoryWarning" as CFString), nil, nil, true)
             Thread.sleep(forTimeInterval: 1.5)
         }
         step("typing on after it") { type("this still works ", frames) }
@@ -122,16 +131,18 @@ final class KeyboardMemoryUITests: XCTestCase {
         print(String(format: "KBMEM | %@ | %.1f | %.1f |", step, ProcessMemory.mb(rest), ProcessMemory.mb(peak)))
     }
 
-    private func tap(_ identifier: String, _ keyboard: LiveKeyboard, timeout: TimeInterval = 4, wait: TimeInterval = 0.8) -> Bool {
+    /// Taps the element once it is there; where it was, or nil.
+    @discardableResult
+    private func tap(_ identifier: String, _ keyboard: LiveKeyboard, timeout: TimeInterval = 4, wait: TimeInterval = 0.8) -> CGRect? {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
             if let frame = KeyboardFrames.read(keyboard.app)?.elements[identifier] {
                 keyboard.tap(CGPoint(x: frame.midX, y: frame.midY), wait: wait)
-                return true
+                return frame
             }
             Thread.sleep(forTimeInterval: 0.25)
         } while Date() < deadline
-        return false
+        return nil
     }
 
     private func type(_ text: String, _ frames: KeyboardFrames) {
@@ -168,12 +179,10 @@ final class KeyboardProcessWatch: @unchecked Sendable {
     private var timer: DispatchSourceTimer?
     // On `queue`:
     private var pid: Int32?
-    private var found = Date()
     private var nextLook = Date.distantPast
     private var last = 0
     private var highest = 0
     private var lifetimeAtStepStart = 0
-    private var firstReading: Int?
     private var ends = 0
 
     init() throws {
@@ -186,8 +195,8 @@ final class KeyboardProcessWatch: @unchecked Sendable {
         usage = unsafeBitCast(try symbol("proc_pid_rusage"), to: Usage.self)
     }
 
-    /// The footprint 0.2 s after the process was first seen: before the warm-up, which starts 0.35 s after it appeared.
-    var fresh: Int? { queue.sync { firstReading } }
+    /// Whether it has found the keyboard's process.
+    var isFollowing: Bool { queue.sync { pid != nil } }
     /// How often a keyboard process ended while it was being watched.
     var ended: Int { queue.sync { ends } }
     /// The highest footprint since `beginStep`: the kernel's own record where the step set a new one, else the highest reading.
@@ -246,11 +255,9 @@ final class KeyboardProcessWatch: @unchecked Sendable {
             }
             last = now.footprint
             highest = max(highest, last)
-            if firstReading == nil, Date().timeIntervalSince(found) >= 0.2 { firstReading = last }
         } else if Date() >= nextLook {
             nextLook = Date().addingTimeInterval(0.02)
             pid = find()
-            found = Date()
         }
     }
 

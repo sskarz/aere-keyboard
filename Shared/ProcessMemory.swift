@@ -95,9 +95,10 @@ enum KeyboardMemoryBudget {
     static let smallestKnownLimit = 77 * ProcessMemory.megabyte
 
     // The whole keyboard without the speech model, which only loads where the limit is at least 131 MB.
-    // Provisional until scripts/keyboard-memory.sh has been run.
-    static let keyboardAtRest = 45 * ProcessMemory.megabyte
-    static let keyboardPeak = 60 * ProcessMemory.megabyte
+    // Measured in the simulator with scripts/keyboard-memory.sh: up to 55 MB at rest, 58 MB at the highest. These leave
+    // 12 MB below the smallest limit at the peak, because an iPhone doesn't count exactly as the simulator does.
+    static let keyboardAtRest = 60 * ProcessMemory.megabyte
+    static let keyboardPeak = 65 * ProcessMemory.megabyte
 
     // What one change may add.
     static let changeAtRest = 1 * ProcessMemory.megabyte
