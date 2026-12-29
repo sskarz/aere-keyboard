@@ -476,17 +476,31 @@ final class FieldProxyTests: XCTestCase {
         let files = try XCTUnwrap(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }
             .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "FieldProxy.swift" }
         XCTAssertGreaterThan(files.count, 50, "not run on the Mac that built it?")
-        var uses: [String] = []
+        var uses: [String] = [], controllerUses: [String] = []
         for file in files {
             for (index, line) in try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n").enumerated() {
                 let code = line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line
                 guard code.contains("textDocumentProxy") || code.contains("UITextDocumentProxy") else { continue }
                 uses.append("\(file.lastPathComponent):\(index + 1): \(code.trimmingCharacters(in: .whitespaces))")
             }
-            // iOS asks the same state for this one.
-            if file.lastPathComponent == "KeyboardViewController.swift" { continue }
-            XCTAssertFalse(try String(contentsOf: file, encoding: .utf8).contains("controller.needsInputModeSwitchKey"), file.lastPathComponent)
+            guard file.lastPathComponent.hasPrefix("KeyboardViewController") else { continue }
+            // The controller's own calls that ask the same state. Tried on Apple's class with the state replaced all the time (240,000
+            // times each): `needsInputModeSwitchKey` crashes; `advanceToNextInputMode`, `hasDictationKey` and `handleInputModeList`
+            // only write what the keyboard sends, and `requestSupplementaryLexicon` never gets there.
+            for line in try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n") {
+                let code = line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line
+                for name in ["needsInputModeSwitchKey", "dismissKeyboard", "primaryLanguage", "returnToPreviousInputMode"] {
+                    var rest = Substring(code)
+                    while let found = rest.range(of: name) {
+                        let isLabel = rest[found.upperBound...].first == ":", isOther = ["field.", "gridView.", "viewModel."].contains { rest[..<found.lowerBound].hasSuffix($0) }
+                        if !isLabel, !isOther { controllerUses.append(code.trimmingCharacters(in: .whitespaces)) }
+                        rest = rest[found.upperBound...]
+                    }
+                }
+            }
         }
+        XCTAssertEqual(controllerUses.count, 1, controllerUses.joined(separator: "\n"))
+        XCTAssertTrue(controllerUses.first?.hasPrefix("needsInputModeSwitchKey: {") == true, "only `field` asks")
         XCTAssertEqual(uses.count, 1, "use `field` instead:\n" + uses.joined(separator: "\n"))
         XCTAssertTrue(uses.first?.contains("FieldProxy(proxy:") == true, uses.first ?? "")
     }
