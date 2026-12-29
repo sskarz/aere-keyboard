@@ -1,0 +1,93 @@
+# The .ipa people sign and install themselves (docs/sideloading.md), built by scripts/ipa.sh. No signing secrets.
+name: Sideloadable .ipa
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/ipa.yml
+      - scripts/ipa.sh
+      - Aere.xcodeproj/**
+      - '**/*.entitlements'
+  workflow_dispatch:
+    inputs:
+      draft_release:
+        description: Also make a draft GitHub release with the .ipa (main only). Nobody else sees it until you publish it.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipa-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Builds and checks the file, then throws it away: anyone signed in to GitHub can download a public repo's artifacts.
+  check:
+    if: ${{ !(inputs.draft_release && github.ref == 'refs/heads/main') }} # draft-release does all of this too
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &choose-xcode
+        name: Choose the newest Xcode 27.3
+        run: |
+          newest="$(for app in /Applications/Xcode*.app; do
+            version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || true)"
+            case "$version" in
+              (27.3) echo "0 $app" ;;
+              (27.3.*) echo "${version#27.3.} $app" ;;
+            esac
+          done | sort -n | tail -1)"
+          if [ -z "$newest" ]; then
+            echo "::error::This runner has no Xcode 27.3. Choose one of those it has (listed below) in .github/workflows/ipa.yml."
+            ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=${newest#* }/Contents/Developer" | tee -a "$GITHUB_ENV"
+      - name: Say that no draft is made
+        if: ${{ inputs.draft_release }}
+        run: echo "::warning::A draft release is made only from main, so this run just builds and checks."
+      - &build
+        name: Build and check
+        run: scripts/ipa.sh
+
+  # A draft is visible only to people who can write to the repo. Publishing it, which also makes the tag, is done by hand.
+  draft-release:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.draft_release && github.ref == 'refs/heads/main' }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - *checkout
+      - *choose-xcode
+      - *build
+      - name: Make the draft release
+        env:
+          GH_TOKEN: ${{ github.token }} # only in this step, not in the build's environment
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ipa="$(ls build/ipa/*/Aere-Keyboard-*.ipa)"
+          version="$(basename "$ipa" .ipa)"
+          version="${version#Aere-Keyboard-}"
+          tag="v$version"
+          taken="$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name' &&
+                   gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref | ltrimstr("refs/tags/")')"
+          if grep -qxF -- "$tag" <<<"$taken"; then
+            echo "::error::A release (maybe a draft) or a tag named $tag exists already. Nothing was changed. Raise MARKETING_VERSION, or delete the old one yourself."
+            exit 1
+          fi
+          source="$GITHUB_SERVER_URL/$GH_REPO"
+          cat >notes.md <<EOF
+          For iPhones with iOS 18 or later. Most people should install Aere from the App Store or TestFlight instead: this file has to be signed with your own Apple account, with a tool such as AltStore or SideStore, and doesn't update itself.
+
+          How to install it, and what to keep an eye on: [docs/sideloading.md]($source/blob/$GITHUB_SHA/docs/sideloading.md)
+
+          Source code of this build (GPL-3.0): [$GITHUB_SHA]($source/tree/$GITHUB_SHA)
+          EOF
+          gh release create "$tag" "$ipa" "$ipa.sha256" --draft --target "$GITHUB_SHA" --title "Aere Keyboard $version" --notes-file notes.md
