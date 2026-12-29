@@ -485,7 +485,9 @@ the joint decision, the n-gram next-word ranking. The cold space tap got 7× fas
 - **Short of memory:** `KeyboardMemoryGuard` lets go of the same things in order before iOS warns.
 - **The field:** every read and edit goes through `FieldProxy`. iOS replaces the state behind `textDocumentProxy` on another thread
   between `textWillChange` and `textDidChange`, and a keyboard that uses the proxy meanwhile can crash. Until `textDidChange`, 0.1 s at
-  most, edits wait in order and reads get the text from before with those edits.
+  most, edits wait in order and reads get the text from before with those edits. Then each main-loop turn's edits are made in a turn of
+  their own, because an app gets one turn's edits as one change. They aren't made in another field, after the keyboard has gone from
+  one it can't tell, or, if they delete or move, in a text the app has changed; the view model then starts afresh from the field's text.
 - **How the last keyboard ended:** `KeyboardRunRecord` logs when it ended while shown, with its last memory reading and what was
   loading. After a second end in a row in the middle of loading the speech model, the next load waits 10 minutes, then 1 hour, then 6 hours.
   A hidden keyboard, one frozen with its app, a restart of the phone and an update don't count.

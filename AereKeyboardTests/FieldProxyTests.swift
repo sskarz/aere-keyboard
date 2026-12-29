@@ -8,13 +8,27 @@ final class FieldProxyTests: XCTestCase {
     private var app: AppField!
     private var clock: CFTimeInterval = 100
     private var field: FieldProxy!
+    private var nextTurns: [() -> Void] = []
+    private var drops = 0
 
     override func setUp() async throws {
         try await super.setUp()
         app = AppField()
         clock = 100
+        nextTurns = []
+        drops = 0
         field = FieldProxy(proxy: { [unowned self] in app }, needsInputModeSwitchKey: { [unowned self] in app.globeKey() },
-                           now: { [unowned self] in clock })
+                           now: { [unowned self] in clock }, nextTurn: { [unowned self] in nextTurns.append($0) })
+        field.onDrop = { [unowned self] in drops += 1 }
+    }
+
+    /// The main loop goes round once.
+    private func turn() {
+        let blocks = nextTurns
+        nextTurns = []
+        app.edits.append("|")
+        blocks.forEach { $0() }
+        if app.edits.last == "|" { app.edits.removeLast() }
     }
 
     /// From here on any use of the proxy fails the test, until `didChange`.
@@ -52,7 +66,12 @@ final class FieldProxyTests: XCTestCase {
         XCTAssertEqual(app.edits, ["insert x", "delete", "move -1", "mark y", "unmark"], "in their order")
         app.edits = []
         field.insert("z")
-        XCTAssertEqual(app.edits, ["insert z"], "at once again")
+        XCTAssertEqual(app.edits, [], "the app would get it as one with the others")
+        turn()
+        XCTAssertEqual(app.edits, ["|", "insert z"])
+        turn()
+        field.insert("!")
+        XCTAssertEqual(app.edits, ["|", "insert z", "insert !"], "at once again")
     }
 
     /// Letters, an autocorrect (deletes, the word, a space), a swiped word and Return, all in one change.
@@ -91,6 +110,7 @@ final class FieldProxyTests: XCTestCase {
             some.forEach { $0(field) }
             let shown = [field.contextBefore, field.contextAfter, "\(field.hasText)"]
             didChange()
+            turn()
             XCTAssertEqual(shown, [field.contextBefore, field.contextAfter, "\(field.hasText)"], "edits \(index)")
         }
     }
@@ -115,6 +135,7 @@ final class FieldProxyTests: XCTestCase {
         field.insert("Sam")
         XCTAssertEqual(field.contextBefore, "Hi Sam")
         didChange()
+        turn()
         XCTAssertEqual(app.before, "Hi Sam")
         field.setMarked("bye")
         willChange()
@@ -134,7 +155,10 @@ final class FieldProxyTests: XCTestCase {
         app.isBeingReplaced = false
         clock += 0.002
         field.insert("c")
-        XCTAssertEqual(app.edits, ["insert a", "insert b", "insert c"], "with the next key")
+        XCTAssertEqual(app.edits, ["insert a", "insert b"], "with the next key")
+        turn()
+        XCTAssertEqual(app.edits, ["insert a", "insert b", "|", "insert c"])
+        turn()
 
         willChange()
         field.insert("d")
@@ -171,7 +195,10 @@ final class FieldProxyTests: XCTestCase {
         XCTAssertEqual(field.contextBefore, "abc")
         didChange()
         field.didChange()
-        XCTAssertEqual(app.edits, ["insert a", "insert b", "insert c"], "once")
+        XCTAssertEqual(app.edits, ["insert a", "insert b"])
+        turn()
+        turn()
+        XCTAssertEqual(app.edits, ["insert a", "insert b", "|", "insert c"], "once")
     }
 
     func testEditsNeverGoIntoAnotherField() {
@@ -182,19 +209,220 @@ final class FieldProxyTests: XCTestCase {
         app.before = "To all"
         didChange()
         XCTAssertEqual(app.edits, [])
+        XCTAssertEqual(drops, 1, "the view model hears of it")
         XCTAssertEqual(field.contextBefore, "To all", "and nothing of the last field is left")
         field.insert("!")
         XCTAssertEqual(app.before, "To all!")
     }
 
-    /// Without a host connection there is no document. Edits then go where they always went.
-    func testAFieldWithoutADocument() {
-        app.document = nil
-        XCTAssertNil(field.document)
+    /// The same when `textDidChange` never comes.
+    func testEditsForAnotherFieldAreReportedWithoutAnEndToo() async throws {
         willChange()
         field.insert("a")
+        app.isBeingReplaced = false
+        app.document = UUID()
+        clock += FieldProxy.patience + 0.001
+        try await Task.sleep(nanoseconds: UInt64((FieldProxy.patience + 0.1) * 1_000_000_000))
+        XCTAssertEqual(app.edits, [])
+        XCTAssertEqual(drops, 1)
+    }
+
+    /// Nil says nothing about the field.
+    func testAFieldWithoutADocument() {
+        for (earlier, later) in [(nil, nil), (UUID(), nil), (nil, UUID())] as [(UUID?, UUID?)] {
+            app.edits = []
+            app.document = earlier
+            XCTAssertEqual(field.document, earlier)
+            willChange()
+            field.insert("a")
+            app.document = later
+            didChange()
+            turn()
+            XCTAssertEqual(app.edits, ["insert a"])
+            XCTAssertEqual(drops, 0)
+        }
+    }
+
+    // MARK: Turns
+
+    /// Each turn's edits stay one change for the app.
+    func testTurnsStayApart() {
+        willChange()
+        field.insert("on my way")
+        field.insert(".")
+        turn()
+        field.insert("\n")
+        turn()
+        field.deleteBackward()
+        XCTAssertEqual(field.contextBefore, "on my way.")
+        app.edits = []
         didChange()
+        XCTAssertEqual(app.edits, ["insert on my way", "insert ."])
+        field.insert("later")
+        for _ in 0..<4 { turn() }
+        XCTAssertEqual(app.edits, ["insert on my way", "insert .", "|", "insert \n", "|", "delete", "insert later"], "a key in the turn of the last one")
+        XCTAssertEqual(app.before, "on my way.later")
+    }
+
+    /// Another change begins while turns are still waiting.
+    func testAChangeBetweenTheTurns() {
+        willChange()
+        for letter in ["a", "b", "c", "d"] {
+            field.insert(letter)
+            turn()
+        }
+        app.edits = []
+        didChange()
+        willChange()
+        turn() // must not touch the proxy
+        turn()
         XCTAssertEqual(app.edits, ["insert a"])
+        XCTAssertEqual(field.contextBefore, "abcd")
+        didChange()
+        XCTAssertEqual(app.edits, ["insert a", "insert b"])
+        for _ in 0..<3 { turn() }
+        XCTAssertEqual(app.before, "abcd")
+        XCTAssertEqual(app.edits, ["insert a", "insert b", "|", "insert c", "|", "insert d"])
+    }
+
+    /// What leaves the field waits for the edits.
+    func testLeavingForAnotherKeyboardWaitsForTheEdits() {
+        var isAway = false
+        field.afterEdits { isAway = true }
+        XCTAssertTrue(isAway, "nothing waits")
+        isAway = false
+        willChange()
+        field.insert("a")
+        turn()
+        field.insert("b")
+        field.afterEdits { isAway = true }
+        didChange()
+        turn()
+        XCTAssertFalse(isAway)
+        turn()
+        XCTAssertTrue(isAway)
+        XCTAssertEqual(app.before, "ab")
+    }
+
+    // MARK: The app wrote something else
+
+    func testACorrectionIsNotMadeInAnotherText() {
+        field.isOurText = { _ in false }
+        app.before = "I saw teh"
+        willChange()
+        for _ in 0..<3 { field.deleteBackward() }
+        field.insert("the ")
+        turn()
+        field.insert("b")
+        app.before = ""
+        app.edits = []
+        didChange()
+        XCTAssertEqual(app.edits, [])
+        XCTAssertEqual(drops, 1)
+        turn()
+        XCTAssertEqual(app.before, "b", "a letter goes in anywhere")
+    }
+
+    /// The app is only behind, or its text is as it was.
+    func testACorrectionIsMadeInOurOwnText() {
+        for isBehind in [true, false] {
+            field.isOurText = { _ in isBehind }
+            app.before = "I saw teh"
+            willChange()
+            for _ in 0..<3 { field.deleteBackward() }
+            field.insert("the ")
+            if isBehind { app.before = "I saw te" }
+            didChange()
+            turn()
+            XCTAssertTrue(app.before.hasSuffix("the "))
+            XCTAssertEqual(drops, 0)
+        }
+    }
+
+    // MARK: The keyboard goes
+
+    func testLeavingMakesWhatWaits() {
+        willChange()
+        field.insert("Bye")
+        turn()
+        field.insert("\n")
+        turn()
+        field.insert("a")
+        app.edits = []
+        didChange()
+        field.leave() // still before the end of `viewWillDisappear`
+        XCTAssertEqual(app.before, "Bye\na")
+        turn()
+        turn()
+        XCTAssertEqual(app.before, "Bye\na", "once")
+    }
+
+    /// The change is still open in `viewWillDisappear`: letters go in after it, a return would send a message nobody looks at.
+    func testLeavingDuringAChange() {
+        var isAway = false
+        willChange()
+        field.insert("Bye")
+        turn()
+        field.insert("\n")
+        field.afterEdits { isAway = true }
+        field.leave()
+        field.canEdit = { false }
+        XCTAssertEqual(app.before, "")
+        didChange()
+        XCTAssertEqual(app.before, "Bye")
+        for _ in 0..<3 { turn() }
+        XCTAssertEqual(app.before, "Bye")
+        XCTAssertFalse(isAway)
+    }
+
+    /// After that only into a field that is surely the same one.
+    func testNothingGoesIntoAnUnknownFieldAfterLeaving() {
+        for (earlier, later) in [(nil, nil), (UUID(), nil), (UUID(), UUID())] as [(UUID?, UUID?)] {
+            field.enter()
+            field.canEdit = { true }
+            app.document = earlier
+            willChange()
+            field.insert("a")
+            field.leave()
+            field.canEdit = { false }
+            app.document = later
+            didChange()
+            turn()
+            XCTAssertEqual(app.before, "")
+        }
+    }
+
+    /// iOS took the keyboard away without a word.
+    func testNothingIsMadeWithoutAKeyboard() async throws {
+        willChange()
+        field.insert("a")
+        turn()
+        field.insert("b")
+        app.edits = []
+        didChange()
+        field.canEdit = { false }
+        turn()
+        XCTAssertEqual(app.edits, ["insert a"])
+        XCTAssertEqual(drops, 1)
+    }
+
+    /// Dictated words and a letter, all at once: iOS gives the app marked text last, so `unmarkText` and an insert would lose the words.
+    func testDictatedWordsSurviveLeaving() {
+        app.givesMarkedTextLast = true
+        field.setMarked("live words")
+        app.endTurn()
+        willChange()
+        field.unmark()
+        turn()
+        field.insert("!")
+        turn()
+        field.setMarked("more")
+        turn()
+        field.unmark()
+        didChange()
+        field.leave()
+        app.endTurn()
+        XCTAssertEqual(app.before + app.marked, "live words!more")
     }
 
     func testAPasswordIsNeverKept() {
@@ -233,6 +461,8 @@ final class FieldProxyTests: XCTestCase {
         controller.loadViewIfNeeded()
         var made: [String] = []
         controller.field.timed = { label, _ in made.append(label()) }
+        XCTAssertFalse(controller.field.canEdit(), "not on screen")
+        controller.field.canEdit = { true }
         controller.textWillChange(nil)
         controller.field.insert("a")
         XCTAssertEqual(made, [])
@@ -262,6 +492,300 @@ final class FieldProxyTests: XCTestCase {
     }
 }
 
+/// The view model types through `FieldProxy` into a host that takes a main-loop turn's edits as one change.
+@MainActor
+final class FieldTypingTests: XCTestCase {
+    private var host: VoiceTestHost!
+    private var proxy: HostProxy!
+    private var field: FieldProxy!
+    private var vm: KeyboardViewModel!
+    private var drops = 0
+
+    override func setUp() async throws {
+        try await super.setUp()
+        AppGroupConfig.clearLearnedWords()
+        AppGroupConfig.autocorrectEnabled = true
+        VoiceLeftWords.forget()
+        drops = 0
+        host = VoiceTestHost()
+        proxy = HostProxy(host)
+        field = FieldProxy(proxy: { [unowned self] in proxy }, needsInputModeSwitchKey: { false })
+        vm = host.makeViewModel()
+        // As `KeyboardViewController` wires them.
+        vm.insertTextHandler = { [unowned self] in field.insert($0) }
+        vm.deleteBackwardHandler = { [unowned self] in field.deleteBackward() }
+        vm.adjustTextPositionHandler = { [unowned self] in field.move(by: $0) }
+        vm.documentContextBeforeInputProvider = { [unowned self] in field.contextBefore }
+        vm.documentContextAfterInputProvider = { [unowned self] in field.contextAfter }
+        vm.hasTextProvider = { [unowned self] in field.hasText }
+        vm.voice.setMarkedText = { [unowned self] in field.setMarked($0) }
+        vm.voice.unmarkText = { [unowned self] in field.unmark() }
+        vm.voice.selectedText = { [unowned self] in field.selectedText }
+        vm.voice.documentIdentifier = { [unowned self] in field.document }
+        field.isOurText = { [unowned self] in vm.isOurText($0) }
+        field.onDrop = { [unowned self] in
+            drops += 1
+            vm.handleTextDidChange(traits: field.traits, editsWereDropped: true)
+        }
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: field.traits)
+    }
+
+    override func tearDown() async throws {
+        if vm.isDictationActive { vm.cancelDictation() }
+        HeldDictationStore.removeAll()
+        AppGroupConfig.clearLearnedWords()
+        try await super.tearDown()
+    }
+
+    private func willChange() {
+        field.willChange()
+        proxy.isBeingReplaced = true
+    }
+
+    private func didChange() {
+        proxy.isBeingReplaced = false
+        field.didChange()
+        vm.voiceFieldMayHaveChanged()
+        vm.voiceCursorMayHaveMoved()
+        vm.handleTextDidChange(traits: field.traits)
+    }
+
+    private func type(_ text: String) {
+        for character in text {
+            switch character {
+            case " ": vm.handleSpaceTap()
+            case "\n": vm.handleReturnTap()
+            default: vm.handleCharacterTap(String(character))
+            }
+        }
+    }
+
+    /// Some main-loop turns.
+    private func turns(_ count: Int = 6) async {
+        for _ in 0..<count { await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } } }
+    }
+
+    /// The word is corrected and return pressed in the middle of a change: the message is sent, not given a second line. Also when the
+    /// return is still pending as `textDidChange` comes.
+    func testACorrectedWordAndReturnStillSend() async {
+        for waits in [0, 1, 4] {
+            host.text = ""
+            host.sendsOnReturn = false
+            vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: field.traits)
+            type("i saw teh")
+            await turns()
+            let earlier = host.changes.count
+            willChange()
+            type("\n")
+            await turns(waits)
+            XCTAssertEqual(host.changes.count, earlier)
+            didChange()
+            await turns()
+            XCTAssertEqual(host.changes.last, "\n", "\(waits) turns")
+            XCTAssertEqual(host.text.lowercased(), "i saw the\n")
+            XCTAssertEqual(drops, 0)
+        }
+    }
+
+    /// Typed through a change, letter by letter: all there, in order, and the autocorrect sees it.
+    func testTypingThroughChanges() async {
+        for (index, character) in "i saw teh bird and teh cat ".enumerated() {
+            if index % 5 == 1 { willChange() }
+            type(String(character))
+            await turns(index % 3)
+            if index % 5 == 4 { didChange() }
+        }
+        didChange()
+        await turns(40)
+        XCTAssertEqual(host.text.lowercased(), "i saw the bird and the cat ")
+        XCTAssertEqual(drops, 0)
+    }
+
+    /// `unmarkText` in one turn, a letter in the next: together they would lose the words.
+    func testALetterAfterUnmarkedWords() async {
+        for leaves in [false, true] {
+            host.text = ""
+            field.enter()
+            field.setMarked("Hello there")
+            await turns()
+            XCTAssertEqual(host.marked, "Hello there")
+            willChange()
+            field.unmark()
+            await turns()
+            field.insert("s")
+            await turns()
+            XCTAssertEqual(host.marked, "Hello there")
+            proxy.isBeingReplaced = false
+            if leaves {
+                field.didChange()
+                field.leave()
+            } else {
+                field.didChange()
+            }
+            await turns()
+            XCTAssertEqual(host.text, "Hello theres")
+            XCTAssertEqual(host.marked, "")
+        }
+    }
+
+    /// In an app that tells no document, or tells one only later, nothing is thrown away.
+    func testAnAppWithoutADocument() async {
+        proxy.tellsDocument = false
+        type("i saw teh")
+        willChange()
+        type(" ")
+        proxy.tellsDocument = true
+        didChange()
+        await turns()
+        XCTAssertEqual(host.text.lowercased(), "i saw the ")
+        XCTAssertEqual(drops, 0)
+    }
+
+    /// The keyboard closes with a corrected word and a return waiting.
+    func testClosingWithEditsWaiting() async {
+        for changeIsOver in [true, false] {
+            host.text = ""
+            field.enter()
+            vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: field.traits)
+            type("i saw teh")
+            await turns()
+            willChange()
+            type("\n")
+            await turns()
+            if changeIsOver { didChange() }
+            vm.flushPendingEdits()
+            field.leave()
+            field.canEdit = { false }
+            proxy.isBeingReplaced = false
+            if !changeIsOver { field.didChange() }
+            await turns()
+            XCTAssertEqual(host.text.lowercased(), changeIsOver ? "i saw the\n" : "i saw the")
+            field.canEdit = { true }
+        }
+    }
+
+    /// The field changes with letters waiting: the next autocorrect must not reckon with them.
+    func testAfterDroppedEditsTheKeyboardKnowsTheFieldsText() async {
+        type("i saw teh")
+        await turns()
+        willChange()
+        type("x")
+        host.moveToOtherField()
+        host.text = "see teh"
+        didChange()
+        await turns()
+        XCTAssertEqual(drops, 1)
+        XCTAssertEqual(vm.activeWordPrefix, "teh")
+        type(" ")
+        await turns()
+        XCTAssertEqual(host.text, "see the ")
+    }
+
+    /// The app cleared the field as the correction waited: no stray word is left in it.
+    func testTheAppClearsTheFieldUnderACorrection() async {
+        host.text = "Some earlier text. "
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: field.traits)
+        type("saw teh")
+        await turns()
+        willChange()
+        type(" ")
+        host.text = ""
+        didChange()
+        await turns()
+        XCTAssertEqual(host.text, "")
+        XCTAssertEqual(drops, 1)
+        XCTAssertEqual(vm.activeWordPrefix, "")
+        type("ok")
+        await turns()
+        XCTAssertEqual(host.text.lowercased(), "ok")
+    }
+
+    /// How long the longest wait and a long paragraph's deletion take. Prints; the limits are only against a freeze.
+    func testCosts() async throws {
+        // No end comes, and the fastest typist goes on (a key every 20 ms): `patience`, then a turn for each key.
+        let start = CACurrentMediaTime()
+        willChange()
+        var typed = ""
+        for letter in "abcdefghijklmnop" {
+            field.insert(String(letter))
+            typed.append(letter)
+            try await Task.sleep(nanoseconds: 20_000_000)
+            if CACurrentMediaTime() - start > FieldProxy.patience * 0.7 { proxy.isBeingReplaced = false }
+        }
+        while host.text != typed, CACurrentMediaTime() - start < 2 { try await Task.sleep(nanoseconds: 1_000_000) }
+        XCTAssertEqual(host.text, typed)
+
+        // How long the turns of ten keys take once a late change is over.
+        willChange()
+        for letter in "0123456789" {
+            field.insert(String(letter))
+            await turns(2)
+        }
+        let over = CACurrentMediaTime()
+        didChange()
+        while host.text != typed + "0123456789", CACurrentMediaTime() - over < 2 { await turns(1) }
+        print(String(format: "FIELD ten waiting keys made in %.2f ms", (CACurrentMediaTime() - over) * 1000))
+        XCTAssertEqual(host.text, typed + "0123456789")
+
+        for count in [1_000, 4_000, 16_000] {
+            let fake = AppField()
+            fake.before = String(String(repeating: "Some words to clear. ", count: count / 21 + 1).prefix(count))
+            let field = FieldProxy(proxy: { fake }, needsInputModeSwitchKey: { false })
+            vm.deleteBackwardHandler = { field.deleteBackward() }
+            vm.documentContextBeforeInputProvider = { field.contextBefore }
+            let start = CACurrentMediaTime()
+            vm.keysDeleteBackward(count)
+            let seconds = CACurrentMediaTime() - start
+            print(String(format: "FIELD deletes %d: %.1f ms", count, seconds * 1000))
+            XCTAssertEqual(fake.before, "")
+            if count == 4_000 { XCTAssertLessThan(seconds, 0.25) }
+
+            // The same in the middle of a change.
+            fake.before = String(repeating: "a", count: count)
+            field.willChange()
+            let waiting = CACurrentMediaTime()
+            for _ in 0..<count { field.deleteBackward() }
+            let queued = CACurrentMediaTime()
+            field.didChange()
+            print(String(format: "FIELD deletes waiting %d: %.1f ms, made %.1f ms", count, (queued - waiting) * 1000, (CACurrentMediaTime() - queued) * 1000))
+            for _ in 0..<50 where !fake.before.isEmpty { try await Task.sleep(nanoseconds: 10_000_000) }
+            XCTAssertEqual(fake.before, "")
+            if count == 4_000 { XCTAssertLessThan(queued - waiting, 0.25) }
+        }
+    }
+}
+
+/// `VoiceTestHost` as `textDocumentProxy`.
+private final class HostProxy: NSObject, UITextDocumentProxy {
+    private let host: VoiceTestHost
+    var isBeingReplaced = false
+    var tellsDocument = true
+    init(_ host: VoiceTestHost) { self.host = host }
+
+    private func use<T>(_ name: String = #function, _ action: @MainActor () -> T) -> T {
+        if isBeingReplaced { XCTFail("\(name) while iOS replaces the state: the keyboard can crash here") }
+        return MainActor.assumeIsolated(action)
+    }
+
+    var documentContextBeforeInput: String? { use { host.context } }
+    var documentContextAfterInput: String? { use { host.contextAfter } }
+    var selectedText: String? { use { nil } }
+    var documentInputMode: UITextInputMode? { nil }
+    /// An app's field: with every setting at its default the keyboard would first ask for them.
+    var keyboardAppearance: UIKeyboardAppearance = .light
+    @objc var documentIdentifier: UUID { use { host.document } }
+    override func perform(_ selector: Selector!) -> Unmanaged<AnyObject>? {
+        guard selector == #selector(getter: UITextDocumentProxy.documentIdentifier) else { return super.perform(selector) }
+        return tellsDocument ? Unmanaged.passRetained(documentIdentifier as NSUUID).autorelease() : nil
+    }
+    var hasText: Bool { use { !(host.context + host.contextAfter).isEmpty } }
+    func insertText(_ text: String) { use { host.insert(text) } }
+    func deleteBackward() { use { host.deleteBackward() } }
+    func adjustTextPosition(byCharacterOffset offset: Int) { use { host.move(by: offset) } }
+    func setMarkedText(_ markedText: String, selectedRange: NSRange) { use { host.setMarked(markedText) } }
+    func unmarkText() { use { host.unmark() } }
+}
+
 /// A field in an app, as `UITextDocumentProxy` shows it (measured in the simulator with the real one).
 private final class AppField: NSObject, UITextDocumentProxy {
     var before = ""
@@ -272,6 +796,18 @@ private final class AppField: NSObject, UITextDocumentProxy {
     var edits: [String] = []
     var isBeingReplaced = false
     private(set) var usesWhileReplaced = 0
+    /// As measured (docs/research/voice-commands-and-live-text.md): the app gets a turn's inserts and deletes first, then marked text.
+    var givesMarkedTextLast = false
+    private var last: [() -> Void] = []
+
+    func endTurn() {
+        last.forEach { $0() }
+        last = []
+    }
+
+    private func mark(_ change: @escaping () -> Void) {
+        if givesMarkedTextLast { last.append(change) } else { change() }
+    }
 
     private func use(_ name: String = #function) {
         guard isBeingReplaced else { return }
@@ -323,14 +859,18 @@ private final class AppField: NSObject, UITextDocumentProxy {
     func setMarkedText(_ markedText: String, selectedRange: NSRange) {
         use()
         edits.append("mark \(markedText)")
-        marked = markedText
-        selected = nil
+        mark { [self] in
+            marked = markedText
+            selected = nil
+        }
     }
 
     func unmarkText() {
         use()
         edits.append("unmark")
-        before += marked
-        marked = ""
+        mark { [self] in
+            before += marked
+            marked = ""
+        }
     }
 }
