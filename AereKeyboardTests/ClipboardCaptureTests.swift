@@ -56,9 +56,10 @@ final class ClipboardCaptureDecisionTests: XCTestCase {
     }
 
     private func decide(_ conditions: ClipboardCapture.Conditions = .init(), look: PasteboardLook? = nil, handled: Int? = 6,
-                        own: Bool = false, mayRead: Bool = true, reading: Bool = false, memory: Int = 0) -> ClipboardCapture.Decision {
+                        own: Bool = false, mayRead: Bool = true, reading: Bool = false, memory: Int = 0,
+                        settled: Bool = true) -> ClipboardCapture.Decision {
         ClipboardCapture.decide(conditions, look: look ?? self.look(), handled: handled, isOwnCopy: own, mayRead: mayRead,
-                                isReading: reading, availableMemory: memory)
+                                isReading: reading, availableMemory: memory, isSettled: settled)
     }
 
     func testANewCopyIsRead() {
@@ -103,6 +104,22 @@ final class ClipboardCaptureDecisionTests: XCTestCase {
         XCTAssertEqual(asked, [])
     }
 
+    /// Right after a copy iOS may still say that it has no text, or not show its marks.
+    func testAJustMadeCopyIsOnlyDecidedWhereItsContentDoesNotMatter() {
+        XCTAssertEqual(decide(settled: false), .settling)
+        XCTAssertEqual(decide(look: look(hasText: false), settled: false), .settling)
+        XCTAssertEqual(decide(look: look(types: ["org.nspasteboard.ConcealedType"]), settled: false), .settling)
+        XCTAssertEqual(decide(.init(isOn: false), settled: false), .nothing)
+        XCTAssertEqual(decide(handled: 7, settled: false), .nothing)
+        XCTAssertEqual(decide(handled: 8, settled: false), .passOver)
+        XCTAssertEqual(decide(.init(isPrivate: true), settled: false), .passOver)
+        XCTAssertEqual(decide(.init(isIncognito: true), settled: false), .passOver)
+        XCTAssertEqual(decide(own: true, settled: false), .passOver)
+        XCTAssertEqual(decide(.init(isBlank: true), settled: false), .later)
+        XCTAssertEqual(decide(mayRead: false, settled: false), .later)
+        XCTAssertEqual(asked, [])
+    }
+
     func testLittleMemoryWaits() {
         XCTAssertEqual(decide(memory: ClipboardCapture.memoryFloor - 1), .later)
         XCTAssertEqual(decide(memory: ClipboardCapture.memoryFloor), .read)
@@ -135,6 +152,8 @@ final class ClipboardCaptureTests: XCTestCase {
     private var conditions: ClipboardCapture.Conditions? = .init()
     private var settings: SavedSettings!
     private var time: TimeInterval = 0
+    /// How often a second look was asked for.
+    private var looksAsked = 0
 
     override func setUp() async throws {
         try await super.setUp()
@@ -145,6 +164,7 @@ final class ClipboardCaptureTests: XCTestCase {
         AppGroupConfig.clipboardCaptureLastClip = nil
         AppGroupConfig.setIncognito(false)
         time = 0
+        looksAsked = 0
         let url = temporaryClipsURL()
         self.url = url
         files = ClipFiles { ClipboardHistoryStore(url: url) }
@@ -164,12 +184,26 @@ final class ClipboardCaptureTests: XCTestCase {
     private func newCapture() -> ClipboardCapture {
         let capture = ClipboardCapture(reader: reader, files: files, availableMemory: { 0 }, clock: { [unowned self] in self.time })
         capture.conditions = { [unowned self] in self.conditions }
+        capture.lookAgain = { [unowned self] delay in
+            XCTAssertEqual(delay, SystemClipboardReader.settleTime)
+            self.looksAsked += 1
+        }
         return capture
     }
 
+    /// One look at copy `change`.
+    private func look(_ change: Int, own: Bool = false, mayRead: Bool = true, hasText: Bool = true,
+                      types: [String] = ["public.utf8-plain-text"]) {
+        capture.handle(PasteboardLook(changeCount: change, hasText: { hasText }, types: { types }), isOwnCopy: own, mayRead: mayRead)
+    }
+
+    private func waitForTheSecondLook() { time += SystemClipboardReader.settleTime + 0.01 }
+
+    /// The two looks a new copy gets.
     private func copy(_ change: Int, own: Bool = false, mayRead: Bool = true) {
-        capture.handle(PasteboardLook(changeCount: change, hasText: { true }, types: { ["public.utf8-plain-text"] }),
-                       isOwnCopy: own, mayRead: mayRead)
+        look(change, own: own, mayRead: mayRead)
+        waitForTheSecondLook()
+        look(change, own: own, mayRead: mayRead)
     }
 
     /// Everything queued so far has run: the read's answer on main, then the files.
@@ -198,6 +232,172 @@ final class ClipboardCaptureTests: XCTestCase {
         XCTAssertFalse(pinned)
         copy(2)
         XCTAssertEqual(reader.reads, 1)
+    }
+
+    // MARK: Between the two looks
+
+    func testNothingIsReadWhenThePlaceChangesDuringTheWait() {
+        let changes: [(String, Bool, (inout ClipboardCapture.Conditions) -> Void)] = [
+            ("a password field", true, { $0.isPrivate = true }), ("Incognito", true, { $0.isIncognito = true }),
+            ("switched off", false, { $0.isOn = false }), ("hidden", false, { $0.isShown = false }),
+            ("not described", false, { $0.isBlank = true }), ("dictating", false, { $0.isDictating = true }),
+        ]
+        for (index, (what, isHandled, change)) in changes.enumerated() {
+            let count = index + 2
+            conditions = .init()
+            AppGroupConfig.clipboardCaptureHandledChange = 1
+            look(count)
+            XCTAssertEqual(AppGroupConfig.clipboardCaptureHandledChange, 1, "not marked before it is read")
+            var now = ClipboardCapture.Conditions()
+            change(&now)
+            conditions = now
+            waitForTheSecondLook()
+            look(count)
+            XCTAssertEqual(AppGroupConfig.clipboardCaptureHandledChange, isHandled ? count : 1, what)
+        }
+        XCTAssertEqual(reader.reads, 0)
+    }
+
+    func testOfTwoCopiesDuringTheWaitOnlyTheNewerIsRead() async {
+        look(2)
+        time = 0.2
+        look(3)
+        time = 0.35 // the first copy's second look
+        look(3)
+        XCTAssertEqual(reader.reads, 0, "the newer copy is only 0.15 s old")
+        XCTAssertEqual(looksAsked, 2)
+        time = 0.55
+        look(3)
+        XCTAssertEqual(reader.reads, 1)
+        reader.finish(.text("the newer copy"), changeCount: 3)
+        let saved = await clips()
+        XCTAssertEqual(saved, ["the newer copy"])
+    }
+
+    func testTextAndSecretMarksCountAsTheSecondLookSeesThem() {
+        look(2, hasText: false)
+        waitForTheSecondLook()
+        look(2)
+        XCTAssertEqual(reader.reads, 1, "its text came a moment later")
+        capture.keyboardAppears()
+        look(3)
+        waitForTheSecondLook()
+        look(3, types: ["org.nspasteboard.ConcealedType"])
+        look(4, hasText: false)
+        waitForTheSecondLook()
+        look(4, hasText: false)
+        XCTAssertEqual(reader.reads, 1)
+        XCTAssertEqual(AppGroupConfig.clipboardCaptureHandledChange, 4, "a picture is let go")
+    }
+
+    func testOneSecondLookForEachCopy() {
+        look(2)
+        look(2)
+        time = 0.1
+        look(2)
+        XCTAssertEqual(looksAsked, 1)
+        XCTAssertEqual(reader.reads, 0)
+        capture.keyboardDisappears()
+        capture.keyboardAppears()
+        time = 0.4
+        look(2)
+        XCTAssertEqual(reader.reads, 0, "a keyboard that comes up waits again")
+        XCTAssertEqual(looksAsked, 2)
+        waitForTheSecondLook()
+        look(2)
+        XCTAssertEqual(reader.reads, 1)
+    }
+
+    // MARK: During the read
+
+    /// Also when the keyboard is gone by the time the answer comes, and the field is an ordinary one again.
+    func testAPrivateFieldOrAPasteInABlankOneCancelsTheRead() async {
+        let visits: [(String, () -> Void)] = [
+            ("a password field", { self.conditions?.isPrivate = true; self.look(self.count) }),
+            ("Incognito", { self.conditions?.isIncognito = true; self.look(self.count) }),
+            ("a paste in a field iOS hasn't described", {
+                self.conditions?.isBlank = true
+                self.capture.notePasted("banana", change: self.count, isConcealed: false)
+            }),
+        ]
+        for (what, visit) in visits {
+            for isGone in [false, true] {
+                count += 1
+                conditions = .init()
+                copy(count)
+                XCTAssertEqual(reader.pending.count, 1, "\(what): the one before doesn't hold this up")
+                visit()
+                conditions = isGone ? nil : .init()
+                reader.finish(.text("banana"), changeCount: count)
+                let saved = await clips()
+                XCTAssertEqual(saved, [], "\(what), gone: \(isGone)")
+                XCTAssertEqual(AppGroupConfig.clipboardCaptureHandledChange, count, "iOS isn't asked again")
+                XCTAssertNil(capture.rememberedText(for: count))
+            }
+        }
+        XCTAssertEqual(reader.reads, 6)
+    }
+    private var count = 1
+
+    func testNothingIsSavedAfterAFieldThatWasNeverDescribed() async {
+        copy(2)
+        conditions?.isBlank = true
+        look(2)
+        conditions = nil // closed there
+        reader.finish(.text("maybe a password"), changeCount: 2)
+        let saved = await clips()
+        XCTAssertEqual(saved, [])
+        XCTAssertEqual(AppGroupConfig.clipboardCaptureHandledChange, 2)
+    }
+
+    /// Answered, and the clip waits for the files; then a password field, and the keyboard goes.
+    func testAPasswordFieldJustBeforeTheSaveTakesTheClipOut() async {
+        copy(2)
+        reader.finish(.text("correct horse"), changeCount: 2)
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        conditions?.isPrivate = true
+        look(2)
+        conditions = nil
+        await settle()
+        let saved = await clips()
+        XCTAssertEqual(saved, [])
+    }
+
+    // MARK: Saved on purpose too
+
+    func testAPasswordFieldDoesNotTakeOutWhatWasSavedOnPurpose() async throws {
+        let saver = ClipboardSaver(files: files, reader: FakeReader(ClipboardRead(outcome: .text("both ways"), changeCount: 3)),
+                                   isHistoryOn: { true }, hasText: { true }, types: { [] }, changeCount: { 3 }, settleTime: 0)
+        // The keyboard saved it first, then the shortcut: with the text, and from the clipboard.
+        copy(2)
+        reader.finish(.text("captured, then saved"), changeCount: 2)
+        await settle()
+        try await saver.save(text: "captured, then saved", pinned: false)
+        conditions?.isPrivate = true
+        look(2)
+        var saved = await clips()
+        XCTAssertEqual(saved, ["captured, then saved"])
+
+        conditions = .init()
+        copy(3)
+        reader.finish(.text("both ways"), changeCount: 3)
+        await settle()
+        try await saver.saveClipboard(pinned: false)
+        conditions?.isPrivate = true
+        look(3)
+        saved = await clips()
+        XCTAssertEqual(Set(saved), ["captured, then saved", "both ways"])
+
+        // The shortcut first.
+        conditions = .init()
+        try await saver.save(text: "saved, then captured", pinned: false)
+        copy(4)
+        reader.finish(.text("saved, then captured"), changeCount: 4)
+        await settle()
+        conditions?.isPrivate = true
+        look(4)
+        saved = await clips()
+        XCTAssertEqual(Set(saved), ["captured, then saved", "both ways", "saved, then captured"])
     }
 
     func testADeletedClipDoesNotComeBackInALaterKeyboard() async {
@@ -529,7 +729,8 @@ final class ClipboardLookTests: XCTestCase {
 
         let reader = FakeReader(ClipboardRead(outcome: .text("see you at noon"), changeCount: 2))
         let files = ClipFiles { ClipboardHistoryStore(url: url) }
-        let capture = ClipboardCapture(reader: reader, files: files, availableMemory: { 0 })
+        var time: TimeInterval = 0
+        let capture = ClipboardCapture(reader: reader, files: files, availableMemory: { 0 }, clock: { time })
         var looks = 0, directReads = 0, isOn = true
         let controller = KeyboardViewController()
         controller.clipboardSource = .init(hasFullAccess: true, capture: capture, look: {
@@ -541,6 +742,10 @@ final class ClipboardLookTests: XCTestCase {
 
         controller.refreshClipboardOffer()
         XCTAssertEqual(looks, 1, "one look for both")
+        XCTAssertEqual(reader.reads, 0)
+        time = 1
+        controller.refreshClipboardOffer()
+        XCTAssertEqual(looks, 2)
         XCTAssertEqual(reader.reads, 1)
         XCTAssertNil(controller.viewModelForTesting.clipboardOffer)
         await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
@@ -813,6 +1018,7 @@ final class SystemClipboardReaderTests: XCTestCase {
     private func read(_ prepare: (UIPasteboard) -> Void) async -> (ClipboardRead, UIPasteboard) {
         let board = UIPasteboard.withUniqueName()
         prepare(board)
+        try? await Task.sleep(nanoseconds: UInt64(SystemClipboardReader.settleTime * 1_000_000_000))
         let result = await withCheckedContinuation { done in
             SystemClipboardReader(pasteboard: { board }).readText(maxBytes: ClipboardHistoryStore.maxBytes) { done.resume(returning: $0) }
         }
@@ -994,7 +1200,8 @@ final class ClipboardSaverTests: XCTestCase {
     private func saver(_ outcome: ClipboardRead.Outcome = .text("copied"), on: Bool = true, hasText: Bool = true,
                        types: [String] = ["public.utf8-plain-text"], countBefore: Int = 12) -> ClipboardSaver {
         ClipboardSaver(files: files, reader: FakeReader(ClipboardRead(outcome: outcome, changeCount: 12)),
-                       isHistoryOn: { on }, hasText: { hasText }, types: { types }, changeCount: { countBefore })
+                       isHistoryOn: { on }, hasText: { hasText }, types: { types }, changeCount: { countBefore },
+                       settleTime: 0)
     }
 
     private func failure(_ work: () async throws -> Void) async -> ClipboardSaver.Failure? {

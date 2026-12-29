@@ -70,7 +70,7 @@ struct SmartSuggestionsView: View {
             Button("Turn On") { clipboardCaptureOn = true }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Aere keeps the text you copy in any app on this iPhone for an hour. It leaves out what looks like a password, but can miss one. Anyone using your unlocked iPhone can see it in Clipboard.")
+            Text("Whenever its keyboard is open, Aere saves the text you last copied, from any app, on this iPhone for an hour. It leaves out what looks like a password, but can miss one. Anyone using your unlocked iPhone can see it in Clipboard.")
         }
         .sheet(isPresented: $showsClipboardShortcut) { ClipboardShortcutSheet() }
         .onChange(of: proofreadOn) { _, new in AppGroupConfig.proofreadEnabled = new }

@@ -483,6 +483,12 @@ final class KeyboardViewController: UIInputViewController {
                 isDictating: self.viewModel.state != .idle)
         }
         capture.onChange = { [weak self] in self?.viewModel.barTools.reloadOpenClipboard() }
+        capture.lookAgain = { [weak self] delay in
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard let self, self.isShownOrAppearing else { return }
+                self.refreshClipboardOffer()
+            }
+        }
         guard canUseClipboard else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.captureDelay) { [weak self] in
             guard let self, self.isShownOrAppearing else { return }
@@ -627,7 +633,7 @@ final class KeyboardViewController: UIInputViewController {
     private func barToolsWillDisappear() {
         clipboardPollTimer?.invalidate()
         clipboardPollTimer = nil
-        clipboardSource.capture.releaseMemory()
+        clipboardSource.capture.keyboardDisappears()
         photoScanner?.dismissPicker()
         viewModel.closeBarPanel()
         viewModel.barTools.fixTask?.cancel()

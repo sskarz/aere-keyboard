@@ -370,18 +370,28 @@ final class ClipboardHistoryStore {
     @discardableResult
     func record(_ text: String, pinned: Bool = false, isDeliberate: Bool = false,
                 isIncognito: Bool = AppGroupConfig.isIncognitoActive, now: Date = Date()) -> Bool {
+        recordClip(text, pinned: pinned, isDeliberate: isDeliberate, isIncognito: isIncognito, now: now) != nil
+    }
+
+    /// The same, with the clip's id and whether it is a new one.
+    func recordClip(_ text: String, pinned: Bool = false, isDeliberate: Bool = false,
+                    isIncognito: Bool = AppGroupConfig.isIncognitoActive, now: Date = Date()) -> (id: UUID, isNew: Bool)? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, text.count <= Self.maxLength else { return false }
+        guard !trimmed.isEmpty, text.count <= Self.maxLength else { return nil }
         // keys' Incognito switch: keep nothing the user didn't save on purpose.
-        guard pinned || isDeliberate || !isIncognito else { return false }
-        return change(now: now) {
+        guard pinned || isDeliberate || !isIncognito else { return nil }
+        var isNew = false
+        let isKept = change(now: now) {
             if let index = stored.firstIndex(where: { $0.text == text }) {
                 stored[index].date = now
                 if pinned { stored[index].pinned = true }
             } else {
+                isNew = true
                 stored.append(ClipItem(text: text, date: now, pinned: pinned))
             }
-        } && stored.contains { $0.text == text }
+        }
+        guard isKept, let clip = stored.first(where: { $0.text == text }) else { return nil }
+        return (clip.id, isNew)
     }
 
     /// `clip` as the panel shows it. A pin holds also when the clip expired, or went from the files, since then.

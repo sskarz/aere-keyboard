@@ -27,6 +27,8 @@ struct ClipboardSaver {
     var hasText: () -> Bool = { UIPasteboard.general.hasStrings }
     var types: () -> [String] = { UIPasteboard.general.typesOfAllItems }
     var changeCount: () -> Int = { UIPasteboard.general.changeCount }
+    /// Right after a copy iOS doesn't say everything about it yet.
+    var settleTime = SystemClipboardReader.settleTime
 
     func checkHistoryIsOn() throws {
         guard isHistoryOn() else { throw Failure.historyOff }
@@ -37,12 +39,19 @@ struct ClipboardSaver {
         try checkHistoryIsOn()
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure.empty }
         guard text.count <= ClipboardHistoryStore.maxLength else { throw Failure.tooLong }
-        guard await files.run({ $0.record(text, pinned: pinned, isDeliberate: true) }) else { throw Failure.locked }
+        let isSaved = await files.run { store -> Bool in
+            guard let clip = store.recordClip(text, pinned: pinned, isDeliberate: true) else { return false }
+            // The keyboard may have saved the same copy. From now on a password field doesn't take it out again.
+            if AppGroupConfig.clipboardCaptureLastClip?.id == clip.id { AppGroupConfig.clipboardCaptureLastClip = nil }
+            return true
+        }
+        guard isSaved else { throw Failure.locked }
     }
 
     /// What is on the clipboard now. Aere must be in front: iOS lets no app read it from the background.
     func saveClipboard(pinned: Bool) async throws {
         try checkHistoryIsOn()
+        try await Task.sleep(nanoseconds: UInt64(settleTime * 1_000_000_000))
         guard hasText() else { throw Failure.noText }
         guard !ClipboardSafety.isConcealed(types: types()) else { throw Failure.concealed }
         let change = changeCount()
