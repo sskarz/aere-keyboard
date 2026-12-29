@@ -625,7 +625,7 @@ enum KeyboardParakeetLoadDecision: Equatable {
 
     static func decide(plan: KeyboardParakeetPlan, alreadyLoaded: Bool, loading: Bool, setAside: Bool,
                        secondsSinceMemoryWarning: TimeInterval?, footprint: Int, available: Int,
-                       hasNeuralEngine: Bool, allowsCPU: Bool) -> KeyboardParakeetLoadDecision {
+                       hasNeuralEngine: Bool, allowsCPU: Bool, endedInLoad: Bool = false) -> KeyboardParakeetLoadDecision {
         guard plan.keyboardLoads else { return .skip("plan \(plan)") }
         if alreadyLoaded { return .skip("already loaded") }
         if loading { return .skip("already loading") }
@@ -637,9 +637,13 @@ enum KeyboardParakeetLoadDecision: Equatable {
             return .skip("short of memory")
         }
         guard hasNeuralEngine || allowsCPU else { return .skip("no Neural Engine") }
+        if endedInLoad { return .skip(endedInLoadReason) }
         return .load
     }
 
     /// After a memory warning, no new load in this process for this long.
     static let reloadAfterWarning: TimeInterval = 300
+
+    /// An earlier keyboard process ended in the middle of a load (`KeyboardRunRecord`).
+    static let endedInLoadReason = "the keyboard ended while loading it"
 }

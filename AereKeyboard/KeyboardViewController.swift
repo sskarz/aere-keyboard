@@ -71,6 +71,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         launchToken = KeyboardSignpost.begin(.launch)
         super.viewDidLoad()
+        KeyboardRunRecord.shared.beginOffMain { AppGroupConfig.appendLog("KeyboardExt", $0.ending(now: Date())) }
         parakeetReadyObserver = DarwinNotificationObserver(names: [ParakeetModelStore.readyNotification]) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.view.window != nil, self.hasFullAccess || KeyboardParakeet.allowsCPU else { return }
@@ -333,6 +334,7 @@ final class KeyboardViewController: UIInputViewController {
         let grid = gridView
         let emoji = emojiView
         let engine = viewModel.webViewEngine
+        KeyboardRunRecord.shared.disappeared(ObjectIdentifier(self)) // iOS may free it without `viewWillDisappear`
         let teardown: @MainActor () -> Void = {
             hosting?.view.removeFromSuperview()
             tapLayer?.removeFromSuperview()
@@ -353,6 +355,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         trace("willAppear")
         isShownOrAppearing = true
+        KeyboardRunRecord.shared.appeared(self)
         PersonalLanguage.forgetIfResetInTheApp()
         installKeyboardContent()
         ensureKeyboardContentVisible()
@@ -806,6 +809,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillDisappear(animated)
         trace("willDisappear")
         isShownOrAppearing = false
+        KeyboardRunRecord.shared.disappeared(self)
         viewModel.keys.keyboardWillDisappear() // keys: Incognito's idle clock, editing panel
         viewModel.heldDictationKeyboardWillDisappear() // a held dictation's chip is shown once; then the ••• menu has it
         viewModel.cancelPendingSuggestionRefresh()

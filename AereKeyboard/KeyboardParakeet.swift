@@ -39,6 +39,11 @@ final class KeyboardParakeet {
     private(set) var isTranscribing = false
     private var releasesAfterTranscription = false
     private var lastNote = ""
+    /// Swappable for tests, which have neither the model nor a process to lose.
+    var loader: (_ onCPU: Bool, ParakeetModelVersion) async throws -> AsrManager = {
+        try await KeyboardParakeet.load(onCPU: $0, version: $1)
+    }
+    var record = KeyboardRunRecord.shared
 
     /// Past this the keyboard stops saying it's getting ready (iOS ends nothing for a slow load).
     static let loadPatience: TimeInterval = 180
@@ -66,6 +71,8 @@ final class KeyboardParakeet {
     /// After the keyboard's first frame, with Full Access: notes the keyboard's memory limit for the app, then loads
     /// the model when the plan, the memory and the hardware allow.
     func warmUp() {
+        // How the last process ended is read off the main thread: nearly always done by now.
+        guard record.whenRead({ [weak self] in self?.warmUp() }) else { return }
         let settings = KeyboardParakeetSettings()
         let memory = Self.memory()
         if memory.available > 0 { settings.recordKeyboardLimit(memory.footprint + memory.available) }
@@ -85,28 +92,39 @@ final class KeyboardParakeet {
             plan: plan, alreadyLoaded: loaded != nil, loading: loadTask != nil, setAside: candidate == nil,
             secondsSinceMemoryWarning: memoryWarnedAt.map { Date().timeIntervalSince($0) },
             footprint: memory.footprint, available: memory.available,
-            hasNeuralEngine: Self.hasNeuralEngine, allowsCPU: Self.allowsCPU
+            hasNeuralEngine: Self.hasNeuralEngine, allowsCPU: Self.allowsCPU,
+            endedInLoad: !record.speechModelMayLoad()
         )
         guard decision == .load else {
             if case .skip(let why) = decision {
                 note("not loading: \(why) \(memory)")
                 if plan.keyboardLoads, loaded == nil, loadTask == nil,
-                   why == "short of memory" || why == "no Neural Engine" || why == "set aside in this process" {
+                   why == "short of memory" || why == "no Neural Engine" || why == "set aside in this process"
+                    || why == KeyboardParakeetLoadDecision.endedInLoadReason {
                     settings.setKeyboardState(.unavailable, detail: why)
                 }
             }
             return
         }
         guard let version = candidate else { return }
+        startLoad(version, settings: settings, memory: memory)
+    }
+
+    /// `warmUp` decided to.
+    func startLoad(_ version: ParakeetModelVersion, settings: KeyboardParakeetSettings, memory: ProcessMemory) {
         settings.setKeyboardState(.preparing)
         AppGroupConfig.appendLog("Parakeet", "loading \(version.rawValue) \(memory)")
         let started = Date()
         loadStartedAt = started
         let onCPU = !Self.hasNeuralEngine
-        loadTask = Task { [weak self] in
+        loadTask = Task { [weak self, loader, record] in
             let neuralBefore = Self.memory().neural
+            // Should the load end this process, the next one knows (`KeyboardRunRecord`).
+            await Task.detached(priority: .utility) { record.willLoad(KeyboardRunRecord.speechModel) }.value
+            var succeeded = false
+            defer { record.didLoad(KeyboardRunRecord.speechModel, succeeded: succeeded) }
             do {
-                let manager = try await Self.load(onCPU: onCPU, version: version)
+                let manager = try await loader(onCPU, version)
                 let after = Self.memory()
                 let onEngine: Bool
                 if onCPU {
@@ -128,6 +146,7 @@ final class KeyboardParakeet {
                     return
                 }
                 let cold = seconds >= Self.compilingLoad
+                succeeded = true
                 self.loaded = Loaded(manager: manager, seconds: seconds, cold: cold, version: version)
                 settings.setKeyboardState(.ready, detail: onCPU ? "CPU (simulator test)" : "")
                 settings.keyboardReadyVersion = version
@@ -150,7 +169,7 @@ final class KeyboardParakeet {
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(Self.loadPatience * 1_000_000_000))
             guard let self, self.loadTask != nil, self.loaded == nil, self.loadStartedAt == started else { return }
-            KeyboardParakeetSettings().setKeyboardState(.unavailable, detail: "still loading")
+            settings.setKeyboardState(.unavailable, detail: "still loading")
             AppGroupConfig.appendLog("Parakeet", "still loading after \(Int(Self.loadPatience)) s")
         }
     }

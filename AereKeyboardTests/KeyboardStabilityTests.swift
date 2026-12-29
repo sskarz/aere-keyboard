@@ -1,0 +1,278 @@
+import FluidAudio
+import XCTest
+
+/// What keeps iOS from ending the keyboard, and what it remembers when iOS did: the run record, the memory guard, the speech
+/// model's load checks, and work that ends after the host app has gone.
+@MainActor
+final class KeyboardStabilityTests: XCTestCase {
+    private let mb = ProcessMemory.megabyte
+    private var directory: URL!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("KeyboardStabilityTests-\(UUID().uuidString)")
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: directory)
+        TextPredictionEngine.neuralOverride = nil
+        try await super.tearDown()
+    }
+
+    // MARK: Run record
+
+    /// One keyboard process after another, on the same files.
+    private func process(build: String = "1", bootedAt: Date = Date(timeIntervalSince1970: 1_000_000)) -> KeyboardRunRecord {
+        let directory = directory
+        return KeyboardRunRecord(directory: directory, build: build, bootedAt: bootedAt)
+    }
+
+    /// A keyboard that is shown and in the middle of loading the speech model.
+    private func processInALoad(_ keyboard: NSObject) async -> KeyboardRunRecord {
+        let record = process()
+        record.begin()
+        record.appeared(keyboard)
+        await Task.detached { record.willLoad(KeyboardRunRecord.speechModel) }.value
+        return record
+    }
+
+    func testAKeyboardThatWasHiddenEndedNormally() {
+        let keyboard = NSObject(), first = process()
+        XCTAssertNil(first.begin(), "nothing before the first one")
+        first.appeared(keyboard)
+        first.disappeared(keyboard)
+        first.waitUntilWritten()
+        XCTAssertNil(process().begin())
+    }
+
+    func testAKeyboardThatEndedWhileShownIsToldOnce() throws {
+        let keyboard = NSObject(), first = process()
+        first.begin()
+        first.appeared(keyboard)
+        first.waitUntilWritten()
+        let second = process()
+        let last = try XCTUnwrap(second.begin())
+        XCTAssertTrue(last.isShown)
+        XCTAssertGreaterThan(last.footprint, 0)
+        XCTAssertTrue(last.ending(now: Date()).hasPrefix("The last keyboard ended while it was shown"))
+        XCTAssertNil(second.begin(), "a process begins once")
+        XCTAssertNil(process().begin(), "the third one hears nothing of the first")
+    }
+
+    func testTwoKeyboardsInOneProcessAreShownUntilBothAreHidden() {
+        let left = NSObject(), right = NSObject(), first = process()
+        first.begin()
+        first.appeared(left)
+        first.appeared(right)
+        first.disappeared(left)
+        first.waitUntilWritten()
+        XCTAssertNotNil(process().begin(), "one of two was still up")
+    }
+
+    func testAnEndInTheMiddleOfASpeechLoadHoldsTheNextOneBack() async throws {
+        let start = Date()
+        var count = 0
+        for wait: TimeInterval in [600, 3_600, 21_600, 21_600] {
+            let keyboard = NSObject(), record = process()
+            record.begin(now: start)
+            if count == 0 { XCTAssertTrue(record.speechModelMayLoad(now: start)) }
+            record.appeared(keyboard)
+            await Task.detached { record.willLoad(KeyboardRunRecord.speechModel) }.value
+            count += 1
+
+            // The next process finds it, and the hold survives one that ends normally in between.
+            let next = process()
+            let last = try XCTUnwrap(next.begin(now: start), "end \(count)")
+            XCTAssertEqual(last.loading, [KeyboardRunRecord.speechModel])
+            XCTAssertFalse(next.speechModelMayLoad(now: start.addingTimeInterval(wait - 1)), "end \(count)")
+            XCTAssertTrue(next.speechModelMayLoad(now: start.addingTimeInterval(wait)), "end \(count)")
+            next.appeared(keyboard)
+            next.disappeared(keyboard)
+            next.waitUntilWritten()
+        }
+    }
+
+    func testALoadThatSucceedsOrANewVersionClearsTheHold() async {
+        let keyboard = NSObject(), first = process()
+        first.begin()
+        first.appeared(keyboard)
+        await Task.detached { first.willLoad(KeyboardRunRecord.speechModel) }.value
+
+        let updated = process(build: "2")
+        updated.begin()
+        XCTAssertTrue(updated.speechModelMayLoad(), "a new version tries again")
+
+        updated.appeared(keyboard)
+        await Task.detached { updated.willLoad(KeyboardRunRecord.speechModel) }.value
+        let held = process(build: "2")
+        held.begin()
+        XCTAssertFalse(held.speechModelMayLoad())
+        held.didLoad(KeyboardRunRecord.speechModel, succeeded: true)
+        XCTAssertTrue(held.speechModelMayLoad())
+    }
+
+    /// Ends that have nothing to do with the load: the next keyboard loads the model as always.
+    func testOrdinaryEndsInTheMiddleOfALoadDoNotCount() async {
+        let keyboard = NSObject()
+        _ = await processInALoad(keyboard)
+        let counted = process()
+        XCTAssertNotNil(counted.begin())
+        XCTAssertFalse(counted.speechModelMayLoad(), "the one that counts, to compare")
+        counted.didLoad(KeyboardRunRecord.speechModel, succeeded: true)
+        counted.waitUntilWritten()
+
+        let hidden = await processInALoad(keyboard)
+        hidden.disappeared(keyboard)
+        hidden.waitUntilWritten()
+        let afterHidden = process()
+        XCTAssertNil(afterHidden.begin())
+        XCTAssertTrue(afterHidden.speechModelMayLoad(), "iOS removed a hidden keyboard")
+
+        let frozen = await processInALoad(keyboard)
+        await Task.detached { frozen.willFreeze() }.value
+        let afterFrozen = process()
+        XCTAssertNotNil(afterFrozen.begin(), "still told in the log")
+        XCTAssertTrue(afterFrozen.speechModelMayLoad(), "iOS ended it while its app was in the background")
+
+        _ = await processInALoad(keyboard)
+        let afterUpdate = process(build: "2")
+        XCTAssertNil(afterUpdate.begin())
+        XCTAssertTrue(afterUpdate.speechModelMayLoad(), "an update")
+
+        _ = await processInALoad(keyboard)
+        let afterRestart = process(bootedAt: Date(timeIntervalSince1970: 1_000_600))
+        XCTAssertNil(afterRestart.begin())
+        XCTAssertTrue(afterRestart.speechModelMayLoad(), "the phone restarted")
+
+        _ = await processInALoad(keyboard)
+        let sameBoot = process(bootedAt: Date(timeIntervalSince1970: 1_000_002))
+        sameBoot.begin()
+        XCTAssertFalse(sameBoot.speechModelMayLoad(), "the phone's clock was corrected a little: no restart")
+    }
+
+    /// Back from the freezer: an end after that counts again.
+    func testAThawedLoadCountsAgain() async {
+        let keyboard = NSObject(), record = await processInALoad(keyboard)
+        await Task.detached { record.willFreeze() }.value
+        record.appeared(keyboard)
+        record.waitUntilWritten()
+        let next = process()
+        next.begin()
+        XCTAssertFalse(next.speechModelMayLoad())
+    }
+
+    /// A restart keeps a hold that was already there.
+    func testARestartDoesNotClearAHold() async {
+        let keyboard = NSObject()
+        _ = await processInALoad(keyboard)
+        let held = process()
+        held.begin()
+        held.appeared(keyboard)
+        held.disappeared(keyboard)
+        held.waitUntilWritten()
+        let afterRestart = process(bootedAt: Date(timeIntervalSince1970: 1_000_600))
+        afterRestart.begin()
+        XCTAssertFalse(afterRestart.speechModelMayLoad())
+    }
+
+    func testTheBootTimeStaysTheSame() async throws {
+        let first = KeyboardRunRecord.bootTime()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(first.timeIntervalSince(KeyboardRunRecord.bootTime()), 0, accuracy: 0.02)
+        XCTAssertLessThan(first, Date())
+    }
+
+    func testAnUnreadableRecordIsRemoved() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("not a record".utf8).write(to: directory.appendingPathComponent("1.json"))
+        XCTAssertNil(process().begin())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("1.json").path))
+    }
+
+    /// A full disk: the keyboard loads as it did before there was a record, also when only the end of a load can't be written.
+    func testAFullDiskHoldsNothingBack() async {
+        struct DiskIsFull: Error {}
+        let keyboard = NSObject(), full = process()
+        full.writeFile = { _, _ in throw DiskIsFull() }
+        full.begin()
+        full.appeared(keyboard)
+        await Task.detached { full.willLoad(KeyboardRunRecord.speechModel) }.value
+        let next = process()
+        XCTAssertNil(next.begin())
+        XCTAssertTrue(next.speechModelMayLoad())
+
+        let filledUp = await processInALoad(keyboard)
+        filledUp.writeFile = { _, _ in throw DiskIsFull() }
+        filledUp.didLoad(KeyboardRunRecord.speechModel, succeeded: true)
+        filledUp.waitUntilWritten()
+        let afterwards = process()
+        XCTAssertNil(afterwards.begin(), "the old record went")
+        XCTAssertTrue(afterwards.speechModelMayLoad())
+    }
+
+    /// Reading doesn't hold up the first frame: a keyboard may appear before it is done, and a load waits for it.
+    func testTheLastRunIsReadInTheBackground() async {
+        let keyboard = NSObject()
+        _ = await processInALoad(keyboard)
+        let record = process()
+        let (told, tell) = AsyncStream.makeStream(of: Bool.self)
+        record.beginOffMain { tell.yield($0.isShown) }
+        record.appeared(keyboard)
+        if record.whenRead({ tell.finish() }) { tell.finish() }
+        var reports: [Bool] = []
+        for await report in told { reports.append(report) }
+        XCTAssertEqual(reports, [true])
+        XCTAssertTrue(record.whenRead({}))
+        XCTAssertFalse(record.speechModelMayLoad())
+        record.waitUntilWritten()
+        XCTAssertEqual(process().begin()?.isShown, true, "it appeared before the last run was read")
+    }
+
+    // MARK: Speech model
+
+    func testNoSpeechLoadAfterOneThatEndedTheKeyboard() {
+        func decide(endedInLoad: Bool) -> KeyboardParakeetLoadDecision {
+            .decide(plan: .ready, alreadyLoaded: false, loading: false, setAside: false, secondsSinceMemoryWarning: nil,
+                    footprint: 45 * mb, available: 130 * mb, hasNeuralEngine: true, allowsCPU: false, endedInLoad: endedInLoad)
+        }
+        XCTAssertEqual(decide(endedInLoad: false), .load)
+        XCTAssertEqual(decide(endedInLoad: true), .skip(KeyboardParakeetLoadDecision.endedInLoadReason))
+    }
+
+    /// A stand-in for the model's files: tells when it has begun and goes on when the test says so.
+    private func speechModel(loading: @escaping @Sendable () async throws -> Void) throws -> KeyboardParakeet {
+        let parakeet = KeyboardParakeet()
+        parakeet.record = process()
+        parakeet.record.begin()
+        parakeet.loader = { _, _ in
+            try await loading()
+            return AsrManager(config: ASRConfig(parallelChunkConcurrency: 1))
+        }
+        return parakeet
+    }
+
+    /// The whole crash loop: a keyboard that ends in a load leaves a hold for the next one.
+    func testALoadThatEndsTheKeyboardIsHeldBackInTheNext() async throws {
+        let suite = "KeyboardStabilityTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let (begun, tellBegun) = AsyncStream.makeStream(of: Void.self)
+        let (goOn, tellGoOn) = AsyncStream.makeStream(of: Void.self)
+        let keyboard = NSObject()
+        let parakeet = try speechModel {
+            tellBegun.finish()
+            for await _ in goOn {}
+            throw CancellationError()
+        }
+        parakeet.record.appeared(keyboard)
+        parakeet.startLoad(.v2, settings: KeyboardParakeetSettings(defaults: defaults), memory: ProcessMemory(footprint: 45 * mb))
+        for await _ in begun {}
+        let next = process() // the first one ends here, in the middle of the load
+        XCTAssertNotNil(next.begin())
+        XCTAssertFalse(next.speechModelMayLoad())
+        XCTAssertTrue(next.speechModelMayLoad(now: Date().addingTimeInterval(601)))
+        tellGoOn.finish()
+        for _ in 0..<200 where parakeet.isLoading { try await Task.sleep(nanoseconds: 10_000_000) }
+    }
+
+}
