@@ -22,6 +22,8 @@ struct AppStylesSettingsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var apps: [AppStyleEntry] = []
     @State private var isOn = false
+    /// "Show the Steps", after the setup.
+    @State private var showsSteps = false
     @State private var shortcutsIsMissing = false
     private var window: AppStylesGuideWindow { .shared }
     private let way = AppStylesGuide.way()
@@ -29,12 +31,13 @@ struct AppStylesSettingsView: View {
     var body: some View {
         StyledPage(title: "Style for Each App") {
             // While the window is up its card stays: it closes into it.
-            if isOn && !window.isUp { afterSetup } else { setup }
+            if isOn && (showsSteps || !window.isUp) { afterSetup } else { setup }
             yourApps
         }
         .onAppear(perform: reload)
         .onChange(of: scenePhase) { _, phase in if phase == .active { reload() } }
         .onChange(of: window.runs) { reload() }
+        .onChange(of: window.showsOn) { _, shows in if !shows { showsSteps = false } }
         .alert("Shortcuts Isn't Installed", isPresented: $shortcutsIsMissing) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -48,13 +51,7 @@ struct AppStylesSettingsView: View {
         StyledSection(title: "Set Up",
                       footer: "iOS doesn't tell a keyboard which app it's in, so a shortcut does. The names stay on this iPhone.") {
             if let destination = AppStylesGuide.destination(for: way) {
-                VStack(spacing: 14) {
-                    AppStylesGuideCard(steps: AppStylesGuide.steps(for: way))
-                    Button("Set Up in Shortcuts") { startSetup(destination) }
-                        .primaryCTAStyle()
-                        .accessibilityIdentifier("appStyle.setUp")
-                }
-                .rowPadding()
+                steps(destination)
             } else {
                 Text("This needs iOS 18.2 or later.")
                     .font(.body).foregroundStyle(.inkSecondary)
@@ -62,6 +59,16 @@ struct AppStylesSettingsView: View {
                     .rowPadding()
             }
         }
+    }
+
+    private func steps(_ destination: URL) -> some View {
+        VStack(spacing: 14) {
+            AppStylesGuideCard(steps: AppStylesGuide.steps(for: way))
+            Button("Set Up in Shortcuts") { startSetup(destination) }
+                .primaryCTAStyle()
+                .accessibilityIdentifier("appStyle.setUp")
+        }
+        .rowPadding()
     }
 
     private var afterSetup: some View {
@@ -84,6 +91,17 @@ struct AppStylesSettingsView: View {
             }
             .styledRowButton()
             .accessibilityIdentifier("appStyle.changeApps")
+            if let destination = AppStylesGuide.destination(for: way) {
+                if showsSteps {
+                    steps(destination)
+                } else {
+                    Button { showsSteps = true } label: {
+                        NavRowLabel(title: "Show the Steps", systemImage: "list.number", showsChevron: false)
+                    }
+                    .styledRowButton()
+                    .accessibilityIdentifier("appStyle.showSteps")
+                }
+            }
         }
     }
 
@@ -94,7 +112,8 @@ struct AppStylesSettingsView: View {
 
     private func open(_ url: URL) {
         openURL(url) { isOpened in
-            guard !isOpened else { return }
+            // In the background iOS opens nothing: that says nothing about Shortcuts.
+            guard !isOpened, UIApplication.shared.applicationState == .active else { return }
             window.cancel()
             shortcutsIsMissing = true
         }

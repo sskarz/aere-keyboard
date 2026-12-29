@@ -447,6 +447,8 @@
 		B7E10C1E0000000000000902 /* AppStylesGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000900 /* AppStylesGuide.swift */; };
 		B7E10C1E0000000000000A01 /* AppStylesGuideArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000A00 /* AppStylesGuideArt.swift */; };
 		B7E10C1E0000000000000B01 /* AppStylesGuideWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000B00 /* AppStylesGuideWindow.swift */; };
+		B7E10C1E0000000000000B02 /* AppStylesGuideWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000B00 /* AppStylesGuideWindow.swift */; };
+		B7E10C1E0000000000000D01 /* AppStylesGuidePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000D00 /* AppStylesGuidePlayer.swift */; };
 		B7E10C1E0000000000000C01 /* AppStylesGuideTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E10C1E0000000000000C00 /* AppStylesGuideTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -771,6 +773,7 @@
 		B7E10C1E0000000000000900 /* AppStylesGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStylesGuide.swift; sourceTree = "<group>"; };
 		B7E10C1E0000000000000A00 /* AppStylesGuideArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStylesGuideArt.swift; sourceTree = "<group>"; };
 		B7E10C1E0000000000000B00 /* AppStylesGuideWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStylesGuideWindow.swift; sourceTree = "<group>"; };
+		B7E10C1E0000000000000D00 /* AppStylesGuidePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStylesGuidePlayer.swift; sourceTree = "<group>"; };
 		B7E10C1E0000000000000C00 /* AppStylesGuideTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStylesGuideTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -905,6 +908,7 @@
 				B7E10C1E0000000000000900 /* AppStylesGuide.swift */,
 				B7E10C1E0000000000000A00 /* AppStylesGuideArt.swift */,
 				B7E10C1E0000000000000B00 /* AppStylesGuideWindow.swift */,
+				B7E10C1E0000000000000D00 /* AppStylesGuidePlayer.swift */,
 				B7E10C1E0000000000000400 /* OwnKeySettingsView.swift */,
 				AA40EB5D6ECFAA79A5196B54 /* OutsideDictationKeyboardShims.swift */,
 				AA40B3C5F577C28060160460 /* OutsideDictationSection.swift */,
@@ -1417,6 +1421,7 @@
 				B7E10C1E0000000000000901 /* AppStylesGuide.swift in Sources */,
 				B7E10C1E0000000000000A01 /* AppStylesGuideArt.swift in Sources */,
 				B7E10C1E0000000000000B01 /* AppStylesGuideWindow.swift in Sources */,
+				B7E10C1E0000000000000D01 /* AppStylesGuidePlayer.swift in Sources */,
 				B7E10C1E0000000000000401 /* OwnKeySettingsView.swift in Sources */,
 				B7E10C1E0000000000000301 /* OwnKeyCleaner.swift in Sources */,
 				B7E10C1E0000000000000201 /* AppStyles.swift in Sources */,
@@ -1620,6 +1625,7 @@
 				B7E10C1E0000000000000801 /* AppStylesTests.swift in Sources */,
 				B7E10C1E0000000000000C01 /* AppStylesGuideTests.swift in Sources */,
 				B7E10C1E0000000000000902 /* AppStylesGuide.swift in Sources */,
+				B7E10C1E0000000000000B02 /* AppStylesGuideWindow.swift in Sources */,
 				B7E10C1E0000000000000701 /* OwnKeyCleanupTests.swift in Sources */,
 				B7E10C1E0000000000000303 /* OwnKeyCleaner.swift in Sources */,
 				B7E10C1E0000000000000203 /* AppStyles.swift in Sources */,

@@ -2,7 +2,7 @@ import Foundation
 
 // Setting up a style per app: what the person does in Shortcuts, for each iOS (docs/research/style-per-app.md). Only words and
 // rules here, so that tests reach them; the pictures are in AppStylesGuideArt.swift, the floating window in
-// AppStylesGuideWindow.swift.
+// AppStylesGuideWindow.swift and AppStylesGuidePlayer.swift.
 
 enum AppStylesGuide {
     /// The iCloud link to our ready-made shortcut (iOS 27 and later): the trigger "App", opened or closed, with Aere already
@@ -10,6 +10,9 @@ enum AppStylesGuide {
     static let readyMadeLink: URL? = nil
     /// The ready-made shortcut's name, exactly: "Change Apps" opens it by that name.
     static let readyMadeName = "Aere Styles"
+    /// False turns the floating window off, in case App Review refuses it: the steps then only play on the page, and the button
+    /// opens Shortcuts at once.
+    static let usesFloatingWindow = true
 
     // MARK: Which way
 
@@ -128,6 +131,8 @@ struct AppStylesGuideFilm: Equatable {
     init(count: Int) { self.count = max(1, count) }
 
     var length: Double { Double(count) * Self.stepSeconds }
+    /// The length iOS is told. The window's clock must stay inside it, and runs on until we notice the end.
+    var reportedLength: Double { length + 1 }
     var step: Int { min(count - 1, Int(position / Self.stepSeconds)) }
     var secondsInStep: Double { position - Double(step) * Self.stepSeconds }
 

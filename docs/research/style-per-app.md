@@ -8,7 +8,8 @@ can: it runs when chosen apps open and close, takes the result of **Get Current 
 
 Code: `Shared/AppStyles.swift` (the list and the current app), `Aere/UseStyleForAppIntent.swift` (the action),
 `Aere/AppStylesSettingsView.swift` (the page), `Aere/AppStylesGuide.swift` (the setup's steps and rules),
-`Aere/AppStylesGuideArt.swift` (its pictures), `Aere/AppStylesGuideWindow.swift` (the card and the floating window),
+`Aere/AppStylesGuideArt.swift` (its pictures), `Aere/AppStylesGuideWindow.swift` (when the floating window comes and goes),
+`Aere/AppStylesGuidePlayer.swift` (the window itself, its audio session and the card),
 `DictationStyleChoice.current` in `KeyboardBarFeatures.swift`. Tests: `AppStylesTests.swift`, `AppStylesGuideTests.swift`.
 
 **Status: written and parsed. Not yet built, tested or run on an iPhone.**
@@ -53,7 +54,9 @@ window (Picture in Picture), then opens Shortcuts, so the steps stay in view the
 ### "On"
 
 The action keeps the time of its last run. "On" means only that it ran once: iOS doesn't say whether an automation still exists
-or is switched on. It therefore stays "On" also when the person deletes the automation.
+or is switched on. It therefore stays "On" also when the person deletes the automation, and a tap on the shortcut's tile turns
+it on too. **Show the Steps** brings the steps back at any time. A run while the Shortcuts app itself is in front (the play
+button in its editor) doesn't count, but we know that app only by its English name: in other languages such a run counts.
 
 ### The floating window
 
@@ -63,17 +66,33 @@ or is switched on. It therefore stays "On" also when the person deletes the auto
 - The steps go on every 4 s and start again after the last. We can't see what the person has done, and nothing claims so. Pause
   holds a step and shows its whole picture. The skip buttons go one step, whatever number of seconds iOS prints on them. They
   are there because the time range has an end; iOS treats one without an end as live.
-- When the action runs, the window shows a red check and "It's on" for 2.5 s and closes.
+- When the action runs, the window shows a red check and "It's on" for 2.5 s and closes. The action waits for that, because iOS
+  may stop the app as soon as the action is done.
+- A tap opens Shortcuts once. While the window is still starting, another tap does nothing.
 - The audio session is `.playback` with `.mixWithOthers`, only while the window is up, so music goes on. It never starts while
-  Dictate Anywhere records, and a recording that starts closes it. Both change the session on the same queue, in order.
+  Dictate Anywhere records, and a recording that starts closes it. Both change the session on the same queue, in order. Afterwards the session gets its earlier category, mode and
+  options back. If iOS refuses that in the background, it is tried again when Aere is next in front.
+- A picture that stands still is drawn again every second, because iOS can drop it when the iPhone is locked.
+- `AppStylesGuide.usesFloatingWindow` = false turns the window off, in case App Review refuses it. The steps then only play on
+  the page.
 - With Reduce Motion the pictures stand still and only change from step to step.
 - Nothing of it is in the keyboard, and nothing of it exists before the tap or after it closes.
+
+### App Store review notes
+
+The app's `audio` background mode now has a second use besides the microphone (see also `dictate-outside-the-keyboard.md`).
+Suggested note: "In Dictation Cleanup › Style for Each App, the button Set Up in Shortcuts starts a Picture in Picture window that
+shows the setup steps while the person is in the Shortcuts app. It starts only with that button, plays no sound, and closes with
+its own button or when the setup works. The feature works without the window: the same steps play on the page."
 
 ## Not verified on a real iPhone
 
 - The whole floating window. **Picture in Picture doesn't run in the iPhone simulator:** there the button opens Shortcuts
   without it. To check on an iPhone: that it starts with a session that mixes (Apple doesn't say that it must not), that the
   pictures go on in the background although we play no sound, that the skip buttons show, and light and dark.
+- The window after the iPhone was locked, with the steps running, paused and with Reduce Motion.
+- Dictate Anywhere started from the background while the window is up. The recording has to change the audio session there, which
+  iOS 27 can refuse; then Aere comes to the front and tries again, as it does for any such refusal.
 - The steps on iOS 27 and their labels, and that a shared shortcut keeps Aere as its chosen app.
 - That coming back to Aere runs the action, so that the check appears.
 - What Get Current App returns when Is Closed runs: the app being closed, the next one, or nothing.

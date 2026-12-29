@@ -122,15 +122,24 @@ final class AppStyleStoreTests: XCTestCase {
         store.noteCurrentApp("Mail", isIncognito: false, now: now)
         store.setStyle("casual", for: "Mail", now: now)
         XCTAssertFalse(store.isOn, "a list alone says nothing about the action")
-        store.noteRun(now: now)
+        XCTAssertTrue(store.noteRun(app: "Mail", now: now))
         XCTAssertTrue(store.isOn)
-        store.noteRun(now: now.addingTimeInterval(60))
+        store.noteRun(app: nil, now: now.addingTimeInterval(60))
         XCTAssertEqual(store.lastRun, now.addingTimeInterval(60))
         store.noteCurrentApp(nil, isIncognito: false, now: now)
         store.remove("Mail")
         XCTAssertTrue(store.isOn)
-        store.noteRun(now: Date(timeIntervalSince1970: 0))
+        store.noteRun(app: "Aere", now: Date(timeIntervalSince1970: 0))
         XCTAssertTrue(store.isOn, "years ago is still on")
+    }
+
+    /// Played in the Shortcuts app: that isn't the automation.
+    func testARunInShortcutsItselfDoesNotCount() {
+        for name in ["Shortcuts", " shortcuts\n"] { XCTAssertFalse(store.noteRun(app: name, now: now), name) }
+        XCTAssertFalse(store.isOn)
+        store.noteRun(app: "Mail", now: now)
+        store.noteRun(app: "Shortcuts", now: now.addingTimeInterval(60))
+        XCTAssertEqual(store.lastRun, now)
     }
 
     func testRemembersWhichShortcutItWas() {

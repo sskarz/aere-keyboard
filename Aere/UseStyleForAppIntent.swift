@@ -20,9 +20,9 @@ struct UseStyleForAppIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         let store = AppStyleStore()
-        store.noteRun()
         store.noteCurrentApp(app, isIncognito: AppGroupConfig.isIncognitoActive)
-        await AppStylesGuideWindow.shared.actionRan()
+        // Waits for the setup's window to close, if it is up (a few seconds at most).
+        if store.noteRun(app: app) { await AppStylesGuideWindow.shared.actionRan() }
         return .result()
     }
 }

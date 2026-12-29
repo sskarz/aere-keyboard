@@ -71,6 +71,7 @@ final class AppStylesGuideFilmTests: XCTestCase {
     func testGoesOnByItselfAndStartsAgain() {
         var film = AppStylesGuideFilm(count: 3)
         XCTAssertEqual(film.length, 12)
+        XCTAssertGreaterThan(film.reportedLength, film.length, "the window's clock runs on until we notice the end")
         XCTAssertEqual(film.step, 0)
         XCTAssertFalse(film.advance(by: 3.9))
         XCTAssertEqual(film.step, 0)
@@ -126,5 +127,221 @@ final class AppStylesGuideFilmTests: XCTestCase {
             film.advance(by: film.length * 10)
             XCTAssertTrue((0..<film.length).contains(film.position))
         }
+    }
+}
+
+// MARK: - The window
+
+@MainActor
+private final class FakePlayer: AppStylesGuidePlaying {
+    var onStarted: () -> Void = {}
+    var onClosed: () -> Void = {}
+    /// Closes as soon as it is told to, as iOS does.
+    var closesWhenStopped = true
+    private(set) var log: [String] = []
+
+    func start() { log.append("start") }
+    func showOn() { log.append("on") }
+    func stop() {
+        log.append("stop")
+        if closesWhenStopped { onClosed() }
+    }
+    func tearDown() { log.append("tearDown") }
+}
+
+@MainActor
+private final class FakeSound: AppStylesGuideSound {
+    /// Nil: no answer yet.
+    var answer: Bool? = true
+    private(set) var log: [String] = []
+    private var then: (@MainActor (Bool) -> Void)?
+
+    func begin(then: @escaping @MainActor (Bool) -> Void) {
+        log.append("begin")
+        if let answer { then(answer) } else { self.then = then }
+    }
+    func end() { log.append("end") }
+    func reply(_ isReady: Bool) { then?(isReady) }
+}
+
+@MainActor
+final class AppStylesGuideWindowTests: XCTestCase {
+    private var players: [FakePlayer] = []
+    private var sound = FakeSound()
+    private var isRecording = false
+    private var canFloat = true
+    private var opened = 0
+
+    private func makeWindow(patience: Duration = .seconds(60), closingTime: Duration = .milliseconds(60)) -> AppStylesGuideWindow {
+        players = []
+        sound = FakeSound()
+        isRecording = false
+        canFloat = true
+        opened = 0
+        return AppStylesGuideWindow(makePlayer: { [unowned self] _, _ in
+            guard canFloat else { return nil }
+            players.append(FakePlayer())
+            return players.last
+        }, sound: sound, isRecording: { [unowned self] in isRecording }, patience: patience, onTime: .milliseconds(20),
+           closingTime: closingTime)
+    }
+
+    private func tap(_ window: AppStylesGuideWindow) {
+        window.start(AppStylesGuide.steps(for: .readyMade), stillPictures: false) { self.opened += 1 }
+    }
+
+    private func assertGone(_ window: AppStylesGuideWindow, line: UInt = #line) {
+        XCTAssertFalse(window.isUp, line: line)
+        XCTAssertFalse(window.showsOn, line: line)
+        XCTAssertEqual(players.last?.log.last, "tearDown", line: line)
+    }
+
+    func testOpensOnceTheWindowIsThere() {
+        let window = makeWindow()
+        tap(window)
+        XCTAssertTrue(window.isUp)
+        XCTAssertEqual(players.first?.log, ["start"])
+        XCTAssertEqual(opened, 0, "not before the window")
+        players[0].onStarted()
+        XCTAssertEqual(opened, 1)
+        players[0].onClosed()
+        assertGone(window)
+        XCTAssertEqual(opened, 1, "closing opens nothing")
+        XCTAssertEqual(sound.log, ["begin", "end"])
+    }
+
+    func testAFailureOpensWithoutTheWindow() {
+        let window = makeWindow()
+        tap(window)
+        players[0].onClosed()
+        XCTAssertEqual(opened, 1)
+        assertGone(window)
+        players[0].onStarted()
+        players[0].onClosed()
+        XCTAssertEqual(opened, 1, "a late answer changes nothing")
+        XCTAssertFalse(window.isUp)
+    }
+
+    func testWithoutAWindowItOpensAtOnce() {
+        let window = makeWindow()
+        canFloat = false
+        tap(window)
+        XCTAssertEqual(opened, 1)
+        XCTAssertFalse(window.isUp)
+        XCTAssertTrue(sound.log.isEmpty, "and leaves the audio alone")
+    }
+
+    func testWithoutAnAudioSessionItOpensWithoutTheWindow() {
+        let window = makeWindow()
+        sound.answer = false
+        tap(window)
+        XCTAssertEqual(opened, 1)
+        XCTAssertEqual(players[0].log, ["tearDown"], "never started")
+        assertGone(window)
+        XCTAssertEqual(sound.log, ["begin", "end"])
+    }
+
+    func testTooSlowOpensWithoutTheWindow() async throws {
+        let window = makeWindow(patience: .milliseconds(30))
+        tap(window)
+        XCTAssertEqual(opened, 0)
+        try await waitUntil { !window.isUp }
+        XCTAssertEqual(opened, 1)
+        assertGone(window)
+        players[0].onStarted()
+        XCTAssertEqual(opened, 1)
+    }
+
+    func testAWindowThatCameIsNotTooSlow() async throws {
+        let window = makeWindow(patience: .milliseconds(30))
+        tap(window)
+        players[0].onStarted()
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertTrue(window.isUp)
+        XCTAssertEqual(opened, 1)
+    }
+
+    func testASecondTap() {
+        let window = makeWindow()
+        tap(window)
+        tap(window)
+        XCTAssertEqual(opened, 0, "still starting: the first tap opens it")
+        players[0].onStarted()
+        XCTAssertEqual(opened, 1)
+        tap(window)
+        XCTAssertEqual(opened, 2, "the window is there: only opens")
+        XCTAssertEqual(players.count, 1)
+        players[0].onClosed()
+        tap(window)
+        XCTAssertEqual(players.count, 2, "a new window after the first has closed")
+    }
+
+    func testNeverStartsDuringARecording() {
+        let window = makeWindow()
+        isRecording = true
+        tap(window)
+        XCTAssertEqual(opened, 1)
+        XCTAssertTrue(players.isEmpty)
+        XCTAssertTrue(sound.log.isEmpty)
+    }
+
+    func testARecordingThatBeginsWhileItStarts() {
+        let window = makeWindow()
+        sound.answer = nil
+        tap(window)
+        isRecording = true
+        sound.reply(true)
+        XCTAssertEqual(players[0].log, ["tearDown"])
+        XCTAssertEqual(opened, 1)
+        assertGone(window)
+    }
+
+    func testARecordingClosesItAndKeepsTheSound() {
+        let window = makeWindow()
+        tap(window)
+        players[0].onStarted()
+        window.endForRecording()
+        assertGone(window)
+        XCTAssertEqual(sound.log, ["begin"], "the session is the recording's now")
+        XCTAssertEqual(opened, 1)
+        window.endForRecording()
+        XCTAssertEqual(sound.log, ["begin"])
+    }
+
+    func testTheActionShowsOnAndWaitsForTheClose() async {
+        let window = makeWindow()
+        tap(window)
+        players[0].onStarted()
+        await window.actionRan()
+        XCTAssertEqual(players[0].log, ["start", "on", "stop", "tearDown"])
+        assertGone(window)
+        XCTAssertEqual(window.runs, 1)
+        XCTAssertEqual(opened, 1)
+    }
+
+    func testAWindowThatDoesNotCloseIsLetGo() async {
+        let window = makeWindow()
+        tap(window)
+        players[0].closesWhenStopped = false
+        players[0].onStarted()
+        await window.actionRan()
+        assertGone(window)
+        XCTAssertEqual(sound.log, ["begin", "end"])
+    }
+
+    func testTheActionWithoutAWindow() async {
+        let window = makeWindow()
+        await window.actionRan()
+        XCTAssertEqual(window.runs, 1)
+        XCTAssertFalse(window.showsOn)
+        tap(window)
+        await window.actionRan()
+        XCTAssertEqual(players[0].log, ["start"], "not there yet: nothing to show it in")
+        XCTAssertTrue(window.isUp)
+    }
+
+    private func waitUntil(_ isTrue: () -> Bool) async throws {
+        for _ in 0..<200 where !isTrue() { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(isTrue())
     }
 }

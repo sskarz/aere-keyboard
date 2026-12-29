@@ -89,10 +89,17 @@ public struct AppStyleStore {
     /// When the action last ran, whatever app it named. Nil: never, so the automation isn't set up.
     public var lastRun: Date? { defaults.object(forKey: Name.lastRun) as? Date }
 
-    /// It ran once. More can't be known: iOS doesn't say whether an automation still exists or is switched on.
+    /// It ran once, by the automation or by hand. More can't be known: iOS doesn't say whether an automation still exists or is switched on.
     public var isOn: Bool { lastRun != nil }
 
-    public func noteRun(now: Date = Date()) { defaults.set(now, forKey: Name.lastRun) }
+    /// `app`: what the action was given. A run in the Shortcuts app itself is the person trying it out there, not the automation:
+    /// it doesn't count, and this is false. Only by its English name, so elsewhere such a run still counts.
+    @discardableResult
+    public func noteRun(app: String?, now: Date = Date()) -> Bool {
+        guard Self.cleanedName(app)?.lowercased() != "shortcuts" else { return false }
+        defaults.set(now, forKey: Name.lastRun)
+        return true
+    }
 
     /// The person was sent to the ready-made shortcut, so it can be opened by its name later.
     public var usesReadyMadeShortcut: Bool { defaults.bool(forKey: Name.readyMade) }
