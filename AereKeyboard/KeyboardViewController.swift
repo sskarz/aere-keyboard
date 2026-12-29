@@ -369,7 +369,7 @@ final class KeyboardViewController: UIInputViewController {
             emoji?.removeFromSuperview()
             engine.releaseCapture()
             model.releaseLanguagesAfterHiding()
-            if wasLastShown {
+            if wasLastShown, !KeyboardRunRecord.shared.isAnyShown { // off the main thread another may have come since
                 KeyboardLookCaches.keyboardHid()
                 clipboard.capture.keyboardDisappears()
                 model.stopAskingProvider()

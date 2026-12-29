@@ -150,6 +150,8 @@ final class KeyboardRunRecord: @unchecked Sendable {
 
     func disappeared(_ keyboard: AnyObject) { disappeared(ObjectIdentifier(keyboard)) }
 
+    var isAnyShown: Bool { lock.withLock { !shown.isEmpty } }
+
     /// True when it was shown until now, and no other is.
     @discardableResult
     func disappeared(_ keyboard: ObjectIdentifier) -> Bool {
