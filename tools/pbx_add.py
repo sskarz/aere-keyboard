@@ -21,7 +21,8 @@ DEFAULT_TARGET = {"Aere": "Aere", "AereKeyboard": "AereKeyboard", "AereKeyboardT
                   "AereKeyboardUITests": "AereKeyboardUITests", "AereWidgets": "AereWidgets", "Shared": None}
 FILETYPES = {".swift": "sourcecode.swift", ".json": "text.json", ".bin": "archive.macbinary", ".txt": "text",
              ".mlmodelc": "folder", ".plist": "text.plist.xml", ".xcstrings": "text.json.xcstrings",
-             ".strings": "text.plist.strings", ".png": "image.png", ".kbdict": "file"}
+             ".strings": "text.plist.strings", ".png": "image.png", ".kbdict": "file",
+             ".letters": "file", ".tsv": "text"}
 
 def ident(prefix, path, kind):
     h = hashlib.sha1(f"{path}|{kind}".encode()).hexdigest().upper()

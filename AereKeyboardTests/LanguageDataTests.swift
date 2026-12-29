@@ -144,6 +144,27 @@ final class LanguageDataTests: XCTestCase {
         XCTAssertLessThanOrEqual(totalBytes, 24_000_000)
     }
 
+    /// Telugu in English letters: plain a-z keys, several spellings of a word side by side, no accents or homographs.
+    func testTeluguModelLoadsWithSaneProbabilities() throws {
+        let lm = try XCTUnwrap(LanguageModel.bundled(resourceName: "te_Latn"))
+        XCTAssertGreaterThanOrEqual(lm.vocabularySize, 30_000)
+        XCTAssertLessThanOrEqual(lm.byteCount, 4_000_000)
+        let letters = try XCTUnwrap(try resourceURL("te_Latn", "letters").resourceValues(forKeys: [.fileSizeKey]).fileSize)
+        XCTAssertLessThanOrEqual(letters, 25_000)
+        for word in ["nenu", "vastanu", "vasthanu", "chestunnav", "chesthunnav", "ledu", "ledhu", "baagundi", "bagundi"] {
+            XCTAssertNotNil(lm.wordID(word), word)
+        }
+        let rows = lm.rows(for: try context(lm, ["nenu", "repu"]))
+        XCTAssertGreaterThan(lm.logProb(try XCTUnwrap(lm.wordID("vastanu")), rows: rows),
+                             lm.logProb(try XCTUnwrap(lm.wordID("vastadu")), rows: rows))
+        for words in [["<s>"], ["nenu"], ["nenu", "repu"]] {
+            let rows = lm.rows(for: try context(lm, words))
+            var sum: Double = 0
+            for id in 0..<lm.vocabularySize { sum += exp(Double(lm.logProb(id, rows: rows))) }
+            XCTAssertEqual(sum, 1, accuracy: 0.06, "sum \(words)")
+        }
+    }
+
     func testAccentMapsAndHomographs() throws {
         for c in cases {
             let lm = try XCTUnwrap(LanguageModel.bundled(resourceName: c.resource))

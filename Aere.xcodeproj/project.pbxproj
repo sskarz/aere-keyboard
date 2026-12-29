@@ -429,6 +429,17 @@
 		5B2E42DB7D6C7B7A3784B135 /* SwipeNamesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B2E296C9DC7C3DEB06FA662 /* SwipeNamesTests.swift */; };
 		5B2E2980E13C5ADB86179210 /* SupplementaryLexiconTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B2EF012EA063D108FA0F7A8 /* SupplementaryLexiconTests.swift */; };
 		5B2ECC7D88D9A28118DA392B /* ContactNamesLiveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B2E7CC560974DD1923494A0 /* ContactNamesLiveTests.swift */; };
+		7E1ADD415CDD7AB7610AAB13 /* TeluguSpelling.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E1AB39EF29B490F39AEE46A /* TeluguSpelling.swift */; };
+		7E1A6E25F9FFFDB84DEA88D0 /* TeluguSpelling.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E1AB39EF29B490F39AEE46A /* TeluguSpelling.swift */; };
+		7E1AB7ECC8CDEB5BB4A3445D /* te_Latn.kbdict in Resources */ = {isa = PBXBuildFile; fileRef = 7E1A015FFA7937D510D058B1 /* te_Latn.kbdict */; };
+		7E1A5508E99011E64CB8FE07 /* te_Latn.kbdict in Resources */ = {isa = PBXBuildFile; fileRef = 7E1A015FFA7937D510D058B1 /* te_Latn.kbdict */; };
+		7E1ACFD6F04CDDFAAB4EA077 /* te_Latn.letters in Resources */ = {isa = PBXBuildFile; fileRef = 7E1A9D1ED1577C160E06D882 /* te_Latn.letters */; };
+		7E1A81BB8862B4660F76908D /* te_Latn.letters in Resources */ = {isa = PBXBuildFile; fileRef = 7E1A9D1ED1577C160E06D882 /* te_Latn.letters */; };
+		7E1A239FA423CD0E9EDC6101 /* TeluguTypingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E1AA79724ADD2D28EC6607E /* TeluguTypingTests.swift */; };
+		7E1AE8418EB11458E05901F0 /* telugu-dev.tsv in Resources */ = {isa = PBXBuildFile; fileRef = 7E1A1C4EEAE2E344145D6E45 /* telugu-dev.tsv */; };
+		7E1A7DCA5ABB55C80F5021AD /* telugu-test.tsv in Resources */ = {isa = PBXBuildFile; fileRef = 7E1ABCB8193F31D59378CE3C /* telugu-test.tsv */; };
+		7E1A86BA1A4C2BBC5FD7DBBD /* telugu-cases.tsv in Resources */ = {isa = PBXBuildFile; fileRef = 7E1AEBC1DA2748832F3F32E1 /* telugu-cases.tsv */; };
+		7E1AC15B50CBE48BD2223268 /* telugu-sound-keys.tsv in Resources */ = {isa = PBXBuildFile; fileRef = 7E1AB6DEB796DB61D71AF4F5 /* telugu-sound-keys.tsv */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -741,6 +752,14 @@
 		5B2E296C9DC7C3DEB06FA662 /* SwipeNamesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeNamesTests.swift; sourceTree = "<group>"; };
 		5B2EF012EA063D108FA0F7A8 /* SupplementaryLexiconTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupplementaryLexiconTests.swift; sourceTree = "<group>"; };
 		5B2E7CC560974DD1923494A0 /* ContactNamesLiveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactNamesLiveTests.swift; sourceTree = "<group>"; };
+		7E1AB39EF29B490F39AEE46A /* TeluguSpelling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeluguSpelling.swift; sourceTree = "<group>"; };
+		7E1A015FFA7937D510D058B1 /* te_Latn.kbdict */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/te_Latn.kbdict; sourceTree = "<group>"; };
+		7E1A9D1ED1577C160E06D882 /* te_Latn.letters */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/te_Latn.letters; sourceTree = "<group>"; };
+		7E1AA79724ADD2D28EC6607E /* TeluguTypingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeluguTypingTests.swift; sourceTree = "<group>"; };
+		7E1A1C4EEAE2E344145D6E45 /* telugu-dev.tsv */ = {isa = PBXFileReference; lastKnownFileType = text; path = Fixtures/telugu-dev.tsv; sourceTree = "<group>"; };
+		7E1ABCB8193F31D59378CE3C /* telugu-test.tsv */ = {isa = PBXFileReference; lastKnownFileType = text; path = Fixtures/telugu-test.tsv; sourceTree = "<group>"; };
+		7E1AEBC1DA2748832F3F32E1 /* telugu-cases.tsv */ = {isa = PBXFileReference; lastKnownFileType = text; path = Fixtures/telugu-cases.tsv; sourceTree = "<group>"; };
+		7E1AB6DEB796DB61D71AF4F5 /* telugu-sound-keys.tsv */ = {isa = PBXFileReference; lastKnownFileType = text; path = Fixtures/telugu-sound-keys.tsv; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -972,6 +991,9 @@
 				5B1D25DC8AFCBA9947089933 /* Swipe.kbswipe */,
 				5B2E5549665C5B2AE54B6CA2 /* SwipeWords.swift */,
 				5B2E934769991CCCDA3FD29A /* names.kbnames */,
+				7E1AB39EF29B490F39AEE46A /* TeluguSpelling.swift */,
+				7E1A015FFA7937D510D058B1 /* te_Latn.kbdict */,
+				7E1A9D1ED1577C160E06D882 /* te_Latn.letters */,
 			);
 			path = AereKeyboard;
 			sourceTree = "<group>";
@@ -1048,6 +1070,11 @@
 				5B1DDAEC531BEA462A8F9FE4 /* swipe-parity.json */,
 				5B2E296C9DC7C3DEB06FA662 /* SwipeNamesTests.swift */,
 				5B2EF012EA063D108FA0F7A8 /* SupplementaryLexiconTests.swift */,
+				7E1AA79724ADD2D28EC6607E /* TeluguTypingTests.swift */,
+				7E1A1C4EEAE2E344145D6E45 /* telugu-dev.tsv */,
+				7E1ABCB8193F31D59378CE3C /* telugu-test.tsv */,
+				7E1AEBC1DA2748832F3F32E1 /* telugu-cases.tsv */,
+				7E1AB6DEB796DB61D71AF4F5 /* telugu-sound-keys.tsv */,
 			);
 			path = AereKeyboardTests;
 			sourceTree = "<group>";
@@ -1290,6 +1317,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7E1ACFD6F04CDDFAAB4EA077 /* te_Latn.letters in Resources */,
+				7E1AB7ECC8CDEB5BB4A3445D /* te_Latn.kbdict in Resources */,
 				5B2EBA8E64422468EB100DD3 /* names.kbnames in Resources */,
 				5B1D1F92851FC346BD837A8D /* Swipe.kbswipe in Resources */,
 				AA50F07468C7B321F59B5B7D /* en_pt.homographs.tsv in Resources */,
@@ -1317,6 +1346,12 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7E1AC15B50CBE48BD2223268 /* telugu-sound-keys.tsv in Resources */,
+				7E1A86BA1A4C2BBC5FD7DBBD /* telugu-cases.tsv in Resources */,
+				7E1A7DCA5ABB55C80F5021AD /* telugu-test.tsv in Resources */,
+				7E1AE8418EB11458E05901F0 /* telugu-dev.tsv in Resources */,
+				7E1A81BB8862B4660F76908D /* te_Latn.letters in Resources */,
+				7E1A5508E99011E64CB8FE07 /* te_Latn.kbdict in Resources */,
 				5B2E0EC04F615FBA79E54CC3 /* names.kbnames in Resources */,
 				5B1DA4A7D2B4E7E68051DBAD /* swipe-parity.json in Resources */,
 				5B1D767E39F168BC2AAE14BF /* Swipe.kbswipe in Resources */,
@@ -1463,6 +1498,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7E1ADD415CDD7AB7610AAB13 /* TeluguSpelling.swift in Sources */,
 				5B2E187DFDBD7565EB39B2F9 /* SwipeWords.swift in Sources */,
 				5B1D859C55D2F5A276041CD1 /* SwipeNetwork.swift in Sources */,
 				5B1DD714F5E9C7E14676196E /* SwipePlane.swift in Sources */,
@@ -1562,6 +1598,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7E1A239FA423CD0E9EDC6101 /* TeluguTypingTests.swift in Sources */,
+				7E1A6E25F9FFFDB84DEA88D0 /* TeluguSpelling.swift in Sources */,
 				5B2E2980E13C5ADB86179210 /* SupplementaryLexiconTests.swift in Sources */,
 				5B2E42DB7D6C7B7A3784B135 /* SwipeNamesTests.swift in Sources */,
 				5B2E472602FA4076DD40B103 /* SwipeWords.swift in Sources */,

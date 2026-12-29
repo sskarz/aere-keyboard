@@ -779,3 +779,12 @@ def script_lines(texts, seed, repeats):
         items = canonical_from_script(text)
         for _ in range(repeats):
             yield render_mixed(rend, items)
+
+
+if __name__ == "__main__":  # checks sound_key against the pairs the Swift twin is tested on
+    import os
+    pairs = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "AereKeyboardTests", "Fixtures", "telugu-sound-keys.tsv")
+    rows = [line.rstrip("\n").split("\t") for line in open(pairs, encoding="utf-8") if not line.startswith("#")]
+    wrong = [(w, k, sound_key(w)) for w, k in rows if sound_key(w) != k]
+    print(f"{len(rows) - len(wrong)}/{len(rows)} sound keys", *wrong)
+    raise SystemExit(bool(wrong))

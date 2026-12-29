@@ -57,6 +57,19 @@ enum TeluguSpelling {
         a.lowercased() == b.lowercased() || soundKey(a) == soundKey(b)
     }
 
+    /// Whether `candidate` may be only another spelling (or ending) of what was typed, so it is never put in its place:
+    /// the same word, or one whose sound has one vowel more or less after the first letter ("bayaluderava",
+    /// "bayalderava"; "chesthunava", "chesthunav").
+    static func mayBeSpelling(_ typed: String, of candidate: String) -> Bool {
+        if isSameWord(typed, candidate) { return true }
+        var short = Array(soundKey(typed).utf8), long = Array(soundKey(candidate).utf8)
+        if short.count > long.count { swap(&short, &long) }
+        guard long.count == short.count + 1, !short.isEmpty else { return false }
+        let at = zip(short, long).prefix { $0 == $1 }.count
+        // In a run of one letter any of them may be the extra one, but a sound key has no such runs.
+        return at > 0 && "aeiou".utf8.contains(long[at]) && short[at...].elementsEqual(long[(at + 1)...])
+    }
+
     // MARK: Words no list has
 
     /// Cost (the decoder's units) of leaving a word that no list has as typed: `base` + `letterShare` of what its letters
@@ -67,7 +80,7 @@ enum TeluguSpelling {
     }
 
     nonisolated(unsafe) static var letterShare = 0.6
-    nonisolated(unsafe) static var base = 0.6
+    nonisolated(unsafe) static var base = 0.84
 
     // MARK: Endings
 

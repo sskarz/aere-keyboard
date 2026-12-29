@@ -81,6 +81,11 @@ The file imported above has the original architecture notes (the hidden WKWebVie
 - **Typing languages** (`TypingLanguageLayout.swift`, `TypingLanguageEngine.swift`, `typing-languages-and-bilingual.md`): Spanish, French (AZERTY), German (QWERTZ) and Portuguese, each with its own layout, accents, autocorrect and predictions. Set in the app's Languages page (`AppGroupConfig.keyboardLanguages`). English alone is unchanged.
   - **Bilingual typing** (on by default with two languages): one layout types both, and a word either language knows is never changed into the other.
   - **The globe** with two or more languages: tap = the next language, hold = the iOS keyboard list.
+- **Telugu in English letters** (`KeyboardLanguage.telugu`, `te-Latn`; `TeluguSpelling.swift`, `docs/research/telugu.md`): typing only, on English's keys.
+  - It has no standard spelling: one spelling is never corrected into another, and the bar shows each word once, in the person's own spelling.
+  - `TeluguSpelling.soundKey` and `sound_key` in `tools/langdata_te.py` are twins: change both.
+  - Its files load on a queue after the keyboard shows and go when it hides. Until they are in, nothing is corrected.
+  - Dictation reads `KeyboardLanguageSettings.dictation`, which leaves Telugu out. Use that view in any new dictation code.
 - **Multilingual dictation** (`Shared/MultilingualDictation.swift`, `multilingual-dictation.md`): English-only users keep Parakeet v2, because v3 had 2–4x v2's errors on noisy English. Once another language is on, the keyboard moves to v3, keeping v2 until v3 is ready. Two-language dictation is a toggle in Languages.
 - **Key Colors and Key Flicks** (`Shared/KeyColors.swift`, `KeyFlicks.swift`, `key-colors-and-flicks.md`), both in Layout:
   - Key Colors: Paper, Ink, Red, Blue or Green keys with ink edges and a hatched shadow. Off by default; the iPhone look is unchanged byte for byte.

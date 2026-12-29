@@ -1887,7 +1887,8 @@ final class TextPredictionEngine {
                 $0.logProb >= minLogProb
         }
         // Another spelling of a word the model has is no typo: it stays, and the usual spelling is only offered.
-        let isSpelling = profile.hasFreeSpelling && corrections.contains { TeluguSpelling.isSameWord($0.text, lower) }
+        let isSpelling = profile.hasFreeSpelling && (corrections.contains { TeluguSpelling.isSameWord($0.text, lower) }
+            || corrections.first.map { TeluguSpelling.mayBeSpelling(lower, of: $0.text) } == true)
         if !isSpelling, let best = corrections.first {
             // Real word outside the 60k vocabulary? `UITextChecker` is the fallback oracle (usually pre-warmed
             // off-main by computeSuggestionsAsync; a synchronous lookup only happens when we would correct).

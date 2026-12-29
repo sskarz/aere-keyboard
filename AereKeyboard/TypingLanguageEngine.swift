@@ -800,7 +800,7 @@ final class TypingLanguageEngine {
             defer { before += fixed + " " }
             if typed.lowercased() == fixed.lowercased() { continue } // unchanged, or a capital
             if isTelugu(typed) { return false }
-            if TeluguSpelling.isSameWord(typed, fixed), other?.modelContains(fixed) != true { return false }
+            if TeluguSpelling.mayBeSpelling(typed, of: fixed), other?.modelContains(fixed) != true { return false }
             if protects(telugu, typed, languageWeight: teluguWeight), lead === telugu { return false }
             if let other, lead === telugu, protects(other, typed, languageWeight: 1 - teluguWeight) { return false }
             guard !lead.hasOwnReplacement(for: typed), !(teluguWeight < 0.5 && lead.hasWrittenRule(for: typed)),

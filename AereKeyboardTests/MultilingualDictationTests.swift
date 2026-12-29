@@ -131,6 +131,53 @@ final class MultilingualDictationTests: XCTestCase {
         XCTAssertEqual(plan(languages([.spanish]), []), .awaitingDownload)
     }
 
+    /// Telugu in English letters is only typed: whatever else is enabled, in any order, dictation is what it would be
+    /// without it (the language heard, the second one, the model wanted and the keyboard's plan).
+    func testTeluguChangesNothingInDictation() {
+        let store = KeyboardParakeetSettings(defaults: UserDefaults(suiteName: "MultilingualTelugu-\(UUID().uuidString)")!)
+        store.recordKeyboardLimit(180 << 20)
+        func plan(_ languages: KeyboardLanguageSettings, _ locale: String, _ complete: Set<ParakeetModelVersion>) -> KeyboardParakeetPlan {
+            KeyboardParakeetPlan.current(settings: store, locale: Locale(identifier: locale), physicalMemory: 8 << 30,
+                                         os: OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 0),
+                                         languages: languages, complete: complete)
+        }
+        let others: [[KeyboardLanguage]] = [[.english], [.spanish], [.english, .spanish], [.spanish, .english], [.english, .german, .french]]
+        var checked = 0
+        for enabled in others {
+            for position in 0...enabled.count {
+                var with = enabled
+                with.insert(.telugu, at: position)
+                for two in [false, true] {
+                    let a = languages(with, twoLanguage: two), b = languages(enabled, twoLanguage: two)
+                    XCTAssertEqual(a.dictation, b)
+                    XCTAssertEqual(b.dictation, b, "nothing to leave out")
+                    XCTAssertEqual(ParakeetModelLineup.target(languages: a), ParakeetModelLineup.target(languages: b), "\(with)")
+                    for (device, region) in [("en_US", "US"), ("en_GB", "GB"), ("en_IN", "IN"), ("te_IN", "IN"), ("es_MX", "MX")] {
+                        let actives: [KeyboardLanguage?] = [nil, .telugu] + enabled
+                        for active in actives {
+                            XCTAssertEqual(route(a, active: active, device: device, region: region),
+                                           route(b, active: active == .telugu ? nil : active, device: device, region: region), "\(with) \(device)")
+                            checked += 1
+                        }
+                        for complete: Set<ParakeetModelVersion> in [[], [.v2], [.v3], [.v2, .v3]] {
+                            XCTAssertEqual(plan(a, device, complete), plan(b, device, complete), "\(with) \(device) \(complete)")
+                        }
+                    }
+                    for version in [ParakeetModelVersion.v2, .v3] {
+                        XCTAssertEqual(ParakeetModelLineup.serves(version, languages: a), ParakeetModelLineup.serves(version, languages: b))
+                    }
+                }
+            }
+        }
+        XCTAssertGreaterThan(checked, 200)
+        // English with Telugu: English alone's model and the iPhone's own locale. Telugu alone dictates as English alone.
+        for enabled: [KeyboardLanguage] in [[.english, .telugu], [.telugu, .english], [.telugu]] {
+            XCTAssertEqual(ParakeetModelLineup.target(languages: languages(enabled)), .v2)
+            XCTAssertEqual(route(languages(enabled), active: .telugu, device: "en_IN", region: "IN"), route(english, device: "en_IN", region: "IN"))
+            XCTAssertNil(route(languages(enabled, twoLanguage: true)).second)
+        }
+    }
+
     // MARK: Migration
 
     private func migration(target: ParakeetModelVersion, complete: Set<ParakeetModelVersion>,
