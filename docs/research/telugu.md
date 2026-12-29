@@ -183,3 +183,27 @@ the time.
 - The time until Telugu is in: `TypingLanguageEngine.lastLoad`, printed as `TELUGU-LOAD`.
 - English alone and the four other pairs against main (`scripts/perf-judge.sh --locked`).
 - Last: `testTeluguFinalSentences` (`TEST_RUNNER_TELUGU_FINAL=1`) and Dakshina's unused part.
+
+## Play-test list, for the joined build
+
+Not done on this branch. On an iPhone Pro, then an iPhone Duo (closed and unfolded, full and split keys), in light and dark.
+What the keyboard's tests already say about a line is in brackets; the rest is what to look for.
+
+1. Languages page: Telugu is in the Add Language list, adds, and shows beside English. The space bar says
+   "English · Telugu", the letter keys stay English's.
+2. Type key by key "nenu repu office ki vastanu": nothing is changed. Then "meeting ki late avtundi, sorry", and the same fast.
+3. The bar never shows two spellings of one word ("vastanu", "vasthanu").
+4. An unusual spelling of your own ("vasthaanu") stays, and is the one offered later.
+5. A missing space: "nenu repuvastanu" + space gives "repu vastanu" [telugu-cases.tsv].
+6. English slips with Telugu on: "good nigth" gives "night", "this is better thna" gives "than", "veey" gives "very"
+   [telugu-cases.tsv]. "ade", "nee", "ani" and "em" stay.
+7. Undo a correction with delete or the revert chip: the typed word comes back and is not corrected again.
+8. Swipe English and Telugu words, also right after opening the keyboard. Until Telugu is loaded nothing is corrected
+   and swipes are read as English.
+9. Switch to another app and back, hide and show quickly ten times: no freeze, no empty bar, Telugu still works.
+10. A password field and Incognito: type an unusual Telugu spelling several times, leave, and check it isn't offered.
+11. Reset learned words: your own spellings are gone.
+12. Dictate with English + Telugu on: it works as with English alone.
+13. Fix is not offered for a mostly Telugu sentence.
+14. Remove Telugu: the space bar label, the bar and corrections are English's again.
+15. Telugu alone, without English: "nenurepu" gives "nenu repu", "evening movie wathc" gives "watch" [telugu-cases.tsv].
