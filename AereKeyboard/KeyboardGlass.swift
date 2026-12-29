@@ -90,7 +90,7 @@ enum KeyboardGlass {
     static func faceAlpha(_ tone: GlassTone, dark: Bool) -> CGFloat {
         switch tone {
         case .clear, .selected: return dark ? 0.15 : 0.52
-        case .pressed: return dark ? 0.3 : 0.86
+        case .pressed: return dark ? 0.21 : 0.86
         case .action, .actionPressed: return 1
         }
     }
@@ -293,7 +293,7 @@ private extension GlassFace {
         let tint: UIColor?
         switch tone {
         case .clear: tint = nil
-        case .pressed: tint = UIColor(white: 1, alpha: colorScheme == .dark ? 0.22 : 0.6)
+        case .pressed: tint = UIColor(white: 1, alpha: colorScheme == .dark ? 0.21 : 0.6)
         case .selected: tint = colors.selectedFillColor.withAlphaComponent(0.2)
         case .action: tint = blue
         case .actionPressed: tint = UIColor.black.keyboardBlend(0.2, over: blue)

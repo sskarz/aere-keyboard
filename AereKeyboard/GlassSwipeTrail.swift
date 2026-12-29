@@ -113,6 +113,17 @@ struct GlassTrailPath {
         return places
     }
 
+    /// Round the capsules, as one shape.
+    static func outline(_ capsules: [Capsule?]) -> CGPath {
+        let path = CGMutablePath()
+        for case let c? in capsules {
+            let rect = CGRect(x: -c.length / 2, y: -c.width / 2, width: c.length, height: c.width)
+            path.addPath(CGPath(roundedRect: rect, cornerWidth: c.width / 2, cornerHeight: c.width / 2, transform: nil),
+                         transform: CGAffineTransform(translationX: c.center.x, y: c.center.y).rotated(by: c.angle))
+        }
+        return path.normalized()
+    }
+
     /// Nothing changes any more until the finger moves: the tail is in the head, the ribbon a dot.
     func isSettled(at now: TimeInterval, began: TimeInterval) -> Bool {
         guard let last = samples.last else { return true }
@@ -205,9 +216,16 @@ extension SwipeTrailStyle {
 // MARK: - The glass
 
 /// The capsules, made once and moved. It never takes a touch, and it steps only while something changes.
+///
+/// Clear glass turns white over white keys, so it has a trace of grey in it and a soft shadow round it, never under it, where
+/// the glass would show it as dirt.
 @available(iOS 26.0, *)
-final class GlassSwipeTrailView: UIVisualEffectView, SwipeTrailing {
+final class GlassSwipeTrailView: UIView, SwipeTrailing {
     private(set) var pieces: [UIVisualEffectView] = []
+    private let glass: UIVisualEffectView
+    private let shadow = CALayer()
+    /// Everything but the glass.
+    private let around = CAShapeLayer()
     private(set) var path: GlassTrailPath
     private let fresh: GlassTrailPath
     /// Points of the swipe already in `path`.
@@ -223,17 +241,29 @@ final class GlassSwipeTrailView: UIVisualEffectView, SwipeTrailing {
         self.path = path
         fresh = path
         let container = UIGlassContainerEffect()
-        container.spacing = 10 * path.scale
-        super.init(effect: container)
+        // Wide enough that the capsules' steps and joints melt away.
+        container.spacing = 28 * path.scale
+        glass = UIVisualEffectView(effect: container)
+        super.init(frame: .zero)
+        shadow.shadowOpacity = 0.32
+        shadow.shadowRadius = 2.5
+        shadow.shadowOffset = CGSize(width: 0, height: 1)
+        around.fillRule = .evenOdd
+        shadow.mask = around
+        layer.addSublayer(shadow)
+        glass.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(glass)
         isUserInteractionEnabled = false
         accessibilityElementsHidden = true
         layer.zPosition = 50
         isHidden = true
         pieces = (0..<path.count).map { _ in
-            let piece = UIVisualEffectView(effect: UIGlassEffect(style: .clear))
+            let effect = UIGlassEffect(style: .clear)
+            effect.tintColor = UIColor(white: 0, alpha: 0.05)
+            let piece = UIVisualEffectView(effect: effect)
             piece.cornerConfiguration = .capsule()
             piece.isHidden = true
-            contentView.addSubview(piece)
+            glass.contentView.addSubview(piece)
             return piece
         }
     }
@@ -326,6 +356,15 @@ final class GlassSwipeTrailView: UIVisualEffectView, SwipeTrailing {
                 piece.transform = CGAffineTransform(rotationAngle: capsule.angle)
                 if piece.isHidden { piece.isHidden = false }
             }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            let outline = GlassTrailPath.outline(capsules)
+            let outside = CGMutablePath()
+            outside.addRect(bounds.insetBy(dx: -20, dy: -20))
+            outside.addPath(outline)
+            shadow.shadowPath = outline
+            around.path = outside
+            CATransaction.commit()
             let isEmpty = pieces.allSatisfy(\.isHidden)
             if isHidden != isEmpty { isHidden = isEmpty }
         }

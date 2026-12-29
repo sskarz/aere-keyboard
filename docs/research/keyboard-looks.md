@@ -56,6 +56,11 @@ every key. A keyboard at rest shows one to three of them. The cache is limited t
 | Fine | a thin line |
 | None | nothing, and no layer |
 
+Apple's clear glass turns white over white keys and hid the letters. Of some twenty variants compared in the simulator, the one that
+kept the letters readable and its edge visible, in light and dark, has 5% neutral grey in it and a soft shadow round it (not
+under it: the glass would show that as dirt). A container spacing of 28 pt melts the capsules' steps and joints. The regular
+glass hides the letters, and a dark-style glass on light keys is as white as the light one.
+
 Never picked: Glass Drop under Liquid Glass, otherwise Ink. Appearance shows the choice only while Slide to Type is on.
 
 - Each move draws the last 48 points, as before, in the same layers. The only animation is the fade (none with Reduce Motion).

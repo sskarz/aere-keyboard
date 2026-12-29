@@ -40,6 +40,45 @@ final class InkStyleShotsUITests: XCTestCase {
         app.terminate()
     }
 
+    /// Every swipe trail while the finger is still down: along a row, and through a word with sharp turns. The trail is picked
+    /// in Appearance; `TEST_RUNNER_INK_TRAILS=glass,glassRibbon` takes only those.
+    @MainActor
+    func testSwipeTrailsInMidSwipe() throws {
+        let tag = ProcessInfo.processInfo.environment["INK_APPEARANCE"] ?? "light"
+        let asked = ProcessInfo.processInfo.environment["INK_TRAILS"]?.split(separator: ",").map(String.init)
+        for trail in asked ?? ["glass", "glassRibbon", "line", "fine", "ink"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["--skip-onboarding", "--open-page", "appearance"]
+            app.launch()
+            let tile = app.buttons["swipeTrail.\(trail)"]
+            let page = app.scrollViews.allElementsBoundByIndex.last ?? app.scrollViews.firstMatch
+            for _ in 0..<10 where !(tile.exists && tile.isHittable) { page.swipeUp(velocity: .slow) }
+            guard tile.exists else { XCTFail("Appearance has no trail \(trail)"); continue }
+            tile.tap()
+            Thread.sleep(forTimeInterval: 0.5)
+            XCTAssertTrue(tile.isSelected, trail)
+            app.terminate()
+
+            let keyboard = LiveKeyboard.launch(self, prefill: "")
+            Thread.sleep(forTimeInterval: 1) // the glass trail is made a moment after the keyboard is up
+            guard let fingers = SyntheticFingers(), let frames = keyboard.frames() else { throw XCTSkip("no event synthesizer") }
+            let center = { (key: String) in frames.key(key).map { CGPoint(x: $0.midX, y: $0.midY) } }
+            guard let e = center("e"), let i = center("i"), let b = center("b") else { return XCTFail("keys") }
+            fingers.calibrate([e, i, b]) { keyboard.tap($0, wait: 0.2) }
+            for (name, word, duration) in [("row", "ep", 1.6), ("word", "something", 4.5)] {
+                let gesture = fingers.start([.path(word.compactMap { center(String($0)) }, start: 0, duration: duration)])
+                for shot in 0..<3 {
+                    Thread.sleep(forTimeInterval: duration / 6)
+                    keyboard.screenshot("trail-\(trail)-\(tag)-\(name)-\(shot)")
+                }
+                wait(for: [gesture], timeout: duration + 10)
+                Thread.sleep(forTimeInterval: 0.6)
+            }
+            keyboard.screenshot("trail-\(trail)-\(tag)-after")
+            keyboard.app.terminate()
+        }
+    }
+
     private func walk(_ tag: String) {
         let keyboard = LiveKeyboard.launch(self, prefill: "See you ")
         keyboard.reshowIfClosedByTheApp("launch")

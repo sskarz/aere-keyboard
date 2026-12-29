@@ -131,7 +131,7 @@ extension KeyColorPalette {
         light: KeyColorSet(face: 0xF1F1F4, pressed: 0xFFFFFF, label: 0x000000, hint: 0x4A4A4F, outline: 0xB4B5BB,
                            shadow: 0x000000, callout: 0xFFFFFF, selectedFill: actionBlue, selectedLabel: 0xFFFFFF,
                            actionFill: actionBlue, actionLabel: 0xFFFFFF, trail: 0x0A64D6),
-        dark: KeyColorSet(face: 0x434344, pressed: 0x606061, label: 0xFFFFFF, hint: 0xE5E5EA, outline: 0x77777A,
+        dark: KeyColorSet(face: 0x434344, pressed: 0x505051, label: 0xFFFFFF, hint: 0xE5E5EA, outline: 0x77777A,
                           shadow: 0x000000, callout: 0x4A4A4C, selectedFill: actionBlue, selectedLabel: 0xFFFFFF,
                           actionFill: actionBlue, actionLabel: 0xFFFFFF, trail: 0xFFFFFF),
         finish: .glass)

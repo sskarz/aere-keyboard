@@ -168,7 +168,7 @@ final class GlassSwipeTrailTests: XCTestCase {
             let (host, trail) = makeView(shape)
             var clock = 0.8
             trail.now = { clock }
-            XCTAssertTrue(trail.effect is UIGlassContainerEffect)
+            XCTAssertTrue(trail.subviews.contains { ($0 as? UIVisualEffectView)?.effect is UIGlassContainerEffect })
             XCTAssertTrue(trail.isHidden, "nothing before the first swipe")
             let first = swipe(until: 0.8)
             trail.show(first.points, times: first.times, theme: .glass, dark: true)
@@ -177,7 +177,13 @@ final class GlassSwipeTrailTests: XCTestCase {
             XCTAssertTrue(trail.clock.isRunning)
             XCTAssertNil(trail.hitTest(finger(0.8), with: nil))
             XCTAssertEqual(host.hitTest(finger(0.8), with: nil), host)
-            XCTAssertTrue(pieces.allSatisfy { ($0.effect as? UIGlassEffect)?.tintColor == nil && $0.alpha == 1 }, "clear, never see-through")
+            XCTAssertTrue(pieces.allSatisfy { $0.alpha == 1 }, "never see-through")
+            for piece in pieces {
+                var hue: CGFloat = 0, saturation: CGFloat = 1, brightness: CGFloat = 0, alpha: CGFloat = 1
+                (piece.effect as? UIGlassEffect)?.tintColor?.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+                XCTAssertEqual(saturation, 0, "clear glass has no colour")
+                XCTAssertLessThanOrEqual(alpha, 0.06, "a trace of grey at most")
+            }
             trail.fade(animated: true)
             clock += 1
             trail.show(first.points, times: first.times.map { $0 + 1 }, theme: .glass, dark: true)
@@ -207,6 +213,22 @@ final class GlassSwipeTrailTests: XCTestCase {
         }
         XCTAssertTrue(trail.isHidden)
         XCTAssertFalse(trail.clock.isRunning)
+    }
+
+    /// The shadow lies round the glass: one outline, however many capsules overlap, and no hole where two do.
+    func testTheOutlineIsOneShapeRoundEveryCapsule() {
+        for shape in [Path.Shape.drop, .ribbon] {
+            var path = Path(shape)
+            let some = swipe(until: 0.45)
+            for (point, time) in zip(some.points, some.times) { path.add(point, at: time) }
+            let capsules = path.capsules(at: 0.45)
+            let outline = Path.outline(capsules)
+            for capsule in capsules.compactMap({ $0 }) {
+                XCTAssertTrue(outline.contains(capsule.center, using: .evenOdd), "\(shape)")
+            }
+            XCTAssertFalse(outline.contains(CGPoint(x: -40, y: -40), using: .evenOdd))
+        }
+        XCTAssertTrue(Path.outline([]).isEmpty)
     }
 
     // MARK: On the key grid

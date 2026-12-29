@@ -207,9 +207,13 @@ final class SwipeTrail: CALayer {
             stroke.path = SwipeTrailPath.pen(recent, first: points.count - recent.count, left: &left, right: &right)
             if let last = points.last { extras.first?.position = last }
         } else if let shape = trailStyle.glassShape {
-            let tail = shape == .drop ? recent.suffix(24) : recent
-            stroke.path = SwipeTrailPath.pen(tail, first: 0, halfWidth: shape == .drop ? 13 : GlassTrailPath.ribbonWidth / 2,
-                                             fullAt: shape == .drop ? 1 : 0.4, isGlass: true, left: &left, right: &right)
+            if shape == .drop {
+                stroke.path = SwipeTrailPath.pen(recent.suffix(24), first: 0, halfWidth: 13, fullAt: 1, isGlass: true, left: &left, right: &right)
+            } else {
+                // One outline, without the rims that cross inside a sharp turn.
+                stroke.path = SwipeTrailPath.line(recent).copy(strokingWithWidth: GlassTrailPath.ribbonWidth, lineCap: .round, lineJoin: .round,
+                                                               miterLimit: 1).normalized()
+            }
             extras.first?.path = stroke.path
         } else {
             stroke.path = SwipeTrailPath.line(recent)

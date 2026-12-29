@@ -228,9 +228,11 @@ final class HapticPreviewPlayer {
         if isRunning, (try? start(strength, on: engine)) != nil { return }
         // Not started yet, or iOS stopped it: tap once it runs (starting takes a moment, so never on the main thread).
         isRunning = false
+        let id = ObjectIdentifier(engine)
         engine.start { [weak self] error in
+            let started = error == nil
             Task { @MainActor in
-                guard let self, error == nil, self.engine === engine else { return }
+                guard let self, started, let engine = self.engine, ObjectIdentifier(engine) == id else { return }
                 self.isRunning = true
                 try? self.start(strength, on: engine)
             }

@@ -88,7 +88,12 @@ final class SwipeTrailTests: XCTestCase {
             let layers = shapes(trail)
             let atWindow = elements(try XCTUnwrap(layers.first?.path))
             trail.show(swipe(2000), theme: .standard, dark: false)
-            XCTAssertEqual(elements(try XCTUnwrap(shapes(trail).first?.path)), atWindow, style.rawValue)
+            let later = elements(try XCTUnwrap(shapes(trail).first?.path))
+            if style == .glassRibbon { // one outline: its corners depend on the turns
+                XCTAssertLessThan(max(later, atWindow), 48 * 8)
+            } else {
+                XCTAssertEqual(later, atWindow, style.rawValue)
+            }
             XCTAssertEqual(shapes(trail), layers, "\(style): layers reused")
             trail.show([], theme: .standard, dark: false)
             trail.show(swipe(1), theme: .standard, dark: false) // a press that hasn't moved: no crash
