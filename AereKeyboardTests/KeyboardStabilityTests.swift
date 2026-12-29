@@ -499,6 +499,14 @@ final class KeyboardStabilityTests: XCTestCase {
 
     // MARK: Unusual input
 
+    /// None of the words needs a spelling of its own ("Mckenna" for "McKenna"): that part of the table is empty.
+    func testAWordTableWithoutSpellings() throws {
+        let words = ["Hello", "World"]
+        let table = try XCTUnwrap(SwipeWordTable.build(words.map { ($0, 1) }))
+        XCTAssertEqual(table.count, 2)
+        XCTAssertNil(SwipeWordTable.build([]))
+    }
+
     func testAnEndlessSumIsNotCalculated() {
         XCTAssertEqual(Calculator.evaluate("(1+2)*-3"), -9)
         XCTAssertNil(Calculator.evaluate(String(repeating: "(", count: 100_000)))
