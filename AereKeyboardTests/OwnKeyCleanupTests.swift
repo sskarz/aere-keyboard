@@ -202,8 +202,16 @@ final class OwnKeySettingsTests: XCTestCase {
         assertPause(health(after: .keyUnreadable), 10 * 60)
         assertPause(health(after: .modelGone), 60 * 60)
         assertPause(health(after: .requestRefused), 60)
-        XCTAssertTrue(health(after: .unusable).mayAsk(now: now))
+        XCTAssertTrue(health(after: .unusable).mayAsk(now: now), "once can happen")
         XCTAssertNil(health(after: .unusable, .answered).problem, "it works again: nothing to say")
+    }
+
+    func testTwoAnswersInARowNobodyCouldUsePause() {
+        assertPause(health(after: .unusable, .unusable), 60)
+        assertPause(health(after: .unusable, .unreachable), 60)
+        assertPause(health(after: .unreachable, .unusable), 60)
+        XCTAssertTrue(health(after: .unusable, .answered, .unusable).mayAsk(now: now), "not in a row")
+        XCTAssertEqual(health(after: .unusable, .unusable, .answered), OwnKeyHealth(revision: 0), "a good answer starts afresh")
     }
 
     func testAClockSetBackDoesNotPauseForDays() {
@@ -819,7 +827,18 @@ final class OwnKeyCleanerTests: XCTestCase {
         let result = await cleaner(FakeProvider([.text("I'm sorry, but I can't help with that request.")])).cleanOrFallback(spoken)
         XCTAssertEqual(result.text, onPhone)
         XCTAssertEqual(result.source, .appleIntelligence)
-        XCTAssertNil(settings.health.problem, "the provider works")
+        XCTAssertEqual(settings.health.problem, .unusable)
+    }
+
+    /// Two in a row pause the provider: the third dictation doesn't wait for it. A good answer in between starts afresh.
+    func testAnswersNobodyCanUsePauseTheProvider() async {
+        let refusal = FakeProvider.Answer.text("I'm sorry, but I can't help with that request.")
+        let provider = FakeProvider([refusal, .text(tidy), refusal, refusal, .text(tidy)])
+        var sources: [CleanupSource] = []
+        for _ in 0..<5 { sources.append(await cleaner(provider).cleanOrFallback(spoken).source) }
+        XCTAssertEqual(sources, [.appleIntelligence, .provider(.groq), .appleIntelligence, .appleIntelligence, .appleIntelligence])
+        XCTAssertEqual(provider.requests.count, 4, "the fifth isn't sent")
+        XCTAssertFalse(settings.health.mayAsk())
     }
 
     // MARK: The key
@@ -1032,6 +1051,34 @@ final class OwnKeyCleanerTests: XCTestCase {
         XCTAssertNil(short.timeLimit(for: words(5)))
     }
 
+    /// The provider failed at once: this iPhone's model gets its own time, not the provider's as well.
+    func testAfterAFailureTheModelGetsOnlyItsUsualTime() async {
+        for ignoresCancelling in [false, true] {
+            settings.turnOn(.groq)
+            let provider = FakeProvider([.reply(401, "")]), answer = onPhone
+            let made = OwnKeyCleaner(local: DictationCleaner(style: .polished, languageCode: "en", cleanupLanguage: nil), settings: settings,
+                                     store: store, send: { request, limit, _ in try await provider.send(request, limit) }, warmUp: {},
+                                     onDevice: { _ in
+                                         if ignoresCancelling {
+                                             await withCheckedContinuation { done in
+                                                 DispatchQueue.global().asyncAfter(deadline: .now() + 2) { done.resume() }
+                                             }
+                                         } else {
+                                             try await Task.sleep(nanoseconds: 2_000_000_000)
+                                         }
+                                         return answer
+                                     })
+            made.mayLeavePhone = { true }
+            XCTAssertEqual(made.onDeviceLimit(spoken), DictationCleaner.rewriteTimeLimit)
+            made.onDeviceLimit = { _ in 0.3 }
+            let start = Date()
+            let result = await made.cleanOrFallback(spoken)
+            XCTAssertLessThan(Date().timeIntervalSince(start), 1.5, "ignores cancelling: \(ignoresCancelling)")
+            XCTAssertEqual(result.text, FillerWordCleaner.clean(spoken))
+            XCTAssertEqual(result.source, .rules)
+        }
+    }
+
     func testCancelledMeansNoTextAtAllAndNoPause() async {
         let provider = FakeProvider([.slow(5, tidy)])
         let made = cleaner(provider)
@@ -1228,6 +1275,37 @@ final class OwnKeyKeyboardTests: XCTestCase {
         await waitFor { vm.state == .idle }
         XCTAssertEqual(text, onPhone)
         XCTAssertNil(vm.barNotice, "no error in the keyboard")
+    }
+
+    /// Out of time: the rules' text goes in, once, and the model's late answer nowhere.
+    func testALateModelAddsNothingAfterTheRules() async {
+        let provider = FakeProvider([.reply(401, "")]), answer = onPhone
+        final class Late: @unchecked Sendable { var isThere = false } // main thread only
+        let late = Late()
+        vm.postProcessorProvider = { [unowned self] in
+            let made = OwnKeyCleaner(local: DictationCleaner(style: .polished, languageCode: "en", cleanupLanguage: nil), settings: self.settings,
+                                     store: self.store, send: { request, limit, _ in try await provider.send(request, limit) }, warmUp: {},
+                                     onDevice: { _ in
+                                         await withCheckedContinuation { done in
+                                             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                                                 late.isThere = true
+                                                 done.resume()
+                                             }
+                                         }
+                                         return answer
+                                     })
+            made.onDeviceLimit = { _ in 0.3 }
+            return made
+        }
+        vm.finishDictation(with: spoken)
+        await waitFor { vm.state == .idle }
+        XCTAssertFalse(late.isThere)
+        XCTAssertEqual(text, FillerWordCleaner.clean(spoken))
+        await waitFor { late.isThere }
+        XCTAssertTrue(late.isThere)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(text, FillerWordCleaner.clean(spoken), "one text per dictation")
+        XCTAssertEqual(vm.state, .idle)
     }
 
     func testNothingFromIncognitoOrABlankFieldIsSent() async {

@@ -17,7 +17,21 @@ connection, answer, fallback, Turn On), `Aere/OwnKeySettingsView.swift` (pages).
 3. If that fails, Apple's model on the phone. If that fails too, the rules (`FillerWordCleaner`).
 
 - **Time:** 3 s for the provider, plus 1 s per 40 words beyond 60, at most 6 s. The on-device limit comes on top, so a slow
-  provider doesn't use up both. With the provider paused the limit is exactly the old one.
+  provider doesn't use up both. After a failure Apple's model gets only its own usual time, counted from the failure, and then the
+  rules' text goes in. With the provider paused the limit is exactly the old one.
+- **The longest wait after ✓**, from these limits:
+
+  | Dictation | No own key, or paused | Provider refuses in 0.5 s | Provider doesn't answer |
+  |---|---|---|---|
+  | Up to 40 words, Remove Fillers | 4 s | 4.5 s | 7 s |
+  | Up to 40 words, other styles | 7 s | 7.5 s | 10 s |
+  | Very long, Remove Fillers | 8 s | 8.5 s | 14 s |
+  | Very long, other styles | 12 s | 12.5 s | 18 s |
+
+  Translating may add 4 s, and has at least 8 s in all.
+- **One text per dictation.** Provider, Apple's model and rules are tried one after another, and the first to deliver in time is the
+  only one inserted. The pieces said before typing (`DictationTyping`) and Dictate Anywhere run the same `process` and limits.
+- Not done: starting Apple's model next to a provider that is slow would shorten the longest wait, for more code and more tests.
 - **Warm-up:** Apple's model is prewarmed when recording starts if the provider won't be asked, and otherwise when a request
   goes out, so that a timeout isn't followed by a cold start. The model runs in a process of iOS's. The keyboard holds one session
   with the instructions, as it did for every dictation before this feature. That is from the code; the memory isn't measured yet.
@@ -72,7 +86,9 @@ is remembered. An empty, cut-off or unreadable answer counts as a failure.
 | 404 (the model is gone) | 1 hour |
 | 400, 413, 422; 403 from OpenRouter | 60 s |
 | Timeout, no connection, 408, 498, 5xx | 60 s after two in a row |
-| Empty, cut off, too big, not a rewrite | No pause |
+| Empty, cut off, too big, not a rewrite | 60 s after two in a row |
+
+The two "in a row" rows share one count, because the person waited for nothing each time. A usable answer sets it back to 0.
 
 OpenRouter's 403 isn't treated as a bad key, because it can be about one text (moderation) or a region.
 

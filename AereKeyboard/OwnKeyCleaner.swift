@@ -484,6 +484,8 @@ final class OwnKeyCleaner: DictationPostProcessor {
     private let send: (URLRequest, TimeInterval, Int) async throws -> OwnKeyReply
     private let warmUp: () -> Void
     private let onDevice: (String) async throws -> String
+    /// Seconds for this iPhone's own model. The tests have less time.
+    var onDeviceLimit: (String) -> TimeInterval
 
     static let shortestLimit: TimeInterval = 3
     static let longestLimit: TimeInterval = 6
@@ -500,6 +502,7 @@ final class OwnKeyCleaner: DictationPostProcessor {
         self.send = send
         self.warmUp = warmUp ?? { local.prepare() }
         self.onDevice = onDevice ?? { try await local.process($0) }
+        onDeviceLimit = { local.timeLimit(for: $0) ?? Self.usualOnDeviceLimit }
     }
 
     var writesLowerCase: Bool { local.writesLowerCase }
@@ -515,14 +518,15 @@ final class OwnKeyCleaner: DictationPostProcessor {
 
     func fallback(for transcript: String) -> String { local.fallback(for: transcript) }
 
-    /// The provider's time and then the on-device model's, so that a slow provider doesn't use up both.
+    /// The longest it can take: the provider's time and then the on-device model's, so that a slow provider doesn't use up both.
+    /// After a quick failure `process` itself ends sooner (`answerOnThisPhone`).
     func timeLimit(for transcript: String) -> TimeInterval? {
         guard willAsk else { return local.timeLimit(for: transcript) }
-        return Self.providerLimit(for: transcript) + (local.timeLimit(for: transcript) ?? Self.onDeviceLimit)
+        return Self.providerLimit(for: transcript) + onDeviceLimit(transcript)
     }
 
     /// The view model's `cleanupTimeout`, which `DictationCleaner` means by nil.
-    private static let onDeviceLimit: TimeInterval = 4
+    private static let usualOnDeviceLimit: TimeInterval = 4
 
     /// 3 s, and a second more per 40 words beyond 60.
     static func providerLimit(for transcript: String) -> TimeInterval {
@@ -537,9 +541,27 @@ final class OwnKeyCleaner: DictationPostProcessor {
         }
         if let text = try await askProvider(transcript) { return text }
         try Task.checkCancellation()
-        let text = try await onDevice(transcript)
+        let text = try await answerOnThisPhone(transcript)
         source = .appleIntelligence
         return text
+    }
+
+    /// Apple's model gets its usual time from now on, not also what the provider left of its own. Out of time throws, and
+    /// whoever runs this uses the rules' text: an answer that comes later has nobody waiting for it.
+    private func answerOnThisPhone(_ transcript: String) async throws -> String {
+        let onDevice = onDevice
+        let work = Task { try await onDevice(transcript) }
+        let done = Task { _ = try? await work.value }
+        let isInTime = await withTaskCancellationHandler {
+            await OneShotSignal.wait(for: done, timeout: onDeviceLimit(transcript))
+        } onCancel: {
+            work.cancel()
+        }
+        guard isInTime else {
+            work.cancel()
+            throw DictationCleanerError.timedOut
+        }
+        return try await work.value
     }
 
     /// The provider's checked and finished text, or nil when this iPhone has to do it. Throws only when cancelled.
@@ -567,12 +589,13 @@ final class OwnKeyCleaner: DictationPostProcessor {
                 log(configuration, "not sent", since: start)
                 return nil
             }
-            settings.note(.answered, for: configuration)
             let staysOnOneLine = await addsNoLineBreaks()
             guard let text = checked(answer, input: input, staysOnOneLine: staysOnOneLine) else {
+                settings.note(.unusable, for: configuration)
                 log(configuration, "answer not used", since: start)
                 return nil
             }
+            settings.note(.answered, for: configuration)
             log(configuration, "200", since: start)
             source = .provider(configuration.provider)
             // Again: finishing a bullet list puts every bullet on its own line.

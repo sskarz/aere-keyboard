@@ -107,6 +107,8 @@ enum DictationCleanerError: Error, Equatable {
     case unavailable
     /// The model answered, but the answer failed the sanity check (too short / long, empty, a refusal).
     case rejectedOutput
+    /// The model took longer than its time (only where the own-key cleanup waits for it: OwnKeyCleaner.swift).
+    case timedOut
 }
 
 // MARK: - Apple Intelligence status

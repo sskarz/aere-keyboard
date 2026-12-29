@@ -204,7 +204,7 @@ public enum OwnKeyOutcome: Equatable, Sendable {
     case requestRefused
     /// Offline, no DNS, TLS, a dropped connection, a timeout, or the provider's own error (5xx).
     case unreachable
-    /// An answer that can't be used: cut off, empty, too big, or not what a provider sends.
+    /// An answer that can't be used: cut off, empty, too big, not what a provider sends, or not the person's words tidied.
     case unusable
 }
 
@@ -219,7 +219,8 @@ public struct OwnKeyHealth: Codable, Equatable, Sendable {
     /// Until the person changes something in the app.
     public var isStopped = false
     public var pausedUntil: Date?
-    public var unreachableInARow = 0
+    /// Dictations in a row that waited for an answer nobody could use, or for none.
+    public var failedInARow = 0
 
     public init(revision: Int) { self.revision = revision }
 
@@ -237,6 +238,11 @@ public struct OwnKeyHealth: Codable, Equatable, Sendable {
     public func after(_ outcome: OwnKeyOutcome, now: Date) -> OwnKeyHealth {
         var next = OwnKeyHealth(revision: revision)
         func pause(_ seconds: TimeInterval) { next.pausedUntil = now.addingTimeInterval(min(seconds, Self.longestPause)) }
+        /// Once can happen to any provider.
+        func pauseAfterTwoInARow() {
+            next.failedInARow = failedInARow + 1
+            if next.failedInARow >= 2 { pause(Self.shortPause) }
+        }
         switch outcome {
         case .answered:
             break
@@ -263,10 +269,10 @@ public struct OwnKeyHealth: Codable, Equatable, Sendable {
             pause(Self.shortPause)
         case .unreachable:
             next.problem = .unreachable
-            next.unreachableInARow = unreachableInARow + 1
-            if next.unreachableInARow >= 2 { pause(Self.shortPause) }
+            pauseAfterTwoInARow()
         case .unusable:
             next.problem = .unusable
+            pauseAfterTwoInARow()
         }
         return next
     }
