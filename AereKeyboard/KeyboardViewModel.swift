@@ -1595,6 +1595,7 @@ final class KeyboardViewModel: ObservableObject {
                      keyWidth: CGFloat) {
         flushPendingReturn()
         flushPendingSwipe()
+        if isWaitingForLanguages { loadLanguagesAfterAppearing() }
         voiceHandEditBegins(.insert) // the word is read against the text it goes in after
         let contextAfter = documentContextAfterInputProvider?()
         let resolved = resolveContextBefore(documentContextBeforeInputProvider?(), after: contextAfter)

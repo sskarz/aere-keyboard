@@ -1027,6 +1027,10 @@ final class TextPredictionEngine {
         invalidateCache()
     }
 
+    #if DEBUG
+    func isIgnoredForTesting(_ word: String) -> Bool { sessionIgnoredWords.contains(word.lowercased()) }
+    #endif
+
     /// Permanently learns a word (when user explicitly taps `“word”` literal or `↩ “word”` revert chip),
     /// matching Apple's personal keyboard dictionary — except standalone `"i"`, which is only session-ignored.
     /// What this user's typing teaches (rejections, personal fixes, word pairs). Tests inject their own.
@@ -1249,7 +1253,7 @@ final class TextPredictionEngine {
         guard profile.hasFreeSpelling else { return words }
         var seen: Set<String> = []
         return words.compactMap { word in
-            let sound = TeluguSpelling.soundKey(word)
+            let sound = TeluguSpelling.offerKey(word)
             guard seen.insert(sound).inserted else { return nil }
             guard !isPrivate, let own = personal.spelling(forSound: sound), own.hasPrefix(prefix) else { return word }
             return own
@@ -1260,7 +1264,7 @@ final class TextPredictionEngine {
     private func distinctSpellings(_ items: [TextSuggestion]) -> [TextSuggestion] {
         guard profile.hasFreeSpelling else { return items }
         var seen: Set<String> = []
-        return items.filter { $0.kind == .literal || seen.insert(TeluguSpelling.soundKey($0.text)).inserted }
+        return items.filter { $0.kind == .literal || seen.insert(TeluguSpelling.offerKey($0.text)).inserted }
     }
 
     /// Whether `word` is a word of this model with a Telugu case ending written on it ("officeki").
@@ -1310,7 +1314,7 @@ final class TextPredictionEngine {
         let words = sentence.split(separator: " ").map { $0.trimmingCharacters(in: .punctuationCharacters) }
             .filter { !$0.isEmpty }
         if profile.hasFreeSpelling, let word = words.last, word.count >= 3, word.utf8.allSatisfy({ $0 | 0x20 >= 0x61 && $0 | 0x20 <= 0x7A }) {
-            personal.noteSpelling(word, sound: TeluguSpelling.soundKey(word))
+            personal.noteSpelling(word, sound: TeluguSpelling.offerKey(word))
             invalidateCache()
         }
         guard words.count >= 2 else { return }
@@ -2049,12 +2053,12 @@ final class TextPredictionEngine {
         if profile.hasFreeSpelling {
             // Each word once, never one the bar already shows, in the user's spelling; then the endings the model lacks in
             // the spelling being typed.
-            let shown = Set(excluding.map(TeluguSpelling.soundKey))
+            let shown = Set(excluding.map(TeluguSpelling.offerKey))
             var words = distinctSpellings(scored.map(\.display), prefix: lower)
             if languageModel?.contains(lower) == true || profile.letters?.looksTelugu(lower) == true {
                 words = distinctSpellings(words + TeluguSpelling.otherEndings(of: lower))
             }
-            return words.filter { !shown.contains(TeluguSpelling.soundKey($0)) }.prefix(3)
+            return words.filter { !shown.contains(TeluguSpelling.offerKey($0)) }.prefix(3)
                 .map { matchCase(of: word, onto: $0, preserveProperI: false, isCapsLock: false) }
         }
         for item in scored {
