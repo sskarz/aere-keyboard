@@ -9,7 +9,7 @@ import XCTest
 
 /// One piece's recognizer. `finalText` is what it finishes with (else what it heard last); `holdsFinish` keeps it finishing.
 @MainActor
-private final class PieceBackend: SpeechRecognitionBackend {
+final class PieceBackend: SpeechRecognitionBackend {
     let name = "Fake"
     var onPartial: ((String) -> Void)?
     var finalText: String?

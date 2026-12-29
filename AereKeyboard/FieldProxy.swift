@@ -131,6 +131,12 @@ final class FieldProxy {
 
     // MARK: Waiting edits
 
+    /// Whether an edit made now would wait.
+    var isBusy: Bool {
+        endChangeIfLate()
+        return change != nil || isResting || !waiting.isEmpty
+    }
+
     /// Makes the oldest turn's edits, and the next turn's a turn later. Called whenever a change is over or a turn has passed.
     private func proceed() {
         guard change == nil, !isResting else { return }

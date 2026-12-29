@@ -470,6 +470,8 @@ final class KeyboardViewModel: ObservableObject {
     var canReadHost: () -> Bool = { true }
     /// Whether edits still reach the host (set by the controller).
     var canWriteHost: () -> Bool = { true }
+    /// Whether an edit would wait now, and might not be made then (`FieldProxy.isBusy`).
+    var hostIsBusy: () -> Bool = { false }
     /// Whether this field has shown any text (some apps never do).
     private(set) var hostHasShownText = false
     /// The field the shadow is about, as far as iOS has said.

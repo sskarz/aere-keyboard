@@ -627,6 +627,7 @@ final class FieldTypingTests: XCTestCase {
         vm.voice.unmarkText = { [unowned self] in field.unmark() }
         vm.voice.selectedText = { [unowned self] in field.selectedText }
         vm.voice.documentIdentifier = { [unowned self] in field.document }
+        vm.hostIsBusy = { [unowned self] in field.isBusy }
         field.onDrop = { [unowned self] in
             drops += 1
             vm.handleTextDidChange(traits: field.traits, editsWereDropped: true)
@@ -869,6 +870,43 @@ final class FieldTypingTests: XCTestCase {
                 XCTAssertEqual(drops, 0, "\(test.name), \(view)")
             }
             print("FIELD \(test.name): \(plain?.debugDescription ?? "")")
+        }
+    }
+
+    /// A dictation's final text comes during a change: it takes the place of its words afterwards. If the app has emptied the field by
+    /// then (the message was sent), the words that were in it don't come back, but the one it never showed isn't lost.
+    func testAFinalTextDuringAChange() async throws {
+        for isEmptied in [false, true] {
+            makeKeyboard()
+            HeldDictationStore.removeAll()
+            let backend = PieceBackend()
+            backend.holdsFinish = true
+            var clock: CFTimeInterval = 10
+            vm.voice.now = { clock }
+            vm.webViewEngine.makeBackend = { _ in backend }
+            vm.startDictation()
+            backend.hear("see you their")
+            backend.finalText = "See you there tomorrow?"
+            await turns()
+            vm.webViewEngine.makeBackend = { _ in PieceBackend() }
+            type(" ok")
+            await turns()
+            XCTAssertEqual(host.visible.lowercased(), "see you their ok")
+            clock += 2
+            willChange()
+            backend.holdsFinish = false
+            for _ in 0..<10 where vm.voice.typing.trail.hasPending { try await Task.sleep(nanoseconds: 3_000_000) }
+            if isEmptied { host.text = "" }
+            didChange()
+            for _ in 0..<800 where !vm.voice.typing.pending.isEmpty { try await Task.sleep(nanoseconds: 5_000_000) }
+            await turns()
+            if isEmptied {
+                XCTAssertEqual((host.visible + (HeldDictationStore.current()?.text ?? "")).lowercased(), "tomorrow?")
+            } else {
+                XCTAssertEqual(host.visible, "See you there tomorrow ok")
+            }
+            vm.cancelDictation()
+            _ = vm.voiceTakePendingPieces()
         }
     }
 

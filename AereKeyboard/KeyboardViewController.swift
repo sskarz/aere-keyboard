@@ -1040,6 +1040,7 @@ final class KeyboardViewController: UIInputViewController {
         // that this was first for has another cause: FieldProxy.swift.)
         viewModel.canReadHost = { [weak self] in self.map { $0.isShownOrAppearing && $0.canWriteToHost } ?? false }
         viewModel.canWriteHost = { [weak self] in self?.canWriteToHost ?? false }
+        viewModel.hostIsBusy = { [weak self] in self?.field.isBusy ?? false }
         viewModel.documentContextBeforeInputProvider = { [weak self] in
             guard let self, self.isShownOrAppearing else { return nil }
             return self.field.contextBefore
