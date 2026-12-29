@@ -433,6 +433,19 @@ final class KeyboardStabilityTests: XCTestCase {
         XCTAssertNil(HeldDictationStore.current())
     }
 
+    /// A late touch on the bar of a keyboard that is gone does nothing.
+    func testTheBarsTapLayerOutlivesItsKeyboard() {
+        var vm: KeyboardViewModel? = KeyboardViewModel()
+        weak var gone = vm
+        let layer = SuggestionTapLayer(viewModel: vm!)
+        layer.frame = CGRect(x: 0, y: 0, width: 400, height: 44)
+        XCTAssertNotNil(layer.zone(at: CGPoint(x: 60, y: 20)))
+        vm = nil
+        XCTAssertNil(gone, "the layer doesn't keep the view model")
+        XCTAssertNil(layer.zone(at: CGPoint(x: 60, y: 20)))
+        layer.touchesCancelled([], with: nil)
+    }
+
     /// A dictation that is still running or stopping when the keyboard goes must not leave a recording page behind.
     func testADictationThatEndsAfterTheKeyboardLeavesNoPage() async throws {
         let engine = WebViewDictationEngine(), container = UIView()

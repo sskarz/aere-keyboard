@@ -1640,7 +1640,8 @@ final class KeyboardViewController: UIInputViewController {
 /// are fully transparent between the labels), so this 1%-tinted layer receives them and the bar's interactive areas (three suggestion slots or "Undo Cleanup", dictation mic, "•••", recording ✕ / ✓) are hit
 /// here by position, using the same geometry the SwiftUI bar draws with (`KeyboardView.slotsRange`).
 final class SuggestionTapLayer: UIView {
-    private unowned let viewModel: KeyboardViewModel
+    /// Weak: UIKit may still end a touch here after the keyboard, and its view model, are gone.
+    private weak var viewModel: KeyboardViewModel?
     weak var barView: UIView?
     private var downZone: Zone?
     private var downPoint: CGPoint = .zero
@@ -1681,6 +1682,7 @@ final class SuggestionTapLayer: UIView {
     }
 
     func zone(at point: CGPoint) -> Zone? {
+        guard let viewModel else { return nil }
         let width = bounds.width
         let m = viewModel.layoutMetrics
         switch viewModel.state {
@@ -1749,7 +1751,7 @@ final class SuggestionTapLayer: UIView {
         showPressed(downZone)
         if downZone == .autoFill, let event {
             // Same behaviour as 🌐: tap = next keyboard, hold = the keyboard list.
-            viewModel.feedback.playModifierTap()
+            viewModel?.feedback.playModifierTap()
             inputModeListHandler?(self, event)
             return
         }
@@ -1758,26 +1760,26 @@ final class SuggestionTapLayer: UIView {
         if case .slot(let index) = downZone {
             slotHoldTimer = Timer.scheduledTimer(withTimeInterval: Self.slotHoldDuration, repeats: false) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, self.downZone == .slot(index),
-                          let suggestion = KeyboardView.slotSuggestions(self.viewModel.suggestions)[index] else { return }
+                    guard let self, self.downZone == .slot(index), let viewModel = self.viewModel,
+                          let suggestion = KeyboardView.slotSuggestions(viewModel.suggestions)[index] else { return }
                     self.slotHoldFired = true
                     // Touch and hold the 📋 chip: the clipboard panel (bar tools).
-                    if case .chip(.paste) = suggestion.kind, self.viewModel.hasFullAccess {
-                        self.viewModel.feedback.playLongPressActivate()
-                        self.viewModel.openClipboardPanel()
+                    if case .chip(.paste) = suggestion.kind, viewModel.hasFullAccess {
+                        viewModel.feedback.playLongPressActivate()
+                        viewModel.openClipboardPanel()
                         return
                     }
-                    self.viewModel.addSuggestionToDictionary(suggestion)
+                    viewModel.addSuggestionToDictionary(suggestion)
                 }
             }
         }
-        if downZone == .mic {
+        if downZone == .mic, let viewModel {
             // Start on touch-down; holding turns it into push-to-talk (release inserts).
             let started = viewModel.micPressBegan()
             micPress = (CACurrentMediaTime(), started)
             holdTimer?.invalidate()
             holdTimer = Timer.scheduledTimer(withTimeInterval: KeyboardViewModel.pushToTalkThreshold, repeats: false) { [weak self] _ in
-                MainActor.assumeIsolated { self?.viewModel.micPressReachedHoldThreshold() }
+                MainActor.assumeIsolated { self?.viewModel?.micPressReachedHoldThreshold() }
             }
         }
     }
@@ -1791,7 +1793,7 @@ final class SuggestionTapLayer: UIView {
         holdTimer = nil
         guard let press = micPress else { return }
         micPress = nil
-        viewModel.micPressEnded(heldFor: CACurrentMediaTime() - press.began, startedRecording: press.startedRecording)
+        viewModel?.micPressEnded(heldFor: CACurrentMediaTime() - press.began, startedRecording: press.startedRecording)
     }
 
     /// The dictation bar draws ✕ / ✓ pressed while a finger is on them.
@@ -1802,7 +1804,7 @@ final class SuggestionTapLayer: UIView {
         case .confirm: control = .confirm
         default: control = nil
         }
-        if viewModel.pressedBarControl != control { viewModel.pressedBarControl = control }
+        if let viewModel, viewModel.pressedBarControl != control { viewModel.pressedBarControl = control }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -1824,6 +1826,7 @@ final class SuggestionTapLayer: UIView {
     }
 
     private func perform(_ down: Zone) {
+        guard let viewModel else { return }
         // A swiped word still on its way goes in first. `applySuggestion` does it itself, after noting which suggestion was tapped.
         if case .slot = down {} else { viewModel.flushPendingEdits() }
         switch down {
