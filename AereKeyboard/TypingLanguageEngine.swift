@@ -412,6 +412,9 @@ final class TypingLanguageEngine {
                 if FoldedText.hasAccent(word), active == .english || other == .english {
                     score += (active == .english ? -1.2 : 1.2) * recency
                 } else if let la = a.unigramLogProb(of: word), let lb = b.unigramLogProb(of: word) {
+                    // An English word used in Telugu too ("help") says nothing for Telugu, only a far likelier one ("em").
+                    if let pair = teluguPair(a, b), case let lead = pair.teluguIsActive ? la - lb : lb - la,
+                       lead > 0, lead < Self.loanWordLead { continue }
                     score += max(-1, min(1, (la - lb) / 3)) * recency
                 }
             default:
@@ -750,6 +753,8 @@ final class TypingLanguageEngine {
 
     /// A word at least this likely in the other language is that language's, however common it is beside Telugu.
     private static let borrowedWordLogProb = -11.5
+    /// How much likelier (ln P) a word of both lists must be in Telugu to say that a sentence is Telugu.
+    private static let loanWordLead = 3.0
 
     enum TeluguShare { case nothing, part, most }
 
@@ -788,6 +793,7 @@ final class TypingLanguageEngine {
         let teluguWeight = pair.teluguIsActive ? w : 1 - w
         var knowsTelugu = false, knowsOther = false
         var literal: Double?
+        var isEnglishSlip = false, isEnglishsOwn = false
         if !word.isEmpty {
             // The user's own text replacements and fixes come before either language.
             if pair.other.hasOwnReplacement(for: word) { return other }
@@ -798,8 +804,17 @@ final class TypingLanguageEngine {
                auto.text.lowercased() == word.lowercased(), word.count > 1 || teluguWeight < 0.5 {
                 knowsTelugu = false // an English word Telugu's list has too: its capital is English's ("monday", "i")
             }
+            // One of English's own words that English would change here ("vet" → "get"): as with English alone, unless the
+            // sentence is Telugu or the word is an everyday or the user's own Telugu word.
+            if knowsOther, pair.other.profile.isEnglish, teluguWeight < 0.5,
+               let auto = other.first(where: { $0.kind == .autocorrect }), auto.text.lowercased() != word.lowercased(),
+               pair.telugu.modelContains(word) || !knowsTelugu,
+               (pair.telugu.unigramLogProb(of: word) ?? -99) < Self.commonWordLogProb {
+                (knowsTelugu, knowsOther, isEnglishsOwn) = (false, false, true)
+                telugu = telugu.map { $0.kind == .autocorrect ? TextSuggestion(text: $0.text, kind: .prediction) : $0 }
+            }
             // Another word's ending on it ("officeki"): a Telugu word too.
-            if !knowsTelugu, !knowsOther, !(teluguWeight < 0.5 && pair.other.hasWrittenRule(for: word)),
+            if !knowsTelugu, !knowsOther, !isEnglishsOwn, !(teluguWeight < 0.5 && pair.other.hasWrittenRule(for: word)),
                pair.telugu.knowsStem(of: word) || pair.other.knowsStem(of: word) {
                 knowsTelugu = true
             }
@@ -808,9 +823,18 @@ final class TypingLanguageEngine {
             }
             // English's guesses at a Telugu word ("chestunnav" → "chestnut") say nothing.
             if knowsTelugu, !pair.other.modelContains(word) { other = [] }
-            if !knowsTelugu, !knowsOther, !(teluguWeight < 0.5 && pair.other.hasWrittenRule(for: word)),
+            if !knowsTelugu, !knowsOther, !isEnglishsOwn, !(teluguWeight < 0.5 && pair.other.hasWrittenRule(for: word)),
                let cost = pair.telugu.profile.literalCost(of: word.lowercased()) {
-                literal = cost - (pair.teluguIsActive ? BilingualMerge.prior(activeWeight: w) : 0)
+                isEnglishSlip = isSlipOfCommonEnglish(word, pair, telugu: telugu, other: other, teluguWeight: teluguWeight)
+                let bonus = isEnglishSlip && pair.telugu.profile.letters?.looksTelugu(word) != true ? Self.commonEnglishBonus : 0
+                literal = cost + bonus - (pair.teluguIsActive ? BilingualMerge.prior(activeWeight: w) : 0)
+            }
+            if isEnglishSlip { // no rare Telugu word, nor two, in its place: only offered
+                telugu = telugu.map { item in
+                    guard item.kind == .autocorrect, item.text.contains(" ")
+                        || (pair.telugu.unigramLogProb(of: item.text) ?? -99) < Self.commonWordLogProb else { return item }
+                    return TextSuggestion(text: item.text, kind: .prediction)
+                }
             }
         }
         // One spelling of a word in the bar, the other language's when both have it ("Monday", "monday").
@@ -824,9 +848,10 @@ final class TypingLanguageEngine {
                                     partnerKnows: pair.teluguIsActive ? knowsOther : knowsTelugu,
                                     literalCost: literal) { candidate, fromPrimary in
             let engine = fromPrimary ? a : b
-            return candidate.contains(" ")
+            let score = candidate.contains(" ")
                 ? engine.splitReadingScore(typed: word, candidate: candidate, contextBefore: context)
                 : engine.readingScore(typed: word, candidate: candidate, contextBefore: context)
+            return isEnglishSlip && fromPrimary == pair.teluguIsActive ? score.map { $0 + Self.teluguOverEnglishCost } : score
         }
         // In a Telugu sentence, letters that begin a Telugu word are more likely that than a slip of another language's
         // ("vas": "vastanu", not "has"): such a guess comes last.
@@ -838,6 +863,28 @@ final class TypingLanguageEngine {
         for s in rest + guesses where out.count < 3 && !out.contains(where: { $0.text.lowercased() == s.text.lowercased() }) { out.append(s) }
         return out
     }
+
+    /// Whether English corrects `word` to one of its commonest words in a sentence that isn't clearly Telugu so far
+    /// ("veey", "thna"): losing those fixes is worse than losing a rare Telugu word. Not for a likely spelling of an
+    /// everyday Telugu word ("nen", "nenu") or the user's own.
+    private func isSlipOfCommonEnglish(_ word: String, _ pair: TeluguPair, telugu: [TextSuggestion], other: [TextSuggestion],
+                                       teluguWeight: Double) -> Bool {
+        guard pair.other.profile.isEnglish, teluguWeight < Self.clearlyTeluguWeight, word.count >= 2,
+              let fix = other.first(where: { $0.kind == .autocorrect })?.text, fix.count >= 3, !fix.contains(" "),
+              (pair.other.unigramLogProb(of: fix) ?? -99) >= Self.commonEnglishLogProb else { return false }
+        if !pair.telugu.isPrivate, pair.telugu.personal.spelling(forSound: TeluguSpelling.soundKey(word)) == word.lowercased() { return false }
+        return !telugu.contains {
+            $0.kind != .literal && (pair.telugu.unigramLogProb(of: $0.text) ?? -99) >= Self.commonWordLogProb
+                && TeluguSpelling.mayBeSpelling(word, of: $0.text, letters: pair.telugu.profile.letters)
+        }
+    }
+
+    /// The share of Telugu from which a sentence is clearly Telugu; one just begun is at 0.4 or 0.6.
+    private static let clearlyTeluguWeight = 0.65
+    /// ln P of the 3,000th commonest English word.
+    private static let commonEnglishLogProb = -9.92
+    /// What leaving a slip of such a word costs more, and what a Telugu reading must win by (docs/research/telugu.md).
+    private static let commonEnglishBonus = 0.8, teluguOverEnglishCost = 0.4
 
     /// Two spellings of one word: the same letters, or the same sound unless both are words of the other language
     /// ("see" and "si" in Spanish, "tin" and "thin" in English).

@@ -70,8 +70,8 @@ and 1 of 35 unlisted words is changed (Dakshina: 140 of 209, 7, and 40 of 1,428)
 
 ### What it costs plain English
 
-The keyboard's code, 80 sentences of dev400 typed three times with thumb noise (2,211 words): **4.8% of words end up wrong
-with Telugu on, 4.0% with English alone** (first run, before the later rules). Spanish, French, German and Portuguese
+The keyboard's code, 80 sentences of dev400 typed three times with thumb noise (2,211 words): **4.4% of words end up wrong
+with Telugu on, 4.0% with English alone** (first run, before the later rules: 4.8%). Spanish, French, German and Portuguese
 cost more on the same English sentences (5.5 to 6.5% against 3.9%, 40 sentences).
 
 Which words, simulated: 17 of 1,151 dev400 fixes are lost, "are" (ade, re), "it's" (t's), "now" (nw), "end" (ens), "night"
@@ -81,7 +81,30 @@ Which words, simulated: 17 of 1,151 dev400 fixes are lost, "are" (ade, re), "it'
 "very" (veey), "must" (muts), "than" (thna), "its" (ist), "take" (tae), "need" (ned), "point" (pont). They stay as typed;
 in about a quarter of them a Telugu word is put instead. Of 28 slips in "the", "and",
 "you", "that", "with", "for", "have", "this", "not" and "but" none is lost.
-"nigth" is in Telugu's list by mistake: a slip in the source text.
+"nigth" was in Telugu's list by our own mistake: English words in `te.chat.txt` without their `_` were spelled as if they
+were Telugu. They are marked now, and `tools/langdata_te.py` checks it.
+
+**The rule for common English words** came after that. When a sentence is not clearly Telugu so far (less than 0.65) and
+English would correct the word to one of its 3,000 commonest, the word is taken for that slip more easily: leaving it as
+typed costs 0.8 more unless its letters look Telugu, a Telugu correction must win by 0.4, and a rare Telugu word (ln P
+under -9.5) or a split is only offered. A word in Telugu's list, a likely spelling of an everyday Telugu word ("nen") and
+the user's own spellings stay. Simulated, before and after:
+
+| | Before | After |
+|---|---|---|
+| fixes lost, 3,000 commonest English words at the start of a sentence | 423 of 7,619 (5.6%) | 65 (0.9%) |
+| of these, another word put in | 103 | 14 |
+| fixes lost in dev400 | 17 of 1,151 | 12 |
+| correct Telugu words changed, our dev sentences | 2 of 479 (0.4%) | 4 (0.8%) |
+| the same, Dakshina | 137 of 2,924 (4.7%) | 143 (4.9%) |
+| slips of Telugu words at the start of a sentence, of 2,707: fixed / made an English word | 2,130 / 16 | 2,118 / 35 |
+
+**Two more rules** came from the words the keyboard's code still lost (24, then 16). Words both lists have ("help", "free")
+no longer count as Telugu for the sentence unless they are 3 nats likelier there: "Hey, are you free to help" was 42%
+Telugu. And where English would change one of its own words ("vet" to "get", "mich" to "much"), a rare Telugu word of that
+spelling no longer stops it while the sentence isn't Telugu. Telugu's own results stayed the same: 3 of 480 correct words
+changed, 20.06% wrong words alone (33.74% typed), 9.61% mixed (25.98% typed). Still lost: "are" typed "ade", "me" typed
+"e" (everyday Telugu words), "aim" (ain), and slips that also go wrong in English alone.
 
 Missing spaces, simulated the same way: of 118 pairs of listed words typed without their space, 88 are split, 85 of them
 right. Of Dakshina's 1,409 unlisted words 38 would be split, some of them truly two words ("railwaystation"). Keeping
@@ -115,9 +138,9 @@ locale), English + Spanish + Telugu as English + Spanish.
 
 ## The word model
 
-`te_Latn.kbdict`: 3,899,876 bytes, 42,000 words, 247k bigrams, 65k trigrams, 9k 4-grams, sha256
-`ac1145bea3fcaa69ea6a1adb85929b63f8845d5debf3e77e8e074248d1a95141`. `te_Latn.letters`: 19,699 bytes, sha256
-`50a85ae944d0441f0937d544d9fbb160fcbfd3294f64d6ac7e507700b6924335`. Rebuild both with
+`te_Latn.kbdict`: 3,899,906 bytes, 42,000 words, 246k bigrams, 65k trigrams, 9k 4-grams, sha256
+`be9e4426b1b8545fc4af0348595e115b1a696bf53018f832d26dc432b03f1115`. `te_Latn.letters`: 19,699 bytes, sha256
+`af4d2c303d950192192eb204085826857811fd203b15a6db9b05035ee3674dad`. Rebuild both with
 `tools/fetch_language_data_intl.sh te`.
 
 No free corpus of real Telugu chats exists under a licence we accept. The model is made of:
@@ -138,7 +161,9 @@ Pins (sha256): IndicTalk revision `b12b46f60b2ef4c146e8f59da0e258e98b192cf0`, `t
 Not used in anything shipped: Dakshina (CC BY-SA 4.0; its romanized sentences only measure, outside the repository),
 Aksharantar, Telugu-LLM-Labs, tenglish_dataset and UD TECT (share-alike, non-commercial or unclear terms).
 
-685 words that are commoner as slips of English words were left out of the list.
+729 words that are commoner as slips of English words were left out of the list. A word one slip away from a common
+English word stays only if we wrote it or people typed it 60 times in English letters; words put into English letters by
+our rules (MASSIVE, Tatoeba) don't count, because "tiket" and "chiken" come from there.
 
 ## Test sentences
 
@@ -158,3 +183,27 @@ the time.
 - The time until Telugu is in: `TypingLanguageEngine.lastLoad`, printed as `TELUGU-LOAD`.
 - English alone and the four other pairs against main (`scripts/perf-judge.sh --locked`).
 - Last: `testTeluguFinalSentences` (`TEST_RUNNER_TELUGU_FINAL=1`) and Dakshina's unused part.
+
+## Play-test list, for the joined build
+
+Not done on this branch. On an iPhone Pro, then an iPhone Duo (closed and unfolded, full and split keys), in light and dark.
+What the keyboard's tests already say about a line is in brackets; the rest is what to look for.
+
+1. Languages page: Telugu is in the Add Language list, adds, and shows beside English. The space bar says
+   "English · Telugu", the letter keys stay English's.
+2. Type key by key "nenu repu office ki vastanu": nothing is changed. Then "meeting ki late avtundi, sorry", and the same fast.
+3. The bar never shows two spellings of one word ("vastanu", "vasthanu").
+4. An unusual spelling of your own ("vasthaanu") stays, and is the one offered later.
+5. A missing space: "nenu repuvastanu" + space gives "repu vastanu" [telugu-cases.tsv].
+6. English slips with Telugu on: "good nigth" gives "night", "this is better thna" gives "than", "veey" gives "very"
+   [telugu-cases.tsv]. "ade", "nee", "ani" and "em" stay.
+7. Undo a correction with delete or the revert chip: the typed word comes back and is not corrected again.
+8. Swipe English and Telugu words, also right after opening the keyboard. Until Telugu is loaded nothing is corrected
+   and swipes are read as English.
+9. Switch to another app and back, hide and show quickly ten times: no freeze, no empty bar, Telugu still works.
+10. A password field and Incognito: type an unusual Telugu spelling several times, leave, and check it isn't offered.
+11. Reset learned words: your own spellings are gone.
+12. Dictate with English + Telugu on: it works as with English alone.
+13. Fix is not offered for a mostly Telugu sentence.
+14. Remove Telugu: the space bar label, the bar and corrections are English's again.
+15. Telugu alone, without English: "nenurepu" gives "nenu repu", "evening movie wathc" gives "watch" [telugu-cases.tsv].

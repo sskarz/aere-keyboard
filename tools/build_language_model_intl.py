@@ -103,11 +103,16 @@ def te_sources(cache, cfg, args, ingest):
         mix[k] = float(v)
     args.te_mix = ",".join(f"{k}={v:g}" for k, v in sorted(mix.items()))
     chat = os.path.join(ROOT, "tools", "langdata", "te.chat.txt")
-    own = collections.Counter()
+    own, typed = collections.Counter(), collections.Counter()
 
     def ours(lines):
         for text in lines:
             own.update(text.split())
+            yield text
+
+    def theirs(lines):
+        for text in lines:
+            typed.update(re.findall(r"[a-z]+", text.lower()))
             yield text
 
     ingest("own sentences", ours(T.chat_lines(chat, 11, mix["chat"])), unique=False)
@@ -119,7 +124,7 @@ def te_sources(cache, cfg, args, ingest):
                                           ("student_teacher", mix["office"]))):
         if share > 0:
             turns = T.read_indictalk(talk, "Romanized", {persona}, random.Random(31 + i), share)
-            ingest(f"indictalk {persona}", (C.clean_text(s) for t in turns for s in T.clean_turn(t)))
+            ingest(f"indictalk {persona}", theirs(C.clean_text(s) for t in turns for s in T.clean_turn(t)))
     if mix["native"] > 0:
         turns = T.read_indictalk(talk, "Native", {"friends", "family"}, random.Random(41), mix["native"])
         ingest("indictalk script", T.script_lines((C.clean_text(s) for t in turns for s in T.clean_turn(t)), 42, 1))
@@ -128,7 +133,7 @@ def te_sources(cache, cfg, args, ingest):
                                      int(mix["massive"])), unique=False)
     ingest("tatoeba", T.script_lines((t for _, t in C.read_tatoeba(os.path.join(cache, "tatoeba", "tel_sentences.tsv.bz2"))),
                                      61, int(mix["tatoeba"])), unique=False)
-    return own
+    return own, typed
 
 
 # Repeats, sentence counts and shares of each source (tuned on the dev set, see docs/research/telugu.md).
@@ -140,14 +145,15 @@ KEY_NEIGHBOURS = {a: "".join(b for r2, row2 in enumerate(("qwertyuiop", "asdfghj
                   for r, row in enumerate(("qwertyuiop", "asdfghjkl", "zxcvbnm")) for c, a in enumerate(row)}
 
 
-def te_vocabulary(by_key, key_count, own):
+def te_vocabulary(by_key, key_count, own, typed):
     """Adds the commonest English words, which Telugu chats are full of ("phone", "late"), and marks vulgar words (English
     ones as in en_US.kbdict, Telugu ones from our list): known, never suggested."""
     import langdata_te as T
     en = C.KBDict(os.path.join(ROOT, "AereKeyboard", "Resources", "en_US.kbdict"))
-    # The conversations contain misspelled English and stray letters. Listed, those would shield English typos from
-    # correction, so a word we never wrote ourselves is left out when it is rare and very short, or rare and one slip
-    # away from a common English word. (A Telugu-looking word is kept as typed without being listed.)
+    # The conversations contain misspelled English and stray letters, and English words in Telugu script come out as they
+    # sound ("tiket", "chiken"), as no one types them. Listed, those would shield English typos from correction. So a word
+    # we never wrote ourselves is left out when it is rare and very short, or one slip away from a common English word and
+    # rare in what people typed in English letters. (A Telugu-looking word is kept as typed without being listed.)
     slips = set()
     for i in np.argsort(-en.lnuni)[:4000]:
         w = en.keys[i]
@@ -156,8 +162,9 @@ def te_vocabulary(by_key, key_count, own):
             slips.update(w[:j] + w[j + 1] + w[j] + w[j + 2:] for j in range(len(w) - 1))
             slips.update(w[:j] + c + w[j + 1:] for j in range(len(w)) for c in KEY_NEIGHBOURS.get(w[j], ""))
             slips.update(w[:j] + w[j] + w[j:] for j in range(len(w)))
+            slips.update(w[:j + s] + c + w[j + s:] for j in range(len(w)) for c in KEY_NEIGHBOURS.get(w[j], "") for s in (0, 1))
     dropped = [k for k in by_key if k not in en.key_to_id and own[k] < 3
-               and ((len(k) <= 3 and key_count[k] < 400) or (k in slips and key_count[k] < 60))]
+               and ((len(k) <= 3 and key_count[k] < 400) or (k in slips and typed[k] < 60))]
     for k in dropped:
         del by_key[k]
     log(f"left out {len(dropped)} words that look like English slips")
@@ -244,7 +251,7 @@ def main():
         log(f"{name}: read {n_in}, kept {n_kept}, dropped for eval overlap {n_excl}")
 
     if lang == "te":
-        te_own = te_sources(cache, cfg, args, ingest)
+        te_own, te_typed = te_sources(cache, cfg, args, ingest)
         sources = set()
     if "tatoeba" in sources:
         ingest("tatoeba", (t for _, t in C.read_tatoeba(os.path.join(cache, "tatoeba", f"{cfg['tatoeba']}_sentences.tsv.bz2"))),
@@ -351,7 +358,7 @@ def main():
             cur["supp"] = cur["supp"] or not cur["aosp"]
             cur["f"] = max(cur["f"] or 0, f)
     if lang == "te":
-        te_vocabulary(by_key, key_count, te_own)
+        te_vocabulary(by_key, key_count, te_own, te_typed)
     log(f"candidates: {len(by_key)} ({n_corpus_only} from the training text only)")
 
     def score(k, v):

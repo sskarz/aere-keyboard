@@ -781,10 +781,23 @@ def script_lines(texts, seed, repeats):
             yield render_mixed(rend, items)
 
 
-if __name__ == "__main__":  # checks sound_key against the pairs the Swift twin is tested on
+def unmarked(words):
+    """Words the renderer would garble: letters it doesn't know, so English without its "_" ("free") or not canonical."""
+    bare = {re.sub(r"[()|]", "", w) for w in words if not w.startswith("_")}
+    return sorted(w for w in bare if w != "".join(_PARSE.findall(w)) or w in _ENGLISH)
+
+
+_ENGLISH = set("you night stop problem minutes morning birthday time phone office movie home late work call message".split())
+
+
+if __name__ == "__main__":  # checks sound_key against the pairs the Swift twin is tested on, and our own text
     import os
     pairs = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "AereKeyboardTests", "Fixtures", "telugu-sound-keys.tsv")
     rows = [line.rstrip("\n").split("\t") for line in open(pairs, encoding="utf-8") if not line.startswith("#")]
     wrong = [(w, k, sound_key(w)) for w, k in rows if sound_key(w) != k]
     print(f"{len(rows) - len(wrong)}/{len(rows)} sound keys", *wrong)
-    raise SystemExit(bool(wrong))
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "langdata")
+    text = [x for _, s in read_chat(os.path.join(here, "te.chat.txt")) for w in s.split() for x in w.split("|")]
+    bad = unmarked(text + [w for part in read_words(os.path.join(here, "te.words.txt")) for w in part] + NOUNS)
+    print("English words without their mark:", *(bad or ["none"]))
+    raise SystemExit(bool(wrong or bad))

@@ -46,7 +46,7 @@ _coffee taagudaam raa
 2 vastunnaa(nu) raa
 2 daarloo unnaa(nu)
 2 aidu nimiSaalloo vastaa(nu)
-_ten minutes loo vastaa(nu)
+_ten _minutes loo vastaa(nu)
 2 konceem aalasyam avutundi
 2 konceem _late avutundi
 koncem _late gaa vastaa(nu)
@@ -57,7 +57,7 @@ koncem _late gaa vastaa(nu)
 2 inkaa nidra pooleedaa
 2 neenu paDukunTaa(nu)
 2 paDukoo raa
-2 _good night reepu maaTlaaDudaam
+2 _good _night reepu maaTlaaDudaam
 2 taravaata maaTlaaDataa(nu)
 2 taruvaata _call ceestaa(nu)
 2 neenu _call ceestaa(nu)
@@ -244,7 +244,7 @@ kSamincu
 2 _thanks anDi
 2 dhanyavaadaalu
 caalaa _thanks
-2 _love you raa
+2 _love _you raa
 2 _miss avutunnaa(nu)
 2 ninnu _miss avutunnaa(nu)
 2 nuvvanTee naaku iSTam
@@ -356,7 +356,7 @@ anna vaccaaDaa
 2 ekkaDa kaluddaam
 2 ekkaDa kalavaali
 _station daggara kaluddaam
-_bus stop daggara unnaa(nu)
+_bus _stop daggara unnaa(nu)
 _gate daggara unnaa(nu)
 2 bayaTa unnaa(nu)
 2 bayaTa unDu
@@ -546,7 +546,7 @@ _petrol aipooyindi
 2 inkaa leevaleedaa
 2 eppuDu leestaav(u)
 2 madhyaahnam vastaa(nu)
-2 saayantram free gaa unTaa(nu)
+2 saayantram _free gaa unTaa(nu)
 2 saayantram raa
 2 ellunDi vastaa(nu)
 2 vaaram roojulu paDutundi
@@ -562,8 +562,8 @@ _petrol aipooyindi
 2 tappakunDaa
 2 puTTinarooju subhaakaankSalu
 2 puTTina rooju subhaakaankSalu
-2 _happy birthday raa
-2 _happy birthday anna
+2 _happy _birthday raa
+2 _happy _birthday anna
 2 subhaakaankSalu
 2 panDaga subhaakaankSalu
 2 sankraanti subhaakaankSalu
@@ -577,7 +577,7 @@ _petrol aipooyindi
 2 _hi raa
 2 _hi raa elaa unnaav(u)
 2 _hello anDi
-2 _good morning anDi
+2 _good _morning anDi
 2 subhoodayam
 2 _bye raa
 2 uunTaa(nu)
@@ -826,7 +826,7 @@ _petrol aipooyindi
 2 inkenti
 2 inkeem ceestunnaav(u)
 2 inkeemi leedu
-2 inkoo _five minutes
+2 inkoo _five _minutes
 2 inkoosaari ceppu
 2 inkoka viSayam
 2 oka viSayam ceppaali
@@ -887,7 +887,7 @@ _petrol aipooyindi
 2 eem jarigindoo ceppu
 2 asalu eem jarigindi
 2 asalu nuvvu ekkaDa unnaav(u)
-2 asalu enti nii problem
+2 asalu enti nii _problem
 2 nii _problem enti
 2 _problem eem leedu
 2 _doubt undi
@@ -1066,3 +1066,8 @@ _petrol aipooyindi
 2 _hmm sare
 2 _hahaha nijamee
 2 _lol enti raa idi
+2 _chai taagudaam
+2 _chai taagaavaa
+_office daggara _chai
+2 eem ceestunnaav(u) _re
+2 raa _re
