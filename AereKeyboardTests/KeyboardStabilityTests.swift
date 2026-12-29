@@ -484,6 +484,21 @@ final class KeyboardStabilityTests: XCTestCase {
         XCTAssertEqual(container.subviews.count, 0, "cancelled instead")
     }
 
+    /// A pass that was asked for before a memory warning must not load the model again after it.
+    func testAMemoryWarningKeepsTheNextWordModelAway() throws {
+        try XCTSkipUnless(NeuralPredictor.shared.isAvailable, "neural model not bundled")
+        let engine = TextPredictionEngine()
+        NeuralPredictor.shared.resetBackOff()
+        engine.releaseCaches()
+        _ = NeuralPredictor.shared.loadMetrics() // the queue is done
+        XCTAssertEqual(NeuralPredictor.shared.loadState, .backedOff)
+        NeuralPredictor.shared.prewarm()
+        _ = NeuralPredictor.shared.loadMetrics()
+        XCTAssertEqual(NeuralPredictor.shared.loadState, .backedOff)
+        NeuralPredictor.shared.resetBackOff() // as the next appearance does
+        XCTAssertEqual(NeuralPredictor.shared.loadState, .notLoaded)
+    }
+
 }
 
 @MainActor
