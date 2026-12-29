@@ -97,6 +97,14 @@ LANGS = {
                  "youtube": 120, "instagram": 115, "tiktok": 105, "email": 120, "app": 130, "emoji": 105,
                  "selfie": 100, "wifi": 115, "né": 130, "tá": 140, "tô": 125, "pra": 150, "pro": 135},
     },
+    # Telugu typed in English letters (tools/langdata_te.py): no word list and no romanized chat corpus exist under a
+    # licence we accept, so its training text is its own mix (`te_lines` in the build).
+    "te": {
+        "target_bytes": 3_900_000, "max_vocab": 42_000,
+        "locale": "te_Latn", "aosp": None, "tatoeba": "tel", "massive": "te-IN",
+        "min_count": 3, "breaks": set(), "chat": {},
+        "eval": ["AereKeyboardTests/Fixtures/telugu-dev.tsv", "AereKeyboardTests/Fixtures/telugu-test.tsv"],
+    },
 }
 
 DISPLAY_OVERRIDES = {"iphone": "iPhone", "ipad": "iPad", "youtube": "YouTube", "instagram": "Instagram",
