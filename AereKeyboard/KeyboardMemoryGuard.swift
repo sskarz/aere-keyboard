@@ -10,6 +10,14 @@ enum KeyboardMemoryGuard {
     static let low = 16 * ProcessMemory.megabyte
     /// Below this, everything at once.
     static let critical = 8 * ProcessMemory.megabyte
+    /// Free memory the warm-up wants before it makes the microphone page ahead of time: 12 MB for the page, 20 for what typing,
+    /// swiping, emoji and the panels add after it, and the 16 of `low`. A keyboard with a 77 MB limit has about 40 free then, one
+    /// with 177 MB far more.
+    static let captureHeadroom = 48 * ProcessMemory.megabyte
+
+    /// Whether the page is made before anyone dictates. If not, the first dictation makes it, always. 0: no limit.
+    static func makesCaptureAhead(available: Int) -> Bool { available == 0 || available >= captureHeadroom }
+
     enum Item: String, CaseIterable {
         /// The emoji keyboard and the ••• panels while they are closed, and drawn emoji.
         case panels
@@ -17,7 +25,7 @@ enum KeyboardMemoryGuard {
         case swipeNetwork = "swipe network"
         case neural = "next-word model"
         /// The page that records, while nobody dictates. Closing it gave back next to nothing in the simulator (WebKit keeps what
-        /// it loaded), and the next dictation starts later.
+        /// it loaded), and the next dictation starts later. So it isn't made in the first place when memory is short.
         case capture = "microphone page"
         /// The slowest to come back.
         case speechModel = "speech model"

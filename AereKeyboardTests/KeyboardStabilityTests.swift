@@ -1,3 +1,4 @@
+import AVFAudio
 import FluidAudio
 import XCTest
 
@@ -249,6 +250,24 @@ final class KeyboardStabilityTests: XCTestCase {
         XCTAssertEqual(KeyboardMemoryGuard.toShed(available: 1, held: [.capture, .speechModel], isDictating: true), [])
     }
 
+    func testTheMicrophonePageIsMadeAheadOnlyWithRoom() {
+        XCTAssertTrue(KeyboardMemoryGuard.makesCaptureAhead(available: 0), "no limit (the simulator)")
+        XCTAssertTrue(KeyboardMemoryGuard.makesCaptureAhead(available: (177 - 37) * mb), "an iPhone 16 or 17 Pro")
+        XCTAssertFalse(KeyboardMemoryGuard.makesCaptureAhead(available: KeyboardMemoryBudget.smallestKnownLimit - 37 * mb))
+        XCTAssertFalse(KeyboardMemoryGuard.makesCaptureAhead(available: 47 * mb), "a large limit, nearly used up")
+    }
+
+    func testADictationAlwaysGetsItsPage() {
+        let engine = WebViewDictationEngine(), container = UIView()
+        engine.attach(to: container)
+        engine.makeBackend = { _ in SilentBackend() }
+        XCTAssertEqual(container.subviews.count, 0, "nothing made ahead")
+        engine.start()
+        XCTAssertEqual(container.subviews.count, 1)
+        engine.cancel()
+        engine.releaseCapture()
+    }
+
     // MARK: Speech model
 
     /// Only a warning or the very last of the memory: a load that gets through today isn't stopped.
@@ -343,4 +362,13 @@ final class KeyboardStabilityTests: XCTestCase {
         for _ in 0..<200 where parakeet.isLoading { try await Task.sleep(nanoseconds: 10_000_000) }
     }
 
+}
+
+@MainActor
+private final class SilentBackend: SpeechRecognitionBackend {
+    let name = "Silent"
+    var onPartial: ((String) -> Void)?
+    func append(_ buffer: AVAudioPCMBuffer) {}
+    func finish(timeout: TimeInterval) async -> String { "" }
+    func cancel() {}
 }

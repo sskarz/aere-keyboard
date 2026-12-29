@@ -787,7 +787,10 @@ final class KeyboardViewController: UIInputViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             guard let self, self.view.window != nil else { return }
             self.checkMemory(.appeared)
-            if self.hasFullAccess { self.viewModel.webViewEngine.prepareCapture() }
+            // Short of memory: the first dictation makes the page instead.
+            if self.hasFullAccess, KeyboardMemoryGuard.makesCaptureAhead(available: ProcessMemory.now().available) {
+                self.viewModel.webViewEngine.prepareCapture()
+            }
             if AppGroupConfig.showEmojiKey || AppGroupConfig.emojiSuggestionsEnabled { EmojiCatalog.prewarm() }
             // Settings › Dictation › Speech Model › Parakeet: last, and it loads off the main thread. It only loads
             // when chosen, downloaded and within the keyboard's memory budget (`KeyboardParakeet.warmUp`). The
