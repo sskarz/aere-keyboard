@@ -19,7 +19,10 @@ struct UseStyleForAppIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        AppStyleStore().noteCurrentApp(app, isIncognito: AppGroupConfig.isIncognitoActive)
+        let store = AppStyleStore()
+        store.noteRun()
+        store.noteCurrentApp(app, isIncognito: AppGroupConfig.isIncognitoActive)
+        await AppStylesGuideWindow.shared.actionRan()
         return .result()
     }
 }

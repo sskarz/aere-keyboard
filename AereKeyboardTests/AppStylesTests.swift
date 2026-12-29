@@ -113,6 +113,51 @@ final class AppStyleStoreTests: XCTestCase {
         XCTAssertEqual(store.apps.map(\.name), ["Mail"], "still on the list")
     }
 
+    // MARK: The setup
+
+    /// "On" says that the action ran once, nothing more: it stays, however long ago that was and whatever it named.
+    func testOnFromTheFirstRun() {
+        XCTAssertFalse(store.isOn)
+        XCTAssertNil(store.lastRun)
+        store.noteCurrentApp("Mail", isIncognito: false, now: now)
+        store.setStyle("casual", for: "Mail", now: now)
+        XCTAssertFalse(store.isOn, "a list alone says nothing about the action")
+        store.noteRun(now: now)
+        XCTAssertTrue(store.isOn)
+        store.noteRun(now: now.addingTimeInterval(60))
+        XCTAssertEqual(store.lastRun, now.addingTimeInterval(60))
+        store.noteCurrentApp(nil, isIncognito: false, now: now)
+        store.remove("Mail")
+        XCTAssertTrue(store.isOn)
+        store.noteRun(now: Date(timeIntervalSince1970: 0))
+        XCTAssertTrue(store.isOn, "years ago is still on")
+    }
+
+    func testRemembersWhichShortcutItWas() {
+        XCTAssertFalse(store.usesReadyMadeShortcut)
+        store.noteSetup(readyMade: true)
+        XCTAssertTrue(store.usesReadyMadeShortcut)
+        store.noteSetup(readyMade: false)
+        XCTAssertFalse(store.usesReadyMadeShortcut)
+    }
+
+    /// Aere is one of the automation's apps, so that coming back from the setup runs the action.
+    func testAereIsNeverOnTheListAndCountsAsNoApp() {
+        for name in ["Aere", "aere", " Aere \n"] {
+            store.noteCurrentApp("Mail", isIncognito: false, now: now)
+            store.noteCurrentApp(name, isIncognito: false, now: now)
+            XCTAssertNil(store.currentApp(now: now), name)
+            store.setStyle("casual", for: name, now: now)
+            XCTAssertNil(store.entry(for: name), name)
+            XCTAssertEqual(store.apps.map(\.name), ["Mail"], name)
+        }
+        // Kept by an earlier build.
+        defaults.set(["name": "Aere", "date": now], forKey: "appStyles.seen.aere")
+        XCTAssertEqual(store.apps.map(\.name), ["Mail"])
+        store.noteCurrentApp("Aere Notes", isIncognito: false, now: now)
+        XCTAssertEqual(store.currentApp(now: now), "Aere Notes", "another app")
+    }
+
     // MARK: Which style counts
 
     private func current(after seconds: TimeInterval = 0) -> DictationStyleChoice {
