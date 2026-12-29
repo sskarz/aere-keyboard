@@ -86,9 +86,7 @@ struct CleanupProviderView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("The words you dictate, after your iPhone has turned them into text, and your style instruction go to \(provider.title) to be tidied. Your voice stays on this iPhone.")
                         .font(.body).foregroundStyle(.ink)
-                    Text("Replacements and spellings from My Words are already in that text, and so are names spelled the way they stand in the text box. Text you clean up in Try It goes there too.")
-                        .font(.footnote).foregroundStyle(.inkSecondary)
-                    Text("They go straight from your iPhone, under your own account and \(provider.title)'s terms. Never from Incognito or password fields.")
+                    Text("They go straight from your iPhone, under your own account and \(provider.title)'s terms. Never from Incognito or password fields. Text you clean up in Try It goes there too.")
                         .font(.footnote).foregroundStyle(.inkSecondary)
                     if provider == .openRouter {
                         Text("OpenRouter passes them on to a company that runs the model. Aere asks for ones that don't collect your text or train on it. Some may keep it for a while to prevent abuse.")

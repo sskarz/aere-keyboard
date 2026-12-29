@@ -44,8 +44,8 @@ connection, answer, fallback, Turn On), `Aere/OwnKeySettingsView.swift` (pages).
 - Dictations over 16,000 characters: the phone does those.
 
 What does go along: My Words' replacements and spellings are applied before the cleanup, and so is the spelling of a name that
-stands in the text box ("vercel" becomes "Vercel"). The app's Try It sends the text in its box, typed or dictated. The pages and
-the policy say so.
+stands in the text box ("vercel" becomes "Vercel"). The app's Try It sends the text in its box, typed or dictated. About and
+the privacy policy say all of this. The provider's page only adds Try It, to keep it short.
 
 ## Requests
 
