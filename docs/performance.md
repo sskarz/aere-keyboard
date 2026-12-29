@@ -483,6 +483,9 @@ the joint decision, the n-gram next-word ranking. The cold space tap got 7× fas
 - **Memory warning:** purges the glyph cache and the prediction caches, unloads the models, stops a running load of the speech
   model, and drops the hidden emoji view, the closed ••• panel and an idle recording page.
 - **Short of memory:** `KeyboardMemoryGuard` lets go of the same things in order before iOS warns.
+- **The field:** every read and edit goes through `FieldProxy`. iOS replaces the state behind `textDocumentProxy` on another thread
+  between `textWillChange` and `textDidChange`, and a keyboard that uses the proxy meanwhile can crash. Until `textDidChange`, 0.1 s at
+  most, edits wait in order and reads get the text from before with those edits.
 - **How the last keyboard ended:** `KeyboardRunRecord` logs when it ended while shown, with its last memory reading and what was
   loading. After an end in the middle of loading the speech model, the next load waits 10 minutes, then 1 hour, then 6 hours.
   A hidden keyboard, one frozen with its app, a restart of the phone and an update don't count.

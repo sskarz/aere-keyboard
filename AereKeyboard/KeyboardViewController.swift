@@ -291,6 +291,9 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Between `viewWillAppear` and `viewWillDisappear`: the keyboard is (being) shown.
     private var isShownOrAppearing = false
+    /// The field, for every read and edit (FieldProxy.swift).
+    private(set) lazy var field = FieldProxy(proxy: { [unowned self] in textDocumentProxy },
+                                             needsInputModeSwitchKey: { [unowned self] in needsInputModeSwitchKey })
 
     /// Work that ends late (Clear All, a held delete) must not reach for a host that is gone. A window alone is enough: in
     /// split view a keyboard can be on screen without `viewWillAppear`, and it has to type. So is `viewWillDisappear`, where the
@@ -371,8 +374,8 @@ final class KeyboardViewController: UIInputViewController {
         updateLayoutWidthForCurrentFrame()
         viewModel.refreshState(
             hasFullAccess: hasFullAccess,
-            needsInputModeSwitchKey: needsInputModeSwitchKey,
-            traits: currentFieldTraits()
+            needsInputModeSwitchKey: field.needsInputModeSwitchKey,
+            traits: field.traits
         )
         refreshBarToolTraits()
         syncGridFromViewModel()
@@ -396,7 +399,7 @@ final class KeyboardViewController: UIInputViewController {
         DispatchQueue.main.async { [weak self] in self?.refreshClipboardOffer() }
         // Here, not in viewDidAppear: on the iPhone Duo that can arrive late or not at all.
         startClipboardPolling()
-        AppGroupConfig.appendLog("KeyboardExt", "Keyboard appeared (fullAccess=\(hasFullAccess), needsSwitch=\(needsInputModeSwitchKey), field=\(viewModel.fieldRole), contentType=\(textDocumentProxy.textContentType.flatMap { $0?.rawValue } ?? "nil"), \(viewModel.fieldTraits.logSummary))")
+        AppGroupConfig.appendLog("KeyboardExt", "Keyboard appeared (fullAccess=\(hasFullAccess), needsSwitch=\(field.needsInputModeSwitchKey), field=\(viewModel.fieldRole), contentType=\(field.traits.textContentType?.rawValue ?? "nil"), \(viewModel.fieldTraits.logSummary))")
         // Setup detection for the app: the heartbeat only lands with Full Access (shared container); the
         // Darwin notification reaches the app either way and says which.
         AppGroupConfig.recordKeyboardHeartbeat(hasFullAccess: hasFullAccess)
@@ -529,18 +532,14 @@ final class KeyboardViewController: UIInputViewController {
         tools.onPanelChange = { [weak self] panel in self?.showBarPanel(panel) }
         tools.selectedTextProvider = { [weak self] in
             guard let self, self.isShownOrAppearing else { return nil }
-            return self.textDocumentProxy.selectedText
+            return self.field.selectedText
         }
         tools.presentPhotoScanHandler = { [weak self] in self?.presentPhotoScan() }
     }
 
     /// Reads the field's grammar-checking preference (iOS 27): "no" turns ✨ Fix off there.
     private func refreshBarToolTraits() {
-        var declined = false
-        if #available(iOS 27.0, *) {
-            declined = textDocumentProxy.grammarCheckingType == .no
-        }
-        viewModel.barTools.grammarCheckingDeclined = declined
+        viewModel.barTools.grammarCheckingDeclined = field.declinesGrammarChecking
         if viewModel.isPrivacyMode, viewModel.barTools.panel != nil, viewModel.barTools.panel != .menu {
             viewModel.closeBarPanel() // never a clipboard or writing tools panel over a password field
         }
@@ -721,18 +720,9 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Any globe interaction (tap = next keyboard, touch and hold = the list) may switch to another keyboard.
     private func noteGlobeSwitch() {
-        Self.switchedAwayFromDocument = currentDocumentIdentifier()
+        Self.switchedAwayFromDocument = field.document
     }
 
-    /// The proxy's `documentIdentifier`, read through Objective-C: it is nil without a host connection (and Swift's
-    /// non-optional `UUID` traps on that).
-    private func currentDocumentIdentifier() -> UUID? {
-        guard let proxy = textDocumentProxy as? NSObject,
-              proxy.responds(to: #selector(getter: UITextDocumentProxy.documentIdentifier)),
-              let value = proxy.perform(#selector(getter: UITextDocumentProxy.documentIdentifier))?.takeUnretainedValue()
-        else { return nil }
-        return (value as? NSUUID).map { $0 as UUID }
-    }
     private var platterProbeDone = false
 
     /// Decides once per appearance whether the iPhone Duo host drew its full 12pt platter strip above
@@ -748,7 +738,7 @@ final class KeyboardViewController: UIInputViewController {
         let firstInProcess = !Self.presentationTracker.hasPresented
         // Our own heights include the user's key height, which `refreshState` read in viewWillAppear, before this
         // first frame.
-        let document = currentDocumentIdentifier()
+        let document = field.document
         let sameSession = document != nil && document == Self.lastAppearanceDocument && !Self.sizeChangedSinceAppearance
         let presentation = Self.presentationTracker.classifyAppearance(
             viewSize: size,
@@ -956,7 +946,13 @@ final class KeyboardViewController: UIInputViewController {
     }
     private var lastSelectionClipboardCheck: CFTimeInterval = 0
 
+    override func textWillChange(_ textInput: UITextInput?) {
+        super.textWillChange(textInput)
+        field.willChange()
+    }
+
     override func textDidChange(_ textInput: UITextInput?) {
+        field.didChange()
         super.textDidChange(textInput)
         telemetry.record("TX textDidChange")
         // The view model resyncs just below.
@@ -965,7 +961,7 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.voiceFieldMayHaveChanged() // voice: leaving the field ends a dictation
         viewModel.voiceUnmarkLeftWords()
         viewModel.voiceCursorMayHaveMoved()
-        viewModel.handleTextDidChange(traits: currentFieldTraits())
+        viewModel.handleTextDidChange(traits: field.traits)
         refreshClipboardOffer()
         refreshBarToolTraits()
         if viewModel.isPrivacyMode != wasPrivate {
@@ -1000,18 +996,18 @@ final class KeyboardViewController: UIInputViewController {
             self?.noteGlobeSwitch()
             self?.advanceToNextInputMode()
         }
+        field.timed = { [weak self] label, edit in
+            guard let self else { return edit() }
+            self.telemetry.timed(label(), edit)
+        }
         viewModel.insertTextHandler = { [weak self] text in
             guard let self, self.canWriteToHost else { return }
-            self.telemetry.timed("I \(text.debugDescription)") {
-                self.textDocumentProxy.insertText(text)
-            }
+            self.field.insert(text)
             if text.last == " " || text.count > 1 { self.checkMemory(.word) } // a space, a swiped or picked word
         }
         viewModel.deleteBackwardHandler = { [weak self] in
             guard let self, self.canWriteToHost else { return }
-            self.telemetry.timed("D deleteBackward") {
-                self.textDocumentProxy.deleteBackward()
-            }
+            self.field.deleteBackward()
         }
         viewModel.nextKeyboardHandler = { [weak self] in
             self?.noteGlobeSwitch()
@@ -1019,24 +1015,23 @@ final class KeyboardViewController: UIInputViewController {
         }
         viewModel.adjustTextPositionHandler = { [weak self] offset in
             guard let self, self.canWriteToHost else { return }
-            self.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+            self.field.move(by: offset)
         }
-        // Only while the keyboard is (being) shown: after viewWillDisappear the host may already have torn the text
-        // proxy down, and reading it crashed (EXC_BAD_ACCESS in documentContextAfterInput, from a suggestion
-        // refresh that was still pending; seen on the unfolded iPhone Duo).
+        // Only while the keyboard is (being) shown: after that there is no field of ours. (The crash in `documentContextAfterInput`
+        // that this was first for has another cause: FieldProxy.swift.)
         viewModel.canReadHost = { [weak self] in self?.isShownOrAppearing ?? false }
         viewModel.canWriteHost = { [weak self] in self?.canWriteToHost ?? false }
         viewModel.documentContextBeforeInputProvider = { [weak self] in
             guard let self, self.isShownOrAppearing else { return nil }
-            return self.textDocumentProxy.documentContextBeforeInput
+            return self.field.contextBefore
         }
         viewModel.documentContextAfterInputProvider = { [weak self] in
             guard let self, self.isShownOrAppearing else { return nil }
-            return self.textDocumentProxy.documentContextAfterInput
+            return self.field.contextAfter
         }
         viewModel.hasTextProvider = { [weak self] in
             guard let self, self.isShownOrAppearing else { return false }
-            return self.textDocumentProxy.hasText
+            return self.field.hasText
         }
         viewModel.onHeightChange = { [weak self] _ in
             self?.applyLayoutMetrics()
@@ -1228,7 +1223,7 @@ final class KeyboardViewController: UIInputViewController {
         gridView.returnKeyAppearance = viewModel.returnKeyAppearance
         gridView.activeWordPrefix = viewModel.activeWordPrefix
         gridView.showEmojiKey = AppGroupConfig.showEmojiKey
-        gridView.needsInputModeSwitchKey = needsInputModeSwitchKey
+        gridView.needsInputModeSwitchKey = field.needsInputModeSwitchKey
         gridView.bottomRowLayout = viewModel.bottomRowLayout // cached by the view model; Equatable, rebuilds on change
         gridView.keysConfig = viewModel.keys.gridConfiguration(emojiSearch: emojiPanel == .search) // keys
         // The Slide to Type setting; never in password / code / card fields.
@@ -1281,9 +1276,7 @@ final class KeyboardViewController: UIInputViewController {
                 self.viewModel.barInsert(text) // voice: after the words being dictated, not over them
                 return
             }
-            self.telemetry.timed("I emoji \(text.debugDescription)") {
-                self.textDocumentProxy.insertText(text)
-            }
+            self.field.insert(text, label: "I emoji")
         }
         emoji.onABC = { [weak self] in
             self?.showLettersKeyboard(resync: true)
@@ -1344,8 +1337,8 @@ final class KeyboardViewController: UIInputViewController {
     private func enterEmojiSearch() {
         guard let emoji = emojiView, emojiPanel == .browse else { return }
         emojiPanel = .search
-        emojiSearchWatch = EmojiSearchHostWatch(before: textDocumentProxy.documentContextBeforeInput,
-                                                after: textDocumentProxy.documentContextAfterInput)
+        emojiSearchWatch = EmojiSearchHostWatch(before: field.contextBefore,
+                                                after: field.contextAfter)
         emoji.setMode(.search)
         NSLayoutConstraint.deactivate(emojiBrowseConstraints + [gridTopToAccessory].compactMap { $0 })
         NSLayoutConstraint.activate(emojiSearchConstraints + [gridTopToEmoji].compactMap { $0 })
@@ -1374,7 +1367,7 @@ final class KeyboardViewController: UIInputViewController {
         AppGroupConfig.appendLog("KeyboardExt", String(format: "Emoji keyboard closed (%@, peak while open=%.1fMB, glyphs rendered=%d)", EmojiMemoryProbe.summary(), Double(emoji.peakFootprintBytes) / 1_048_576, EmojiGlyphRenderer.shared.renderCount))
         if resync {
             // Emoji were inserted behind the view model's back: resync its word shadow / auto-cap / suggestions.
-            viewModel.handleTextDidChange(traits: currentFieldTraits())
+            viewModel.handleTextDidChange(traits: field.traits)
         }
         syncGridFromViewModel()
     }
@@ -1385,8 +1378,8 @@ final class KeyboardViewController: UIInputViewController {
     /// nothing, so it can't end search.
     private func endEmojiSearchIfHostChanged(resync: Bool) {
         guard emojiPanel == .search, isShownOrAppearing else { return }
-        let before = textDocumentProxy.documentContextBeforeInput
-        let after = textDocumentProxy.documentContextAfterInput
+        let before = field.contextBefore
+        let after = field.contextAfter
         let changed = emojiSearchWatch?.isHostChange(before: before, after: after, now: CACurrentMediaTime()) ?? true
         guard changed else { return }
         AppGroupConfig.appendLog("KeyboardExt", "Emoji search ended: the host's text changed")
@@ -1614,25 +1607,10 @@ final class KeyboardViewController: UIInputViewController {
     /// A host that asks for a dark keyboard (`keyboardAppearance = .dark`) gets the dark palette even
     /// in light mode, like Apple's keyboard.
     private func applyKeyboardAppearance() {
-        let style: UIUserInterfaceStyle = textDocumentProxy.keyboardAppearance == .dark ? .dark : .unspecified
+        let style: UIUserInterfaceStyle = field.traits.keyboardAppearance == .dark ? .dark : .unspecified
         if view.overrideUserInterfaceStyle != style {
             view.overrideUserInterfaceStyle = style
         }
-    }
-
-    private func currentFieldTraits() -> FieldTraits {
-        let proxy = textDocumentProxy
-        return FieldTraits(
-            returnKeyType: proxy.returnKeyType ?? .default,
-            keyboardType: proxy.keyboardType ?? .default,
-            autocorrectionType: proxy.autocorrectionType ?? .default,
-            autocapitalizationType: proxy.autocapitalizationType ?? .sentences,
-            isSecureTextEntry: proxy.isSecureTextEntry ?? false,
-            enablesReturnKeyAutomatically: proxy.enablesReturnKeyAutomatically ?? false,
-            hasText: proxy.hasText,
-            textContentType: proxy.textContentType ?? nil,
-            keyboardAppearance: proxy.keyboardAppearance ?? .default
-        )
     }
 }
 
@@ -1940,22 +1918,19 @@ extension KeyboardViewController {
     func wireVoiceCallbacks() {
         let voice = viewModel.voice
         voice.setMarkedText = { [weak self] text in
-            guard let self else { return }
-            self.telemetry.timed("M \(text.count)") {
-                self.textDocumentProxy.setMarkedText(text, selectedRange: NSRange(location: (text as NSString).length, length: 0))
-            }
+            self?.field.setMarked(text)
         }
         voice.unmarkText = { [weak self] in
-            self?.textDocumentProxy.unmarkText()
+            self?.field.unmark()
         }
-        // Only while shown: after viewWillDisappear the host may have torn the proxy down (see the context providers).
+        // Only while shown (see the context providers).
         voice.selectedText = { [weak self] in
             guard let self, self.isShownOrAppearing else { return nil }
-            return self.textDocumentProxy.selectedText
+            return self.field.selectedText
         }
         voice.documentIdentifier = { [weak self] in
             guard let self, self.isShownOrAppearing else { return nil }
-            return self.currentDocumentIdentifier() // nil without a host connection, where the Swift getter traps
+            return self.field.document // nil without a host connection, where the Swift getter traps
         }
     }
 }
