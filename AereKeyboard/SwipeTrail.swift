@@ -75,9 +75,14 @@ enum SwipeTrailPath {
         }
         path.addLine(to: left[count - 1])
         if isGlass {
-            // `normal` is a quarter turn ahead of the way the finger goes.
-            let angle = atan2(normal.dy, normal.dx)
-            path.addArc(center: points[points.endIndex - 1], radius: halfWidth, startAngle: angle, endAngle: angle - .pi, clockwise: true)
+            // Two quarter circles round the finger. (`addArc` splits a half circle into two or three curves, by its angle.)
+            let c = points[points.endIndex - 1], r = halfWidth, k = halfWidth * 0.5523
+            let n = normal, d = CGVector(dx: normal.dy, dy: -normal.dx) // sideways, and on in the finger's direction
+            func at(_ side: CGFloat, _ on: CGFloat) -> CGPoint {
+                CGPoint(x: c.x + n.dx * side + d.dx * on, y: c.y + n.dy * side + d.dy * on)
+            }
+            path.addCurve(to: at(0, r), control1: at(r, k), control2: at(k, r))
+            path.addCurve(to: at(-r, 0), control1: at(-k, r), control2: at(-r, k))
         }
         path.addLine(to: right[count - 1])
         for i in stride(from: count - 2, through: 0, by: -1) {

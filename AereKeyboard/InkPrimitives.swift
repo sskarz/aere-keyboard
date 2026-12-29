@@ -67,10 +67,12 @@ struct InkBoxVariant: Equatable {
         reversed = unit(1) < 0.3
         lap = 0.04 + 0.08 * unit(2)
         tail = CGFloat(InkNoise.hash(43, seed))
-        corner = (0..<4).map { 0.82 + 0.36 * unit(4 + $0) }
-        bow = (0..<4).map { -1 + 1.3 * unit(10 + $0) }
-        secondPass = unit(20) < 0.35
-            ? SecondPass(side: min(3, Int(unit(21) * 4)), from: 0.12 + 0.3 * unit(22), length: 0.3 + 0.2 * unit(23)) : nil
+        corner = (0..<4).map { (i: Int) -> CGFloat in 0.82 + 0.36 * unit(4 + i) }
+        bow = (0..<4).map { (i: Int) -> CGFloat in -1 + 1.3 * unit(10 + i) }
+        if unit(20) < 0.35 {
+            let from: CGFloat = 0.12 + 0.3 * unit(22), length: CGFloat = 0.3 + 0.2 * unit(23)
+            secondPass = SecondPass(side: min(3, Int(unit(21) * 4)), from: from, length: length)
+        }
     }
 }
 
@@ -141,7 +143,9 @@ enum InkPen {
         }
         let out = max(0.3, min(furthestOut, overshoot))
         let beside = (0.5 + 0.4 * abs(v.tail)) * hand
-        let landing = max(-1, min(out - 0.1, offset(noise(0, outlinePath.point(at: start)), side: -1, t: 0) + (v.tail >= 0 ? beside : -beside)))
+        let atStart: CGFloat = offset(noise(0, outlinePath.point(at: start)), side: -1, t: 0)
+        let landsAt: CGFloat = v.tail >= 0 ? atStart + beside : atStart - beside
+        let landing: CGFloat = max(-1, min(out - 0.1, landsAt))
 
         var loop: [CGPoint] = []
         loop.reserveCapacity(n + 1)

@@ -114,14 +114,14 @@ private struct PreviewDictationBar: View {
         let colors = InkBarColors(dark: isDark, look: look)
         HStack(spacing: 8) {
             InkRoundButton(kind: .cancel, colors: colors)
-            chip("As Said", symbol: "wand.and.stars", width: 92, colors: colors)
+            chip("As Said", symbol: "wand.and.stars", width: 92, seed: "style", colors: colors)
             level(colors).frame(maxWidth: .infinity)
-            chip("As is", symbol: "globe", width: 58, colors: colors)
+            chip("As is", symbol: "globe", width: 58, seed: "language", colors: colors)
             InkRoundButton(kind: .confirm, colors: colors)
         }
     }
 
-    private func chip(_ title: String, symbol: String, width: CGFloat, colors: InkBarColors) -> some View {
+    private func chip(_ title: String, symbol: String, width: CGFloat, seed: String, colors: InkBarColors) -> some View {
         HStack(spacing: 4) {
             Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
             Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
@@ -129,7 +129,7 @@ private struct PreviewDictationBar: View {
         .foregroundStyle(colors.secondary)
         .padding(.horizontal, 6)
         .frame(width: width, height: 28)
-        .background(InkChipBackground(active: false, seed: InkIcon.seed(title), colors: colors))
+        .background(InkChipBackground(active: false, seed: InkIcon.seed(seed), colors: colors))
     }
 
     private static let levels: [CGFloat] = [0.2, 0.35, 0.6, 0.9, 0.7, 0.45, 0.8, 1, 0.65, 0.4, 0.55, 0.3, 0.2]

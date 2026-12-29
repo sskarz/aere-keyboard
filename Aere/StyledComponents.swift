@@ -453,19 +453,21 @@ struct StepNumber: View {
 /// Download progress: a rough ink outline that fills with scribbled hatching from the left.
 struct StyledProgressBar: View {
     var value: Double
+    /// What is loading: its box is drawn from it.
+    var seed: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var height: CGFloat = 12
 
     var body: some View {
-        let value = min(max(value, 0), 1)
+        let value = min(max(value, 0), 1), seed = ScribbleKit.seed(for: self.seed)
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                ScribbleRoughRect(seed: 23, cornerRadius: 5, wobble: 0.5, outline: false).fill(ScribbleKit.card)
+                ScribbleRoughRect(seed: seed, cornerRadius: 5, wobble: 0.5, outline: false).fill(ScribbleKit.card)
                 ScribbleZigzag(spacing: 4, seed: 5, slant: 0.5)
                     .stroke(ScribbleKit.ink, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
                     .frame(width: proxy.size.width * value)
                     .clipShape(Rectangle())
-                ScribbleRoughRect(seed: 23, cornerRadius: 5, wobble: 0.5, outline: true)
+                ScribbleRoughRect(seed: seed, cornerRadius: 5, wobble: 0.5, outline: true)
                     .stroke(ScribbleKit.ink, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
             }
         }

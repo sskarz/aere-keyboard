@@ -87,9 +87,11 @@ struct GlassTrailPath {
             guard !isStill, reach > 1 else { return places }
             let parts = CGFloat(count - 1)
             for i in 1..<count {
-                let near = reach * CGFloat(i - 1) / parts, far = reach * CGFloat(i) / parts
-                let width = scale * presence * (Self.tailWidths.thin
-                    + (Self.tailWidths.full - Self.tailWidths.thin) * pow(1 - (near + far) / 2 / reach, 1.2))
+                let near: CGFloat = reach * CGFloat(i - 1) / parts
+                let far: CGFloat = reach * CGFloat(i) / parts
+                let left: CGFloat = 1 - (near + far) / 2 / reach
+                let full: CGFloat = Self.tailWidths.thin + (Self.tailWidths.full - Self.tailWidths.thin) * pow(left, 1.2)
+                let width: CGFloat = full * scale * presence
                 // Inside the head there is nothing to see of it: a resting finger's tail has flowed back.
                 guard far + width / 2 > head / 2 else { continue }
                 places[i] = capsule(from: point(at: end - far), to: point(at: end - near), width: width)
@@ -171,21 +173,26 @@ extension SwipeTrailStyle {
         }
     }
 
-    /// Real glass needs iOS 26 and some memory to spare. Below iOS 26 the glass trails are drawn; with little memory, or
-    /// with Reduce Transparency on, they are the fine line.
-    func drawing(systemHasGlass: Bool, reduceTransparency: Bool, freeBytes: Int) -> Drawing {
+    /// Real glass needs iOS 26 and some memory to spare. Below iOS 26 the glass trails are drawn; with little memory, after a
+    /// memory warning (`backedOff`) or with Reduce Transparency on, they are the fine line.
+    func drawing(systemHasGlass: Bool, reduceTransparency: Bool, freeBytes: Int, backedOff: Bool = false) -> Drawing {
         if self == .off { return .nothing }
         guard let glassShape else { return .drawn(self) }
-        if reduceTransparency || !KeyboardGlass.hasRoomForSystemGlass(freeBytes: freeBytes) { return .drawn(.fine) }
+        if backedOff || reduceTransparency || !KeyboardGlass.hasRoomForSystemGlass(freeBytes: freeBytes) { return .drawn(.fine) }
         return systemHasGlass ? .glass(glassShape) : .drawn(self)
     }
 
-    /// This style's trail as things stand; nil for none. `scale`: for Settings' small picture.
-    @MainActor func makeTrail(scale: CGFloat = 1) -> (any SwipeTrailing)? {
+    /// `drawing` as things stand now.
+    @MainActor func drawingNow(backedOff: Bool = false) -> Drawing {
         var systemHasGlass = false
         if #available(iOS 26.0, *) { systemHasGlass = true }
-        switch drawing(systemHasGlass: systemHasGlass, reduceTransparency: UIAccessibility.isReduceTransparencyEnabled,
-                       freeBytes: Int(os_proc_available_memory())) {
+        return drawing(systemHasGlass: systemHasGlass, reduceTransparency: UIAccessibility.isReduceTransparencyEnabled,
+                       freeBytes: Int(os_proc_available_memory()), backedOff: backedOff)
+    }
+
+    /// This style's trail as things stand; nil for none. `scale`: for Settings' small picture.
+    @MainActor func makeTrail(scale: CGFloat = 1, backedOff: Bool = false) -> (any SwipeTrailing)? {
+        switch drawingNow(backedOff: backedOff) {
         case .nothing: return nil
         case .drawn(let style): return SwipeTrail.make(style)
         case .glass(let shape):
@@ -257,7 +264,8 @@ final class GlassSwipeTrailView: UIVisualEffectView, SwipeTrailing {
     func showStill(_ points: [CGPoint], theme: KeyColorTheme, dark: Bool) {
         clock.stop()
         path = fresh
-        for (i, point) in points.enumerated() { path.add(point, at: 0.2 * Double(i) / Double(max(1, points.count - 1))) }
+        let step: TimeInterval = 0.2 / Double(max(1, points.count - 1))
+        for (i, point) in points.enumerated() { path.add(point, at: Double(i) * step) }
         adopt(dark: dark)
         place(path.capsules(at: 0.2))
     }

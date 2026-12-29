@@ -392,7 +392,7 @@ struct OnboardingView: View {
                     Spacer(minLength: 8)
                     StatusTag(text: tag, tone: .neutral, seed: "speechModel")
                 }
-                StyledProgressBar(value: fraction).padding(.vertical, 2)
+                StyledProgressBar(value: fraction, seed: "speechModel.download").padding(.vertical, 2)
                 Text(detail).font(.subheadline).foregroundStyle(.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

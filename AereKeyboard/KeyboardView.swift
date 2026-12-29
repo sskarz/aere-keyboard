@@ -569,7 +569,8 @@ struct KeyboardView: View {
         return (close, items, next)
     }
 
-    private func trayChipLabel(_ title: String, systemImage: String?, isActive: Bool, width: CGFloat) -> some View {
+    /// `seed`: for a chip whose title is the current choice, so that its box stays when the choice changes.
+    private func trayChipLabel(_ title: String, systemImage: String?, isActive: Bool, width: CGFloat, seed: String? = nil) -> some View {
         HStack(spacing: 4) {
             if let systemImage {
                 Image(systemName: systemImage)
@@ -583,13 +584,13 @@ struct KeyboardView: View {
         .foregroundStyle(isActive ? keyText : secondaryText)
         .padding(.horizontal, 6)
         .frame(width: width, height: 28)
-        .background(InkChipBackground(active: isActive, seed: Self.inkSeed(title), colors: ink))
+        .background(InkChipBackground(active: isActive, seed: Self.inkSeed(seed ?? title), colors: ink))
     }
 
     /// The cleanup style for this dictation; tap opens the style tray.
     private var styleTrayChip: some View {
         trayChipLabel(viewModel.styleChoice.title, systemImage: "wand.and.stars",
-                      isActive: viewModel.styleChoice != .asSaid, width: Self.styleChipWidth)
+                      isActive: viewModel.styleChoice != .asSaid, width: Self.styleChipWidth, seed: "style")
             .barControlFrame("style")
             .accessibilityLabel("Cleanup style: \(viewModel.styleChoice.title)")
             .accessibilityIdentifier("keyboard.dictation.styleChip")
@@ -600,7 +601,7 @@ struct KeyboardView: View {
         let target = viewModel.translateTarget
         return trayChipLabel(target.map { "→ " + DictationTranslation.shortLabel($0) } ?? "As is",
                              systemImage: target == nil ? "globe" : nil,
-                             isActive: target != nil, width: Self.languageChipWidth)
+                             isActive: target != nil, width: Self.languageChipWidth, seed: "language")
             .barControlFrame("language")
             .accessibilityLabel(target.map { "Translating into \(DictationTranslation.displayName($0))" } ?? "Not translating")
             .accessibilityIdentifier("keyboard.dictation.languageChip")

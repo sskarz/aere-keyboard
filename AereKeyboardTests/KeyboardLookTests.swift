@@ -73,11 +73,7 @@ final class KeyboardLookTests: XCTestCase {
             KeyboardGlass.systemGlassOverride = on
             let h = try KeyboardLookHarness(theme: .glass, dark: false, width: 402)
             defer { h.tearDown() }
-            h.settle(0.3)
-            KeyboardLookCaches.removeAll()
-            h.viewModel.barTools.panel = .menu
-            h.settle(0.4)
-            return KeyboardGlass.cachedCount
+            return h.glassDrawnFor(.menu)
         }
         XCTAssertGreaterThan(try drawnForTheMenu(false), 0)
         XCTAssertEqual(try drawnForTheMenu(true), 0)
@@ -501,6 +497,7 @@ final class KeyboardLookHarness {
     let grid: NativeKeyboardGridView
     private let input = UIView()
     private let panel: UIHostingController<BarPanelView>
+    private let bar: UIHostingController<KeyboardView>
 
     init(theme: KeyColorTheme, dark: Bool, width: CGFloat) throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -522,6 +519,7 @@ final class KeyboardLookHarness {
         input.traitOverrides.keyboardLook = KeyboardLook(theme)
         root.view.addSubview(input)
         let hosting = UIHostingController(rootView: KeyboardView(viewModel: viewModel))
+        self.bar = hosting
         hosting.safeAreaRegions = []
         hosting.view.backgroundColor = KeyboardTouchSurface.color
         hosting.view.frame = CGRect(x: 0, y: 0, width: width, height: bar)
@@ -548,6 +546,19 @@ final class KeyboardLookHarness {
     }
 
     func settle(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+
+    /// How many drawn glass images this panel needs, on screen in place of the keys. The suggestion bar is taken away: its •••
+    /// gets a chip of its own while a panel is open.
+    func glassDrawnFor(_ kind: BarPanel) -> Int {
+        bar.view.removeFromSuperview()
+        grid.isHidden = true
+        panel.view.isHidden = false
+        settle(0.3)
+        KeyboardLookCaches.removeAll()
+        viewModel.barTools.panel = kind
+        settle(0.4)
+        return KeyboardGlass.cachedCount
+    }
 
     /// Shows each state in turn and calls `body` with its name.
     func everyState(_ body: (String) -> Void) {

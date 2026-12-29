@@ -8,7 +8,9 @@ final class GlassSwipeTrailTests: XCTestCase {
 
     /// A finger crossing the keys in bends, about 400 points a second, 120 touches a second.
     private func finger(_ t: TimeInterval) -> CGPoint {
-        CGPoint(x: 30 + 367 * t, y: 70 + 45 * sin(t * 9) + 12 * sin(t * 21))
+        let x: Double = 30 + 367 * t
+        let wide: Double = 45 * sin(t * 9), narrow: Double = 12 * sin(t * 21)
+        return CGPoint(x: x, y: 70 + wide + narrow)
     }
 
     private func path(_ shape: Path.Shape, until end: TimeInterval, scale: CGFloat = 1, isStill: Bool = false) -> Path {
@@ -20,8 +22,9 @@ final class GlassSwipeTrailTests: XCTestCase {
     /// How far `p` is from the capsule's middle line.
     private func distance(_ p: CGPoint, _ c: Path.Capsule) -> CGFloat {
         let half = (c.length - c.width) / 2, dx = p.x - c.center.x, dy = p.y - c.center.y
-        let along = max(-half, min(half, dx * cos(c.angle) + dy * sin(c.angle)))
-        return hypot(dx - along * cos(c.angle), dy - along * sin(c.angle))
+        let ux: CGFloat = cos(c.angle), uy: CGFloat = sin(c.angle)
+        let along: CGFloat = max(-half, min(half, dx * ux + dy * uy))
+        return hypot(dx - along * ux, dy - along * uy)
     }
 
     // MARK: Drop
@@ -90,7 +93,8 @@ final class GlassSwipeTrailTests: XCTestCase {
         for shape in [Path.Shape.drop, .ribbon] {
             var path = Path(shape)
             for i in 0..<4000 {
-                path.add(CGPoint(x: 400 + 380 * sin(Double(i) / 9), y: 100 + 90 * cos(Double(i) / 7)), at: Double(i) / 240)
+                let x: Double = 400 + 380 * sin(Double(i) / 9), y: Double = 100 + 90 * cos(Double(i) / 7)
+                path.add(CGPoint(x: x, y: y), at: Double(i) / 240)
                 if i % 50 == 0 {
                     let shown = path.capsules(at: Double(i) / 240)
                     XCTAssertEqual(shown.count, path.count)
@@ -135,6 +139,7 @@ final class GlassSwipeTrailTests: XCTestCase {
             XCTAssertEqual(drawing(style, glass: false), .drawn(style))
             XCTAssertEqual(drawing(style, solid: true), .drawn(.fine))
             XCTAssertEqual(drawing(style, free: 4 * 1_048_576), .drawn(.fine))
+            XCTAssertEqual(style.drawing(systemHasGlass: true, reduceTransparency: false, freeBytes: 0, backedOff: true), .drawn(.fine))
         }
         for style in [SwipeTrailStyle.ink, .line, .fine] {
             XCTAssertEqual(drawing(style, solid: true, free: 1), .drawn(style))
@@ -196,8 +201,88 @@ final class GlassSwipeTrailTests: XCTestCase {
         trail.show(points, times: points.indices.map { start - 0.2 + Double($0) * 0.01 }, theme: .glass, dark: false)
         XCTAssertFalse(trail.isHidden)
         trail.fade(animated: true)
-        let ended = expectation(for: NSPredicate { _, _ in trail.isHidden && !trail.clock.isRunning }, evaluatedWith: nil)
-        wait(for: [ended], timeout: 3)
+        let deadline = Date().addingTimeInterval(3)
+        while !(trail.isHidden && !trail.clock.isRunning), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        XCTAssertTrue(trail.isHidden)
+        XCTAssertFalse(trail.clock.isRunning)
+    }
+
+    // MARK: On the key grid
+
+    func testTheGridMakesAGlassTrailBeforeTheFirstSwipeAndNoneAfterAMemoryWarning() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("needs the system's glass") }
+        let grid = KeyboardTestLayout.phone.makeGrid()
+        grid.swipeTypingEnabled = true
+        for style in SwipeTrailStyle.allCases where style.glassShape == nil {
+            grid.keysConfig.swipeTrail = style
+            grid.prepareSwipeTrail()
+            XCTAssertNil(grid.swipeTrail, "\(style): made by the first swipe")
+        }
+        grid.keysConfig.swipeTrail = .glassRibbon
+        grid.swipeTypingEnabled = false
+        grid.prepareSwipeTrail()
+        XCTAssertNil(grid.swipeTrail, "nothing without Slide to Type")
+        grid.swipeTypingEnabled = true
+        grid.prepareSwipeTrail()
+        let glass = try XCTUnwrap(grid.swipeTrail as? GlassSwipeTrailView)
+        XCTAssertTrue(glass.isHidden)
+        XCTAssertFalse(glass.clock.isRunning)
+
+        let some = swipe(until: 0.3), start = CACurrentMediaTime() - 0.3, times = some.times.map { $0 + start }
+        grid.updateSwipeTrail(some.points, times: times)
+        XCTAssertTrue(grid.swipeTrail === glass, "the one made before")
+        grid.releaseSwipeTrail(backOff: true)
+        XCTAssertNil(glass.superview)
+        XCTAssertFalse(glass.clock.isRunning)
+        grid.prepareSwipeTrail()
+        XCTAssertNil(grid.swipeTrail)
+        grid.updateSwipeTrail(some.points, times: times)
+        XCTAssertEqual((grid.swipeTrail as? SwipeTrail)?.trailStyle, .fine, "the rest of the swipe")
+        grid.swipeTrailMayBeGlassAgain()
+        XCTAssertNil(grid.swipeTrail)
+        grid.prepareSwipeTrail()
+        XCTAssertTrue(grid.swipeTrail is GlassSwipeTrailView, "the keyboard appeared again")
+        grid.releaseSwipeTrail()
+    }
+
+    /// What a first swipe waits for: making the views and showing them, against showing views made before.
+    func testPerfGlassTrailFirstShow() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("needs the system's glass") }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let some = swipe(until: 0.3)
+        func time(_ body: () -> Void) -> Double {
+            let start = DispatchTime.now().uptimeNanoseconds
+            body()
+            return Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+        }
+        for shape in [Path.Shape.drop, .ribbon] {
+            var made: [Double] = [], shown: [Double] = []
+            for _ in 0..<20 {
+                var trail: GlassSwipeTrailView?
+                made.append(time {
+                    let new = GlassSwipeTrailView(GlassTrailPath(shape))
+                    new.now = { 0.3 }
+                    new.attach(to: window)
+                    trail = new
+                })
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+                shown.append(time {
+                    trail?.show(some.points, times: some.times, theme: .glass, dark: false)
+                    CATransaction.flush()
+                })
+                trail?.detach()
+            }
+            KeyLookRenderTests.report("trail.make(\(shape))", made)
+            KeyLookRenderTests.report("trail.firstShow(\(shape))", shown)
+            let both = zip(made, shown).map { $0 + $1 }.sorted()
+            KeyLookRenderTests.report("trail.makeAndShow(\(shape))", both)
+            XCTAssertLessThan(both[both.count / 2], 16, "\(shape): within a frame even when the first swipe has to make it")
+        }
     }
 
     /// One finger move with all its views, on the touch path.

@@ -22,11 +22,14 @@ final class InkBoxTests: XCTestCase {
     ]
 
     private func distance(_ p: CGPoint, to line: [CGPoint]) -> CGFloat {
-        zip(line, line.dropFirst()).map { a, b in
-            let dx = b.x - a.x, dy = b.y - a.y, length = dx * dx + dy * dy
-            let t = length == 0 ? 0 : max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length))
-            return hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
-        }.min() ?? .infinity
+        var nearest = CGFloat.infinity
+        for (a, b) in zip(line, line.dropFirst()) {
+            let dx = b.x - a.x, dy = b.y - a.y, length: CGFloat = dx * dx + dy * dy
+            let along: CGFloat = (p.x - a.x) * dx + (p.y - a.y) * dy
+            let t: CGFloat = length == 0 ? 0 : max(0, min(1, along / length))
+            nearest = min(nearest, hypot(p.x - a.x - t * dx, p.y - a.y - t * dy))
+        }
+        return nearest
     }
 
     func testABoxIsTheSameEveryTime() {

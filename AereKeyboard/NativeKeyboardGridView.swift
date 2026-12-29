@@ -157,8 +157,11 @@ final class NativeKeyboardGridView: UIView {
     /// its case (its touch may have begun during the swipe). Normally a few ms, and nothing without a pending swipe.
     var onFlushPendingSwipe: (() -> Void)?
     private var lastTapCommitTime: TimeInterval = 0
-    /// The trail behind a swipe, made by the first one that shows it (SwipeTrail.swift, GlassSwipeTrail.swift).
+    /// The trail behind a swipe, made by the first one that shows it, or before it if it is glass (`prepareSwipeTrail`)
+    /// (SwipeTrail.swift, GlassSwipeTrail.swift).
     private(set) var swipeTrail: (any SwipeTrailing)?
+    /// After a memory warning: no glass trail until the keyboard next appears.
+    private var glassTrailBackedOff = false
 
     /// Every centre of each rendered letter key (lowercase), left to right: the split keyboard draws G and V in both
     /// halves. What a swipe reports; `SwipePlane` makes one keyboard of them for the decoder.
@@ -192,11 +195,24 @@ final class NativeKeyboardGridView: UIView {
         return widths[widths.count / 2] + 6
     }
 
-    private func updateSwipeTrail(_ points: [CGPoint], times: [TimeInterval]) {
-        if swipeTrail == nil, let trail = keysConfig.swipeTrail.makeTrail() {
-            trail.attach(to: self)
-            swipeTrail = trail
-        }
+    /// The keyboard is up: makes a glass trail's views, hidden, so that the first swipe doesn't wait for them. The drawn trails
+    /// cost next to nothing and wait for the swipe.
+    func prepareSwipeTrail() {
+        guard swipeTrail == nil, swipeTypingEnabled,
+              case .glass = keysConfig.swipeTrail.drawingNow(backedOff: glassTrailBackedOff) else { return }
+        makeSwipeTrail()
+    }
+
+    private func makeSwipeTrail() {
+        guard swipeTrail == nil, keysConfig.swipeTrail != .off,
+              let trail = keysConfig.swipeTrail.makeTrail(backedOff: glassTrailBackedOff) else { return }
+        trail.attach(to: self)
+        swipeTrail = trail
+    }
+
+    /// (Not private for the tests.)
+    func updateSwipeTrail(_ points: [CGPoint], times: [TimeInterval]) {
+        makeSwipeTrail()
         swipeTrail?.show(points, times: times, theme: keysConfig.keyColors, dark: isDarkMode)
     }
 
@@ -204,10 +220,19 @@ final class NativeKeyboardGridView: UIView {
         swipeTrail?.fade(animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
-    /// Another trail was picked, the keyboard goes away or memory is short: the next swipe makes it again.
-    func releaseSwipeTrail() {
+    /// Another trail was picked, the keyboard goes away or memory is short: the next swipe makes it again. `backOff`: not as
+    /// glass until `swipeTrailMayBeGlassAgain`, or the next move of a swipe under way would build it all again.
+    func releaseSwipeTrail(backOff: Bool = false) {
         swipeTrail?.detach()
         swipeTrail = nil
+        if backOff { glassTrailBackedOff = true }
+    }
+
+    /// The keyboard appears.
+    func swipeTrailMayBeGlassAgain() {
+        guard glassTrailBackedOff else { return }
+        glassTrailBackedOff = false
+        releaseSwipeTrail()
     }
 
     private func beginSwipe(_ state: inout ActiveTouch, touchID: ObjectIdentifier, travel: CGFloat, sinceLastTap: TimeInterval) {

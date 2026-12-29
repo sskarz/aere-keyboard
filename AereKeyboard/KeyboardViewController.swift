@@ -348,6 +348,7 @@ final class KeyboardViewController: UIInputViewController {
         PersonalLanguage.forgetIfResetInTheApp()
         installKeyboardContent()
         ensureKeyboardContentVisible()
+        gridView.swipeTrailMayBeGlassAgain()
         hasDictationKey = !AppGroupConfig.showSystemDictationKey
         applyKeyboardAppearance()
         updateLayoutWidthForCurrentFrame()
@@ -790,6 +791,7 @@ final class KeyboardViewController: UIInputViewController {
             }
             // The swipe network last: small, and without it swipes are still read by geometry.
             self.viewModel.keys.prepareSwipeNetwork()
+            if self.isShownOrAppearing { self.gridView.prepareSwipeTrail() }
         }
     }
 
@@ -1408,7 +1410,7 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.dictationMemoryWarning() // mid-dictation: hold what was heard, then finish now
         EmojiGlyphRenderer.shared.purge()
         viewModel.releaseCaches()
-        gridView.releaseSwipeTrail()
+        gridView.releaseSwipeTrail(backOff: true)
         KeyboardLookCaches.removeAll()
         releaseHiddenEmojiView()
         viewModel.webViewEngine.releaseRecognizer()

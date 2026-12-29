@@ -64,7 +64,7 @@ Never picked: Glass Drop under Liquid Glass, otherwise Ink. Appearance shows the
 - The first glass trail, a drawn blue tube, was turned down by the owner (2026-12-29): not Apple's glass. Offered the drop and
   the ribbon, they wanted both to choose from. A stored `glass` is the drop.
 - Both are real glass (`GlassSwipeTrail.swift`): capsules with `UIGlassEffect(style: .clear)` in one `UIGlassContainerEffect`, 8
-  for the drop and 14 for the ribbon, made at the first swipe and moved. `GlassTrailPath` works out the capsules from the
+  for the drop and 14 for the ribbon, made once and moved. `GlassTrailPath` works out the capsules from the
   points and the time, so a late frame is still right. The ribbon's joints lie at fixed distances along the swipe, so it
   doesn't crawl. A display link steps them, with a timer behind it, and both stop as soon as nothing changes.
 - When the finger lifts the glass thins to nothing in 0.26 s. It can't fade: a `UIVisualEffectView` below full alpha breaks.
@@ -75,7 +75,9 @@ Never picked: Glass Drop under Liquid Glass, otherwise Ink. Appearance shows the
 
 ## Memory
 
-- Nothing is made for a look or a trail that isn't chosen, and the trail's layers come with the first swipe.
+- Nothing is made for a look or a trail that isn't chosen. A drawn trail's layers come with the first swipe; a chosen glass
+  trail's views are made, hidden, a moment after the keyboard is up, so that the first swipe doesn't wait for them.
+- After a memory warning the trail is the Fine line, not glass, until the keyboard next appears.
 - `KeyboardLookCaches` gives everything back at a memory warning. When the keyboard hides only the glass images go; the
   pen's paths and icons stay, or every appearance would draw them again.
 - The glass cache is bounded by bytes. The path caches (`InkPathCache`, `KeyInkPaths`) are bounded by count, 512 and 600

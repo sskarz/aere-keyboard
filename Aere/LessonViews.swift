@@ -180,7 +180,7 @@ struct LessonPracticeView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading)
-            .scribbleCard(seed: 31)
+            .scribbleCard(seed: ScribbleKit.seed(for: "lesson.field"))
             .accessibilityIdentifier("lesson.field")
     }
 

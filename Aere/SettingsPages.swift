@@ -295,7 +295,7 @@ struct ParakeetStatusRow: View {
                     StatusTag(text: status.tag, tone: status.tone.tagTone, seed: "parakeet.status")
                 }
                 if let progress = status.progress {
-                    StyledProgressBar(value: progress).padding(.vertical, 2)
+                    StyledProgressBar(value: progress, seed: "parakeet.download").padding(.vertical, 2)
                 }
                 Text(status.detail)
                     .font(.footnote).foregroundStyle(.inkSecondary)
