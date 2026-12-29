@@ -82,6 +82,8 @@ Never picked: Glass Drop under Liquid Glass, otherwise Ink. Appearance shows the
 - When the finger lifts the glass thins to nothing in 0.26 s. It can't fade: a `UIVisualEffectView` below full alpha breaks.
   Under 3 pt it is gone: working out the word can hold up a frame, and a hairline would stand through the letters. Hidden
   glass holds no letters, or the keys would be blank for that moment.
+- Its views are made about a second after the keyboard shows, and not while a speech or prediction model is loading: the
+  free memory they are judged by would be gone a moment later.
 - Reduce Motion: the drop is its head alone, and both go at once. Reduce Transparency, or less than 16 MB free (provisional):
   the Fine line. Below iOS 26: a drawn clear trail with a bright rim.
 - Dark ink on dark coloured keys over a light platter: no one colour shows on both, so the pen gets a hairline in the

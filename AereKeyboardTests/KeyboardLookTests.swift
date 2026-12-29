@@ -426,6 +426,44 @@ final class KeyboardLookTests: XCTestCase {
         }
     }
 
+    /// A glass trail is made a moment after the keyboard shows, on every appearance, and goes with it and at a memory warning.
+    func testTheGlassTrailComesAndGoesWithTheKeyboard() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("needs the system's glass") }
+        let (window, controller) = try present(.glass)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let grid = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? NativeKeyboardGridView }.first)
+        grid.swipeTypingEnabled = true
+        grid.keysConfig.swipeTrail = .glassRibbon
+        let letters = grid.subviews.compactMap { $0 as? KeycapView }.filter { $0.kind.letter != nil }
+        func swipe() throws -> [KeycapView] {
+            let trail = try XCTUnwrap(grid.swipeTrail as? GlassSwipeTrailView), start = CACurrentMediaTime()
+            let points = (0...30).map { CGPoint(x: letters[0].center.x + CGFloat($0) * 4, y: letters[0].center.y) }
+            grid.updateSwipeTrail(points, times: points.indices.map { start - 0.3 + Double($0) * 0.01 })
+            XCTAssertGreaterThan(trail.liftedKeys.count, 1)
+            return trail.liftedKeys.map(\.key)
+        }
+        func wait(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+        wait(1.6)
+        XCTAssertNotNil(grid.swipeTrail, "before the first swipe")
+
+        var up = try swipe()
+        controller.viewWillDisappear(false)
+        XCTAssertNil(grid.swipeTrail)
+        for key in up { XCTAssertGreaterThanOrEqual(key.subviews.count, 3, "hidden with every letter on its key") }
+        wait(1.6)
+        XCTAssertNil(grid.swipeTrail, "none for a hidden keyboard")
+
+        controller.viewWillAppear(false) // the same controller, without viewDidDisappear
+        controller.viewDidAppear(false)
+        wait(1.6)
+        XCTAssertNotNil(grid.swipeTrail, "again when it shows again")
+
+        up = try swipe()
+        controller.didReceiveMemoryWarning()
+        XCTAssertNil(grid.swipeTrail)
+        for key in up { XCTAssertGreaterThanOrEqual(key.subviews.count, 3, "after a memory warning") }
+    }
+
     // MARK: Nothing hand-drawn
 
     /// Every state of the bar and every panel, in Liquid Glass with Light: no ink outline, ink icon or hatched image is made.

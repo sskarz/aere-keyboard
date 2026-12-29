@@ -317,6 +317,8 @@ final class NativeKeyboardGridView: UIView {
     private var keyItems: [KeyLayoutItem] = []
     private var keyViews: [KeycapView] = []
     private let popupView = KeyPopupView()
+    /// The callout and the editing panel, over a swipe's trail (50) that is still going.
+    private static let aboveTheTrail: CGFloat = 60
     /// The hatched shadow under coloured keys (nil for the iPhone look).
     private(set) var keyShadowLayer: KeyInkShadowLayer?
     private var lastLaidOutBounds: CGRect = .zero
@@ -435,6 +437,7 @@ final class NativeKeyboardGridView: UIView {
         isMultipleTouchEnabled = true
         isExclusiveTouch = false
         clipsToBounds = false
+        popupView.layer.zPosition = Self.aboveTheTrail
         addSubview(popupView)
 
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: NativeKeyboardGridView, _) in
@@ -3258,6 +3261,7 @@ extension NativeKeyboardGridView {
         if editingPanelView == nil {
             cancelAllTouches()
             panel.onAction = { [weak self] action in self?.keysActions?.performEditingAction(action) }
+            panel.layer.zPosition = Self.aboveTheTrail
             addSubview(panel)
             editingPanelView = panel
             keyAccessibilityElementsIfBuilt = nil

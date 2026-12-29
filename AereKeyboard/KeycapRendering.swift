@@ -289,15 +289,43 @@ final class KeycapView: UIView {
         ink?.layout(in: b)
         glass?.layout(over: b)
         layoutFlickLabel()
+        measuredContent = nil
     }
 
     /// Above the glass of a swipe: what is drawn on the key sits in `holder`, which lies exactly over it; nil puts it back.
     /// It stays the key's own, so shift and colours reach it there too.
     func liftContent(into holder: UIView?) {
         let host = holder ?? self
+        contentHolder = holder
+        holder?.layer.sublayerTransform = layer.sublayerTransform
         for view in [titleLabel, iconView, hintLabel, flickLabel] {
             if let view, view.superview !== host { host.addSubview(view) }
         }
+    }
+
+    private weak var contentHolder: UIView?
+
+    /// Where something is drawn on the key, in its superview: round its label, icon and hints, without the room beside them.
+    var contentFrame: CGRect {
+        let content = measuredContent ?? measureContent()
+        measuredContent = content
+        return content.offsetBy(dx: frame.minX, dy: frame.minY)
+    }
+
+    /// Kept, because a swipe asks for every key's on every move.
+    private var measuredContent: CGRect?
+
+    private func measureContent() -> CGRect {
+        func middle(of rect: CGRect, _ size: CGSize) -> CGRect {
+            let width = min(size.width, rect.width), height = min(size.height, rect.height)
+            return CGRect(x: rect.midX - width / 2, y: rect.midY - height / 2, width: width, height: height)
+        }
+        var content = CGRect.null
+        if !titleLabel.isHidden { content = content.union(middle(of: titleLabel.frame, titleLabel.intrinsicContentSize)) }
+        if !iconView.isHidden, let image = iconView.image { content = content.union(middle(of: iconView.frame, image.size)) }
+        if !hintLabel.isHidden { content = content.union(hintLabel.frame) }
+        if let flickLabel, !flickLabel.isHidden { content = content.union(middle(of: flickLabel.frame, flickLabel.intrinsicContentSize)) }
+        return content.isNull ? CGRect(x: bounds.midX, y: bounds.midY, width: 0, height: 0) : content
     }
 
     func configure(
@@ -351,6 +379,7 @@ final class KeycapView: UIView {
         } else {
             hintLabel.isHidden = true
         }
+        measuredContent = nil
 
         applyColors(animated: false)
     }
@@ -376,11 +405,13 @@ final class KeycapView: UIView {
     func setTrackpadLabel(_ text: String) {
         guard isShowingTrackpadLabel else { return }
         titleLabel.text = text
+        measuredContent = nil
     }
 
     func setTrackpadDimmed(_ dimmed: Bool, showTrackpadLabel: Bool = false) {
         isDimmedState = dimmed
         isShowingTrackpadLabel = showTrackpadLabel
+        measuredContent = nil
         if showTrackpadLabel {
             iconView.isHidden = true
             titleLabel.isHidden = false
@@ -594,6 +625,7 @@ final class KeycapView: UIView {
         layer.sublayerTransform = sink
             ? CATransform3DMakeTranslation(KeyInkStyle.shadowOffset, KeyInkStyle.shadowOffset, 0)
             : CATransform3DIdentity
+        contentHolder?.layer.sublayerTransform = layer.sublayerTransform
         if flickText != nil {
             flickLabel?.textColor = c.hintColor
             applyFlickProgress()

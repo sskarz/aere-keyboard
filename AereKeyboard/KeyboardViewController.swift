@@ -451,6 +451,7 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.voiceUnmarkLeftWords(isAppearing: true)
         viewModel.shareDictationState() // before the warm-up, which loads nothing while dictating
         scheduleDeferredWarmup()
+        prepareSwipeTrailSoon()
         checkViewHealthAfterAppearance()
         #if DEBUG
         // Simulator visual testing: fake a recording session when the debug App Group key is set.
@@ -902,9 +903,25 @@ final class KeyboardViewController: UIInputViewController {
             }
             // The swipe network last: small, and without it swipes are still read by geometry.
             self.viewModel.keys.prepareSwipeNetwork()
-            if self.isShownOrAppearing { self.gridView.prepareSwipeTrail() }
         }
     }
+
+    /// Makes a glass swipe trail before the first swipe, on every appearance: not while a model is loading, when the free
+    /// memory it would be judged by is about to go.
+    private func prepareSwipeTrailSoon() {
+        swipeTrailWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.isShownOrAppearing else { return }
+            if KeyboardParakeet.shared.isLoading || NeuralPredictor.shared.loadState == .loading {
+                self.prepareSwipeTrailSoon()
+            } else {
+                self.gridView.prepareSwipeTrail()
+            }
+        }
+        swipeTrailWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
+    }
+    private var swipeTrailWork: DispatchWorkItem?
 
     override func viewWillDisappear(_ animated: Bool) {
         isLeaving = true
@@ -922,6 +939,7 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.saveTypingLanguageModels()
         gridView.discardPendingTaps()
         // On a plain dismiss this is the last call the controller gets (`viewDidDisappear` often never comes).
+        swipeTrailWork?.cancel()
         gridView.releaseSwipeTrail()
         KeyboardLookCaches.keyboardHid()
         let perf = KeyboardPerfStats.shared.report()
