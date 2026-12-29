@@ -120,12 +120,15 @@ final class TeluguTypingTests: XCTestCase {
         let letters = try XCTUnwrap(TeluguLetters.bundled())
         XCTAssertTrue(TeluguSpelling.mayBeSpelling("bayaluderava", of: "bayalderava", letters: letters))
         XCTAssertTrue(TeluguSpelling.mayBeSpelling("vasthaanu", of: "vastanu", letters: letters))
+        for (typed, other) in [("nen", "nenu"), ("theeskunnadu", "theskunnadu"), ("perigindo", "perigindi"), ("aindo", "ayindi")] {
+            XCTAssertTrue(TeluguSpelling.mayBeSpelling(typed, of: other, letters: letters), typed)
+        }
         XCTAssertFalse(TeluguSpelling.mayBeSpelling("wathc", of: "watch", letters: letters), "one sound key, but no Telugu letters")
         XCTAssertFalse(TeluguSpelling.mayBeSpelling("vachadu", of: "vachava", letters: letters), "two letters apart")
         XCTAssertFalse(TeluguSpelling.mayBeSpelling("nenurepu", of: "nenu repu", letters: letters), "a missing space is a slip")
         XCTAssertEqual(TeluguSpelling.stem(of: "Officeki"), "office")
         XCTAssertEqual(TeluguSpelling.stem(of: "friendstho"), "friends")
-        for word in ["naku", "wantto", "vastanu"] { XCTAssertNil(TeluguSpelling.stem(of: word), word) }
+        for word in ["naku", "wantto", "chestunnav"] { XCTAssertNil(TeluguSpelling.stem(of: word), word) }
         XCTAssertTrue(TeluguSpelling.cutsEnding("office ki"))
         XCTAssertFalse(TeluguSpelling.cutsEnding("repu vastanu"))
         XCTAssertFalse(TeluguSpelling.cutsEnding("want to", orTo: false))
@@ -262,7 +265,8 @@ final class TeluguTypingTests: XCTestCase {
         let router = TypingLanguageEngine(english: TextPredictionEngine())
         router.injectedPersonalFactory = { _ in personal }
         router.apply(Self.withEnglish, active: .english)
-        XCTAssertTrue(bar(router, "Nenu 10 minutes lo vasth").contains { $0.text == "vasthunnaa" })
+        let own = bar(router, "Nenu 10 minutes lo vasth")
+        XCTAssertTrue(own.contains { $0.text == "vasthunnaa" }, "\(own.map(\.text)) \(bar(router, "Nenu vasthu").map(\.text)) \(bar(router, "Nenu vasthun").map(\.text))")
         XCTAssertFalse(bar(router, "Nenu 10 minutes lo vast").contains { $0.text == "vastunna" }, "not the other spelling too")
         // Typing teaches it.
         for _ in 0..<2 { router.notePersonalPair(contextBefore: "nenu repu osthaanu ") }

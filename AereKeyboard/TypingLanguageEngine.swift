@@ -757,7 +757,7 @@ final class TypingLanguageEngine {
     /// Telugu is still loading.
     func teluguShare(of sentence: String) -> TeluguShare {
         guard active == .telugu || partnerLanguage == .telugu else { return .nothing }
-        guard engines[.telugu] != nil else { return isWaitingForTelugu ? .most : .nothing }
+        guard engine(for: .telugu) != nil else { return isWaitingForTelugu ? .most : .nothing }
         let words = sentence.split(whereSeparator: { !$0.isLetter && $0 != "'" && $0 != "’" }).filter { $0.count > 1 }
         let telugu = words.filter { isTeluguWord(String($0)) }.count
         return telugu == 0 ? .nothing : telugu * 2 >= words.count ? .most : .part
@@ -765,8 +765,8 @@ final class TypingLanguageEngine {
 
     /// Whether `word` is Telugu rather than the language typed with it (English when Telugu is typed alone).
     func isTeluguWord(_ word: String) -> Bool {
-        guard active == .telugu || partnerLanguage == .telugu, let telugu = engines[.telugu], word.count > 1 else { return false }
-        let other = (active == .telugu ? partnerEngine : engines[active]) ?? english
+        guard active == .telugu || partnerLanguage == .telugu, let telugu = engine(for: .telugu), word.count > 1 else { return false }
+        let other = (active == .telugu ? partnerEngine : activeEngine) ?? english
         switch (telugu.isKnownWord(word), other.isKnownWord(word)) {
         case (true, false): return true
         case (false, true): return false
@@ -889,13 +889,13 @@ final class TypingLanguageEngine {
     }
 
     /// How many readings of a swipe to ask for: several may be one Telugu word.
-    var swipeCandidateLimit: Int { engines[.telugu] != nil && (active == .telugu || partnerLanguage == .telugu) ? 8 : 3 }
+    var swipeCandidateLimit: Int { (active == .telugu || partnerLanguage == .telugu) && engine(for: .telugu) != nil ? 8 : 3 }
 
     /// The swiped word and its alternatives with each word once, the first in the user's own spelling when the swipe also
     /// reads as that.
     func distinctSwipedWords(_ words: [String]) -> [String] {
-        guard swipeCandidateLimit > 3, let telugu = engines[.telugu] else { return words }
-        let other = active == .telugu ? partnerEngine : engines[active]
+        guard swipeCandidateLimit > 3, let telugu = engine(for: .telugu) else { return words }
+        let other = active == .telugu ? partnerEngine : activeEngine
         let pair = other.map { TeluguPair(telugu: telugu, other: $0, teluguIsActive: active == .telugu) }
         var out: [String] = []
         for word in words where !out.contains(where: { isOneWord($0, word, pair) }) { out.append(word) }

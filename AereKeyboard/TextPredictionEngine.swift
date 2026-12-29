@@ -1920,8 +1920,11 @@ final class TextPredictionEngine {
             // on space (the middle slot) is the same either way.
             let neuralNext = activeNeuralDistribution == nil ? nil
                 : completionList.first(where: { $0.lowercased() != best.text.lowercased() })
-            let next = neuralNext ?? ranked.first(where: { $0.text != best.text && $0.cost <= gate + 0.6 })?.text
-                ?? completionList.first(where: { $0 != best.text })
+            let isOther = { [free = profile.hasFreeSpelling] (text: String) in // not `best` again, nor another spelling of it
+                text != best.text && !(free && TeluguSpelling.isSameWord(text, best.text))
+            }
+            let next = neuralNext ?? ranked.first(where: { isOther($0.text) && $0.cost <= gate + 0.6 })?.text
+                ?? completionList.first(where: isOther)
             if let next {
                 out.append(TextSuggestion(text: next, kind: .prediction))
             }
