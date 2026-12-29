@@ -29,11 +29,10 @@ struct KeyboardLook: Equatable, Sendable {
         chrome = theme.chrome
     }
 
-    /// The dictation bar's controls sit right beside the dictation effect: hand-drawn only around the hand-drawn one. Under
-    /// Liquid Glass the bar isn't glass: it is Aere's own dictation bar, as it was before there were looks.
+    /// The dictation bar's controls sit right beside the dictation effect: hand-drawn around the hand-drawn one, clean
+    /// around the others. Never glass: under Liquid Glass it is the bar of the iPhone look.
     func dictationBar(effect: DictationVisualStyle) -> KeyboardLook {
-        guard isDrawn else { return .iPhone }
-        var look = self
+        var look = isDrawn ? self : .iPhone
         if effect != .scribble { look.chrome = .clean }
         return look
     }

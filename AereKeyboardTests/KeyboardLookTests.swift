@@ -46,11 +46,11 @@ final class KeyboardLookTests: XCTestCase {
         }
     }
 
-    /// Liquid Glass doesn't touch dictation: Aere's own bar, with Light until another effect is picked.
-    func testDictationUnderLiquidGlassIsTheBarThereAlwaysWas() throws {
+    /// Under Liquid Glass the dictation bar is the iPhone look's, not glass: clean around Light, the default there.
+    func testDictationUnderLiquidGlassIsTheIPhoneLooksBar() throws {
         XCTAssertEqual(KeyColorTheme.glass.defaultDictationEffect, .glow)
         for effect in DictationVisualStyle.allCases {
-            XCTAssertEqual(KeyboardLook(.glass).dictationBar(effect: effect), .iPhone, "\(effect)")
+            XCTAssertEqual(KeyboardLook(.glass).dictationBar(effect: effect), KeyboardLook.iPhone.dictationBar(effect: effect), "\(effect)")
         }
         let h = try KeyboardLookHarness(theme: .glass, dark: false, width: 402)
         defer { h.tearDown() }
@@ -59,8 +59,7 @@ final class KeyboardLookTests: XCTestCase {
         KeyboardLookCaches.removeAll()
         h.viewModel.toggleDictationTray(.style)
         h.settle(0.3)
-        XCTAssertGreaterThan(InkPathCache.count, 0, "the tray's hand-drawn controls")
-        XCTAssertEqual(KeyboardGlass.cachedCount, 0, "none of them glass")
+        XCTAssertEqual(KeyboardGlass.cachedCount, 0, "no glass in it")
     }
 
     func testNeverPickedAndPickedScribbleAreKeptApart() {
@@ -406,14 +405,13 @@ final class KeyboardLookTests: XCTestCase {
 
     // MARK: Nothing hand-drawn
 
-    /// Every state of the bar outside dictation and every panel, in Liquid Glass: no ink outline, ink icon or hatched image
-    /// is made.
-    func testNothingHandDrawnIsMadeInLiquidGlassOutsideDictation() throws {
+    /// Every state of the bar and every panel, in Liquid Glass with Light: no ink outline, ink icon or hatched image is made.
+    func testNothingHandDrawnIsMadeInLiquidGlass() throws {
         for dark in [false, true] {
             KeyboardLookCaches.removeAll()
             let h = try KeyboardLookHarness(theme: .glass, dark: dark, width: 402)
             defer { h.tearDown() }
-            h.everyState(dictation: false) { name in
+            h.everyState { name in
                 XCTAssertEqual(InkPathCache.count, 0, "\(dark) \(name): an ink outline")
                 XCTAssertEqual(InkIcon.imageCount, 0, "\(dark) \(name): an ink icon")
                 XCTAssertEqual(KeyInkPaths.count + KeyInkPaths.calloutCount, 0, "\(dark) \(name): an ink key")
@@ -524,31 +522,8 @@ final class KeyboardLookHarness {
 
     func settle(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
-    private func showDictation(_ shown: (String, TimeInterval) -> Void) {
-        let vm = viewModel
-        vm.state = .recording
-        vm.partialText = "meet me at five"
-        for i in 0..<12 { vm.pushSyntheticSample(KeyboardViewModel.syntheticLevel(at: Double(i) / 24)); settle(1.0 / 24) }
-        shown("dictating", 0.25)
-        vm.pressedBarControl = .confirm
-        shown("confirm pressed", 0.25)
-        vm.pressedBarControl = nil
-        vm.toggleDictationTray(.style)
-        shown("style tray", 0.25)
-        vm.toggleDictationTray(.language)
-        shown("language tray", 0.25)
-        vm.state = .transcribing
-        shown("transcribing", 0.25)
-        vm.state = .cleaningUp
-        shown("cleaning up", 0.25)
-        vm.state = .error("No speech heard")
-        shown("error", 0.25)
-        vm.state = .idle
-        settle(0.4)
-    }
-
-    /// Shows each state in turn (`dictation`: the dictation bar's too) and calls `body` with its name.
-    func everyState(dictation: Bool = true, _ body: (String) -> Void) {
+    /// Shows each state in turn and calls `body` with its name.
+    func everyState(_ body: (String) -> Void) {
         let vm = viewModel
         func shown(_ name: String, _ wait: TimeInterval = 0.25) { settle(wait); body(name) }
         vm.suggestions = [TextSuggestion(text: "the", kind: .literal), TextSuggestion(text: "they", kind: .autocorrect),
@@ -563,7 +538,25 @@ final class KeyboardLookHarness {
         vm.keysBarContent = .deleteSwipe(kept: "the quick ", doomed: "brown fox")
         shown("delete swipe")
         vm.keysBarContent = nil
-        if dictation { showDictation(shown) }
+        vm.state = .recording
+        vm.partialText = "meet me at five"
+        for i in 0..<12 { vm.pushSyntheticSample(KeyboardViewModel.syntheticLevel(at: Double(i) / 24)); settle(1.0 / 24) }
+        shown("dictating")
+        vm.pressedBarControl = .confirm
+        shown("confirm pressed")
+        vm.pressedBarControl = nil
+        vm.toggleDictationTray(.style)
+        shown("style tray")
+        vm.toggleDictationTray(.language)
+        shown("language tray")
+        vm.state = .transcribing
+        shown("transcribing")
+        vm.state = .cleaningUp
+        shown("cleaning up")
+        vm.state = .error("No speech heard")
+        shown("error")
+        vm.state = .idle
+        settle(0.4)
         grid.isHidden = true
         panel.view.isHidden = false
         vm.barTools.recentPaste = "Gate B12, 6:40 pm"

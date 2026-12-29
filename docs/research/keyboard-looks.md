@@ -19,8 +19,8 @@ How everything that isn't a key is drawn follows from it (`KeyboardChrome`) and 
 
 Two rules go across it:
 
-- The dictation bar isn't glass under Liquid Glass (owner, 2026-12-29): it is Aere's own bar, as it was before there were
-  looks. In the other looks it is hand-drawn around Scribble and clean around Bars, Dither and Light.
+- The dictation bar is hand-drawn around Scribble and clean around Bars, Dither and Light, in every look. It isn't glass
+  under Liquid Glass (owner, 2026-12-29): there it is the iPhone look's bar.
 - Until the person picks a dictation effect, Liquid Glass uses Light. "Never picked" and "picked Scribble" are stored
   apart, and a picked Scribble stays.
 
@@ -73,6 +73,6 @@ Never picked: Glass under Liquid Glass, otherwise Ink. Appearance shows the choi
 ## Tests
 
 - `KeyboardLookTests`: what follows from a look, contrast, the bar's controls against the ranges the tap layer uses, the glass
-  cache, no hand-drawn path or icon in Liquid Glass outside dictation, no glass in its dictation bar, and contact sheets of every look (`TEST_RUNNER_KEYLOOK_DIR`).
+  cache, no hand-drawn path or icon in Liquid Glass, no glass in its dictation bar, and contact sheets of every look (`TEST_RUNNER_KEYLOOK_DIR`).
 - `SwipeTrailTests`: the window, the steady hand, visibility on every look, and the cost of a move against the old trail.
 - `KeyColorsAndFlicksTests`, `KeyLookRenderTests`: the keys; `KeyLookUITests`: the live keyboard.
