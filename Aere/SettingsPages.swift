@@ -439,47 +439,14 @@ struct FeedbackSettingsView: View {
     var body: some View {
         @Bindable var settings = model.settings
         StyledPage(title: Page.sounds.title) {
-            StyledSection(title: "Haptics", footer: "Plays a light tap as you type.") {
-                ForEach(HapticIntensity.allCases) { level in
-                    Button {
-                        settings.hapticIntensity = level
-                        Self.previewHaptic(level)
-                    } label: {
-                        HStack {
-                            Text(level.title).font(.body).foregroundStyle(.ink)
-                            Spacer()
-                            if settings.hapticIntensity == level {
-                                Image(systemName: "checkmark")
-                                    .font(.body.weight(.bold))
-                                    .foregroundStyle(.brandAccent)
-                            }
-                        }
-                        .rowPadding()
-                    }
-                    .styledRowButton()
-                    .accessibilityAddTraits(settings.hapticIntensity == level ? .isSelected : [])
-                    .accessibilityIdentifier("picker.haptics.\(level.rawValue)")
-                }
+            StyledSection(title: "Haptics") {
+                HapticStrengthSlider(strength: $settings.hapticStrength)
             }
-            .accessibilityIdentifier("picker.haptics")
 
             StyledSection(title: "Sound") {
                 StyledToggleRow(title: "Sound", subtitle: "Plays a click as you type.",
                                 isOn: $settings.keyClickSound, identifier: "toggle.keyClickSound")
             }
-        }
-    }
-
-    static func previewHaptic(_ level: HapticIntensity) {
-        switch level {
-        case .off:
-            break
-        case .light:
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.62)
-        case .medium:
-            UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.84)
-        case .strong:
-            UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.90)
         }
     }
 }

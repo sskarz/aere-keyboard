@@ -77,51 +77,7 @@ enum HapticRearmReason {
 
 // MARK: - Core Haptics: the keyboard's own haptic engine
 
-/// One haptic of the keyboard.
-enum HapticKind: Int, CaseIterable {
-    case key, modifier, tick, longPress, dictationStart, success, error
-
-    /// Played often and fast (typing, rollover, trackpad steps): a few players take turns.
-    var isFrequent: Bool { self == .key || self == .modifier || self == .tick }
-}
-
-/// One transient of a haptic pattern.
-struct HapticTap: Equatable {
-    var time: TimeInterval
-    var intensity: Float
-    var sharpness: Float
-}
-
-extension HapticKind {
-    /// The pattern of this haptic at `tier` (empty when off): transients only, no audio. The strengths are the ones
-    /// the keyboard gave UIKit's generators (`impactOccurred(intensity:)`); the sharpness stands for the tier's
-    /// impact style (soft, light, rigid).
-    func taps(_ tier: HapticIntensity) -> [HapticTap] {
-        let scale: Float, sharpness: Float
-        let power: (key: Float, modifier: Float, tick: Float)
-        switch tier {
-        case .off: return []
-        case .light: scale = 0.62; sharpness = 0.2; power = (0.62, 0.78, 0.42)
-        case .medium: scale = 0.66; sharpness = 0.5; power = (0.84, 0.96, 0)
-        case .strong: scale = 0.8; sharpness = 0.85; power = (0.90, 1.0, 0.68)
-        }
-        func one(_ p: Float) -> [HapticTap] { [HapticTap(time: 0, intensity: min(1, p * scale), sharpness: sharpness)] }
-        switch self {
-        case .key: return one(power.key)
-        case .modifier: return one(power.modifier)
-        case .tick:
-            // The medium tier ticks like UIKit's selection generator: lighter and crisper than a key.
-            return tier == .medium ? [HapticTap(time: 0, intensity: 0.42, sharpness: 0.7)] : one(power.tick)
-        case .longPress: return one(1.0)
-        case .dictationStart: return one(0.95)
-        case .success:
-            return [HapticTap(time: 0, intensity: 0.55, sharpness: 0.5), HapticTap(time: 0.1, intensity: 0.85, sharpness: 0.6)]
-        case .error:
-            return [HapticTap(time: 0, intensity: 0.8, sharpness: 0.8), HapticTap(time: 0.08, intensity: 0.8, sharpness: 0.8),
-                    HapticTap(time: 0.16, intensity: 0.9, sharpness: 0.9)]
-        }
-    }
-}
+// `HapticKind`, `HapticTap` and what each plays at a strength: Shared/HapticStrength.swift.
 
 /// The calls the Core Haptics output makes on an engine (`CHHapticEngine`; tests pass a model). The handlers and
 /// completions may come on any thread.
@@ -254,7 +210,7 @@ final class CoreHapticsOutput: @unchecked Sendable {
     private var state = EngineState.stopped
     /// Bumped whenever a start or stop in flight goes stale (a new engine, an iOS stop).
     private var generation = 0
-    private var tier: HapticIntensity = .medium
+    private var strength = HapticStrength.defaultValue
     private var players: [HapticKind: [HapticPatternPlaying]] = [:]
     private var nextPlayer: [HapticKind: Int] = [:]
     private var pending: (kind: HapticKind, at: CFTimeInterval)?
@@ -310,14 +266,14 @@ final class CoreHapticsOutput: @unchecked Sendable {
 
     // MARK: Entry points (any thread; they hop to the output's queue)
 
-    func play(_ kind: HapticKind, tier: HapticIntensity) {
-        perform { self.handlePlay(kind, tier: tier) }
+    func play(_ kind: HapticKind, strength: Double) {
+        perform { self.handlePlay(kind, strength: strength) }
     }
 
     /// The keyboard appeared, the host is active again, or the mic started or stopped: be running for the next key.
     /// After an appearance (`retry`), Core Haptics is tried again even if it had failed. `owner`: the keyboard that
     /// is on screen now (only it can `suspend` the engine).
-    func prepare(tier: HapticIntensity, retry: Bool = false, owner: ObjectIdentifier? = nil) {
+    func prepare(strength: Double, retry: Bool = false, owner: ObjectIdentifier? = nil) {
         perform {
             if let owner { self.owner = owner }
             if retry, self.failuresInARow > 0 || self.playFailuresInARow > 0 || self.stats.unavailable {
@@ -325,7 +281,7 @@ final class CoreHapticsOutput: @unchecked Sendable {
                 self.playFailuresInARow = 0
                 self.count { $0.unavailable = false }
             }
-            self.setTier(tier)
+            self.setStrength(strength)
             self.ensureRunning()
         }
     }
@@ -351,8 +307,8 @@ final class CoreHapticsOutput: @unchecked Sendable {
 
     // MARK: Engine (on the output's queue)
 
-    private func handlePlay(_ kind: HapticKind, tier: HapticIntensity) {
-        setTier(tier)
+    private func handlePlay(_ kind: HapticKind, strength: Double) {
+        setStrength(strength)
         let now = clock()
         switch state {
         case .running:
@@ -439,7 +395,7 @@ final class CoreHapticsOutput: @unchecked Sendable {
         state = .running
         failuresInARow = 0
         count { $0.starts += 1 }
-        for kind in [HapticKind.key, .modifier, .tick] { _ = ring(for: kind) } // ready before the first key
+        makeFrequentPlayers()
         if let held = pending {
             pending = nil
             if clock() - held.at <= Self.lateLimit, playNow(held.kind) {
@@ -516,16 +472,23 @@ final class CoreHapticsOutput: @unchecked Sendable {
         state = .stopped
     }
 
-    private func setTier(_ newTier: HapticIntensity) {
-        guard newTier != tier else { return }
-        tier = newTier
+    /// The players are made for one strength: new ones only when it changes (a setting, so when the keyboard appears).
+    private func setStrength(_ newStrength: Double) {
+        guard newStrength != strength else { return }
+        strength = newStrength
         players.removeAll()
+        if case .running = state { makeFrequentPlayers() }
+    }
+
+    /// Ready before the first key.
+    private func makeFrequentPlayers() {
+        for kind in HapticKind.frequent { _ = ring(for: kind) }
     }
 
     private func ring(for kind: HapticKind) -> [HapticPatternPlaying]? {
         if let ring = players[kind], !ring.isEmpty { return ring }
         guard let driver else { return nil }
-        let taps = kind.taps(tier)
+        let taps = kind.taps(strength: strength)
         guard !taps.isEmpty else { return nil }
         do {
             let ring = try (0..<(kind.isFrequent ? Self.ringSize : 1)).map { _ in try driver.makePlayer(taps) }
@@ -559,8 +522,9 @@ final class CoreHapticsOutput: @unchecked Sendable {
 ///
 /// Plays on the keyboard's own Core Haptics engine (`CoreHapticsOutput`, which says why UIKit's generators lost
 /// haptics under fast typing). Where Core Haptics isn't there (the simulator) or fails to start, it plays on UIKit's
-/// generators as before: one impact style per intensity tier, each kind as a pair that hands over every
-/// `handOverInterval` and is replaced on appear, host active and mic changes.
+/// generators as before: one impact style per old setting (light, medium, strong) with its intensity scaled to the
+/// strength, each kind as a pair that hands over every `handOverInterval` and is replaced on appear, host active and
+/// mic changes.
 @MainActor
 final class KeyboardFeedbackEngine {
     /// How long one generator of a pair plays before the other takes over (UIKit fallback).
@@ -579,7 +543,10 @@ final class KeyboardFeedbackEngine {
     private var activeStyle: UIImpactFeedbackGenerator.FeedbackStyle?
     private var lastImpactTimestamp: CFTimeInterval = 0
 
-    var intensity: HapticIntensity = AppGroupConfig.hapticIntensity
+    /// 0 (off) to 1 (`HapticStrength`).
+    var strength: Double = AppGroupConfig.hapticStrength
+    /// The old setting nearest to `strength`: UIKit's impact style in the fallback.
+    var intensity: HapticIntensity { HapticIntensity(nearest: strength) }
     var soundEnabled: Bool = AppGroupConfig.keyClickSound
 
     private let factory: HapticGeneratorFactory
@@ -596,7 +563,7 @@ final class KeyboardFeedbackEngine {
         self.coreHaptics = coreHaptics ?? (factory == nil ? CoreHapticsOutput.shared : nil)
         self.clock = clock
         if usesCoreHaptics {
-            if intensity != .off { self.coreHaptics?.prepare(tier: intensity, owner: ObjectIdentifier(self)) }
+            if strength > 0 { self.coreHaptics?.prepare(strength: strength, owner: ObjectIdentifier(self)) }
         } else {
             buildGenerators()
         }
@@ -610,7 +577,7 @@ final class KeyboardFeedbackEngine {
 
     /// Re-reads the haptics settings and gets the output ready (every keyboard appearance).
     func refreshSettings() {
-        intensity = AppGroupConfig.hapticIntensity
+        strength = AppGroupConfig.hapticStrength
         soundEnabled = AppGroupConfig.keyClickSound
         rearm(.appeared)
     }
@@ -619,8 +586,8 @@ final class KeyboardFeedbackEngine {
     /// generators are replaced with fresh ones.
     func rearm(_ reason: HapticRearmReason) {
         stats.rearms += 1
-        if let coreHaptics, intensity != .off {
-            coreHaptics.prepare(tier: intensity, retry: reason == .appeared, owner: ObjectIdentifier(self))
+        if let coreHaptics, strength > 0 {
+            coreHaptics.prepare(strength: strength, retry: reason == .appeared, owner: ObjectIdentifier(self))
         }
         if usesCoreHaptics {
             releaseGenerators()
@@ -641,7 +608,7 @@ final class KeyboardFeedbackEngine {
     func prepare() {
         guard intensity != .off else { return }
         if let coreHaptics, usesCoreHaptics {
-            coreHaptics.prepare(tier: intensity)
+            coreHaptics.prepare(strength: strength)
             return
         }
         if impacts.isEmpty || activeStyle != Self.style(for: intensity) { buildGenerators() }
@@ -675,7 +642,7 @@ final class KeyboardFeedbackEngine {
         case .off:
             break
         case .light:
-            playImpact(0.42, prepareAfter: false, now: now)
+            playImpact(0.42, .tick, prepareAfter: false, now: now)
         case .medium:
             handOverIfDue(now)
             if selections.isEmpty { buildGenerators() }
@@ -688,7 +655,7 @@ final class KeyboardFeedbackEngine {
             generator.prepare()
             stats.played += 1
         case .strong:
-            playImpact(0.68, prepareAfter: false, now: now)
+            playImpact(0.68, .tick, prepareAfter: false, now: now)
         }
     }
 
@@ -696,13 +663,13 @@ final class KeyboardFeedbackEngine {
     func playLongPressActivate() {
         guard admit() else { return }
         if playOnCoreHaptics(.longPress) { return }
-        playImpact(1.0, prepareAfter: true, now: clock())
+        playImpact(1.0, .longPress, prepareAfter: true, now: clock())
     }
 
     func playDictationStart() {
         guard admit() else { return }
         if playOnCoreHaptics(.dictationStart) { return }
-        playImpact(0.95, prepareAfter: true, now: clock())
+        playImpact(0.95, .dictationStart, prepareAfter: true, now: clock())
     }
 
     func playDictationSuccess() {
@@ -758,7 +725,7 @@ final class KeyboardFeedbackEngine {
             if impacts.isEmpty { buildGenerators() }
             return false
         }
-        coreHaptics.play(kind, tier: intensity)
+        coreHaptics.play(kind, strength: strength)
         stats.played += 1
         if !impacts.isEmpty { releaseGenerators() } // Core Haptics is back after a fallback
         return true
@@ -800,7 +767,8 @@ final class KeyboardFeedbackEngine {
         stats.handOvers += 1
     }
 
-    private func playImpact(_ power: CGFloat, prepareAfter: Bool, now: CFTimeInterval) {
+    /// `power`: `kind` at the nearest old setting; between two settings it is scaled to the strength.
+    private func playImpact(_ power: CGFloat, _ kind: HapticKind, prepareAfter: Bool, now: CFTimeInterval) {
         handOverIfDue(now)
         if impacts.isEmpty || activeStyle != Self.style(for: intensity) { buildGenerators() }
         guard impacts.indices.contains(current) else {
@@ -808,7 +776,7 @@ final class KeyboardFeedbackEngine {
             return
         }
         let generator = impacts[current]
-        generator.impactOccurred(intensity: power)
+        generator.impactOccurred(intensity: min(1, power * CGFloat(kind.scale(strength: strength))))
         if prepareAfter { generator.prepare() }
         stats.played += 1
     }
@@ -848,7 +816,7 @@ final class KeyboardFeedbackEngine {
             power = isModifier ? 1.0 : 0.90
         }
 
-        playImpact(power, prepareAfter: true, now: now)
+        playImpact(power, isModifier ? .modifier : .key, prepareAfter: true, now: now)
     }
 }
 

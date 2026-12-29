@@ -1510,7 +1510,7 @@ final class KeyboardViewController: UIInputViewController {
         let screen = view.window?.windowScene?.screen
         let fps = screen?.maximumFramesPerSecond ?? 0
         let size = view.bounds.size
-        return "ios=\(UIDevice.current.systemVersion) model=\(UIDevice.current.model) view=\(Int(size.width))x\(Int(size.height)) fps=\(fps) relaxGates=\(AppGroupConfig.relaxSystemTouchGates) fullAccess=\(hasFullAccess) autocorrect=\(AppGroupConfig.autocorrectEnabled) popups=\(AppGroupConfig.keyPopupsEnabled) haptics=\(AppGroupConfig.hapticIntensity) sound=\(AppGroupConfig.keyClickSound)"
+        return "ios=\(UIDevice.current.systemVersion) model=\(UIDevice.current.model) view=\(Int(size.width))x\(Int(size.height)) fps=\(fps) relaxGates=\(AppGroupConfig.relaxSystemTouchGates) fullAccess=\(hasFullAccess) autocorrect=\(AppGroupConfig.autocorrectEnabled) popups=\(AppGroupConfig.keyPopupsEnabled) haptics=\(AppGroupConfig.hapticStrength) sound=\(AppGroupConfig.keyClickSound)"
     }
 
     // MARK: - Helpers

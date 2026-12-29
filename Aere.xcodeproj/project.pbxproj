@@ -380,6 +380,11 @@
 		AA30A02001570445531C172B /* KeyLookSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA3026033F86A3688FA4C314 /* KeyLookSettingsSection.swift */; };
 		AA3061F0A4A627076DD18AF4 /* KeyColorsAndFlicksTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA30088F1B92A2E5D0EEDC8D /* KeyColorsAndFlicksTests.swift */; };
 		AA30446366EBA8B1CEA04B4F /* KeyLookUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA306E8785B0435F9E626205 /* KeyLookUITests.swift */; };
+		AA507B88FF18534902EED2A8 /* HapticStrengthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA507A15C4F090A6EFFC4236 /* HapticStrengthTests.swift */; };
+		AA502EE374D12BF3B24629BD /* HapticStrengthSlider.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5092C690EACFFA48DD15B9 /* HapticStrengthSlider.swift */; };
+		AA508AAB551A7627863C38A9 /* HapticStrength.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA50F8335C3CB68E84D5BF6D /* HapticStrength.swift */; };
+		AA507C7FDE8E0E306335302E /* HapticStrength.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA50F8335C3CB68E84D5BF6D /* HapticStrength.swift */; };
+		AA505E2EE5E72A350861716E /* HapticStrength.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA50F8335C3CB68E84D5BF6D /* HapticStrength.swift */; };
 		AA20EC9115E506C6D094A9E2 /* ContextSmartsSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA204DE71176CE185D0B2A52 /* ContextSmartsSettings.swift */; };
 		AA206074A28DABADD74EC387 /* ContextSmartsSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA204DE71176CE185D0B2A52 /* ContextSmartsSettings.swift */; };
 		AA20FD5AF692C92679D2455F /* ContextSmartsSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA204DE71176CE185D0B2A52 /* ContextSmartsSettings.swift */; };
@@ -706,6 +711,9 @@
 		AA3026033F86A3688FA4C314 /* KeyLookSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyLookSettingsSection.swift; sourceTree = "<group>"; };
 		AA30088F1B92A2E5D0EEDC8D /* KeyColorsAndFlicksTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyColorsAndFlicksTests.swift; sourceTree = "<group>"; };
 		AA306E8785B0435F9E626205 /* KeyLookUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyLookUITests.swift; sourceTree = "<group>"; };
+		AA507A15C4F090A6EFFC4236 /* HapticStrengthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticStrengthTests.swift; sourceTree = "<group>"; };
+		AA5092C690EACFFA48DD15B9 /* HapticStrengthSlider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticStrengthSlider.swift; sourceTree = "<group>"; };
+		AA50F8335C3CB68E84D5BF6D /* HapticStrength.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticStrength.swift; sourceTree = "<group>"; };
 		AA204DE71176CE185D0B2A52 /* ContextSmartsSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextSmartsSettings.swift; sourceTree = "<group>"; };
 		AA2091E1C8D2C426235A8A78 /* FieldVocabulary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FieldVocabulary.swift; sourceTree = "<group>"; };
 		AA20E7D8DF11C34866C82F18 /* EmojiMeaning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiMeaning.swift; sourceTree = "<group>"; };
@@ -825,6 +833,7 @@
 				AA5134FBBE69B66CCF97F818 /* TypingLanguageState.swift */,
 				AA60A35BF0E489604D83974E /* MultilingualDictation.swift */,
 				AA300D375C100384DD93AFD5 /* KeyColors.swift */,
+				AA50F8335C3CB68E84D5BF6D /* HapticStrength.swift */,
 				AA30E54CA779E35E6968F4D0 /* KeyFlickSettings.swift */,
 				AA204DE71176CE185D0B2A52 /* ContextSmartsSettings.swift */,
 			);
@@ -873,6 +882,7 @@
 				AA10D49DF1F126BC7E380CE8 /* MicrophoneSettingsSection.swift */,
 				AA51CD89D7AA9E3FEBB97B28 /* LanguagesSettingsView.swift */,
 				AA3026033F86A3688FA4C314 /* KeyLookSettingsSection.swift */,
+				AA5092C690EACFFA48DD15B9 /* HapticStrengthSlider.swift */,
 				AA20BE1DE860803D14FC3596 /* ContextSmartsToggleRows.swift */,
 			);
 			path = Aere;
@@ -1034,6 +1044,7 @@
 				AA606D43B803F69364668F84 /* TwoLanguageMergeTests.swift */,
 				AA305E0B65DD0FA12BE7BE26 /* KeyLookRenderTests.swift */,
 				AA30088F1B92A2E5D0EEDC8D /* KeyColorsAndFlicksTests.swift */,
+				AA507A15C4F090A6EFFC4236 /* HapticStrengthTests.swift */,
 				AA20B2172EE9096545D0337A /* ContextSmartsTests.swift */,
 				AB10BB9DBEE2B24FEA820BD3 /* KeyboardPresentationTrackerTests.swift */,
 				AB308E24D55BE3FD10E7693D /* KeyboardHapticsTests.swift */,
@@ -1395,6 +1406,8 @@
 				AA518C4D66576FACB7F5083F /* TypingLanguageState.swift in Sources */,
 				AA607C43023759DEE3EC7BE4 /* MultilingualDictation.swift in Sources */,
 				AA30A02001570445531C172B /* KeyLookSettingsSection.swift in Sources */,
+				AA502EE374D12BF3B24629BD /* HapticStrengthSlider.swift in Sources */,
+				AA508AAB551A7627863C38A9 /* HapticStrength.swift in Sources */,
 				AA30CBA3722D8FC85B0B05ED /* KeyFlicks.swift in Sources */,
 				AA30F8388727CA4D41E5A231 /* KeyInkKeycaps.swift in Sources */,
 				AA3073EDD22EC04F045A5C37 /* KeyFlickSettings.swift in Sources */,
@@ -1484,6 +1497,7 @@
 				AA60401301B2E53987F3B064 /* MultilingualDictation.swift in Sources */,
 				AA30A027E245F676CA960EF9 /* KeyFlicks.swift in Sources */,
 				AA300134CFC7C806F310FC5B /* KeyInkKeycaps.swift in Sources */,
+				AA507C7FDE8E0E306335302E /* HapticStrength.swift in Sources */,
 				AA30578CCC7811F1ED05643F /* KeyFlickSettings.swift in Sources */,
 				AA3085D2DD37B777498C52E8 /* KeyColors.swift in Sources */,
 				AA20A7FAEBBA6D7F5DA93B3C /* EmojiMeaning.swift in Sources */,
@@ -1600,6 +1614,8 @@
 				AA60657F1A89CFFFD4D1EF05 /* SpokenSymbolsLanguages.swift in Sources */,
 				AA60E7FDB88E686C6BE91DB9 /* MultilingualDictation.swift in Sources */,
 				AA3061F0A4A627076DD18AF4 /* KeyColorsAndFlicksTests.swift in Sources */,
+				AA507B88FF18534902EED2A8 /* HapticStrengthTests.swift in Sources */,
+				AA505E2EE5E72A350861716E /* HapticStrength.swift in Sources */,
 				AA3032ADE85EEA48C97D141E /* KeyFlicks.swift in Sources */,
 				AA3010007F1FF2E76F766E13 /* KeyInkKeycaps.swift in Sources */,
 				AA303CEFE65732FCE9ED3B7D /* KeyFlickSettings.swift in Sources */,

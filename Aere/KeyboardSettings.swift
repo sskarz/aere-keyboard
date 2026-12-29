@@ -111,7 +111,7 @@ final class KeyboardSettings {
     var dictationCleanupCustomPrompt: String { didSet { AppGroupConfig.dictationCleanupCustomPrompt = dictationCleanupCustomPrompt } }
 
     // Sounds & Haptics
-    var hapticIntensity: HapticIntensity { didSet { AppGroupConfig.hapticIntensity = hapticIntensity } }
+    var hapticStrength: Double { didSet { AppGroupConfig.hapticStrength = hapticStrength } }
     var keyClickSound: Bool { didSet { AppGroupConfig.keyClickSound = keyClickSound } }
 
     // Appearance
@@ -140,7 +140,7 @@ final class KeyboardSettings {
         dictationCleanupEnabled = AppGroupConfig.dictationCleanupEnabled
         dictationCleanupStyle = AppGroupConfig.dictationCleanupStyle
         dictationCleanupCustomPrompt = AppGroupConfig.dictationCleanupCustomPrompt
-        hapticIntensity = AppGroupConfig.hapticIntensity
+        hapticStrength = AppGroupConfig.hapticStrength
         keyClickSound = AppGroupConfig.keyClickSound
         dictationVisualStyle = AppGroupConfig.dictationVisualStyle
         touchTelemetryEnabled = AppGroupConfig.touchTelemetryEnabled
@@ -171,7 +171,7 @@ final class KeyboardSettings {
         sync(\.dictationCleanupEnabled, AppGroupConfig.dictationCleanupEnabled)
         sync(\.dictationCleanupStyle, AppGroupConfig.dictationCleanupStyle)
         sync(\.dictationCleanupCustomPrompt, AppGroupConfig.dictationCleanupCustomPrompt)
-        sync(\.hapticIntensity, AppGroupConfig.hapticIntensity)
+        sync(\.hapticStrength, AppGroupConfig.hapticStrength)
         sync(\.keyClickSound, AppGroupConfig.keyClickSound)
         sync(\.dictationVisualStyle, AppGroupConfig.dictationVisualStyle)
         sync(\.touchTelemetryEnabled, AppGroupConfig.touchTelemetryEnabled)
