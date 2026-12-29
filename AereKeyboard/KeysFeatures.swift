@@ -491,8 +491,8 @@ enum KeysBarContent: Equatable {
 enum KeysBarAction: Equatable {
     /// Puts back what a delete-swipe deleted, if the text before the cursor still ends with `keptSuffix`.
     case restoreDeleted(text: String, keptSuffix: String)
-    /// Puts back what Clear All deleted.
-    case undoClear(text: String)
+    /// Puts back what Clear All deleted, in the same field and after the text it left (its end; empty: it left none).
+    case undoClear(text: String, document: UUID?, keptSuffix: String)
 }
 
 // MARK: - Grid configuration
@@ -755,7 +755,10 @@ final class KeysController: KeysGridActions {
             guard keptSuffix.isEmpty || before.hasSuffix(keptSuffix) else { return }
             viewModel.keysInsert(text)
             editing?.didInsert(text)
-        case .undoClear(let text):
+        case .undoClear(let text, let document, let keptSuffix):
+            let before = viewModel.keysContextBefore(), shown = viewModel.voice.documentIdentifier?()
+            guard document == nil || shown == nil || document == shown,
+                  keptSuffix.isEmpty ? before.isEmpty : before.hasSuffix(keptSuffix) else { return }
             viewModel.keysInsert(text)
             if editing != nil { editing = EditingTextModel(before: text, after: "") }
         }
@@ -997,7 +1000,7 @@ final class KeysController: KeysGridActions {
                 if !deleted.isEmpty, self.walkTask == nil, self.viewModel.canReadHost(),
                    self.viewModel.voice.documentIdentifier?() == document {
                     self.viewModel.keysResyncAfterEdit()
-                    self.showNotice("Cleared some text", action: ("Undo", .undoClear(text: deleted)), lifetime: 8)
+                    self.showNotice("Cleared some text", action: ("Undo", self.undoClear(deleted)), lifetime: 8)
                 }
                 return
             }
@@ -1005,12 +1008,16 @@ final class KeysController: KeysGridActions {
             self.finishWalk()
             self.viewModel.keysResyncAfterEdit()
             if !deleted.isEmpty {
-                self.showNotice("Cleared all text", action: ("Undo", .undoClear(text: deleted)), lifetime: 8)
+                self.showNotice("Cleared all text", action: ("Undo", self.undoClear(deleted)), lifetime: 8)
             } else {
                 self.clearBar()
             }
             self.refreshPanel()
         }
+    }
+
+    private func undoClear(_ text: String) -> KeysBarAction {
+        .undoClear(text: text, document: viewModel.voice.documentIdentifier?(), keptSuffix: String(viewModel.keysContextBefore().suffix(12)))
     }
 
     private func finishWalk() {
