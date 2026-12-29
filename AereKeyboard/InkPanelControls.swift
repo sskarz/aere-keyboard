@@ -554,6 +554,8 @@ enum InkIcon {
     nonisolated(unsafe) private static var images: [String: UIImage] = [:]
     private static let imageLock = NSLock()
 
+    static var imageCount: Int { imageLock.lock(); defer { imageLock.unlock() }; return images.count }
+
     static func removeImages() {
         imageLock.lock(); defer { imageLock.unlock() }
         images.removeAll()

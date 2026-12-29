@@ -71,6 +71,9 @@ comparison (they add the flick characters on the unfolded keys, by design). The 
 
 ### Settings
 
+*Since 2026-12-29 the colours are part of Appearance › Keyboard Look, see [keyboard-looks.md](keyboard-looks.md).
+Below is how it was built.*
+
 Layout › **Key Colors** (`Aere/KeyLookSettingsSection.swift`, hooked into `LayoutSettingsView` with one line, at
 the end of the page: higher up, its tall card pushed "When Unfolded" past the reach of `KeyboardEndToEndTests`'
 scroll helper): a live preview of the keyboard drawn with the keyboard's own keycaps (`KeycapPreview`, the Bottom Row

@@ -7,11 +7,11 @@ final class KeyboardAppTests: XCTestCase {
     func testSettingsWriteThroughToSharedContainer() {
         let originalNumberRow = AppGroupConfig.showNumberRow
         let originalHaptics = AppGroupConfig.hapticStrength
-        let originalEffect = AppGroupConfig.dictationVisualStyle
+        let originalEffect = AppGroupConfig.chosenDictationVisualStyle
         defer {
             AppGroupConfig.showNumberRow = originalNumberRow
             AppGroupConfig.hapticStrength = originalHaptics
-            AppGroupConfig.dictationVisualStyle = originalEffect
+            AppGroupConfig.chosenDictationVisualStyle = originalEffect
         }
 
         let settings = KeyboardSettings()

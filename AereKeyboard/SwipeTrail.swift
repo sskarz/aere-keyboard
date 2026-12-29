@@ -88,18 +88,24 @@ struct SwipeTrailColors: Equatable {
     let body: UIColor
     /// The pen's nib; the glass tube's highlight.
     let accent: UIColor
+    /// A hairline round the pen's stroke in the letters' colour, where dark ink runs over dark keys on the light platter:
+    /// no one colour shows on both.
+    var edge: UIColor?
 
     init(_ style: SwipeTrailStyle, theme: KeyColorTheme, dark: Bool) {
-        let look = theme.palette?.colors(dark: dark).trailColor
+        let set = theme.palette?.colors(dark: dark)
+        let look = set?.trailColor
         switch style {
         case .ink:
-            body = (look ?? NativeKeyboardPalette.label(dark: dark)).withAlphaComponent(0.86)
+            // Paper keys: ink on paper, as Aere writes.
+            body = ((theme == .card ? set?.labelColor : look) ?? NativeKeyboardPalette.label(dark: dark)).withAlphaComponent(0.86)
+            if !dark, [.ink, .red, .blue, .green].contains(theme) { edge = set?.labelColor }
             accent = dark ? UIColor(red: 1, green: 0.42, blue: 0.42, alpha: 1) : UIColor(red: 0.79, green: 0.16, blue: 0.16, alpha: 1)
         case .glass:
-            body = (look ?? (dark ? .white : KeyColorPalette.glass.light.trailColor)).withAlphaComponent(dark ? 0.42 : 0.5)
+            body = (look ?? (dark ? .white : KeyColorPalette.glass.light.trailColor)).withAlphaComponent(dark ? 0.5 : 0.65)
             accent = UIColor(white: 1, alpha: 0.95)
-        case .line, .fine, .none:
-            body = (look ?? (dark ? .white : .systemBlue)).withAlphaComponent(style == .line ? 0.55 : 0.7)
+        case .line, .fine, .off:
+            body = (look ?? (dark ? .white : .systemBlue)).withAlphaComponent(style == .line ? 0.55 : 0.85)
             accent = .clear
         }
     }
@@ -116,7 +122,7 @@ final class SwipeTrail: CALayer {
     private var right: [CGPoint] = []
 
     /// The layer for `style`; nil for none, which costs nothing.
-    static func make(_ style: SwipeTrailStyle) -> SwipeTrail? { style == .none ? nil : SwipeTrail(style: style) }
+    static func make(_ style: SwipeTrailStyle) -> SwipeTrail? { style == .off ? nil : SwipeTrail(style: style) }
 
     private init(style: SwipeTrailStyle) {
         self.style = style
@@ -127,9 +133,10 @@ final class SwipeTrail: CALayer {
         stroke.lineCap = .round
         stroke.lineJoin = .round
         switch style {
-        case .line, .none: stroke.lineWidth = 6
+        case .line, .off: stroke.lineWidth = 6
         case .fine: stroke.lineWidth = 2
         case .ink:
+            stroke.lineWidth = 0.75
             left.reserveCapacity(SwipeTrailPath.window)
             right.reserveCapacity(SwipeTrailPath.window)
             let nib = CAShapeLayer()
@@ -171,6 +178,7 @@ final class SwipeTrail: CALayer {
             let colors = SwipeTrailColors(style, theme: theme, dark: dark)
             if style == .ink {
                 stroke.fillColor = colors.body.cgColor
+                stroke.strokeColor = colors.edge?.cgColor
                 extras.first?.fillColor = colors.accent.cgColor
             } else {
                 stroke.strokeColor = colors.body.cgColor

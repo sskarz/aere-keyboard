@@ -33,7 +33,9 @@ struct InkBarColors {
 
     init(dark: Bool, look: KeyboardLook = .iPhone) {
         ink = dark ? .white : .black
-        secondary = dark ? Color.white.opacity(0.62) : Color.black.opacity(0.5)
+        // On the smooth looks' translucent faces the quiet text needs a little more to stay at 4.5:1.
+        secondary = look.isDrawn ? (dark ? Color.white.opacity(0.62) : Color.black.opacity(0.5))
+            : (dark ? Color.white.opacity(0.72) : Color.black.opacity(0.62))
         faint = dark ? Color.white.opacity(0.36) : Color.black.opacity(0.3)
         if look.isDrawn {
             accent = dark ? Color(red: 1, green: 0.42, blue: 0.42) : Color(red: 0.79, green: 0.16, blue: 0.16)

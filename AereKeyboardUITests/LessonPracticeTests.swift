@@ -484,7 +484,7 @@ final class LessonPracticeTests: XCTestCase {
         }
     }
 
-    /// "Color the keys": a swatch on the card sets Key Colors and completes the lesson. The iPhone look is put back.
+    /// "Change the look": a swatch on the card sets Keyboard Look and completes the lesson. The iPhone look is put back.
     func testKeyColorsLessonPicksAColor() throws {
         launch(["--open-lesson", "keyColors", "--reset-lessons"])
         waitForCard("keyColors")
@@ -492,7 +492,7 @@ final class LessonPracticeTests: XCTestCase {
         XCTAssertTrue(standard.waitForExistence(timeout: 4), "the swatches on the card")
         standard.tap()
         Thread.sleep(forTimeInterval: 0.5)
-        XCTAssertFalse(element("lesson.success").exists, "the iPhone look isn't a colour")
+        XCTAssertFalse(element("lesson.success").exists, "the iPhone look isn't a change")
         shot("keyColors-card")
         element("keyColors.ink").tap()
         XCTAssertTrue(waitForSuccess(of: "keyColors", next: "keyFlicks"))

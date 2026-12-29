@@ -11,7 +11,8 @@ enum SwipeTrailStyle: String, CaseIterable, Identifiable, Sendable {
     case line
     /// The same, thin and quiet.
     case fine
-    case none
+    /// No trail. (Not "none", which an optional would read as nil.)
+    case off = "none"
 
     var id: String { rawValue }
 
@@ -21,7 +22,7 @@ enum SwipeTrailStyle: String, CaseIterable, Identifiable, Sendable {
         case .glass: return "Glass"
         case .line: return "Line"
         case .fine: return "Fine"
-        case .none: return "None"
+        case .off: return "None"
         }
     }
 }
