@@ -122,10 +122,10 @@ struct CleanupProviderView: View {
                         Text("Key saved").font(.body).foregroundStyle(.ink)
                         Spacer(minLength: 8)
                         Button("Replace") { isReplacing = true }
-                            .secondaryButtonStyle(compact: true)
+                            .secondaryButtonStyle(seed: "Replace", compact: true)
                             .accessibilityIdentifier("ownKey.replace")
                         Button("Remove") { removeKey() }
-                            .secondaryButtonStyle(compact: true)
+                            .secondaryButtonStyle(seed: "Remove", compact: true)
                             .accessibilityIdentifier("ownKey.remove")
                     }
                     .disabled(isChecking)
@@ -153,7 +153,7 @@ struct CleanupProviderView: View {
                     .accessibilityIdentifier("ownKey.model")
                 }
                 Button("Turn Off") { turnOff() }
-                    .secondaryButtonStyle()
+                    .secondaryButtonStyle(seed: "Turn Off")
                     .accessibilityIdentifier("ownKey.turnOff")
             } else {
                 Button {
@@ -161,7 +161,7 @@ struct CleanupProviderView: View {
                 } label: {
                     Text(isChecking ? "Checking the Key…" : "Turn On")
                 }
-                .primaryCTAStyle()
+                .primaryCTAStyle(seed: "ownKey.turnOn")
                 .disabled(isChecking || (asksForKey && typedKey.isEmpty))
                 .accessibilityIdentifier("ownKey.turnOn")
             }

@@ -65,7 +65,7 @@ struct AppStylesSettingsView: View {
         VStack(spacing: 14) {
             AppStylesGuideCard(steps: AppStylesGuide.steps(for: way))
             Button("Set Up in Shortcuts") { startSetup(destination) }
-                .primaryCTAStyle()
+                .primaryCTAStyle(seed: "Set Up in Shortcuts")
                 .accessibilityIdentifier("appStyle.setUp")
         }
         .rowPadding()
