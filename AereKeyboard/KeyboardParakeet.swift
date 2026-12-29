@@ -316,67 +316,9 @@ final class KeyboardParakeet {
 
     // MARK: - Memory
 
-    struct Memory: CustomStringConvertible {
-        let footprint: Int
-        /// `os_proc_available_memory()`: 0 where iOS sets no limit (the simulator).
-        let available: Int
-        /// The Neural Engine's memory for this process, outside the footprint iOS limits.
-        let neural: Int
+    nonisolated static func memory() -> ProcessMemory { .now() }
 
-        var description: String {
-            String(format: "[limit %.0f MB, footprint %.1f MB, available %.1f MB, neural %.0f MB]",
-                   KeyboardParakeet.mb(footprint + available), KeyboardParakeet.mb(footprint),
-                   KeyboardParakeet.mb(available), KeyboardParakeet.mb(neural))
-        }
-    }
-
-    nonisolated static func memory() -> Memory {
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
-            }
-        }
-        let available = Int(os_proc_available_memory())
-        guard result == KERN_SUCCESS else { return Memory(footprint: 0, available: available, neural: 0) }
-        return Memory(footprint: Int(info.phys_footprint), available: available,
-                      neural: Int(info.ledger_tag_neural_nofootprint + info.ledger_tag_neural_nofootprint_compressed))
-    }
-
-    nonisolated static func mb(_ bytes: Int) -> Double {
-        Double(bytes) / Double(KeyboardParakeetBudget.megabyte)
-    }
-}
-
-/// The highest footprint while a transcription runs, sampled every 20 ms.
-private final class FootprintPeak: @unchecked Sendable {
-    private let lock = NSLock()
-    private var peak = 0
-    private var timer: DispatchSourceTimer?
-
-    func start() {
-        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-        timer.schedule(deadline: .now(), repeating: .milliseconds(20), leeway: .milliseconds(5))
-        timer.setEventHandler { [weak self] in self?.record(KeyboardParakeet.memory().footprint) }
-        timer.resume()
-        self.timer = timer
-    }
-
-    private func record(_ footprint: Int) {
-        lock.lock()
-        peak = max(peak, footprint)
-        lock.unlock()
-    }
-
-    func stop() -> Int {
-        timer?.cancel()
-        timer = nil
-        record(KeyboardParakeet.memory().footprint)
-        lock.lock()
-        defer { lock.unlock() }
-        return peak
-    }
+    nonisolated static func mb(_ bytes: Int) -> Double { ProcessMemory.mb(bytes) }
 }
 
 // MARK: - Audio for Parakeet

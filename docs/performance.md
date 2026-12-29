@@ -25,6 +25,46 @@ How Keyfold is measured, the current numbers, and what was optimized (2026-11-21
   - Add `--sample 0.5` to record a timeline while you type, swipe and scroll emoji.
   - The simulator has no jetsam limit, so read `os_proc_available_memory()` from the `[Perf]` line on a device.
 
+## Memory limit for a change
+
+iOS gives a keyboard far less memory than an app: 77 MB on an iPhone 12 Pro Max, about 177 MB on an iPhone 16 or 17 Pro
+(measured; other models aren't). Over that it ends the keyboard at once and shows Apple's. The limits are in
+`KeyboardMemoryBudget` (`Shared/ProcessMemory.swift`):
+
+| | At rest | Peak |
+|---|---|---|
+| The whole keyboard, without the speech model | 45 MB | 60 MB |
+| What one change adds | 1 MB | 4 MB |
+
+These are provisional: chosen before the first run of the table below.
+
+A change also:
+- loads nothing before the first frame;
+- gives back what it loaded at a memory warning and when the keyboard hides.
+
+To measure one change, add a test. It prints a `MEMORY` line and fails over the limit:
+
+```swift
+extension KeyboardMemoryTests {
+    func testMemoryMyPanel() async throws {
+        try await KeyboardMemoryMeter.measure("my panel", warmUp: { /* what is there anyway */ },
+                                              giveBack: { /* memory warning or hide */ }) {
+            // open it, use it, close it
+        }
+    }
+}
+```
+
+To measure the whole keyboard, use a simulator of your own, prepared with `scripts/prepare-sim.sh`:
+
+```bash
+scripts/keyboard-memory.sh <udid> <derivedDataPath> --changes
+```
+
+It prints one table for the real `AereKeyboard` process: fresh, typing, swiping, emoji, each ••• panel, dictation, 25 times
+away and back, and a memory warning. A new ••• panel gets a line in `KeyboardMemoryUITests`. The simulator has no limit and
+runs Core ML differently, so the speech model and the Neural Engine can only be measured on an iPhone.
+
 ## Numbers (iPhone Duo simulator, Debug build, M-series Mac)
 
 | Path | Before | After |
