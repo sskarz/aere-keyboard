@@ -450,6 +450,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     /// dictation can use it, and warms it up. Cheap on the main thread; call whenever the keyboard appears.
     /// `warmUp` also loads the model ahead of the first dictation (see `OnDeviceSpeechRuntime.prewarm`).
     func prepareRecognizer(warmUp: Bool) {
+        releasesCaptureAfterStop = false // the keyboard is up (again)
         OnDeviceSpeechRuntime.prepare(warmUp: warmUp)
     }
 
@@ -504,6 +505,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     func start() {
         guard !isRecording else { return }
         isStopping = false
+        releasesCaptureAfterStop = false // someone dictates, so the keyboard is there
         // A recording nobody took (the last dictation ended without being held) goes now.
         discardRecording()
         recordingFailed = false
@@ -675,7 +677,14 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         recording?.close()
         AppGroupConfig.appendLog("WebViewMic", "Stopped capture (sr=\(Int(capturedSampleRate)))"
                                  + (pageStopped ? "" : ": the page didn't answer"))
-        if !pageStopped || replacesPageAfterStop, !isRecording {
+        let keyboardIsGone = releasesCaptureAfterStop
+        if keyboardIsGone, !isRecording {
+            // It went away meanwhile: no new page for a keyboard nobody sees.
+            releasesCaptureAfterStop = false
+            replacesPageAfterStop = false
+            releaseHeldCapture()
+            discardWebView()
+        } else if !pageStopped || replacesPageAfterStop, !isRecording {
             replacesPageAfterStop = false
             discardWebView()
             prepareCapture()
@@ -699,7 +708,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         KeyboardSignpost.end(.transcribe, transcribeToken)
         if self.backend === backend { self.backend = nil }
         // The keyboard is still up: have a warm analyzer ready for the next dictation.
-        OnDeviceSpeechRuntime.prewarm()
+        if !keyboardIsGone { OnDeviceSpeechRuntime.prewarm() }
         let appleText = (recognized.isEmpty ? latestPartialText : recognized)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let finalText = await self.finalText(parakeet: parakeetText, apple: appleText, samples: mayWriteFile ? kept?.samples : nil)
@@ -723,8 +732,9 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         stopInjectedClip()
         #endif
         webView?.evaluateJavaScript("window.stopCapture(); 0;", completionHandler: nil)
-        if replacesPageAfterStop {
+        if replacesPageAfterStop || releasesCaptureAfterStop {
             replacesPageAfterStop = false
+            releasesCaptureAfterStop = false
             discardWebView()
         }
         backend?.cancel()
@@ -917,9 +927,16 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     /// keyboard session. The next `prepareCapture()` / `start()` makes a new one. Does nothing while recording.
     func releaseCapture() {
         releaseHeldCapture()
-        guard webView != nil, !isRecording, !isStopping, !pendingStart else { return }
+        guard webView != nil else { return }
+        guard !isRecording, !isStopping, !pendingStart else {
+            releasesCaptureAfterStop = true
+            return
+        }
         discardWebView()
     }
+    /// `releaseCapture` came while a dictation was still running or stopping: `stopAndTranscribe` or `cancel` does it then.
+    private var releasesCaptureAfterStop = false
+
     /// A capture page that nobody is dictating into (open mic's held one counts as in use): what a short memory can take.
     var hasIdleCapture: Bool { webView != nil && !isInUse }
     var isInUse: Bool { captureHeld || isRecording || isStopping || pendingStart }

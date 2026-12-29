@@ -362,6 +362,31 @@ final class KeyboardStabilityTests: XCTestCase {
         for _ in 0..<200 where parakeet.isLoading { try await Task.sleep(nanoseconds: 10_000_000) }
     }
 
+    /// A dictation that is still running or stopping when the keyboard goes must not leave a recording page behind.
+    func testADictationThatEndsAfterTheKeyboardLeavesNoPage() async throws {
+        let engine = WebViewDictationEngine(), container = UIView()
+        engine.attach(to: container)
+        engine.makeBackend = { _ in SilentBackend() }
+        engine.prepareCapture()
+        XCTAssertEqual(container.subviews.count, 1)
+        XCTAssertTrue(engine.hasIdleCapture)
+        engine.start()
+        engine.receivePCMForTesting([Int16](repeating: 1_200, count: 2_048))
+        XCTAssertTrue(engine.isInUse)
+        XCTAssertFalse(engine.hasIdleCapture)
+        engine.releaseCapture()
+        XCTAssertEqual(container.subviews.count, 1, "not in the middle of a dictation")
+        _ = try? await engine.stopAndTranscribe()
+        XCTAssertEqual(container.subviews.count, 0)
+        XCTAssertFalse(engine.hasIdleCapture)
+
+        engine.start()
+        XCTAssertEqual(container.subviews.count, 1, "the next dictation makes its own")
+        engine.releaseCapture()
+        engine.cancel()
+        XCTAssertEqual(container.subviews.count, 0, "cancelled instead")
+    }
+
 }
 
 @MainActor
