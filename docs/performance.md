@@ -487,8 +487,9 @@ the joint decision, the n-gram next-word ranking. The cold space tap got 7× fas
   between `textWillChange` and `textDidChange`, and a keyboard that uses the proxy meanwhile can crash. Until `textDidChange`, 0.1 s at
   most, edits wait in order and reads get the text from before with those edits. Then each main-loop turn's edits are made in a turn of
   their own, because an app gets one turn's edits as one change. They aren't made in another field, or after the keyboard has gone
-  from one it can't tell. A correction whose text the app has clearly emptied or replaced leaves only the key after it. The view model
-  then starts afresh from the field's text. When in doubt they are made, as without the guard.
+  from one it can't tell. In a text the app has clearly emptied or replaced, nothing is deleted or moved, and a correction leaves only the
+  key after it. The view model then starts afresh from the field's text, without a selection. When in doubt they are made, as without
+  the guard. A dictation's final text waits until nothing else does.
 - **How the last keyboard ended:** `KeyboardRunRecord` logs when it ended while shown, with its last memory reading and what was
   loading. After a second end in a row in the middle of loading the speech model, the next load waits 10 minutes, then 1 hour, then 6 hours.
   A hidden keyboard, one frozen with its app, a restart of the phone and an update don't count.

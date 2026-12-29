@@ -35,14 +35,20 @@ final class FieldProxy {
         case unmark
     }
 
+    /// The text on both sides of the cursor.
+    private struct Around: Equatable {
+        let before: String
+        let after: String
+    }
+
     private struct Waiting {
         var edit: Edit
         let turn: Int
         /// The field it is for.
         let document: UUID?
         let isSecret: Bool
-        /// The text before the cursor it was made for: a turn's first edit has it.
-        var before: String?
+        /// The text around the cursor it was made for: a turn's first edit has it.
+        var text: Around?
         /// It was still waiting when the keyboard went.
         var isLeft = false
     }
@@ -150,7 +156,7 @@ final class FieldProxy {
         let group = waiting.prefix { $0.turn == first.turn }
         waiting.removeFirst(group.count)
         isResting = true
-        makeGroup(group.map(\.edit), for: first.before)
+        makeGroup(group.map(\.edit), for: first.text)
         nextTurn { [weak self] in
             self?.isResting = false
             self?.justKept = ""
@@ -165,21 +171,37 @@ final class FieldProxy {
         waiting = []
         guard let first = last.first else { return }
         let edits = last.map(\.edit)
-        makeGroup(justKept.isEmpty ? Self.inOneTurn(edits, marked: marked) : Self.inOneTurn([.unmark] + edits, marked: justKept), for: first.before)
+        makeGroup(justKept.isEmpty ? Self.inOneTurn(edits, marked: marked) : Self.inOneTurn([.unmark] + edits, marked: justKept), for: first.text)
         justKept = ""
     }
 
     /// Makes them, or only what was typed if the app has put another text there.
-    private func makeGroup(_ edits: [Edit], for before: String?) {
-        guard let before, !Self.fits(edits, madeFor: before, now: proxy().documentContextBeforeInput ?? "") else { return edits.forEach(make) }
-        let typed = Self.typedKeys(edits)
-        typed.forEach(make)
+    private func makeGroup(_ edits: [Edit], for text: Around?) {
+        guard let text, !Self.fits(edits, madeFor: text, now: around(readAll())) else { return edits.forEach(make) }
+        var typed = TypedOnly()
+        let kept = edits.compactMap { typed.keeps($0) }
+        kept.forEach(make)
+        var count = edits.count - kept.count
         // The return after a corrected word comes a turn later. Without the word it would send an empty message.
-        if typed.isEmpty, edits.contains(where: { if case .insert = $0 { true } else { false } }),
+        if kept.isEmpty, edits.contains(where: { if case .insert = $0 { true } else { false } }),
            case .insert("\n", _)? = waiting.first?.edit { waiting.removeFirst() }
-        for index in waiting.indices { waiting[index].before = nil } // they reckoned with these
-        tellDropped(edits.count - typed.count, why: "the app changed the text")
+        // What still waits reckoned with these: a delete after them would take something else.
+        var rest: [Waiting] = [], turn: Int?
+        for var next in waiting {
+            if next.turn != turn { typed.corrects = false }
+            turn = next.turn
+            guard let edit = typed.keeps(next.edit) else {
+                count += 1
+                continue
+            }
+            (next.edit, next.text) = (edit, nil)
+            rest.append(next)
+        }
+        waiting = rest
+        tellDropped(count, why: "the app changed the text")
     }
+
+    private func around(_ reading: Reading) -> Around { Around(before: reading.before ?? "", after: reading.after ?? "") }
 
     /// Edits typed into another field, or that this one can't take any more.
     private func dropMisplaced() {
@@ -195,56 +217,88 @@ final class FieldProxy {
     /// Nil says nothing: some apps never tell.
     private func differs(_ one: UUID?, _ other: UUID?) -> Bool { one != nil && other != nil && one != other }
 
-    /// Letters go in anywhere. Edits that delete are left out only if the app has clearly emptied or replaced the text: it often shows
-    /// ours late, cut, or with other quotes. Those that move the cursor need the very same text.
-    private static func fits(_ edits: [Edit], madeFor before: String, now: String) -> Bool {
-        guard now != before else { return true }
-        var typed = 0, reach = 0
+    /// Letters go in anywhere. Edits that delete or move are left out only if the app has clearly emptied or replaced the text: it
+    /// often shows ours late, cut, or with other quotes.
+    private static func fits(_ edits: [Edit], madeFor old: Around, now: Around) -> Bool {
+        guard now != old else { return true }
+        // How far the edits reach to both sides of the cursor.
+        var left = 0, right = 0, at = 0, gone = 0, typed = 0, deletes = false, moves = false
         for edit in edits {
             switch edit {
-            case .insert(let text, _): typed += text.count
+            case .insert(let text, _), .mark(let text): typed += text.count
+            case .deleteBackward where typed > 0: typed -= 1
             case .deleteBackward:
-                typed -= 1
-                reach = max(reach, -typed)
-            case .move(let offset): if offset != 0 { return false }
-            case .mark, .unmark: break
+                deletes = true
+                gone += 1
+                left = max(left, gone - at)
+            case .move(let offset) where offset != 0:
+                moves = true
+                at += offset
+                (left, right) = (max(left, -at), max(right, at))
+                (gone, typed) = (0, 0)
+            case .move, .unmark: break
             }
         }
-        guard reach > 0, !before.isEmpty else { return true }
+        let before = isStill(old.before, now.before, reach: deletes ? left : 0)
+        guard moves else { return left == 0 || old.before.isEmpty || before }
+        let after = isStill(String(old.after.reversed()), String(now.after.reversed()), reach: deletes ? right : 0)
+        // An app may show only the cursor's paragraph: with nothing on one side, the other one tells.
+        if !deletes { return before || after || (old.before + old.after).isEmpty }
+        return (left == 0 || old.before.isEmpty || before || (now.before.isEmpty && after))
+            && (right == 0 || old.after.isEmpty || after || (now.after.isEmpty && before))
+    }
+
+    /// Whether `new` can be `old`, the text up to the cursor, as an app shows it. Of an empty one nothing can be said: false.
+    /// `reach`: so many characters go. If they are there, that is enough.
+    private static func isStill(_ old: String, _ new: String, reach: Int) -> Bool {
         func plain(_ text: String) -> [Character] {
             text.suffix(200).lowercased().map { $0 == "’" || $0 == "‘" ? "'" : $0 == "“" || $0 == "”" ? "\"" : $0 == "\u{A0}" ? " " : $0 }
         }
-        let old = plain(before), new = plain(now)
-        guard !new.isEmpty else { return false }
-        if new.suffix(reach) == old.suffix(reach) { return true }
-        return (0..<min(old.count, 64)).contains { late in
-            let shown = old.dropLast(late), common = min(shown.count, new.count)
-            return (common == new.count || common >= 4) && shown.suffix(common) == new.suffix(common)
+        let old = plain(old), new = plain(new)
+        guard !old.isEmpty, !new.isEmpty else { return false }
+        if reach > 0, new.count >= reach, new.suffix(reach) == old.suffix(reach) { return true }
+        /// `one` without its last characters, and as much of `other` as there is, are the same.
+        func isBehind(_ one: [Character], _ other: [Character], short: (_ shown: Int) -> Bool) -> Bool {
+            (0..<min(one.count, 64)).contains { late in
+                let shown = one.dropLast(late), common = min(shown.count, other.count)
+                return (common >= 4 || short(shown.count)) && shown.suffix(common) == other.suffix(common)
+            }
         }
+        // Without the last letters, or still with those that were just deleted or moved over.
+        return isBehind(old, new) { new.count <= $0 } || isBehind(new, old) { old.count == $0 }
     }
 
     /// Of edits that would delete or move in another text: what was typed. A correction is one insert, the word and the key after it.
-    private static func typedKeys(_ edits: [Edit]) -> [Edit] {
-        var kept: [Edit] = [], typed = 0, corrects = false
-        for edit in edits {
+    private struct TypedOnly {
+        /// Characters typed since, right before the cursor: those may be deleted again.
+        private var typed = 0
+        /// The next insert of this turn puts back what was deleted.
+        var corrects = false
+
+        mutating func keeps(_ edit: Edit) -> Edit? {
             switch edit {
-            case .insert(let text, let label) where corrects:
+            case .insert(let text, let label):
+                var text = text
+                if corrects, text.count > 1 || text == "\n" {
+                    corrects = false
+                    guard let key = text.last, !key.isLetter, !key.isNumber, key != "\n" else { return nil }
+                    text = String(key)
+                }
                 corrects = false
-                guard let key = text.last, !key.isLetter, !key.isNumber, key != "\n" else { continue }
-                kept.append(.insert(String(key), label: label))
-                typed += 1
-            case .insert(let text, _):
-                kept.append(edit)
                 typed += text.count
-            case .deleteBackward where typed > 0:
-                kept.append(edit)
-                typed -= 1
-            case .deleteBackward: corrects = true
-            case .move: break
-            case .mark, .unmark: kept.append(edit)
+                return .insert(text, label: label)
+            case .deleteBackward where typed > 0: typed -= 1
+            case .deleteBackward:
+                corrects = true
+                return nil
+            case .move(let offset) where offset != 0:
+                typed = 0
+                return nil
+            case .mark(let text): typed = text.count
+            case .move, .unmark: break
             }
+            return edit
         }
-        return kept
     }
 
     private func tellDropped(_ count: Int, why: String) {
@@ -294,7 +348,7 @@ final class FieldProxy {
         endChangeIfLate()
         guard change != nil || isResting || !waiting.isEmpty else { return make(edit) }
         var shown = reading ?? readAll()
-        let before = waiting.last?.turn == turn || shown.traits.isSecureTextEntry ? nil : shown.before ?? "", count = waiting.count
+        let text = waiting.last?.turn == turn || shown.traits.isSecureTextEntry ? nil : around(shown), count = waiting.count
         switch edit {
         case .insert, .mark:
             // It replaces marked words. Those of the same moment would reach the app after it (see `voiceInsertOverMarkedWords`).
@@ -309,7 +363,7 @@ final class FieldProxy {
             }
         }
         let isWhole = waiting.count == count
-        waiting.append(Waiting(edit: edit, turn: turn, document: shown.document, isSecret: shown.traits.isSecureTextEntry, before: before))
+        waiting.append(Waiting(edit: edit, turn: turn, document: shown.document, isSecret: shown.traits.isSecureTextEntry, text: text))
         guard isWhole else { return }
         shown.show(edit)
         self.shown = shown

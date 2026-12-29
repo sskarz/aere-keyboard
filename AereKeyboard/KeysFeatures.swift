@@ -882,6 +882,13 @@ final class KeysController: KeysGridActions {
         viewModel.onGridStateChanged?()
     }
 
+    /// Moves or deletes never reached the field: the cursor and the selection are not where the panel has them.
+    func editsWereDropped() {
+        guard editing != nil, !isWalking else { return }
+        editing = EditingTextModel(before: viewModel.keysContextBefore(), after: viewModel.keysContextAfter())
+        refreshPanel()
+    }
+
     private func reconcileWithHost() {
         guard var model = editing else { return }
         let settled = CACurrentMediaTime() - viewModel.keysLastAdjustTime >= KeyboardViewModel.hostSettleSeconds

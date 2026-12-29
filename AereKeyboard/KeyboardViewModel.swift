@@ -898,7 +898,13 @@ final class KeyboardViewModel: ObservableObject {
         }
         // External text edit or cursor jump: resync shadow prefix & clear transient state
         AutocorrectLagStats.shared.update { $0.lateResets += 1 }
-        if !isTrackpadActive { clearTextSelection() }
+        if !isTrackpadActive || editsWereDropped { clearTextSelection() }
+        if isTrackpadActive, editsWereDropped {
+            // The cursor isn't where the steps so far would have put it.
+            trackpadContinuation?.cancel()
+            trackpadMap = TrackpadTextMap(before: contextBefore ?? "", after: after ?? "")
+        }
+        if editsWereDropped { keys.editsWereDropped() }
         // The cursor moved or the text changed from outside: the swiped word belonged to the old position.
         lastSwipedWord = nil
         voice.typing.trail.invalidate() // dictated words waiting for their final text keep what they show

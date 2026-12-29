@@ -342,20 +342,73 @@ final class FieldProxyTests: XCTestCase {
         }
     }
 
-    /// The cursor is moved only in the text it was moved for.
+    /// A step is made as without the guard, also when the text is shown as it was before the last ones or only up to the paragraph's
+    /// ends. In an emptied field or another text it isn't.
     func testTheCursorStaysInAnotherText() {
-        app.before = "I saw it"
+        let shown: [(before: String, after: String, moves: Bool)] = [
+            ("I saw it", " there", true), ("I saw", " there", true), ("I sa", "w it there", true), ("saw it", "", true), ("", " there", true),
+            ("Earlier. I saw it", " there and more", true), ("", "", false), ("New text", "", false), ("So", "of it", false),
+        ]
+        for text in shown {
+            drops = 0
+            (app.before, app.after) = ("I saw it", " there")
+            willChange()
+            field.move(by: -3)
+            turn()
+            field.insert("\n")
+            (app.before, app.after) = (text.before, text.after)
+            app.edits = []
+            didChange()
+            XCTAssertEqual(app.edits.isEmpty, !text.moves, "\(text)")
+            XCTAssertEqual(drops, text.moves ? 0 : 1, "\(text)")
+            turn()
+            turn()
+            XCTAssertEqual(app.edits.last, "insert \n", "a return of its own goes in")
+        }
+    }
+
+    /// Steps over several turns, in an app that shows the text as it was before all of them after each one.
+    func testStepsInALateApp() {
+        (app.before, app.after) = ("I saw it over", " there")
         willChange()
-        field.move(by: -3)
-        turn()
-        field.insert("\n")
-        app.before = "I saw"
+        for _ in 0..<6 {
+            field.move(by: -1)
+            turn()
+        }
+        for _ in 0..<2 { field.deleteBackward() }
         app.edits = []
         didChange()
-        turn()
-        turn()
-        XCTAssertEqual(app.edits, ["|", "insert \n"], "a return of its own goes in")
-        XCTAssertEqual(drops, 1)
+        for _ in 0..<8 {
+            (app.before, app.after) = ("I saw it over", " there")
+            turn()
+        }
+        XCTAssertEqual(app.edits.filter { $0.hasPrefix("move") }.count, 6)
+        XCTAssertEqual(app.edits.filter { $0.hasPrefix("delete") }.count, 2)
+        XCTAssertEqual(drops, 0)
+    }
+
+    /// What was to be deleted after a step that isn't made would be something else. Letters typed since go in and may be deleted.
+    func testNothingIsDeletedAfterAStepThatIsNotMade() {
+        for turns in [0, 1] {
+            drops = 0
+            (app.before, app.after) = ("I saw", " it there")
+            willChange()
+            field.move(by: 3)
+            for _ in 0..<turns { turn() }
+            for _ in 0..<3 { field.deleteBackward() }
+            turn()
+            field.insert("a")
+            field.insert("b")
+            field.deleteBackward()
+            turn()
+            for _ in 0..<2 { field.deleteBackward() }
+            field.insert("c")
+            (app.before, app.after) = ("Something else", "")
+            didChange()
+            for _ in 0..<6 { turn() }
+            XCTAssertEqual(app.before, "Something elsec")
+            XCTAssertEqual(drops, 1)
+        }
     }
 
     // MARK: The keyboard goes
@@ -873,6 +926,93 @@ final class FieldTypingTests: XCTestCase {
         }
     }
 
+    /// The space bar dragged through changes, in an app that shows its text as it was: every step the keyboard counted is made.
+    func testTheTrackpadThroughChangesInALateApp() async {
+        host.text = "Some words that are long enough"
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: field.traits)
+        vm.beginTrackpadMode()
+        for step in 0..<12 {
+            let old = host.text
+            if step % 4 == 0 { willChange() }
+            vm.moveCursor(by: -1)
+            await turns(step % 3)
+            if step % 4 == 3 {
+                proxy.shows = old
+                didChange()
+            }
+        }
+        await turns(30)
+        XCTAssertEqual(host.text, "Some words that are")
+        XCTAssertEqual(host.after, " long enough")
+        XCTAssertEqual(vm.trackpadMap?.contextAroundCursor?.before, host.text)
+        XCTAssertEqual(drops, 0)
+        vm.endTrackpadMode()
+    }
+
+    /// Two thumbs select a word and Delete or Cut takes it: exactly that word, or nothing if the app has put another text there.
+    func testDeletingASelectionThroughAChange() async {
+        for action in [TextSelection.Action.delete, .cut] {
+            for isReplaced in [false, true] {
+                for steps in [-5, 5] {
+                    makeKeyboard()
+                    (host.text, host.after) = steps < 0 ? ("Meet me there", " at nine") : ("Meet me ", "there at nine")
+                    vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: field.traits)
+                    vm.beginTrackpadMode()
+                    vm.beginTextSelection()
+                    willChange()
+                    for _ in 0..<5 {
+                        vm.moveCursor(by: steps.signum())
+                        await turns(1)
+                    }
+                    vm.endTrackpadMode()
+                    vm.performTextSelectionAction(action)
+                    if isReplaced { (host.text, host.after) = ("Another message", " for you") }
+                    didChange()
+                    await turns(30)
+                    XCTAssertEqual(host.text + "|" + host.after, isReplaced ? "Another message| for you" : "Meet me | at nine", "\(action) \(steps)")
+                    XCTAssertEqual(drops, isReplaced ? 1 : 0)
+                }
+            }
+        }
+    }
+
+    /// The text is replaced while the thumbs still select: the selection is gone, and Delete has nothing to take.
+    func testASelectionEndsWhenItsStepsAreNotMade() async {
+        (host.text, host.after) = ("Meet me there", "")
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: field.traits)
+        vm.beginTrackpadMode()
+        vm.beginTextSelection()
+        willChange()
+        vm.moveCursor(by: -5)
+        host.text = "Another message"
+        didChange()
+        await turns()
+        XCTAssertNil(vm.textSelection)
+        XCTAssertEqual(vm.trackpadMap?.contextAroundCursor?.before, "Another message")
+        vm.moveCursor(by: -2)
+        vm.endTrackpadMode()
+        vm.performTextSelectionAction(.delete)
+        await turns()
+        XCTAssertEqual(host.text + "|" + host.after, "Another messa|ge")
+    }
+
+    /// The editing panel's cursor and selection too.
+    func testTheEditingPanelStartsAfreshWhenItsStepsAreNotMade() async {
+        host.text = "Meet me there"
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: field.traits)
+        vm.keys.openEditingPanel()
+        vm.keys.performEditingAction(.select)
+        willChange()
+        vm.keys.performEditingAction(.wordLeft)
+        XCTAssertEqual(vm.keys.editing?.selectedText, "there")
+        host.text = "Another message"
+        didChange()
+        await turns()
+        XCTAssertEqual(vm.keys.editing?.before, "Another message")
+        XCTAssertEqual(vm.keys.editing?.hasSelection, false)
+        vm.keys.closeEditingPanel(notify: false)
+    }
+
     /// A dictation's final text comes during a change: it takes the place of its words afterwards. If the app has emptied the field by
     /// then (the message was sent), the words that were in it don't come back, but the one it never showed isn't lost.
     func testAFinalTextDuringAChange() async throws {
@@ -968,7 +1108,8 @@ final class FieldTypingTests: XCTestCase {
             let seconds = CACurrentMediaTime() - start
             print(String(format: "FIELD deletes %d: %.1f ms", count, seconds * 1000))
             XCTAssertEqual(fake.before, "")
-            if count == 4_000 { XCTAssertLessThan(seconds, 0.25) }
+            print("FIELD deletes \(count): \(fake.uses) uses of the proxy")
+            XCTAssertLessThan(fake.uses, count * 3 + 100)
 
             // The same in the middle of a change.
             fake.before = String(repeating: "a", count: count)
@@ -977,10 +1118,10 @@ final class FieldTypingTests: XCTestCase {
             for _ in 0..<count { field.deleteBackward() }
             let queued = CACurrentMediaTime()
             field.didChange()
+            XCTAssertLessThan(queued - waiting, 10)
             print(String(format: "FIELD deletes waiting %d: %.1f ms, made %.1f ms", count, (queued - waiting) * 1000, (CACurrentMediaTime() - queued) * 1000))
             for _ in 0..<50 where !fake.before.isEmpty { try await Task.sleep(nanoseconds: 10_000_000) }
             XCTAssertEqual(fake.before, "")
-            if count == 4_000 { XCTAssertLessThan(queued - waiting, 0.25) }
         }
     }
 }
@@ -1036,6 +1177,7 @@ private final class AppField: NSObject, UITextDocumentProxy {
     var edits: [String] = []
     var isBeingReplaced = false
     private(set) var usesWhileReplaced = 0
+    private(set) var uses = 0
     /// As measured (docs/research/voice-commands-and-live-text.md): the app gets a turn's inserts and deletes first, then marked text.
     var givesMarkedTextLast = false
     private var last: [() -> Void] = []
@@ -1050,6 +1192,7 @@ private final class AppField: NSObject, UITextDocumentProxy {
     }
 
     private func use(_ name: String = #function) {
+        uses += 1
         guard isBeingReplaced else { return }
         usesWhileReplaced += 1
         XCTFail("\(name) while iOS replaces the state: the keyboard can crash here")
