@@ -614,7 +614,12 @@ final class OwnKeyCleaner: DictationPostProcessor {
 
     private func readKey(for provider: CleanupProvider) throws -> String? {
         #if DEBUG
-        if OwnKeyDebugServer.base != nil { return OwnKeyDebugServer.key }
+        if OwnKeyDebugServer.base != nil {
+            // The test server never gets the saved key, but whether this process can read it is worth knowing.
+            let found = Result { try store.key(for: provider) != nil }
+            AppGroupConfig.appendLog("Cleanup", "test server; a saved key can be read here: \((try? found.get()) == true ? "yes" : "no")")
+            return OwnKeyDebugServer.key
+        }
         #endif
         return try store.key(for: provider)
     }
