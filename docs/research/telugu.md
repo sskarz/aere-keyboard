@@ -70,8 +70,8 @@ and 1 of 35 unlisted words is changed (Dakshina: 140 of 209, 7, and 40 of 1,428)
 
 ### What it costs plain English
 
-The keyboard's code, 80 sentences of dev400 typed three times with thumb noise (2,211 words): **4.8% of words end up wrong
-with Telugu on, 4.0% with English alone** (first run, before the later rules). Spanish, French, German and Portuguese
+The keyboard's code, 80 sentences of dev400 typed three times with thumb noise (2,211 words): **4.4% of words end up wrong
+with Telugu on, 4.0% with English alone** (first run, before the later rules: 4.8%). Spanish, French, German and Portuguese
 cost more on the same English sentences (5.5 to 6.5% against 3.9%, 40 sentences).
 
 Which words, simulated: 17 of 1,151 dev400 fixes are lost, "are" (ade, re), "it's" (t's), "now" (nw), "end" (ens), "night"
@@ -98,6 +98,13 @@ the user's own spellings stay. Simulated, before and after:
 | correct Telugu words changed, our dev sentences | 2 of 479 (0.4%) | 4 (0.8%) |
 | the same, Dakshina | 137 of 2,924 (4.7%) | 143 (4.9%) |
 | slips of Telugu words at the start of a sentence, of 2,707: fixed / made an English word | 2,130 / 16 | 2,118 / 35 |
+
+**Two more rules** came from the words the keyboard's code still lost (24, then 16). Words both lists have ("help", "free")
+no longer count as Telugu for the sentence unless they are 3 nats likelier there: "Hey, are you free to help" was 42%
+Telugu. And where English would change one of its own words ("vet" to "get", "mich" to "much"), a rare Telugu word of that
+spelling no longer stops it while the sentence isn't Telugu. Telugu's own results stayed the same: 3 of 480 correct words
+changed, 20.06% wrong words alone (33.74% typed), 9.61% mixed (25.98% typed). Still lost: "are" typed "ade", "me" typed
+"e" (everyday Telugu words), "aim" (ain), and slips that also go wrong in English alone.
 
 Missing spaces, simulated the same way: of 118 pairs of listed words typed without their space, 88 are split, 85 of them
 right. Of Dakshina's 1,409 unlisted words 38 would be split, some of them truly two words ("railwaystation"). Keeping
