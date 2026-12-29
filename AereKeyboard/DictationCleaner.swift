@@ -20,12 +20,15 @@ protocol DictationPostProcessor: AnyObject {
     /// The finished text when it is known without the slow rewrite (nil: run `process`). The view model then
     /// inserts it at once, without the "Cleaning up…" step. Optional.
     func immediateResult(for transcript: String) -> String?
+    /// Its text is all lower case (Casual), so the first letter stays small even where a sentence starts. Optional.
+    var writesLowerCase: Bool { get }
 }
 
 extension DictationPostProcessor {
     func prepare() {}
     func timeLimit(for transcript: String) -> TimeInterval? { nil }
     func immediateResult(for transcript: String) -> String? { nil }
+    var writesLowerCase: Bool { false }
 }
 
 // MARK: - Fast path
@@ -1625,12 +1628,13 @@ final class DictationCleaner: DictationPostProcessor {
         return cleaned.isEmpty ? transcript : cleaned
     }
 
-    /// The cleaner the user configured in the app, or nil when "Clean Up Dictation" is off.
-    static func fromSettings() -> DictationCleaner? {
-        guard AppGroupConfig.dictationCleanupEnabled else { return nil }
-        return DictationCleaner(style: AppGroupConfig.dictationCleanupStyle,
-                                customPrompt: AppGroupConfig.dictationCleanupCustomPrompt)
+    /// The cleaner for the style in use (the current app's, else the one chosen in the app), or nil for As Said.
+    static func fromSettings(style choice: DictationStyleChoice = .current) -> DictationCleaner? {
+        guard case .style(let style) = choice else { return nil }
+        return DictationCleaner(style: style, customPrompt: AppGroupConfig.dictationCleanupCustomPrompt)
     }
+
+    var writesLowerCase: Bool { style == .casual }
 
     static var availability: DictationCleanerAvailability {
         #if canImport(FoundationModels)
@@ -1679,10 +1683,23 @@ final class DictationCleaner: DictationPostProcessor {
         if let instant = immediateResult(for: transcript) { return instant }
         let input = modelInput(for: transcript)
         let answer = try await respond(to: input)
-        guard let checked = DictationCleanupOutputCheck.validate(answer, input: input, style: style) else {
-            throw DictationCleanerError.rejectedOutput
-        }
-        return DictationCleanupOutputCheck.finish(checked, style: style, input: input)
+        guard let text = accepted(answer, input: input) else { throw DictationCleanerError.rejectedOutput }
+        return text
+    }
+
+    /// A model's answer, checked and finished, or nil when it may not replace the words. `input`: what the model was given.
+    func accepted(_ answer: String, input: String) -> String? {
+        DictationCleanupOutputCheck.validate(answer, input: input, style: style)
+            .map { DictationCleanupOutputCheck.finish($0, style: style, input: input) }
+    }
+
+    /// What every model is told, on this iPhone or at the person's provider (OwnKeyCleaner.swift).
+    var instructions: String {
+        DictationCleanupInstructions.instructions(for: style, customPrompt: customPrompt, language: cleanupLanguage)
+    }
+
+    func prompt(for input: String) -> String {
+        DictationCleanupInstructions.prompt(for: input, style: style, customPrompt: customPrompt, language: cleanupLanguage)
     }
 
     /// What the model rewrites: the transcript after the rule-based pass, so the fillers, tics, fragments and
@@ -1703,10 +1720,7 @@ final class DictationCleaner: DictationPostProcessor {
             // Greedy: the same dictation always comes back the same way, and the style comes from the instructions.
             let options = GenerationOptions(samplingMode: .greedy,
                                             maximumResponseTokens: Self.maximumResponseTokens(for: transcript))
-            let prompt = DictationCleanupInstructions.prompt(for: transcript, style: style, customPrompt: customPrompt,
-                                                             language: cleanupLanguage)
-            let response = try await session.respond(to: prompt,
-                                                     options: options)
+            let response = try await session.respond(to: prompt(for: transcript), options: options)
             return response.content
         }
         #endif
@@ -1737,8 +1751,7 @@ final class DictationCleaner: DictationPostProcessor {
     @available(iOS 26.0, *)
     private func makeSession() -> LanguageModelSession {
         LanguageModelSession(model: SystemLanguageModel(guardrails: .permissiveContentTransformations),
-                             instructions: DictationCleanupInstructions.instructions(for: style, customPrompt: customPrompt,
-                                                                                     language: cleanupLanguage))
+                             instructions: instructions)
     }
     #endif
 }

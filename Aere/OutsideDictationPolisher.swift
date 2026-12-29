@@ -40,7 +40,7 @@ final class KeyboardPipelinePolisher: OutsideDictationPolishing {
         }
         let text = vocabulary.finalSpelling(format(cleaned.trimmingCharacters(in: .whitespacesAndNewlines)))
         let final = text.isEmpty ? body : text
-        let casual = (processor as? DictationCleaner)?.style == .casual && final != body
+        let casual = processor?.writesLowerCase == true && final != body
         return DictationTextFormatter.adaptToContext(final, before: "", capitalizesSentenceStart: !casual)
     }
 

@@ -571,6 +571,7 @@ extension KeyboardViewModel {
         switch chip.source {
         case .interruptedKeyboard:
             KeyboardEventChannel.post(.heldDictationPasted) // lesson event
+            pastesHeldDictation()
             finishDictation(with: chip.text)
         case .app:
             KeyboardEventChannel.post(.appDictationPasted) // lesson event

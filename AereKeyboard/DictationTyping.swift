@@ -694,7 +694,7 @@ extension KeyboardViewModel {
         // Words that can't be replaced any more need no cleanup; ones that never got into the field still do.
         if let id = piece.id {
             if !body.isEmpty, voice.typing.trail.piece(id)?.isPending == true || piece.shown.isEmpty {
-                var finished = await voiceFinalPiece(body, processor: processor)
+                var finished = await voiceFinalPiece(body, processor: processor, keepsOnPhone: piece.isPrivate || !piece.mayHold)
                 guard voiceIsPending(piece) else { return }
                 finished.endsDictation = piece.endsDictation
                 await voicePlace(piece, id: id, finished, heard: body)
@@ -721,13 +721,15 @@ extension KeyboardViewModel {
     }
 
     /// Formatting, My Words and the cleanup for one piece: the same steps as `finishDictation`, without its states.
-    private func voiceFinalPiece(_ body: String, processor: DictationPostProcessor?) async -> VoiceFinalPiece {
+    /// `keepsOnPhone`: said in Incognito or a private field, so it isn't sent to the person's own provider either.
+    private func voiceFinalPiece(_ body: String, processor: DictationPostProcessor?, keepsOnPhone: Bool) async -> VoiceFinalPiece {
         let (framing, raw) = DictationFraming.split(words.spelled(voiceFormatCleaned(body)))
         guard !raw.isEmpty, let processor else { return VoiceFinalPiece(text: raw, framing: framing) }
+        if keepsOnPhone { DictationPostProcessing.ownKeyCleaner(of: processor)?.staysOnPhone = true }
         let cleaned = await voiceCleanUp(raw, with: processor)
         let text = voiceFormatCleaned(cleaned.trimmingCharacters(in: .whitespacesAndNewlines))
         let final = text.isEmpty ? raw : text
-        let isCasual = (processor as? DictationCleaner)?.style == .casual
+        let isCasual = processor.writesLowerCase
         return VoiceFinalPiece(text: final, framing: framing, capitalizes: !(isCasual && final != raw))
     }
 

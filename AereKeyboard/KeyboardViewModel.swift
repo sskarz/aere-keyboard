@@ -158,6 +158,7 @@ final class KeyboardViewModel: ObservableObject {
         if role != fieldRole { fieldRole = role }
         predictionEngine.isPrivate = role.isSensitive
         predictionEngine.learnsNothing = isIncognito || traits.isBlank
+        noteDictationPrivacy()
         if role.isSensitive {
             if heldChip != nil { heldChip = nil }
             if heldMenuChip != nil { heldMenuChip = nil }
@@ -266,6 +267,7 @@ final class KeyboardViewModel: ObservableObject {
     /// Incognito: nothing typed is learned (the bar still predicts and autocorrect still works).
     func keysApplyIncognito(_ on: Bool) {
         predictionEngine.learnsNothing = on || fieldTraits.isBlank
+        noteDictationPrivacy()
     }
 
     // MARK: - Grid State (pushed directly to UIKit NativeKeyboardGridView — zero SwiftUI grid overhead!)
@@ -438,6 +440,14 @@ final class KeyboardViewModel: ObservableObject {
     private var cleanupGeneration: UInt64 = 0
     /// Casual writes all lower case: its text keeps a lower-case first letter even where a sentence starts.
     private var cleanupKeepsLowerCase = false
+    /// Something of this dictation was said in Incognito, a private field or one iOS says nothing about: the person's own
+    /// provider (OwnKeyCleaner.swift) never gets it, also when that has changed by the time it is cleaned up.
+    private(set) var dictationIsPrivate = false
+    /// Picked in the tray while Incognito is on in an app with a style of its own: for this dictation only.
+    private var styleForThisDictation: DictationStyleChoice?
+    /// "Casual in Messages" in the recording bar, for a moment after a pick that is kept for the app.
+    @Published private(set) var styleNotice: String?
+    static let styleNoticeTime: TimeInterval = 2.5
 
     #if DEBUG
     /// Drives the DEBUG-only synthetic dictation session (see `startSyntheticDictation`).
@@ -2204,13 +2214,32 @@ final class KeyboardViewModel: ObservableObject {
         }
     }
 
-    /// Picks the cleanup for this dictation (and the next ones, as in the app). Takes effect when it finishes.
+    /// Picks the cleanup for this dictation and the next ones: in this app when the person's automation says which one it is
+    /// (Shared/AppStyles.swift), else everywhere, as in the app. Takes effect when it finishes.
     func selectDictationStyle(_ choice: DictationStyleChoice) {
         feedback.playKeyTap()
-        choice.apply()
+        let apps = AppStyleStore()
+        if let app = apps.currentApp() {
+            if isIncognito {
+                styleForThisDictation = choice // nothing is kept
+            } else {
+                apps.setStyle(choice.stored, for: app)
+                showStyleNotice("\(choice.title) in \(app)")
+            }
+        } else {
+            choice.apply()
+        }
         styleChoice = choice
         dictationTray = .none
         rebuildPostProcessorForRecording()
+    }
+
+    private func showStyleNotice(_ text: String) {
+        styleNotice = text
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(Self.styleNoticeTime))
+            if self?.styleNotice == text { self?.styleNotice = nil }
+        }
     }
 
     /// Picks the language this dictation (and the next ones) is translated into; nil inserts it as spoken.
@@ -2224,9 +2253,33 @@ final class KeyboardViewModel: ObservableObject {
 
     private func rebuildPostProcessorForRecording() {
         guard state == .recording else { return }
-        activePostProcessor = postProcessorProvider()
+        activePostProcessor = makePostProcessor()
         activePostProcessor?.prepare()
     }
+
+    /// `postProcessorProvider`'s, told what it may send and where to say that it does.
+    private func makePostProcessor() -> DictationPostProcessor? {
+        let processor = styleForThisDictation.map { DictationPostProcessing.fromSettings(style: $0) } ?? postProcessorProvider()
+        if let cleaner = DictationPostProcessing.ownKeyCleaner(of: processor) {
+            cleaner.staysOnPhone = dictationIsPrivate || keepsNothing
+            cleaner.mayLeavePhone = { [weak self] in self.map { !$0.dictationIsPrivate && !$0.keepsNothing } ?? false }
+            cleaner.onRequest = { [weak self] in self?.showCleanupRequest(to: $0) }
+        }
+        return processor
+    }
+
+    private func noteDictationPrivacy() {
+        if state != .idle, keepsNothing { dictationIsPrivate = true }
+    }
+
+    /// "Cleaning up with Groq…" while a request is out. "Translating…" and "Editing…" stay.
+    private func showCleanupRequest(to provider: CleanupProvider?) {
+        guard state == .cleaningUp, postProcessLabel.hasPrefix("Cleaning up") else { return }
+        postProcessLabel = provider.map { "Cleaning up with \($0.title)…" } ?? "Cleaning up…"
+    }
+
+    /// A held dictation is pasted: only ones that aren't private are kept (`mayHoldDictation`).
+    func pastesHeldDictation() { dictationIsPrivate = false }
 
     func showBarNotice(_ notice: BarNotice) {
         barNotice = notice
@@ -2664,11 +2717,14 @@ final class KeyboardViewModel: ObservableObject {
         dropCancelRestore()
 
         feedback.playDictationStart()
+        dictationIsPrivate = keepsNothing
+        styleForThisDictation = nil
+        styleNotice = nil
         reloadDictationTraySettings()
         dismissBarNotice()
 
         // Read the cleanup settings now and let the model warm up while the user speaks.
-        activePostProcessor = postProcessorProvider()
+        activePostProcessor = makePostProcessor()
         activePostProcessor?.prepare()
 
         prepareDictationCapture() // Microphone, Voice Isolation, the recording kept if the keyboard is stopped
@@ -2759,7 +2815,7 @@ final class KeyboardViewModel: ObservableObject {
         }
         // words: My Words, replacements and learned fixes, before cleanup so the model sees the right names.
         let (framing, raw) = DictationFraming.split(words.prepare(formatted))
-        let processor = activePostProcessor ?? postProcessorProvider()
+        let processor = activePostProcessor ?? makePostProcessor()
         activePostProcessor = nil
         guard !raw.isEmpty, let processor else {
             insertDictatedTranscript(raw, framing: framing)
@@ -2770,7 +2826,7 @@ final class KeyboardViewModel: ObservableObject {
         cleanupGeneration &+= 1
         let generation = cleanupGeneration
         let translator = processor as? TranslatingPostProcessor
-        cleanupKeepsLowerCase = (processor as? DictationCleaner)?.style == .casual
+        cleanupKeepsLowerCase = processor.writesLowerCase
         postProcessLabel = translator == nil ? "Cleaning up…" : "Translating…"
         state = .cleaningUp
         // Nothing for the model to fix (e.g. Remove Fillers on a clean transcript): insert now, same as a finished cleanup.
@@ -2858,6 +2914,7 @@ final class KeyboardViewModel: ObservableObject {
         let keptForUndo = offeringUndo && keepCancelledDictationForUndo()
         feedback.playModifierTap()
         cancelCleanup()
+        OwnKeyConnection.cancelAll() // also for the pieces said before typing
         voiceDidCancel() // voice: marked words go, open mic ends
         captureStalled = false
         if !keepsEngine && !heldRecovery.restoreAwaitsConfirm { webViewEngine.cancel() }
@@ -3107,8 +3164,8 @@ extension KeyboardViewModel {
 
     /// This piece's post-processor; `preparingNext`: the words said from here on get one of their own.
     func voiceTakePostProcessor(preparingNext: Bool) -> DictationPostProcessor? {
-        let processor = activePostProcessor ?? postProcessorProvider()
-        activePostProcessor = preparingNext ? postProcessorProvider() : nil
+        let processor = activePostProcessor ?? makePostProcessor()
+        activePostProcessor = preparingNext ? makePostProcessor() : nil
         activePostProcessor?.prepare()
         return processor
     }
