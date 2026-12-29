@@ -759,7 +759,7 @@ final class TypingLanguageEngine {
                                     partner: pair.teluguIsActive ? other : telugu, primaryWeight: w,
                                     primaryKnows: pair.teluguIsActive ? knowsTelugu : knowsOther,
                                     partnerKnows: pair.teluguIsActive ? knowsOther : knowsTelugu,
-                                    literal: literal) { candidate, fromPrimary in
+                                    literalCost: literal) { candidate, fromPrimary in
             let engine = fromPrimary ? a : b
             return candidate.contains(" ")
                 ? engine.splitReadingScore(typed: word, candidate: candidate, contextBefore: context)
@@ -872,10 +872,10 @@ enum BilingualMerge {
     /// What the sentence so far is worth to a reading in the primary language, whose weight is `w`.
     static func prior(activeWeight w: Double) -> Double { languagePriorUnits * log(max(1e-6, w) / max(1e-6, 1 - w)) }
 
-    /// `literal`: the cost of leaving a non-word as typed, on the scale the corrections are compared on; nil: each
+    /// `literalCost`: the cost of leaving a non-word as typed, on the scale the corrections are compared on; nil: each
     /// language already decided that (every pair without Telugu).
     static func merge(word: String, primary: [TextSuggestion], partner: [TextSuggestion], primaryWeight w: Double,
-                      primaryKnows: Bool, partnerKnows: Bool, literal: Double? = nil,
+                      primaryKnows: Bool, partnerKnows: Bool, literalCost: Double? = nil,
                       score: (String, Bool) -> Double?) -> [TextSuggestion] {
         let primaryLeads = w >= 0.5
         let lead = primaryLeads ? primary : partner
@@ -938,10 +938,10 @@ enum BilingualMerge {
             best = sx <= sy ? x : y
         default: best = nil
         }
-        if let literal, let chosen = best {
+        if let literalCost, let chosen = best {
             let fromPrimary = chosen.text == pa?.text
             let cost = (score(chosen.text, fromPrimary) ?? .infinity) - (fromPrimary ? prior(activeWeight: w) : 0)
-            if cost + TextPredictionEngine.correctionMargin >= literal { best = nil }
+            if cost + TextPredictionEngine.correctionMargin >= literalCost { best = nil }
         }
         var out = [literal]
         if let best { out.append(TextSuggestion(text: best.text, kind: .autocorrect)) }

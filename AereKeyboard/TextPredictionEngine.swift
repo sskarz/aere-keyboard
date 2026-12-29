@@ -574,7 +574,7 @@ final class TextPredictionEngine {
         }
         self.languageModel = languageModel
         self.decoder = languageModel.map {
-            AutocorrectDecoder(lm: $0, completionLimit: profile.hasFreeSpelling ? Self.freeSpellingCandidates : 6)
+            AutocorrectDecoder(lm: $0, completionLimit: profile.hasFreeSpelling ? TextPredictionEngine.freeSpellingCandidates : 6)
         }
         reloadLearnedWords()
     }

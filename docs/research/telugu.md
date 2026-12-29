@@ -42,11 +42,11 @@ Simulated on the shipped lists, one slip per word on dev400, and all Telugu word
 | Rule | English fixes kept | Telugu changed, Dakshina | Telugu changed, our dev sentences |
 |---|---|---|---|
 | English alone | 100% | 19.5% | 40.3% |
-| word list only (as the other pairs) | not recorded | 6.2% | 2.9% |
+| word list only (as the other pairs) | 99.6% (1147/1152) | 6.2% | 2.9% |
 | **with the letter table (chosen)** | **98.8%** (1138/1152) | **1.3%** | **0.2%** |
 
-Telugu alone, with the one-vowel rule: 167 of 247 slips in our dev sentences are fixed, 12 are changed to a wrong word, and 3 of 35 unlisted
-words are changed (Dakshina: 131 of 208, 8, 37 of 1,431). Without the one-vowel rule: 190 of 247 fixed, 6 of 35 changed.
+Telugu alone, with the one-vowel rule: 169 of 247 slips in our dev sentences are fixed, 10 become a wrong word, and 3 of
+35 unlisted words are changed (Dakshina: 125 of 209, 7, and 37 of 1,428). Without that rule: 192 fixed, 6 of 35 changed.
 Keeping right words was preferred.
 
 ## Two languages in one sentence
