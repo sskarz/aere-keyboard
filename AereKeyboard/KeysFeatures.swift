@@ -757,7 +757,7 @@ final class KeysController: KeysGridActions {
             editing?.didInsert(text)
         case .undoClear(let text):
             viewModel.keysInsert(text)
-            editing = EditingTextModel(before: text, after: "")
+            if editing != nil { editing = EditingTextModel(before: text, after: "") }
         }
         viewModel.keysResyncAfterEdit()
         refreshPanel()
@@ -988,10 +988,19 @@ final class KeysController: KeysGridActions {
         guard walkTask == nil else { return }
         isWalking = true
         showNotice("Clearing…", action: nil, lifetime: 10)
-        let walker = self.walker
+        let walker = self.walker, document = viewModel.voice.documentIdentifier?()
         walkTask = Task { [weak self] in
             let deleted = await walker.deleteAll()
-            guard let self, !Task.isCancelled else { return }
+            guard let self else { return }
+            guard !Task.isCancelled else {
+                // Its panel closed. What is gone already can come back, while the keyboard is still in that field.
+                if !deleted.isEmpty, self.walkTask == nil, self.viewModel.canReadHost(),
+                   self.viewModel.voice.documentIdentifier?() == document {
+                    self.viewModel.keysResyncAfterEdit()
+                    self.showNotice("Cleared some text", action: ("Undo", .undoClear(text: deleted)), lifetime: 8)
+                }
+                return
+            }
             if self.editing != nil { self.editing = EditingTextModel(before: "", after: "") }
             self.finishWalk()
             self.viewModel.keysResyncAfterEdit()
