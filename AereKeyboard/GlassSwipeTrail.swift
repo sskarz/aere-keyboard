@@ -62,8 +62,12 @@ struct GlassTrailPath {
         let step = hypot(point.x - last.point.x, point.y - last.point.y)
         guard step >= 0.5 else { return }
         samples.append(Sample(point: point, time: max(time, last.time), distance: last.distance + step))
-        // What the trail has forgotten, but for the point it is just leaving.
-        if let kept = samples.firstIndex(where: { $0.time > time - memory }), kept > 32 { samples.removeFirst(kept - 1) }
+        // What the trail has forgotten, but for the point it is just leaving and the bend before it.
+        guard var first = samples.firstIndex(where: { $0.time > time - memory }), first > 32 else { return }
+        first -= 1
+        let start = samples[first].distance - Self.ribbonBend * scale
+        while first > 0, samples[first].distance > start { first -= 1 }
+        samples.removeFirst(first)
     }
 
     /// How much of the glass there is: 0...1, growing after `began`, going after `lifted`.
@@ -129,16 +133,22 @@ struct GlassTrailPath {
         return path.normalized()
     }
 
-    /// Whether the glass comes within `reach` of `point`.
-    static func covers(_ point: CGPoint, reach: CGFloat, _ capsules: [Capsule?]) -> Bool {
+    /// Whether the glass comes within `reach` of `rect`.
+    static func covers(_ rect: CGRect, reach: CGFloat, _ capsules: [Capsule?]) -> Bool {
         for case let c? in capsules {
-            let half = (c.length - c.width) / 2, dx = point.x - c.center.x, dy = point.y - c.center.y
-            let near = c.width / 2 + reach
-            guard abs(dx) < half + near, abs(dy) < half + near else { continue }
+            let half = (c.length - c.width) / 2, near = c.width / 2 + reach, far = half + near
+            guard c.center.x > rect.minX - far, c.center.x < rect.maxX + far,
+                  c.center.y > rect.minY - far, c.center.y < rect.maxY + far else { continue }
+            // Back and forth between the capsule's middle line and the rectangle: the nearest points of the two.
             let ux = cos(c.angle), uy = sin(c.angle)
-            let along = max(-half, min(half, dx * ux + dy * uy))
-            let x = dx - along * ux, y = dy - along * uy
-            if x * x + y * y < near * near { return true }
+            var x = rect.midX, y = rect.midY
+            for _ in 0..<4 {
+                let along = max(-half, min(half, (x - c.center.x) * ux + (y - c.center.y) * uy))
+                let px = c.center.x + along * ux, py = c.center.y + along * uy
+                x = max(rect.minX, min(rect.maxX, px))
+                y = max(rect.minY, min(rect.maxY, py))
+                if (x - px) * (x - px) + (y - py) * (y - py) < near * near { return true }
+            }
         }
         return false
     }
@@ -341,12 +351,14 @@ final class GlassSwipeTrailView: UIView, SwipeTrailing {
         spareHolders.append(holder)
     }
 
-    /// How near its key's middle the glass comes when it could touch the letter: the glass is wider than its capsules in a bend.
-    private static let letterReach: CGFloat = 18
+    /// How near what is drawn on a key the glass comes when it could touch it: the glass is wider than its capsules in a bend.
+    private static let letterReach: CGFloat = 8
 
     private func liftKeys(under capsules: [GlassTrailPath.Capsule?]) {
         let reach = Self.letterReach * path.scale
-        func isCovered(_ key: KeycapView) -> Bool { GlassTrailPath.covers(key.center, reach: reach, capsules) }
+        func isCovered(_ key: KeycapView) -> Bool {
+            !key.isHidden && GlassTrailPath.covers(key.contentFrame, reach: reach, capsules)
+        }
         liftedKeys.removeAll { key, holder in
             guard !isCovered(key) else { return false }
             putBack(key, from: holder)
@@ -437,12 +449,13 @@ final class GlassSwipeTrailView: UIView, SwipeTrailing {
         if lifted == nil, path.isSettled(at: time, began: began) { clock.stop() }
     }
 
-    private func place(_ capsules: [GlassTrailPath.Capsule?]) {
+    private func place(_ all: [GlassTrailPath.Capsule?]) {
         // Thinner is a line through the letters, not glass, and it would stand there while the word is worked out.
         let hairline = 3 * path.scale
+        let capsules = all.map { $0.flatMap { $0.width >= hairline ? $0 : nil } }
         UIView.performWithoutAnimation {
             for (i, piece) in pieces.enumerated() {
-                guard i < capsules.count, let capsule = capsules[i], capsule.width >= hairline else {
+                guard i < capsules.count, let capsule = capsules[i] else {
                     if !piece.isHidden { piece.isHidden = true }
                     continue
                 }
@@ -454,14 +467,15 @@ final class GlassSwipeTrailView: UIView, SwipeTrailing {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             let outline = GlassTrailPath.outline(capsules)
+            // Round the glass itself: Settings places it before this view has a size.
             let outside = CGMutablePath()
-            outside.addRect(bounds.insetBy(dx: -20, dy: -20))
+            if !outline.isEmpty { outside.addRect(outline.boundingBox.insetBy(dx: -20, dy: -20)) }
             outside.addPath(outline)
             shadow.shadowPath = outline
             around.path = outside
             CATransaction.commit()
             let isEmpty = pieces.allSatisfy(\.isHidden)
-            liftKeys(under: isEmpty ? [] : capsules) // no letter stays up in a hidden view
+            liftKeys(under: capsules) // none in a hidden view
             if isHidden != isEmpty { isHidden = isEmpty }
         }
     }

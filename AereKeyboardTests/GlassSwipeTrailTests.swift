@@ -347,23 +347,161 @@ final class GlassSwipeTrailTests: XCTestCase {
                 }
                 assertAllBack(grid, trail, "after the swipe")
 
-                // New keys in the middle of a swipe, and the trail let go of in one.
+                // The trail let go of in the middle of one.
                 clock = 0.32
                 grid.updateSwipeTrail(points, times: times)
                 XCTAssertFalse(trail.liftedKeys.isEmpty)
-                trail.putKeysBack()
-                assertAllBack(grid, trail, "before new keys")
-                grid.updateSwipeTrail(points, times: times)
                 grid.releaseSwipeTrail()
                 assertAllBack(grid, trail, "after the trail went")
             }
         }
     }
 
+    /// A swipe from q along its row with letters up: the grid, its trail and the swipe.
+    @available(iOS 26.0, *)
+    private func swipedGrid(_ configure: (NativeKeyboardGridView) -> Void = { _ in }) throws
+        -> (grid: NativeKeyboardGridView, trail: GlassSwipeTrailView, points: [CGPoint], times: [TimeInterval]) {
+        let grid = KeyboardTestLayout.phone.makeGrid(configure: configure)
+        grid.keysConfig.swipeTrail = .glassRibbon
+        grid.prepareSwipeTrail()
+        let trail = try XCTUnwrap(grid.swipeTrail as? GlassSwipeTrailView)
+        trail.now = { 0.32 }
+        let row = letters(grid).prefix(5).map(\.center)
+        let points = (0...40).map { CGPoint(x: row[0].x + (row[4].x - row[0].x) * CGFloat($0) / 40, y: row[0].y) }
+        let times = points.indices.map { Double($0) * 0.008 }
+        grid.updateSwipeTrail(points, times: times)
+        XCTAssertGreaterThan(trail.liftedKeys.count, 1)
+        return (grid, trail, points, times)
+    }
+
+    private func letters(_ grid: NativeKeyboardGridView) -> [KeycapView] {
+        grid.subviews.compactMap { $0 as? KeycapView }.filter { $0.kind.letter != nil }
+    }
+
+    /// The grid makes new keys while letters are up: another page, another size, or the same keys again.
+    func testNewKeysInTheMiddleOfASwipeHaveTheirLetters() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("needs the system's glass") }
+        let changes: [(String, (NativeKeyboardGridView) -> Void)] = [
+            ("the same keys", { $0.rebuildKeys() }),
+            ("another page", { $0.page = .numbers }),
+            ("another size", { KeyboardTestLayout.duoOpenLandscapeSplit.apply(to: $0); $0.layoutIfNeeded() }),
+        ]
+        for (name, change) in changes {
+            let (grid, trail, points, times) = try swipedGrid()
+            let old = grid.subviews.compactMap { $0 as? KeycapView }, up = trail.liftedKeys.map(\.key)
+            change(grid)
+            XCTAssertFalse(old.contains { $0.superview != nil }, "\(name): new keys")
+            assertAllBack(grid, trail, name)
+            for key in up { XCTAssertGreaterThanOrEqual(key.subviews.count, 3, "\(name): the old key took its letter along") }
+            // The swipe goes on over the new ones.
+            grid.updateSwipeTrail(points, times: times)
+            for (key, _) in trail.liftedKeys { XCTAssertTrue(key.superview === grid, name) }
+            trail.fade(animated: false)
+            assertAllBack(grid, trail, "\(name), after the swipe")
+            grid.releaseSwipeTrail()
+        }
+    }
+
+    /// A tap before the glass has gone, or a second finger: the callout lies over the trail and its letters, and so does
+    /// the editing panel, under which no letter is up.
+    func testTheCalloutAndTheEditingPanelLieOverTheTrail() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("needs the system's glass") }
+        let (grid, trail, points, times) = try swipedGrid()
+        trail.fade(animated: true)
+        let key = try XCTUnwrap(trail.liftedKeys.last?.key)
+        let touch = KeyLookHarness.FakeTouch(key.center, 1000)
+        grid.touchesBegan([touch], with: nil)
+        let callout = try XCTUnwrap(grid.subviews.compactMap { $0 as? KeyPopupView }.first)
+        XCTAssertFalse(callout.isHidden)
+        XCTAssertGreaterThan(callout.layer.zPosition, trail.layer.zPosition)
+        touch.fakePhase = .cancelled
+        grid.touchesCancelled([touch], with: nil)
+
+        grid.updateSwipeTrail(points, times: times)
+        XCTAssertFalse(trail.liftedKeys.isEmpty)
+        grid.keysConfig.editingPanel = EditingPanelState()
+        let panel = try XCTUnwrap(grid.editingPanelView)
+        XCTAssertGreaterThan(panel.layer.zPosition, trail.layer.zPosition)
+        grid.updateSwipeTrail(points, times: times)
+        XCTAssertTrue(trail.liftedKeys.isEmpty, "hidden keys keep their letters")
+        grid.releaseSwipeTrail()
+    }
+
+    /// A word on the space bar is wider than a letter: all of it comes up when the glass touches its end.
+    func testAWideLabelComesUpWhenTheGlassTouchesItsEnd() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("needs the system's glass") }
+        let (grid, trail, _, _) = try swipedGrid { $0.keysConfig.showsIncognito = true }
+        let space = try XCTUnwrap(grid.subviews.compactMap { $0 as? KeycapView }.first { if case .space = $0.kind { return true }; return false })
+        let word = space.contentFrame
+        XCTAssertGreaterThan(word.width, 40)
+        XCTAssertLessThan(word.width, space.frame.width)
+        XCTAssertEqual(word.midX, space.center.x, accuracy: 1)
+        func isUp(at x: CGFloat) -> Bool {
+            trail.fade(animated: false)
+            let points = (0...10).map { CGPoint(x: x, y: space.center.y + CGFloat($0) / 2) }
+            grid.updateSwipeTrail(points, times: points.indices.map { 0.24 + Double($0) * 0.008 })
+            return trail.liftedKeys.contains { $0.key === space }
+        }
+        XCTAssertTrue(isUp(at: word.minX))
+        XCTAssertTrue(isUp(at: word.midX))
+        XCTAssertFalse(isUp(at: word.minX - 24), "beside the word there is nothing to blur")
+        grid.releaseSwipeTrail()
+    }
+
+    /// In the ink looks a pressed key sinks, and its letter with it, also while it is up.
+    func testALiftedLetterSinksWithItsKey() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("needs the system's glass") }
+        let (grid, trail, _, _) = try swipedGrid { $0.keysConfig.keyColors = .card }
+        let (key, holder) = try XCTUnwrap(trail.liftedKeys.first)
+        XCTAssertTrue(CATransform3DIsIdentity(holder.layer.sublayerTransform))
+        key.setPressed(true)
+        XCTAssertEqual(holder.layer.sublayerTransform.m41, KeyInkStyle.shadowOffset)
+        key.setPressed(false)
+        XCTAssertTrue(CATransform3DIsIdentity(holder.layer.sublayerTransform))
+        grid.releaseSwipeTrail()
+    }
+
+    /// Settings places its picture before the view has a size: the shadow lies round the glass there too, not under it.
+    func testTheShadowIsRoundTheGlassWithoutASize() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("needs the system's glass") }
+        let trail = GlassSwipeTrailView(Path(.ribbon, scale: 0.62))
+        XCTAssertEqual(trail.bounds, .zero)
+        trail.showStill((0...40).map { CGPoint(x: 15 + CGFloat($0) * 1.4, y: 30) }, theme: .glass, dark: false)
+        let shadow = try XCTUnwrap(trail.layer.sublayers?.first { $0.mask != nil })
+        let mask = try XCTUnwrap((shadow.mask as? CAShapeLayer)?.path), glass = try XCTUnwrap(shadow.shadowPath)
+        let middle = CGPoint(x: glass.boundingBox.midX, y: glass.boundingBox.midY)
+        XCTAssertFalse(mask.contains(middle, using: .evenOdd), "under the glass")
+        XCTAssertTrue(mask.contains(CGPoint(x: middle.x, y: glass.boundingBox.maxY + 4), using: .evenOdd), "below it")
+        XCTAssertTrue(mask.contains(CGPoint(x: middle.x, y: glass.boundingBox.minY - 4), using: .evenOdd), "above it")
+    }
+
+    /// Forgetting old points doesn't move the ribbon's thin end.
+    func testForgettingOldPointsDoesntMoveTheRibbon() {
+        var whole = Path(.ribbon)
+        for i in 0...240 {
+            let t = Double(i) / 240
+            whole.add(finger(t * 2), at: t * 2)
+            guard i > 100 else { continue }
+            var fresh = Path(.ribbon) // from a little before what the ribbon remembers
+            let first = max(0, i - 80)
+            for j in first...i { fresh.add(finger(Double(j) / 120), at: Double(j) / 120) }
+            let a = whole.capsules(at: t * 2).compactMap { $0 }, b = fresh.capsules(at: t * 2).compactMap { $0 }
+            // The joints differ (they count from the first point), the ends don't.
+            func thin(_ c: [Path.Capsule]) -> CGPoint? {
+                c.min { $0.width < $1.width }.map {
+                    let half = ($0.length - $0.width) / 2, s: CGFloat = cos($0.angle) > 0 ? -1 : 1
+                    return CGPoint(x: $0.center.x + s * half * cos($0.angle), y: $0.center.y + s * half * sin($0.angle))
+                }
+            }
+            guard let p = thin(a), let q = thin(b) else { return XCTFail("nothing at \(t)") }
+            XCTAssertLessThan(hypot(p.x - q.x, p.y - q.y), 0.05, "at \(t)")
+        }
+    }
+
     func testWhatTheGlassCovers() {
         let capsule = Path.Capsule(center: CGPoint(x: 50, y: 50), length: 40, width: 20, angle: .pi / 2)
         func covers(_ x: CGFloat, _ y: CGFloat, reach: CGFloat = 0) -> Bool {
-            Path.covers(CGPoint(x: x, y: y), reach: reach, [nil, capsule])
+            Path.covers(CGRect(x: x, y: y, width: 0, height: 0), reach: reach, [nil, capsule])
         }
         XCTAssertTrue(covers(50, 69))
         XCTAssertFalse(covers(50, 71))
@@ -371,6 +509,12 @@ final class GlassSwipeTrailTests: XCTestCase {
         XCTAssertFalse(covers(62, 50))
         XCTAssertTrue(covers(62, 50, reach: 5))
         XCTAssertFalse(Path.covers(.zero, reach: 100, []))
+        // A wide label: across the glass, just beside it, and off its round end.
+        func touches(_ rect: CGRect) -> Bool { Path.covers(rect, reach: 0, [capsule]) }
+        XCTAssertTrue(touches(CGRect(x: 0, y: 45, width: 100, height: 10)))
+        XCTAssertTrue(touches(CGRect(x: 0, y: 45, width: 41, height: 10)))
+        XCTAssertFalse(touches(CGRect(x: 0, y: 45, width: 39, height: 10)))
+        XCTAssertFalse(touches(CGRect(x: 58, y: 67, width: 60, height: 10)))
     }
 
     /// What a first swipe waits for: making the views and showing them, against showing views made before.
