@@ -269,8 +269,13 @@ final class TypingLanguageEngine {
         (active == .telugu || partnerLanguage == .telugu) && engines[.telugu] == nil && loadsInBackground(.telugu)
     }
 
-    /// What the queue hands to the main thread.
-    private struct LoadedLanguage: @unchecked Sendable { let resources: TypingLanguageResources?, readingMilliseconds: Double }
+    /// What the queue hands to the main thread. Holding the store keeps another keyboard's release from dropping it.
+    private final class LoadedLanguage: @unchecked Sendable {
+        let resources: TypingLanguageResources?
+        var store: PersonalLanguage?
+        var readingMilliseconds = 0.0
+        init(resources: TypingLanguageResources?, store: PersonalLanguage?) { (self.resources, self.store) = (resources, store) }
+    }
 
     /// Reads Telugu's files if they are needed and not in; `completion` runs when it can be typed.
     func loadInBackground(completion: @escaping @MainActor () -> Void) {
@@ -282,14 +287,23 @@ final class TypingLanguageEngine {
         Self.loadQueue.async { [weak self] in
             let started = CACurrentMediaTime()
             let resources = TypingLanguageResources.read(.telugu)
-            if readsStore, resources != nil { PersonalLanguage.preload(KeyboardLanguage.telugu.rawValue) }
+            // The store goes straight in: a reference left here would outlive a dropped load.
+            let loaded = LoadedLanguage(resources: resources, store: readsStore && resources != nil
+                ? PersonalLanguage.preload(KeyboardLanguage.telugu.rawValue) : nil)
             resources?.warmUp()
-            let loaded = LoadedLanguage(resources: resources, readingMilliseconds: (CACurrentMediaTime() - started) * 1000)
+            loaded.readingMilliseconds = (CACurrentMediaTime() - started) * 1000
             Task { @MainActor [weak self] in
-                guard let self, self.loadGeneration == generation else { return }
-                self.isLoadingTelugu = false
-                guard let resources = loaded.resources, self.isWaitingForTelugu else { return }
+                let isCurrent = self?.loadGeneration == generation
+                if isCurrent { self?.isLoadingTelugu = false }
+                guard isCurrent, let self, let resources = loaded.resources, self.isWaitingForTelugu else {
+                    // The keyboard hid, or Telugu was switched off, meanwhile: nothing read for it stays.
+                    loaded.store = nil
+                    PersonalLanguage.releaseLanguageStore(KeyboardLanguage.telugu.rawValue)
+                    return
+                }
                 self.telugu = resources
+                if let store = loaded.store { self.personalStores[.telugu] = store }
+                loaded.store = nil
                 self.makeEngine(.telugu, resources).adoptWords(from: self.english)
                 Self.lastLoad = ((CACurrentMediaTime() - asked) * 1000, loaded.readingMilliseconds)
                 completion()
@@ -402,7 +416,7 @@ final class TypingLanguageEngine {
                 }
             default:
                 // Neither knows it, but it looks Telugu: some evidence for Telugu.
-                if let pair = teluguPair(a, b), pair.telugu.profile.letters?.looksTelugu(word) == true {
+                if let pair = teluguPair(a, b), looksTelugu(word, pair.telugu, pair.other) {
                     score += (pair.teluguIsActive ? 0.8 : -0.8) * recency
                 }
             }
@@ -438,7 +452,7 @@ final class TypingLanguageEngine {
         guard isBilingual, let a = activeEngine, let b = partnerEngine else { return primary }
         let inA = a.modelContains(word), inB = b.modelContains(word)
         if inA != inB { return inA ? a : b }
-        if !inA, let pair = teluguPair(a, b), pair.telugu.profile.letters?.looksTelugu(word) == true { return pair.telugu }
+        if !inA, let pair = teluguPair(a, b), looksTelugu(word, pair.telugu, pair.other) { return pair.telugu }
         return likelyLanguage(contextBefore: contextBefore) == active ? a : b
     }
 
@@ -503,6 +517,8 @@ final class TypingLanguageEngine {
     }
     func ignoreLiteralWord(_ word: String) { for e in listeners { e.ignoreLiteralWord(word) } }
     func learnAndIgnoreWord(_ word: String) {
+        // Until Telugu is in, whose word it is can't be told: it is kept as typed, and learned the next time.
+        guard !isWaitingForTelugu else { ignoreLiteralWord(word); return }
         guard isBilingual else { primary.learnAndIgnoreWord(word); return }
         // The word is kept in both (never corrected by either), learned in the language it was typed in.
         let owner = engineOwning(word: word, contextBefore: nil)
@@ -510,11 +526,14 @@ final class TypingLanguageEngine {
         owner.learnAndIgnoreWord(word)
     }
     @discardableResult
-    func learnWordNow(_ word: String) -> Bool { engineOwning(word: word, contextBefore: nil).learnWordNow(word) }
+    func learnWordNow(_ word: String) -> Bool {
+        !isWaitingForTelugu && engineOwning(word: word, contextBefore: nil).learnWordNow(word)
+    }
     func forgetWord(_ word: String) { for e in listeners { e.forgetWord(word) } }
     func isLearnedWord(_ word: String) -> Bool { listeners.contains { $0.isLearnedWord(word) } }
     func isKnownWord(_ word: String) -> Bool { listeners.contains { $0.isKnownWord(word) } }
     func notePersonalFix(typed: String, picked: String) {
+        guard !isWaitingForTelugu else { return }
         engineOwning(word: picked, contextBefore: nil).notePersonalFix(typed: typed, picked: picked)
     }
     func notePersonalPair(contextBefore context: String) {
@@ -629,7 +648,8 @@ final class TypingLanguageEngine {
         guard !word.isEmpty else { return nil }
         if word.count == 1, let pair = teluguPair(a, b) {
             // "e" (this) and "o" are Telugu words; in a Telugu sentence every lone letter stays ("i" may be "e" there).
-            guard !["e", "o"].contains(word.lowercased()), likelyLanguage(contextBefore: context) != .telugu else { return nil }
+            let before = context.map { String($0.dropLast(word.count)) }
+            guard !["e", "o"].contains(word.lowercased()), likelyLanguage(contextBefore: before) != .telugu else { return nil }
             return pair.other.pendingAutocorrect(forContextBeforeInput: context, contextAfterInput: contextAfter, enabled: true,
                                                  isCapsLock: isCapsLock)
         }
@@ -723,6 +743,41 @@ final class TypingLanguageEngine {
         return nil
     }
 
+    /// Whether a word that neither list has is probably Telugu: by its letters, or a listed word with an ending.
+    private func looksTelugu(_ word: String, _ telugu: TextPredictionEngine, _ other: TextPredictionEngine?) -> Bool {
+        telugu.profile.letters?.looksTelugu(word) == true || telugu.knowsStem(of: word) || other?.knowsStem(of: word) == true
+    }
+
+    /// A word at least this likely in the other language is that language's, however common it is beside Telugu.
+    private static let borrowedWordLogProb = -11.5
+
+    enum TeluguShare { case nothing, part, most }
+
+    /// How much of a finished sentence is Telugu, for the checks that only know another language (✨ Fix). All of it while
+    /// Telugu is still loading.
+    func teluguShare(of sentence: String) -> TeluguShare {
+        guard active == .telugu || partnerLanguage == .telugu else { return .nothing }
+        guard engines[.telugu] != nil else { return isWaitingForTelugu ? .most : .nothing }
+        let words = sentence.split(whereSeparator: { !$0.isLetter && $0 != "'" && $0 != "’" }).filter { $0.count > 1 }
+        let telugu = words.filter { isTeluguWord(String($0)) }.count
+        return telugu == 0 ? .nothing : telugu * 2 >= words.count ? .most : .part
+    }
+
+    /// Whether `word` is Telugu rather than the language typed with it (English when Telugu is typed alone).
+    func isTeluguWord(_ word: String) -> Bool {
+        guard active == .telugu || partnerLanguage == .telugu, let telugu = engines[.telugu], word.count > 1 else { return false }
+        let other = (active == .telugu ? partnerEngine : engines[active]) ?? english
+        switch (telugu.isKnownWord(word), other.isKnownWord(word)) {
+        case (true, false): return true
+        case (false, true): return false
+        case (true, true):
+            // Telugu's list is full of English words people mix in ("meeting", "call").
+            let theirs = other.unigramLogProb(of: word) ?? -99
+            return theirs < Self.borrowedWordLogProb && (telugu.unigramLogProb(of: word) ?? -99) > theirs
+        case (false, false): return looksTelugu(word, telugu, other)
+        }
+    }
+
     /// The bar for Telugu mixed with another language. `BilingualMerge` decides as for every pair, but no list has all
     /// spellings of Telugu, so a word neither language has is only corrected when that clearly beats reading it as
     /// Telugu (`TeluguSpelling.literalCost`).
@@ -743,6 +798,14 @@ final class TypingLanguageEngine {
                auto.text.lowercased() == word.lowercased(), word.count > 1 || teluguWeight < 0.5 {
                 knowsTelugu = false // an English word Telugu's list has too: its capital is English's ("monday", "i")
             }
+            // Another word's ending on it ("officeki"): a Telugu word too.
+            if !knowsTelugu, !knowsOther, !(teluguWeight < 0.5 && pair.other.hasWrittenRule(for: word)),
+               pair.telugu.knowsStem(of: word) || pair.other.knowsStem(of: word) {
+                knowsTelugu = true
+            }
+            if pair.other.profile.isEnglish {
+                other.removeAll { $0.kind != .literal && TeluguSpelling.cutsEnding($0.text, orTo: false) }
+            }
             // English's guesses at a Telugu word ("chestunnav" → "chestnut") say nothing.
             if knowsTelugu, !pair.other.modelContains(word) { other = [] }
             if !knowsTelugu, !knowsOther, !(teluguWeight < 0.5 && pair.other.hasWrittenRule(for: word)),
@@ -755,7 +818,7 @@ final class TypingLanguageEngine {
             item.kind == .prediction && other.contains { $0.kind != .literal && $0.text != item.text && isOneWord($0.text, item.text, pair) }
         }
         let (a, b) = pair.teluguIsActive ? (pair.telugu, pair.other) : (pair.other, pair.telugu)
-        return BilingualMerge.merge(word: word, primary: pair.teluguIsActive ? telugu : other,
+        let merged = BilingualMerge.merge(word: word, primary: pair.teluguIsActive ? telugu : other,
                                     partner: pair.teluguIsActive ? other : telugu, primaryWeight: w,
                                     primaryKnows: pair.teluguIsActive ? knowsTelugu : knowsOther,
                                     partnerKnows: pair.teluguIsActive ? knowsOther : knowsTelugu,
@@ -765,6 +828,15 @@ final class TypingLanguageEngine {
                 ? engine.splitReadingScore(typed: word, candidate: candidate, contextBefore: context)
                 : engine.readingScore(typed: word, candidate: candidate, contextBefore: context)
         }
+        // In a Telugu sentence, letters that begin a Telugu word are more likely that than a slip of another language's
+        // ("vas": "vastanu", not "has"): such a guess comes last.
+        func continues(_ s: TextSuggestion) -> Bool { s.text.lowercased().hasPrefix(word.lowercased()) }
+        let rest = telugu.filter { $0.kind == .prediction && continues($0) }
+        guard !word.isEmpty, teluguWeight >= 0.5, !rest.isEmpty else { return merged }
+        let guesses = merged.filter { $0.kind == .prediction && !continues($0) }
+        var out = merged.filter { $0.kind != .prediction || continues($0) }
+        for s in rest + guesses where out.count < 3 && !out.contains(where: { $0.text.lowercased() == s.text.lowercased() }) { out.append(s) }
+        return out
     }
 
     /// Two spellings of one word: the same letters, or the same sound unless both are words of the other language
@@ -777,7 +849,7 @@ final class TypingLanguageEngine {
 
     /// Whether a fix of the last two words may be made where Telugu is typed: never one spelling into another, never a
     /// word only Telugu has or that looks Telugu, unless what replaces it clearly reads better.
-    private func allows(_ fix: RetroactiveCorrection, telugu: TextPredictionEngine, other: TextPredictionEngine?,
+    func allows(_ fix: RetroactiveCorrection, telugu: TextPredictionEngine, other: TextPredictionEngine?,
                         lead: TextPredictionEngine, contextBefore: String) -> Bool {
         func bare(_ s: Substring) -> String { s.trimmingCharacters(in: .punctuationCharacters) }
         let originals = fix.original.split(separator: " ").map(bare), finals = fix.replacement.split(separator: " ").map(bare)
@@ -789,18 +861,22 @@ final class TypingLanguageEngine {
             guard let theirs = other?.unigramLogProb(of: word) else { return true }
             return (telugu.unigramLogProb(of: word) ?? -99) > theirs
         }
-        func looksTelugu(_ word: String) -> Bool {
-            telugu.profile.letters?.looksTelugu(word) == true && other?.modelContains(word) != true
-        }
         guard originals.count == finals.count else {
-            return !originals.contains { !finals.contains($0) && (isTelugu($0) || looksTelugu($0)) }
+            // Only a space put in ("repuvastanu" → "repu vastanu"), but not before an ending ("office ki").
+            let addsSpace = finals.count > originals.count && originals.joined().lowercased() == finals.joined().lowercased()
+                && !zip(finals, finals.dropFirst()).contains { a, b in originals.contains(a + b) && TeluguSpelling.cutsEnding(a + " " + b) }
+            return !originals.contains { word in
+                !finals.contains(word) && (isTelugu(word)
+                    || !addsSpace && other?.modelContains(word) != true && looksTelugu(word, telugu, other))
+            }
         }
         var before = String(contextBefore.dropLast(fix.deleteCount))
         for (typed, fixed) in zip(originals, finals) {
             defer { before += fixed + " " }
             if typed.lowercased() == fixed.lowercased() { continue } // unchanged, or a capital
             if isTelugu(typed) { return false }
-            if TeluguSpelling.mayBeSpelling(typed, of: fixed), other?.modelContains(fixed) != true { return false }
+            if other?.modelContains(typed) != true, telugu.knowsStem(of: typed) || other?.knowsStem(of: typed) == true { return false }
+            if TeluguSpelling.mayBeSpelling(typed, of: fixed, letters: telugu.profile.letters), other?.modelContains(fixed) != true { return false }
             if protects(telugu, typed, languageWeight: teluguWeight), lead === telugu { return false }
             if let other, lead === telugu, protects(other, typed, languageWeight: 1 - teluguWeight) { return false }
             guard !lead.hasOwnReplacement(for: typed), !(teluguWeight < 0.5 && lead.hasWrittenRule(for: typed)),
@@ -855,7 +931,9 @@ final class TypingLanguageEngine {
             return (loadsInBackground(lang) ? telugu : TypingLanguageResources.load(lang))?.swipeDecoder
         }
         guard isBilingual, let other = partnerLanguage else {
-            return decoder(active).map { [($0, 1)] } ?? []
+            // Until Telugu is in, English's words are better than none.
+            let heard = active == .telugu && isWaitingForTelugu && settings.enabled.contains(.english) ? .english : active
+            return decoder(heard).map { [($0, 1)] } ?? []
         }
         let w = sentenceLanguageWeight(contextBefore: contextBefore)
         return [decoder(active).map { ($0, w) }, decoder(other).map { ($0, 1 - w) }].compactMap { $0 }
@@ -929,18 +1007,19 @@ enum BilingualMerge {
         let pa = primary.first(where: { $0.kind == .autocorrect })
         let pb = partner.first(where: { $0.kind == .autocorrect })
         var best: TextSuggestion?
+        var isPrimarys = true
         switch (pa, pb) {
         case let (x?, nil): best = x
-        case let (nil, y?): best = y
+        case let (nil, y?): (best, isPrimarys) = (y, false)
         case let (x?, y?):
             let sx = (score(x.text, true) ?? .infinity) - prior(activeWeight: w)
             let sy = score(y.text, false) ?? .infinity
-            best = sx <= sy ? x : y
+            isPrimarys = sx <= sy
+            best = isPrimarys ? x : y
         default: best = nil
         }
         if let literalCost, let chosen = best {
-            let fromPrimary = chosen.text == pa?.text
-            let cost = (score(chosen.text, fromPrimary) ?? .infinity) - (fromPrimary ? prior(activeWeight: w) : 0)
+            let cost = (score(chosen.text, isPrimarys) ?? .infinity) - (isPrimarys ? prior(activeWeight: w) : 0)
             if cost + TextPredictionEngine.correctionMargin >= literalCost { best = nil }
         }
         var out = [literal]

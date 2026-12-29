@@ -81,15 +81,25 @@ final class PersonalLanguage {
     }
 
     /// Reads a language's store ahead of time, off the main thread (which never waits for the reading).
-    static func preload(_ code: String) {
+    /// Whoever holds what this returns keeps the store in (`releaseLanguageStore`).
+    static func preload(_ code: String) -> PersonalLanguage {
         languageStoresLock.lock()
-        let isLoaded = languageStores[code] != nil
+        let loaded = languageStores[code]
         languageStoresLock.unlock()
-        guard !isLoaded else { return }
+        if let loaded { return loaded }
         let store = PersonalLanguage(defaults: AppGroupConfig.defaults, storageKey: "personal.language.v1.\(code)")
         languageStoresLock.lock()
-        if languageStores[code] == nil { languageStores[code] = store }
-        languageStoresLock.unlock()
+        defer { languageStoresLock.unlock() }
+        if let other = languageStores[code] { return other }
+        languageStores[code] = store
+        return store
+    }
+
+    /// Tests: whether a language's store is in memory.
+    static func holdsLanguageStore(_ code: String) -> Bool {
+        languageStoresLock.lock()
+        defer { languageStoresLock.unlock() }
+        return languageStores[code] != nil
     }
 
     /// Lets go of one language's store, saved first, unless another keyboard of this process still uses it.
@@ -185,15 +195,21 @@ final class PersonalLanguage {
 
     static let spellingsToPrefer = 2
     static let maxSpellings = 1500
+    static let maxSpellingsPerSound = 4
 
     /// The user typed `word`, one of the spellings of the word that sounds like `sound` (`TeluguSpelling.soundKey`).
     func noteSpelling(_ word: String, sound: String) {
         var all = state.spellings ?? [:]
-        all[sound, default: [:]][word.lowercased(), default: 0] += 1
+        let word = word.lowercased()
+        all[sound, default: [:]][word, default: 0] += 1
+        if let known = all[sound], known.count > Self.maxSpellingsPerSound,
+           let least = known.filter({ $0.key != word }).min(by: { $0.value == $1.value ? $0.key < $1.key : $0.value < $1.value }) {
+            all[sound]?[least.key] = nil
+        }
         if all.count > Self.maxSpellings {
             // Keep the most used half.
             let uses = all.mapValues { $0.values.reduce(0, +) }
-            let keep = Set(uses.sorted { $0.value > $1.value }.prefix(Self.maxSpellings / 2).map(\.key))
+            let keep = Set(uses.sorted { $0.value > $1.value }.prefix(Self.maxSpellings / 2).map(\.key)).union([sound])
             all = all.filter { keep.contains($0.key) }
         }
         state.spellings = all

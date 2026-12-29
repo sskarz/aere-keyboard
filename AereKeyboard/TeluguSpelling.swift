@@ -60,7 +60,10 @@ enum TeluguSpelling {
     /// Whether `candidate` may be only another spelling (or ending) of what was typed, so it is never put in its place:
     /// the same word, or one whose sound has one vowel more or less after the first letter ("bayaluderava",
     /// "bayalderava"; "chesthunava", "chesthunav").
-    static func mayBeSpelling(_ typed: String, of candidate: String) -> Bool {
+    /// Never two words: "nenurepu" is "nenu repu" without its space. Nor when the typed letters are no way to write
+    /// Telugu: "wathc" sounds like "watch" only on paper.
+    static func mayBeSpelling(_ typed: String, of candidate: String, letters: TeluguLetters?) -> Bool {
+        if candidate.contains(" ") || letters?.isUnlikely(typed) == true { return false }
         if isSameWord(typed, candidate) { return true }
         var short = Array(soundKey(typed).utf8), long = Array(soundKey(candidate).utf8)
         if short.count > long.count { swap(&short, &long) }
@@ -68,6 +71,27 @@ enum TeluguSpelling {
         let at = zip(short, long).prefix { $0 == $1 }.count
         // In a run of one letter any of them may be the extra one, but a sound key has no such runs.
         return at > 0 && "aeiou".utf8.contains(long[at]) && short[at...].elementsEqual(long[(at + 1)...])
+    }
+
+    // MARK: Endings written on the word
+
+    /// Case endings people write on the word or after it ("officeki", "office ki").
+    private static let caseEndings: Set<String> = ["ki", "ku", "lo", "loo", "ni", "nu", "tho", "thoo", "la", "ga", "gaa"]
+
+    /// The word a case ending is written on: "office" of "officeki". Not "to" ("with"): "wantto" lacks a space.
+    static func stem(of word: String) -> String? {
+        let lower = word.lowercased()
+        for length in [4, 3, 2] where lower.count >= length + 3 && caseEndings.contains(String(lower.suffix(length))) {
+            return String(lower.dropLast(length))
+        }
+        return nil
+    }
+
+    /// Whether `reading` only cuts a case ending off its word ("office ki" for "officeki").
+    static func cutsEnding(_ reading: String, orTo: Bool = true) -> Bool {
+        let parts = reading.lowercased().split(separator: " ")
+        guard parts.count == 2 else { return false }
+        return caseEndings.contains(String(parts[1])) || orTo && ["to", "too"].contains(parts[1])
     }
 
     // MARK: Words no list has
@@ -147,6 +171,15 @@ final class TeluguLetters: @unchecked Sendable {
     /// Nats a letter may cost in a word that looks Telugu: two thirds of the Telugu words our list lacks are under it, and
     /// about one English slip in a hundred.
     static let teluguNatsPerLetter = 2.3
+
+    /// Nats a letter costs in a word no one writes in Telugu: of our unlisted spellings with a listed twin 6 in 115 are over
+    /// it, and "wathc" is at 6.8.
+    static let unlikelyNatsPerLetter = 3.2
+
+    func isUnlikely(_ word: String) -> Bool {
+        guard let nats = nats(word) else { return false }
+        return nats / Double(word.utf8.count + 1) > Self.unlikelyNatsPerLetter
+    }
 
     /// Whether a word that no list has looks Telugu ("chesthunnava", not "wathc"). Too little to go on under 4 letters.
     func looksTelugu(_ word: String) -> Bool {

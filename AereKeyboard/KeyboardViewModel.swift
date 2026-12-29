@@ -372,6 +372,7 @@ final class KeyboardViewModel: ObservableObject {
 
     /// Telugu's word model is read once the keyboard is up, on a queue; the bar and swipes take it up when it is in.
     private var loadsLanguages = false
+    var isWaitingForLanguages: Bool { predictionEngine.isWaitingForTelugu }
     func loadLanguagesAfterAppearing() {
         loadsLanguages = true
         predictionEngine.loadInBackground { [weak self] in
@@ -1071,6 +1072,7 @@ final class KeyboardViewModel: ObservableObject {
 
     func handleCharacterTap(_ rawText: String, fromLongPress: Bool = false) {
         flushPendingSwipe()
+        if isWaitingForLanguages { loadLanguagesAfterAppearing() }
         voiceHandEditBegins(.insert, typing: rawText)
         // French AZERTY's apostrophe key: ’ right after a letter, ´ elsewhere (`FrenchApostropheKey`).
         let text = rawText == FrenchApostropheKey.key && typingLayout.language == .french && !fromLongPress
@@ -3516,6 +3518,10 @@ extension KeyboardViewModel {
 
     /// The keyboard's dictionary, the user's contacts / learned words (no spell-checker IPC).
     func barIsKnownWord(_ word: String) -> Bool { predictionEngine.isKnownWord(word) }
+
+    /// Telugu in English letters, which no checker of iOS's knows.
+    func barTeluguShare(of sentence: String) -> TypingLanguageEngine.TeluguShare { predictionEngine.teluguShare(of: sentence) }
+    func barIsTeluguWord(_ word: String) -> Bool { predictionEngine.isTeluguWord(word) }
 
     /// Inserts text from a bar tool (a clip, scanned lines).
     func barInsert(_ text: String) {

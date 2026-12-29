@@ -225,9 +225,11 @@ redistributed; only the processed, quantised model is. Versions and hashes: `doc
 
 - Source: IndicTalk, Telugu (`telugu.jsonl`, revision b12b46f60b2ef4c146e8f59da0e258e98b192cf0), by LingoIITGN,
   https://huggingface.co/datasets/LingoIITGN/IndicTalk
-- Used for: vocabulary and n-gram counts.
+- Used for: vocabulary and n-gram counts (the friends and family conversations), and letter counts (the Telugu words of
+  all its conversations).
 - License: Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
-- Changes: the friends and family conversations only, tokenised, lower-cased, counted, pruned and quantised.
+- Changes: tokenised, lower-cased, counted, pruned and quantised; for the letter counts also put into English letters by
+  our own rules.
 
 ### MASSIVE 1.1 (Telugu)
 

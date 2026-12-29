@@ -323,12 +323,14 @@ final class KeyboardViewController: UIInputViewController {
         let grid = gridView
         let emoji = emojiView
         let engine = viewModel.webViewEngine
+        let model = viewModel
         let teardown: @MainActor () -> Void = {
             hosting?.view.removeFromSuperview()
             tapLayer?.removeFromSuperview()
             grid.removeFromSuperview()
             emoji?.removeFromSuperview()
             engine.releaseCapture()
+            model.releaseLanguagesAfterHiding()
             KeyboardLifecycleLog.logger.info("Keyboard controller freed; content torn down")
         }
         if Thread.isMainThread {
@@ -376,6 +378,11 @@ final class KeyboardViewController: UIInputViewController {
         DispatchQueue.main.async { [weak self] in self?.refreshClipboardOffer() }
         // Here, not in viewDidAppear: on the iPhone Duo that can arrive late or not at all.
         startClipboardPolling()
+        // Nor there: nothing is corrected until Telugu is in. A key pressed before this starts it too (`handleCharacterTap`).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self, self.isShownOrAppearing else { return }
+            self.viewModel.loadLanguagesAfterAppearing()
+        }
         AppGroupConfig.appendLog("KeyboardExt", "Keyboard appeared (fullAccess=\(hasFullAccess), needsSwitch=\(needsInputModeSwitchKey), field=\(viewModel.fieldRole), contentType=\(textDocumentProxy.textContentType.flatMap { $0?.rawValue } ?? "nil"), \(viewModel.fieldTraits.logSummary))")
         // Setup detection for the app: the heartbeat only lands with Full Access (shared container); the
         // Darwin notification reaches the app either way and says which.
@@ -772,7 +779,6 @@ final class KeyboardViewController: UIInputViewController {
         deferredWarmupScheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             guard let self, self.view.window != nil else { return }
-            self.viewModel.loadLanguagesAfterAppearing()
             if self.hasFullAccess { self.viewModel.webViewEngine.prepareCapture() }
             if AppGroupConfig.showEmojiKey || AppGroupConfig.emojiSuggestionsEnabled { EmojiCatalog.prewarm() }
             // Settings › Dictation › Speech Model › Parakeet: last, and it loads off the main thread. It only loads

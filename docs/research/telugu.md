@@ -24,6 +24,10 @@ takes to come in) belong in "To measure" below.
   "bayalderava"). At most the other spelling is offered.
 - **The bar shows one spelling of a word**: the person's own once they used it twice (`PersonalLanguage.spellings`), else
   the model's likeliest, in the letters typed so far.
+- **Two exceptions.** A word whose letters no one uses for Telugu (over 3.2 nats a letter) is a slip, not a spelling:
+  "wathc" sounds like "watch" only by the key. And a missing space is put in: "nenurepu" becomes "nenu repu".
+- **An ending written on its word stays there**: a known word with ki, ku, lo, ni, nu, tho, la or ga ("officeki") is
+  neither split nor cut back to "office".
 - "You" forms get their other endings in the same spelling: "chesthunav" offers "chesthunava" and "chesthunaru".
 
 ## Words no list has
@@ -49,6 +53,10 @@ Telugu alone, with the one-vowel rule: 169 of 247 slips in our dev sentences are
 35 unlisted words are changed (Dakshina: 125 of 209, 7, and 37 of 1,428). Without that rule: 192 fixed, 6 of 35 changed.
 Keeping right words was preferred.
 
+Missing spaces, simulated the same way: of 118 pairs of listed words typed without their space, 88 are split, 85 of them
+right. Of Dakshina's 1,409 unlisted words 38 would be split, some of them truly two words ("railwaystation"). Keeping
+words with an ending costs 1 of the 1,138 English fixes ("umbella").
+
 ## Two languages in one sentence
 
 `TypingLanguageEngine` decides per word, as for the other pairs, with these differences when Telugu is one of the two:
@@ -57,12 +65,17 @@ word are compared on one scale; no multi-word fix may touch a Telugu word; "e" a
 capitalised in an English sentence. Telugu has no real-word correction, no accents, no homograph table and no iOS spell
 checker (its checker would call every word wrong).
 
+✨ Fix asks iOS's English checkers, so it is never offered for a sentence that is mostly Telugu, and in a mixed one
+Telugu words don't count. Words common in English are never taken for Telugu here ("meeting" is in both lists): on our
+dev sentences all 55 Telugu ones count as mostly Telugu, and 16 of dev400's 412 English ones as partly.
+
 ## Loading and memory
 
-Telugu's files are read on a queue after the keyboard is on screen, never on the main thread, and only when Telugu is
-typed now. **Until they are in, nothing is corrected** (a Telugu word can't be told from an English slip) and nothing is
-learned; predictions show. They are let go when the keyboard hides. At a memory warning the caches go and the engine
-stays. The four older languages load as before.
+Telugu's files are read on a queue 0.35 s after the keyboard starts to appear (`viewWillAppear`, because `viewDidAppear`
+can be missing on the Duo) or at the first key, never on the main thread, and only when Telugu is typed now. **Until
+they are in, nothing is corrected** (a Telugu word can't be told from an English slip) and nothing is learned;
+predictions show, and swipes are read as English if it is on. They are let go when the keyboard hides. At a memory
+warning the caches go and the engine stays. The four older languages load as before.
 
 ## Dictation
 
@@ -83,7 +96,7 @@ No free corpus of real Telugu chats exists under a licence we accept. The model 
 |---|---|---|
 | Our own sentences (`tools/langdata/te.chat.txt`, 1,000 lines, each written in several spellings by rule) | 205,498 | our own |
 | Our own verb forms, generated from a table | 500,000 | our own |
-| IndicTalk Telugu (LingoIITGN), friends and family parts | 93,819 | CC BY 4.0 |
+| IndicTalk Telugu (LingoIITGN), friends and family parts (the letter table: all five parts) | 93,819 | CC BY 4.0 |
 | MASSIVE 1.1 te-IN, train, put into English letters by our rules | 34,542 | CC BY 4.0 |
 | Tatoeba Telugu, the same | 3,180 | CC BY 2.0 FR |
 

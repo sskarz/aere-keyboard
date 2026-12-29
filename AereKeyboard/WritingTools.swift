@@ -91,7 +91,9 @@ enum ProofreadPrecheck {
     ]
     static let slipPairs: Set<String> = ["could of", "should of", "would of", "must of", "your welcome"]
 
-    static func issueCount(in sentence: String, spellCheck: SpellCheck, isKnownWord: (String) -> Bool) -> Int {
+    /// `isForeign`: words of a language the checks don't know, which are never a problem ("malli malli").
+    static func issueCount(in sentence: String, spellCheck: SpellCheck, isKnownWord: (String) -> Bool,
+                           isForeign: (String) -> Bool = { _ in false }) -> Int {
         guard SentenceFinder.wordCount(sentence) >= 3 else { return 0 }
         let words = sentence.split(whereSeparator: { $0.isWhitespace }).map {
             $0.trimmingCharacters(in: .punctuationCharacters.union(.symbols))
@@ -101,15 +103,16 @@ enum ProofreadPrecheck {
         for flagged in spellCheck(sentence).prefix(5) {
             // Names and words this keyboard knows (the dictionary, contacts, learned words) aren't errors.
             if flagged.first?.isUppercase == true, words.first != flagged { continue }
-            if isKnownWord(flagged) { continue }
+            if isKnownWord(flagged) || isForeign(flagged) { continue }
             flaggedWords.insert(flagged.lowercased())
         }
-        flaggedWords.formUnion(lower.filter { slipWords.contains($0) })
+        flaggedWords.formUnion(lower.filter { slipWords.contains($0) && !isForeign($0) })
         var count = flaggedWords.count
         for i in lower.indices.dropFirst() {
             let pair = lower[i - 1] + " " + lower[i]
             // A doubled word ("the the"), except the ones English doubles ("that that", "had had").
-            if lower[i] == lower[i - 1], lower[i].count > 1, !["that", "had", "very", "no", "bye"].contains(lower[i]) {
+            if lower[i] == lower[i - 1], lower[i].count > 1, !["that", "had", "very", "no", "bye"].contains(lower[i]),
+               !isForeign(lower[i]) {
                 count += 1
             }
             if slipPairs.contains(pair) { count += 1 }

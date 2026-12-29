@@ -935,6 +935,7 @@ final class TextPredictionEngine {
 
     func invalidateCache() {
         lastContextKey = nil
+        if profile.hasFreeSpelling { sentenceStartCache = nil } // it holds the user's own spellings
     }
 
     /// Privacy mode (password / code / card field): nothing typed is remembered, learned or analysed.
@@ -965,7 +966,7 @@ final class TextPredictionEngine {
         analysisCache.removeAll()
         letterPriorCompletions.removeAll()
         cachedSuggestions = []
-        lastContextKey = nil
+        invalidateCache()
         retroPrefetch = nil
         mergePrefetch = nil
         neuralTokenCache = nil
@@ -1262,6 +1263,15 @@ final class TextPredictionEngine {
         return items.filter { $0.kind == .literal || seen.insert(TeluguSpelling.soundKey($0.text)).inserted }
     }
 
+    /// Whether `word` is a word of this model with a Telugu case ending written on it ("officeki").
+    func knowsStem(of word: String) -> Bool {
+        guard let stem = TeluguSpelling.stem(of: word), let odds = unigramLogProb(of: stem) else { return false }
+        return odds > Self.stemMinLogProb
+    }
+
+    /// Rarer words aren't taken for stems.
+    private static let stemMinLogProb = -13.0
+
     /// The user's own replacement for `word`: a text replacement of iOS, or a fix they made twice.
     func hasOwnReplacement(for word: String) -> Bool {
         let lower = wordKey(word)
@@ -1301,6 +1311,7 @@ final class TextPredictionEngine {
             .filter { !$0.isEmpty }
         if profile.hasFreeSpelling, let word = words.last, word.count >= 3, word.utf8.allSatisfy({ $0 | 0x20 >= 0x61 && $0 | 0x20 <= 0x7A }) {
             personal.noteSpelling(word, sound: TeluguSpelling.soundKey(word))
+            invalidateCache()
         }
         guard words.count >= 2 else { return }
         personal.notePair(words[words.count - 2], words[words.count - 1])
@@ -1861,7 +1872,7 @@ final class TextPredictionEngine {
         let ranked = (analysis?.ranked ?? []).map { cand -> (text: String, cost: Double, logProb: Double) in
             (matchCase(of: word, onto: cand.display, preserveProperI: cand.display.hasPrefix("I'"), isCapsLock: isCapsLock),
              cand.channelCost, cand.logProb)
-        }.filter { $0.text.lowercased() != lower }
+        }.filter { $0.text.lowercased() != lower && !(profile.hasFreeSpelling && TeluguSpelling.cutsEnding($0.text)) }
         let gate = AutocorrectDecoder.maxAutocorrectCost(forLength: lower.count)
         // Two-letter tokens are often deliberate (initials, chat abbreviations): only correct them into very
         // common words ("ot" -> "to"), never into rarer ones ("wh" -> "ah").
@@ -1887,8 +1898,11 @@ final class TextPredictionEngine {
                 $0.logProb >= minLogProb
         }
         // Another spelling of a word the model has is no typo: it stays, and the usual spelling is only offered.
-        let isSpelling = profile.hasFreeSpelling && (corrections.contains { TeluguSpelling.isSameWord($0.text, lower) }
-            || corrections.first.map { TeluguSpelling.mayBeSpelling(lower, of: $0.text) } == true)
+        // So does a word with its ending ("officeki"). A missing space is still put in ("nenurepu" → "nenu repu").
+        let isSpelling = profile.hasFreeSpelling && (knowsStem(of: lower)
+            || profile.letters?.isUnlikely(lower) != true
+                && corrections.contains { !$0.text.contains(" ") && TeluguSpelling.isSameWord($0.text, lower) }
+            || corrections.first.map { TeluguSpelling.mayBeSpelling(lower, of: $0.text, letters: profile.letters) } == true)
         if !isSpelling, let best = corrections.first {
             // Real word outside the 60k vocabulary? `UITextChecker` is the fallback oracle (usually pre-warmed
             // off-main by computeSuggestionsAsync; a synchronous lookup only happens when we would correct).
