@@ -96,17 +96,34 @@ extension AppGroupConfig {
 
     private static var lastIncognitoSeenInProcess: Date?
 
+    /// How often a keyboard that stays up says so (`noteIncognitoStillUp`), well under `incognitoIdleLimit`.
+    public static let incognitoUpInterval: TimeInterval = 4 * 60
+
+    /// The keyboard is still up with Incognito on. Not after a longer gap: then iOS had it frozen, and its next appearance
+    /// decides whether Incognito has ended.
+    public static func noteIncognitoStillUp(at date: Date = Date()) {
+        guard isIncognitoStillOn(now: date) else { return }
+        noteIncognitoSeen(at: date)
+    }
+
+    /// For the app, which never sees the keyboard appear: Incognito is on and the keyboard hasn't been away longer than the
+    /// limit. Only reads; the keyboard turns it off when it next appears.
+    public static func isIncognitoStillOn(now: Date = Date()) -> Bool {
+        guard isIncognitoActive else { return false }
+        let lastSeen = max(defaults.double(forKey: KeysKeys.incognitoLastSeenAt), lastIncognitoSeenInProcess?.timeIntervalSince1970 ?? 0)
+        return lastSeen == 0 || now.timeIntervalSince1970 - lastSeen <= incognitoIdleLimit
+    }
+
     /// Called when the keyboard appears: Incognito ends if the keyboard has been away longer than the limit.
     /// Returns whether it is (still) on.
     @discardableResult
     public static func refreshIncognitoOnAppear(now: Date = Date()) -> Bool {
         guard isIncognitoActive else { return false }
-        let stored = defaults.double(forKey: KeysKeys.incognitoLastSeenAt)
-        let lastSeen = max(stored, lastIncognitoSeenInProcess?.timeIntervalSince1970 ?? 0)
-        if lastSeen > 0, now.timeIntervalSince1970 - lastSeen > incognitoIdleLimit {
+        guard isIncognitoStillOn(now: now) else {
             setIncognito(false, at: now)
             return false
         }
+        noteIncognitoSeen(at: now)
         return true
     }
 

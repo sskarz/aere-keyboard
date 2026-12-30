@@ -17,7 +17,7 @@ struct AboutView: View {
             HeroHeader(title: AppBrand.appName, subtitle: AppBrand.tagline, symbol: "keyboard.fill", artHeight: 150,
                        illustration: .welcome)
 
-            StyledSection(footer: developerToast) {
+            StyledSection(footer: developerToast, seed: "about.version") {
                 HStack {
                     Text("Version").font(.body).foregroundStyle(.ink)
                     Spacer()
@@ -88,17 +88,23 @@ struct PrivacyView: View {
 
     private let items: [Item] = [
         Item(symbol: "keyboard", title: "What you type",
-             detail: "Everything you type stays on your iPhone. The keyboard has no network code and sends nothing anywhere."),
+             detail: "What you type in other apps stays on your iPhone. The keyboard goes online for one thing only: cleaning up dictations with your own key, if you turn that on. Then text you try in Dictation Cleanup's Try It goes to that company too."),
         Item(symbol: "mic.fill", title: "Dictation",
-             detail: "Dictation happens on your iPhone. Audio and text never leave the device. While you dictate, the audio is also written to a temporary file, so nothing is lost if the phone locks. It's deleted when you finish or cancel, and it's never part of a backup."),
+             detail: "Speech is turned into text on your iPhone, and the audio never leaves it. By default the text doesn't either. While you dictate, the audio is also written to a temporary file, so nothing is lost if the phone locks. It's deleted when you finish or cancel, and it's never part of a backup."),
+        Item(symbol: "key.fill", title: "Cleanup with your own key",
+             detail: "Off unless you turn it on in Dictation Cleanup. Then the words you dictate, text you try in Try It and your style instruction go to the company you chose (Groq, Cerebras or OpenRouter), under your account and its terms, straight from your iPhone and never to us. Your My Words replacements and spellings are already in that text, and so are names spelled the way they stand in the text box. Your voice isn't sent, and nothing is from Incognito, password, code or card fields. The key is kept in this iPhone's Keychain. Remove it there before you delete \(AppBrand.appName): iOS can keep a key after its app is gone. \(AppBrand.appName) deletes such a key when you install it again and open it."),
+        Item(symbol: "square.grid.2x2", title: "Style for each app",
+             detail: "If you set up the automation, Shortcuts tells \(AppBrand.appName) the name of the app you open. Names, their styles and when this last ran stay on this iPhone, and you can delete the names in Dictation Cleanup. Incognito adds none."),
         Item(symbol: "arrow.down.circle", title: "Parakeet speech model",
-             detail: "On iPhones that can run it, the app downloads Parakeet's files (464 MB, or 483 MB for the multilingual model once you add another language) from Hugging Face once, unless you choose Apple in Dictation. Nothing you say or type is sent; the model runs in the keyboard, on your iPhone."),
+             detail: "On iPhones that can run it, the app downloads Parakeet's files (464 MB, or 483 MB for the multilingual model once you add another language that Aere can dictate) from Hugging Face once, unless you choose Apple in Dictation. Nothing you say or type is sent; the model runs in the keyboard, on your iPhone."),
         Item(symbol: "lock.open.fill", title: "Full Access",
-             detail: "iOS asks for Full Access before a keyboard can use the microphone or share settings with its app. \(AppBrand.appName) uses it only for dictation, the clipboard chips, Apple Intelligence (cleanup, Fix, Writing Tools) and to read the settings you choose here."),
+             detail: "iOS asks for Full Access before a keyboard can use the microphone or share settings with its app. \(AppBrand.appName) uses it only for dictation, the clipboard, Apple Intelligence (cleanup, Fix, Writing Tools), cleanup with your own key if you turn it on, and to read the settings you choose here."),
         Item(symbol: "text.book.closed", title: "What's stored",
-             detail: "Words the keyboard learns from you, word fixes, pairs of words you typed one after the other, and where your taps land on the keys, as averages. They make corrections and suggestions fit you. Nothing is learned in password, code or card fields, as far as iOS tells the keyboard what a field is for, or in Incognito. Reset it all in Typing."),
+             detail: "Words the keyboard learns from you, word fixes, pairs of words you typed one after the other, how you spell words in Telugu, and where your taps land on the keys, as averages. They make corrections and suggestions fit you. Nothing is learned in password, code or card fields, as far as iOS tells the keyboard what a field is for, or in Incognito. Reset it all in Typing."),
         Item(symbol: "doc.on.clipboard", title: "Clipboard",
-             detail: "With Full Access, the keyboard checks what kind of thing you copied without reading it, and reads it only when you tap a 📋 chip. The ••• Clipboard keeps text you copy with Aere's Copy or Cut and clips you pin, on this iPhone only. Unpinned clips are deleted after an hour. It never keeps passwords, copies an app marks as secret, or anything from password and code fields. Turn it off in Smart Suggestions to delete it all."),
+             detail: "With Full Access, the keyboard checks what kind of thing you copied without reading it, and reads it when you tap a 📋 chip or Paste. The ••• Clipboard keeps text you copy with Aere's Copy or Cut, save with the Save Clipboard shortcut, or pin, on this iPhone only. Clips you don't pin last an hour and aren't in backups. Pinned ones can be. Anyone using your unlocked iPhone can see them. Turn Clipboard off in Smart Suggestions to delete them all."),
+        Item(symbol: "doc.on.clipboard", title: "Save What You Copy",
+             detail: "Off unless you turn it on in Smart Suggestions. While the keyboard is open, it reads each new copy, from any app, and keeps the text in Clipboard. It skips password, code and card fields that Aere can recognise, and Incognito. Most password fields use Apple's keyboard, so Aere can't tell that you used a password there and may keep it if it's still on the clipboard. It leaves out what looks like a password, but misses some. If you copy passwords, leave this off."),
         Item(symbol: AereFixMark.symbolName, title: "Fix, Writing Tools and Scan Text",
              detail: "Fix and Writing Tools send the sentence or selection to Apple Intelligence on your iPhone, only when you tap. Scan Text reads only the photo you pick, on your iPhone; Aere can't see the rest of your library and doesn't keep the photo."),
         Item(symbol: "character.book.closed", title: "My Words and learned fixes",
@@ -110,7 +116,7 @@ struct PrivacyView: View {
         Item(symbol: "text.magnifyingglass", title: "Words from the text box",
              detail: "When you start dictating, names and terms around the cursor help speech spell them. They're read once, on this iPhone, and not kept. Never in password fields or Incognito; turn it off in Dictation."),
         Item(symbol: "clock.arrow.circlepath", title: "Dictation history",
-             detail: "Your last 20 dictations for 7 days, so you can copy or paste one again. On unless you turn it off in Dictation › Dictation History, which deletes it. Never kept from password, code or card fields."),
+             detail: "Your last 20 dictations and the last text from Dictate Anywhere, for 7 days, so you can use them again. On unless you turn it off in Dictation › Dictation History, which deletes it. Never kept from password, code or card fields or in Incognito."),
     ] + Self.debugItems
 
     // The Developer menu and its touch trace exist in Debug builds only (guideline 2.5.19).
@@ -139,7 +145,7 @@ struct PrivacyView: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-            StyledSection {
+            StyledSection(seed: "about.links") {
                 Link(destination: AppBrand.privacyPolicyURL) {
                     NavRowLabel(title: "Privacy Policy", systemImage: "doc.text.magnifyingglass",
                                 subtitle: "aere.sanskar.dev/privacy")

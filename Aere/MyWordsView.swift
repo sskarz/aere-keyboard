@@ -47,7 +47,7 @@ struct MyWordsView: View {
                         .font(.subheadline)
                         .accessibilityIdentifier("myWords.newSoundsLike")
                     Button("Add Word", action: addWord)
-                        .secondaryButtonStyle(compact: true)
+                        .secondaryButtonStyle(seed: "Add Word", compact: true)
                         .disabled(newWord.trimmingCharacters(in: .whitespaces).isEmpty)
                         .accessibilityIdentifier("myWords.addWord")
                 }
@@ -75,7 +75,7 @@ struct MyWordsView: View {
                             .accessibilityIdentifier("myWords.newWrite")
                     }
                     Button("Add Replacement", action: addReplacement)
-                        .secondaryButtonStyle(compact: true)
+                        .secondaryButtonStyle(seed: "Add Replacement", compact: true)
                         .disabled(newHeard.trimmingCharacters(in: .whitespaces).isEmpty || newWrite.trimmingCharacters(in: .whitespaces).isEmpty)
                         .accessibilityIdentifier("myWords.addReplacement")
                 }
@@ -230,7 +230,7 @@ struct LearnedFixesView: View {
                                 Text("Fixed \(fix.count) times").font(.footnote).foregroundStyle(.inkSecondary)
                             }
                         }
-                        .toggleStyle(ScribbleToggleStyle())
+                        .toggleStyle(ScribbleToggleStyle(seed: fix.heard))
                         .accessibilityIdentifier("learned.\(fix.heard)")
                         deleteButton(fix)
                     }
@@ -252,7 +252,7 @@ struct LearnedFixesView: View {
             }
 
             if !records.isEmpty {
-                StyledSection {
+                StyledSection(seed: "learned.deleteAll") {
                     Button(role: .destructive) {
                         records = []
                     } label: {
@@ -295,6 +295,8 @@ struct LearnedFixesView: View {
 struct DictationHistoryView: View {
     @State private var enabled = AppGroupConfig.dictationHistoryEnabled
     @State private var items = AppGroupConfig.dictationHistory
+    /// Home still shows the last text dictated outside the keyboard.
+    @State private var hasOutside = OutsideDictationHistory.last() != nil
     @State private var query = ""
     @State private var copiedID: UUID?
     @State private var confirmingClear = false
@@ -314,7 +316,7 @@ struct DictationHistoryView: View {
                     TextField("Search", text: $query)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .styledInputField()
+                        .styledInputField(seed: "history.search")
                         .accessibilityIdentifier("history.search")
                 }
                 StyledSection(title: "Recent",
@@ -323,8 +325,8 @@ struct DictationHistoryView: View {
                         historyRow(item)
                     }
                 }
-                if !items.isEmpty {
-                    StyledSection {
+                if !items.isEmpty || hasOutside {
+                    StyledSection(seed: "history.clear") {
                         Button(role: .destructive) { confirmingClear = true } label: {
                             NavRowLabel(title: "Clear History", systemImage: "trash", showsChevron: false)
                         }
@@ -338,16 +340,22 @@ struct DictationHistoryView: View {
             Button("Clear History", role: .destructive) {
                 AppGroupConfig.clearDictationHistory()
                 items = []
+                hasOutside = false
             }
         }
         .onChange(of: enabled) { _, new in
             AppGroupConfig.dictationHistoryEnabled = new
-            items = AppGroupConfig.dictationHistory
+            reload()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { items = AppGroupConfig.dictationHistory }
+            if phase == .active { reload() }
         }
-        .onAppear { items = AppGroupConfig.dictationHistory }
+        .onAppear { reload() }
+    }
+
+    private func reload() {
+        items = AppGroupConfig.dictationHistory
+        hasOutside = OutsideDictationHistory.last() != nil
     }
 
     private func historyRow(_ item: DictationHistoryItem) -> some View {
@@ -366,7 +374,7 @@ struct DictationHistoryView: View {
                 UIPasteboard.general.string = item.text
                 copiedID = item.id
             }
-            .secondaryButtonStyle(compact: true)
+            .secondaryButtonStyle(seed: "history.copy.\(item.id)", compact: true)
             .accessibilityIdentifier("history.copy")
             Button(role: .destructive) {
                 AppGroupConfig.removeDictationHistoryItem(item.id)

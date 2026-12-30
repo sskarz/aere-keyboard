@@ -143,7 +143,7 @@ struct ScribbleGallery: View {
         }
 
         Button("Preview Onboarding") { showsOnboarding = true }
-            .buttonStyle(ScribblePrimaryButtonStyle())
+            .buttonStyle(ScribblePrimaryButtonStyle(seed: "Preview Onboarding"))
     }
 
     private func swatch(_ color: Color, _ name: String) -> some View {
@@ -163,29 +163,29 @@ struct ScribbleGallery: View {
         VStack(alignment: .leading, spacing: 18) {
             ScribbleSectionHeader("Buttons").padding(.leading, 4)
             Button("Continue") {}
-                .buttonStyle(ScribblePrimaryButtonStyle())
-            ScribbleButtonFace(label: Text("Continue (pressed)"), isPressed: true, primary: true, fullWidth: true)
+                .buttonStyle(ScribblePrimaryButtonStyle(seed: "Continue"))
+            ScribbleButtonFace(label: Text("Continue (pressed)"), seed: "Continue (pressed)", isPressed: true, primary: true, fullWidth: true)
             HStack(spacing: 16) {
                 Button("Open Settings") {}
-                    .buttonStyle(ScribbleSecondaryButtonStyle())
-                ScribbleButtonFace(label: Text("Pressed"), isPressed: true, primary: false, fullWidth: false)
+                    .buttonStyle(ScribbleSecondaryButtonStyle(seed: "Open Settings"))
+                ScribbleButtonFace(label: Text("Pressed"), seed: "Pressed", isPressed: true, primary: false, fullWidth: false)
             }
             HStack(spacing: 24) {
                 Button("Not Now") {}.buttonStyle(ScribbleTextButtonStyle(secondary: true))
                 Button("Learn More") {}.buttonStyle(ScribbleTextButtonStyle())
-                Button("Off") {}.buttonStyle(ScribbleSecondaryButtonStyle()).disabled(true)
+                Button("Off") {}.buttonStyle(ScribbleSecondaryButtonStyle(seed: "Off")).disabled(true)
             }
         }
 
         ScribbleCardSection(title: "Settings", footer: "Rows, toggles, a row button with a chevron, and a status tag.") {
             Toggle(isOn: $toggleA) { rowLabel("mic.fill", "Dictation", "Tap the mic in the suggestion bar.") }
-                .toggleStyle(ScribbleToggleStyle())
+                .toggleStyle(ScribbleToggleStyle(seed: "Dictation"))
                 .scribbleRow()
             Toggle(isOn: $toggleB) { rowLabel("wand.and.stars", "Clean up filler words", nil) }
-                .toggleStyle(ScribbleToggleStyle())
+                .toggleStyle(ScribbleToggleStyle(seed: "Clean up filler words"))
                 .scribbleRow()
             Toggle(isOn: .constant(false)) { rowLabel("lock.fill", "Disabled toggle", nil) }
-                .toggleStyle(ScribbleToggleStyle())
+                .toggleStyle(ScribbleToggleStyle(seed: "Disabled toggle"))
                 .disabled(true)
                 .scribbleRow()
             Button {} label: {
@@ -227,7 +227,7 @@ struct ScribbleGallery: View {
                         Text(["Tap Keyboards", "Turn on the keyboard", "Allow Full Access"][i])
                             .font(ScribbleKit.bodyFont()).foregroundStyle(ScribbleKit.ink)
                         Spacer()
-                        ScribbleTag(checks[i] ? "Done" : "Not yet", tone: checks[i] ? .ok : .neutral)
+                        ScribbleTag(checks[i] ? "Done" : "Not yet", tone: checks[i] ? .ok : .neutral, seed: "check \(i)")
                     }
                     .scribbleRow()
                 }
@@ -379,7 +379,7 @@ struct ScribbleOnboardingPreview: View {
         case .welcome: "Say it messy. Get it tidy."
         case .addKeyboard: "Turn on \(AppBrand.keyboardName) in Settings."
         case .fullAccess: "iOS shows a warning when you allow Full Access. Here's what it's used for."
-        case .dictation: "Dictation happens on your iPhone. Audio and text never leave the device."
+        case .dictation: "Your voice never leaves your iPhone, and by default your text doesn't either."
         case .tryIt: "Tap 🌐 and choose \(AppBrand.keyboardName)."
         }
     }
@@ -442,7 +442,7 @@ struct ScribbleOnboardingPreview: View {
                 Text(step == .addKeyboard ? "Open Settings" : (step == .dictation ? "Allow" : (step == .tryIt ? "Done" : "Continue")))
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(ScribblePrimaryButtonStyle())
+            .buttonStyle(ScribblePrimaryButtonStyle(seed: "gallery.onboarding"))
             Button("Not Now") { dismiss() }
                 .buttonStyle(ScribbleTextButtonStyle(secondary: true))
         }
@@ -509,7 +509,7 @@ struct ScribbleOnboardingPreview: View {
                 feature("slider.horizontal.3", "Your settings", "Settings you choose here reach the keyboard.")
             }
             ScribbleCardSection(title: "Never") {
-                feature("wifi.slash", "Nothing leaves your iPhone", "The keyboard has no network code.")
+                feature("wifi.slash", "By default, nothing leaves your iPhone", "Unless you turn on cleanup with your own key.")
             }
         case .dictation:
             ScribbleCardSection(title: "Permissions", footer: "Dictation needs both.") {
@@ -555,7 +555,7 @@ struct ScribbleOnboardingPreview: View {
             Text(title).font(ScribbleKit.bodyFont()).foregroundStyle(ScribbleKit.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            if let done { ScribbleTag(done ? "Done" : "Not yet", tone: done ? .ok : .neutral) }
+            if let done { ScribbleTag(done ? "Done" : "Not yet", tone: done ? .ok : .neutral, seed: "step \(number)") }
         }
         .scribbleRow()
         .accessibilityElement(children: .combine)

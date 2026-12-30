@@ -524,6 +524,7 @@ enum KeyboardParakeetPlan: Equatable {
                         machine: String = KeyboardLimitHints.machine,
                         ignoringKeyboardLimit: Bool = false) -> KeyboardParakeetPlan {
         let complete = complete ?? ParakeetModelStore.completeVersions
+        let languages = languages.dictation
         let english: Bool
         if languages.isEnglishOnly {
             english = KeyboardParakeetSettings.isEnglish(locale)
@@ -625,7 +626,7 @@ enum KeyboardParakeetLoadDecision: Equatable {
 
     static func decide(plan: KeyboardParakeetPlan, alreadyLoaded: Bool, loading: Bool, setAside: Bool,
                        secondsSinceMemoryWarning: TimeInterval?, footprint: Int, available: Int,
-                       hasNeuralEngine: Bool, allowsCPU: Bool) -> KeyboardParakeetLoadDecision {
+                       hasNeuralEngine: Bool, allowsCPU: Bool, endedInLoad: Bool = false) -> KeyboardParakeetLoadDecision {
         guard plan.keyboardLoads else { return .skip("plan \(plan)") }
         if alreadyLoaded { return .skip("already loaded") }
         if loading { return .skip("already loading") }
@@ -637,9 +638,31 @@ enum KeyboardParakeetLoadDecision: Equatable {
             return .skip("short of memory")
         }
         guard hasNeuralEngine || allowsCPU else { return .skip("no Neural Engine") }
+        if endedInLoad { return .skip(endedInLoadReason) }
         return .load
     }
 
     /// After a memory warning, no new load in this process for this long.
     static let reloadAfterWarning: TimeInterval = 300
+
+    /// An earlier keyboard process ended in the middle of a load (`KeyboardRunRecord`).
+    static let endedInLoadReason = "the keyboard ended while loading it"
+}
+
+/// Between two of the model's four parts, the keyboard looks whether to go on: once all are loaded it may be too late.
+enum KeyboardParakeetLoadCheck {
+    enum Stop: String, Error {
+        case memoryWarning = "memory warning"
+        case shortOfMemory = "short of memory"
+    }
+
+    /// Only the very last of the memory stops a load. How high one goes on an iPhone isn't measured
+    /// (docs/research/parakeet-in-keyboard.md: 27-29 MB on a Mac), and one that gets through today must not be stopped.
+    static let headroom = 8 * KeyboardParakeetBudget.megabyte
+
+    /// Where the model landed is only judged at the end (`KeyboardParakeet.startLoad`).
+    static func stop(warned: Bool, now: ProcessMemory) -> Stop? {
+        if warned { return .memoryWarning }
+        return now.hasFree(headroom) ? nil : .shortOfMemory
+    }
 }

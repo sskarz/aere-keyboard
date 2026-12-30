@@ -25,6 +25,8 @@ struct HeldDictationChip: Equatable {
     let text: String
     /// Where the recording stopped, for "Dictation stopped at 0:44".
     let stoppedAfter: TimeInterval?
+    /// Nothing of it was private, for certain (`HeldDictation.mayLeavePhone`).
+    let mayLeavePhone: Bool
 
     init(_ item: HeldDictation, phase: Phase) {
         id = item.id
@@ -32,6 +34,7 @@ struct HeldDictationChip: Equatable {
         self.phase = phase
         text = phase == .ready ? item.text : ""
         stoppedAfter = item.duration
+        mayLeavePhone = item.mayLeavePhone == true
     }
 
     /// "Dictation stopped at 0:44", or for the app's "Dictation from Aere".
@@ -195,6 +198,18 @@ extension KeyboardViewModel {
         dictationStartedAt = nil
     }
 
+    /// The text came, but the keyboard is gone and nothing had said so, as in split view: what `interruptDictationForDisappearance`
+    /// would have done then. Returns whether that is so. Nothing else of the dictation runs (its commands, open mic).
+    func holdsUnwritableDictation(_ transcript: String) -> Bool {
+        guard !canWriteHost() else { return false }
+        AppGroupConfig.appendLog("HeldDictation", "The keyboard was gone when the text came")
+        voice.typing.carried.removeAll { !$0.piece.mayHold } // before they become part of the text
+        heldRecovery.transcriptInFlight = voiceTakeCarry(before: transcript)
+        state = .cleaningUp // the text is known
+        interruptDictationForDisappearance()
+        return true
+    }
+
     /// Typing ended a piece of the dictation: its words are in the field, so its recording's record goes and ✕'s Undo
     /// is about what is said from here on (DictationTyping.swift; the engine drops the recording itself).
     func dictationPieceDidEnd() {
@@ -273,6 +288,8 @@ extension KeyboardViewModel {
         // voice: words of pieces typing ended that aren't in the field: carried over already, or still to come.
         let carried = voice.typing.carried
         let pieces = voiceTakePendingPieces()
+        // Decided now for all of it: the words still to come are from these pieces.
+        let mayLeavePhone = !dictationIsPrivate && !carried.contains { $0.piece.staysOnPhone } && !pieces.contains { $0.piece.staysOnPhone }
         // voice: words already in the field stay there (as typed text); nothing to paste back later but their last ones.
         if voiceKeepLiveTextOnDisappearance() {
             if mayHold { holdLateWords(of: pieces) } else { cancelDictation(offeringUndo: false) }
@@ -305,7 +322,8 @@ extension KeyboardViewModel {
                 HeldDictationStore.hold(HeldDictation(id: id, source: .interruptedKeyboard, text: recording == nil ? heard : "",
                                                       audioFileName: recording?.fileName,
                                                       duration: recording?.duration ?? duration, createdAt: now,
-                                                      fallbackText: fallback, leadingText: leadingText))
+                                                      fallbackText: fallback, leadingText: leadingText,
+                                                      mayLeavePhone: mayLeavePhone))
                 held = true
             }
             AppGroupConfig.appendLog("HeldDictation", "Keyboard stopped mid-dictation: held "
@@ -318,7 +336,8 @@ extension KeyboardViewModel {
                     let before = await earlier?.value ?? leading
                     Self.finishHold(id: item.id, text: text, fallback: fallback, leading: before, held: held,
                                     keepsRecordingIfEmpty: true, newItem: HeldDictation(id: item.id, source: .interruptedKeyboard, text: text,
-                                                           duration: item.duration, createdAt: item.createdAt))
+                                                           duration: item.duration, createdAt: item.createdAt,
+                                                           mayLeavePhone: mayLeavePhone))
                     // Only refresh a chip already up (the keyboard came back meanwhile); otherwise its next
                     // appearance offers it.
                     if let self, self.heldChip?.id == item.id { self.offerInterruptedDictationIfAny() }
@@ -332,7 +351,8 @@ extension KeyboardViewModel {
                 HeldDictationStore.hold(HeldDictation(id: id, source: .interruptedKeyboard, text: recording == nil ? heard : "",
                                                       audioFileName: recording?.fileName,
                                                       duration: recording?.duration ?? duration, createdAt: now,
-                                                      fallbackText: fallback, leadingText: leadingText))
+                                                      fallbackText: fallback, leadingText: leadingText,
+                                                      mayLeavePhone: mayLeavePhone))
             }
             heldRecovery.pendingID = id
             heldRecovery.pendingLeading = leading
@@ -348,7 +368,7 @@ extension KeyboardViewModel {
             let text = heldRecovery.transcriptInFlight ?? heard
             if !text.isEmpty {
                 HeldDictationStore.hold(HeldDictation(id: id, source: .interruptedKeyboard, text: text,
-                                                      duration: duration, createdAt: now))
+                                                      duration: duration, createdAt: now, mayLeavePhone: mayLeavePhone))
                 if let earlier {
                     Task { @MainActor in
                         let before = await earlier.value
@@ -441,7 +461,7 @@ extension KeyboardViewModel {
         let leading = voice.typing.carried.filter(\.piece.mayHold).text
         InProgressRecording(id: id, fileName: recording.fileName, duration: recording.duration,
                             fallbackText: heard.isEmpty ? nil : heard, leadingText: leading.isEmpty ? nil : leading,
-                            at: dictationNow()).save()
+                            at: dictationNow(), mayLeavePhone: !dictationIsPrivate).save()
     }
 
     /// The host is active again: a held dictation is offered if the bar is idle.
@@ -571,6 +591,7 @@ extension KeyboardViewModel {
         switch chip.source {
         case .interruptedKeyboard:
             KeyboardEventChannel.post(.heldDictationPasted) // lesson event
+            pastesHeldDictation(staysOnPhone: !chip.mayLeavePhone)
             finishDictation(with: chip.text)
         case .app:
             KeyboardEventChannel.post(.appDictationPasted) // lesson event

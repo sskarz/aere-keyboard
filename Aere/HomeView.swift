@@ -16,7 +16,7 @@ struct HomeView: View {
             }
 
             if model.settings.touchTelemetryEnabled && model.isDeveloperMenuVisible {
-                StyledSection {
+                StyledSection(seed: "home.recording") {
                     RecordingWarningRow()
                 }
             }
@@ -52,7 +52,7 @@ struct HomeView: View {
                 .accessibilityIdentifier("nav.setupGuide")
             }
 
-            StyledSection {
+            StyledSection(seed: "home.about") {
                 PageLink(page: .about)
             }
 
@@ -148,7 +148,7 @@ struct StatusCard: View {
     private func actionButton(_ content: Content) -> some View {
         if let title = content.button {
             Button(title, action: performAction)
-                .primaryCTAStyle(fullWidth: false)
+                .primaryCTAStyle(seed: "home.status", fullWidth: false)
                 .fixedSize()
         }
     }

@@ -74,7 +74,9 @@ Original notes:
   - Part A: every Tier A feature in real apps.
   - Part B: Parakeet memory under iOS 27, Fix latency with the real model, whether iOS's grammar checker ever answers.
   - Check the hand-drawn controls on the iPhone and the Duo.
-- **One-off keyboard crash** in `documentContextAfterInput` from the suggestion refresh (`KeyboardViewController.swift`, about line 946), seen once in a split-view UI test. The path is already guarded with `isShownOrAppearing`, and it didn't recur. Watch the device crash logs.
+- **Keyboard crash in the text proxy** (two crash reports from an iPhone on iOS 27.4 beta; earlier once in a split-view UI test): iOS
+  replaces the proxy's state on another thread. `FieldProxy` keeps away from it meanwhile. Watch the crash logs of the next beta for
+  `_UITextDocumentInterface`.
 - **Flaky UI tests** (each failed once on 2026-11-27, passed on rerun):
   - `BarToolsUITests.testLiveFreshCopyChipPastesJustThePhoneNumber`: no clipboard chips appeared, so the keyboard didn't see the copy.
   - `KeyboardEndToEndTests.testBottomRowEditorDragToReorder`: Duo unfolded.

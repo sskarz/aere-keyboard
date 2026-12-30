@@ -1,0 +1,142 @@
+# Telugu in English letters and mixed with English: held-out test set, written by hand for these tests (our own text). Never trained on.
+# kind	spelling	text
+bi-te	chat	class cancel aindi ra let's go for chai
+bi-te	chat	chill ra em kadu you'll do better next time
+bi-te	chat	nee bike teeskelta will return it by evening
+bi-te	chat	assignment chesava if yes send me please
+bi-te	chat	she said yes ra naku inka nammakam kudaratle
+bi-te	chat	i'm not in the mood repu chuddam le
+bi-te	chat	nuv serious aa or just joking
+bi-te	chat	bro where are you nen vachesa ikkadiki
+bi-te	chat	ekkada kaludham ra same place or somewhere new
+bi-te	chat	anna oka help kavali are you at home
+bi-te	chat	good night ra malli matladkundam
+bi-te	chat	manager malli pani ichadu i'm so done with this
+bi-te	chat	reel chusi navvu aagatle who even makes these
+bi-te	coastal	maa intlo current poyindi so i can't join the call
+bi-te	coastal	yem parledu andi we can do it tomorrow
+bi-te	coastal	bandi start avvatam ledu i think battery poyindi
+bi-te	coastal	result vachinda yemaindi tell me quickly
+bi-te	coastal	sea side hotel book chesam but view yem baaledu
+bi-te	coastal	yevaru cheppaaru neeku that is not true at all
+bi-te	coastal	koncham spicy ga chey last time chappaga undi
+bi-te	coastal	yekkada unnaru andi i'm waiting near the gate
+bi-te	coastal	akka valla papa started walking choostante muchatestandi
+bi-te	coastal	beach ki eldam ra the weather is so nice
+bi-te	coastal	i told him already aayana vinipinchukoru gaa
+bi-te	coastal	uncle ni adigi cheptanu give me some time
+bi-te	coastal	yenduku late ayyindi did you miss the bus
+bi-te	long	baabu school lo first vachaadu we are so proud
+bi-te	long	please don't shout pillalu nidhrapothunnaaru
+bi-te	long	meeru tension padakandi everything will be fine
+bi-te	long	i can't hear you signal sarigaa ledhu ikkada
+bi-te	long	just landed inkaa luggage kosam choosthunnaanu
+bi-te	long	ee link open avvatledhu could you resend it
+bi-te	long	online lo order chesaanu but it hasn't arrived yet
+bi-te	long	the movie was too long kaani climax baagundhi
+bi-te	long	maa team lo andharoo busy so nene chesthunnaanu
+bi-te	long	driver ki location share chesaanu he is coming
+bi-te	long	salary raagaane i will clear the loan
+bi-te	long	we are planning a trip meeru kooda vasthaaraa
+bi-te	long	naanna gaaru hospital nundi discharge ayyaaru thank god
+bi-te	short	i thought you knew evaru niku cheppaleda
+bi-te	short	can you send the file naku adi ippude kavali
+bi-te	short	recharge cheyadam marchipoyanu that's why net raledu
+bi-te	short	amma asked about you ninnu chala miss avutundi
+bi-te	short	let me check with nanna tarvata niku cheptanu
+bi-te	short	i already paid the bill nuvvu malli kattaku
+bi-te	short	i'm stuck in traffic inka ara ganta padutundi
+bi-te	short	train late ani message vachindi so take your time
+bi-te	short	the food was great kani service chala slow ga undi
+bi-te	short	okka nimisham someone is at the door
+bi-te	short	meeting ayyaka call chestanu don't wait for me
+bi-te	short	weekend plan emiti are we going or not
+bi-te	short	gym join ayyanu kani roju velladam is so hard
+bi-te	telangana	office kelli ippude vachina so tired today
+bi-te	telangana	nenu gadiki poyina but the shop was closed
+bi-te	telangana	amma ki jeppina already she is not angry
+bi-te	telangana	vaana mastu padthandi i'll come once it stops
+bi-te	telangana	bag la pettina check the front pocket
+bi-te	telangana	gaadu eppudu gante don't take it seriously
+bi-te	telangana	gaa cricket match sunday ki shift aindi are you free
+bi-te	telangana	metro la unna will call you after ten minutes
+bi-te	telangana	gym poyi ochina now my whole body hurts
+bi-te	telangana	nuvvu em thappu cheyyale stop blaming yourself
+bi-te	telangana	anna discount isthava or should i try another shop
+bi-te	telangana	traffic mastu undi take the other road
+bi-te	telangana	jaldi ra bhai the movie is about to start
+en-in-te	en	she got good marks in maths this time
+en-in-te	en	sorry i fell asleep last night
+en-in-te	en	the train tickets are already sold out
+en-in-te	en	good morning hope you slept well
+en-in-te	en	that restaurant is always crowded on weekends
+en-in-te	en	what time does the show start
+en-in-te	en	my sister is visiting us next week
+en-in-te	en	i have a meeting at four
+en-in-te	en	did you eat something or not yet
+en-in-te	en	take care and drive slowly
+en-in-te	en	the rain has not stopped since morning
+en-in-te	en	turn left after the petrol pump
+en-in-te	en	i need to finish this chapter before dinner
+en-in-te	en	which bus should i take from here
+en-in-te	en	could you lend me some money till friday
+en-in-te	en	i was just about to text you
+en-in-te	en	don't forget to bring the documents
+en-in-te	en	i don't think he is coming today
+en-in-te	en	thank you so much for helping me yesterday
+en-in-te	en	why are you not answering my calls
+te	chat	evad cheppadu ra neeku ee sollu
+te	chat	dabbul lev ra month end kada
+te	chat	intlo evaru leru bore kodtundi
+te	chat	biryani tinali anipistundi eeroju
+te	chat	ala ante ela ra nuv kuda raava
+te	chat	chali ekkuva undi bayata tirgaku
+te	chat	em tintunnav cheppu naku kuda aakalestundi
+te	chat	nak telsu vadu raadu ani
+te	chat	sare ra repu matladtha nidra vastundi
+te	chat	evaritho matladtunnav intha sepu
+te	chat	amma thidtundi intiki vellali inka
+te	coastal	maa oollo jatara modalaindi meeru kuda randi
+te	coastal	yenduku ra anta kangaru nemmadiga cheppu
+te	coastal	yemandi koncham daari cheppandi station ki ettaa ellali
+te	coastal	godari lo neellu baaga perigayi anta
+te	coastal	entandi ivala inka kottu teravaledu
+te	coastal	ninna yekkadiki ellavu asalu kanapadale
+te	coastal	yevaro talupu kodatannaru choodu okasari
+te	coastal	yemo naku sarigga teledu maavayya ni adugu
+te	coastal	yeppudu osthannav ra maa oori ki
+te	coastal	avakaya pettam meeku oka jaadi pampistam
+te	coastal	gaali gattiga veestandi kitikeelu veseyyi
+te	long	adagakundaa evaroo saayam cheyyaru
+te	long	pulihora chesaanu vachi thini vellandi
+te	long	annayya oorilo ledhu pani meedha vellaadu
+te	long	meeru bhojanam chesaaraa andi
+te	long	baabu ki inkaa dhaggu thaggaledhu emi cheyyaali
+te	long	manam eppudu kaludhaamo nuvve cheppu
+te	long	thaathayya ki kallu sarigaa kanipinchatledhu anta
+te	long	pelli pathrikalu inkaa panchaledhaa meeru
+te	long	raathri anthaa varsham paduthoone undhi
+te	long	ammaayi ki udhyogam vachindhani vinnaanu shubhaakaankshalu
+te	long	dheepaavali ki kotha battalu konukkunnaavaa
+te	short	ninna ratri asalu nidra pattaledu
+te	short	chinnappudu manam ade chettu kinda adukune vallam
+te	short	meeru cheppinatte mandulu roju vesukuntunnanu doctor garu
+te	short	repu udayam tondaraga levali ledante bus miss avutanu
+te	short	sankranti ki andaram kalisi ooru veldam
+te	short	meeru eppudu bayaluderutaru andi memu ready ga unnam
+te	short	dabbulu vachaka niku tirigi istanu
+te	short	nanna ki jwaram taggindi ippudu bagane unnaru
+te	short	akkada evaru leru talupu vesi undi
+te	short	vana padutundi godugu teesukuni vellu
+te	short	vadi matalu nammaku anni abaddhale
+te	telangana	nenu gatla anale nuvve thappu anukunnav
+te	telangana	vaallu ninnane oorla nunchi vachinru
+te	telangana	cheruvu dikku podam pa sallaga untadi
+te	telangana	paisal lev anna jeetam inka padale
+te	telangana	jara aagu nenu gidanne unna osthunna
+te	telangana	bus la seat dorkale nilabadi vachina
+te	telangana	bathukamma ki intiki osthunnava leda
+te	telangana	amma sakinalu chesindi neeku pampisthunna
+te	telangana	mastu aakali aithandi em unnadi intla
+te	telangana	jwaram ochindi goli eskoni pandukunna
+te	telangana	nuvvu eppudu vachinav naku cheppane ledu

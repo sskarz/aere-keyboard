@@ -136,3 +136,19 @@ struct AereFixMark: Shape {
         return Double(x >> 11) / Double(UInt64(1) << 53) * 2 - 1
     }
 }
+
+/// The same loop-de-loop as a clean curve, for the keyboard's looks that aren't drawn by hand.
+struct AereFixMarkClean: Shape {
+    func path(in rect: CGRect) -> Path {
+        let side = min(rect.width, rect.height)
+        let steps = 28
+        let points = (0...steps).map { i -> CGPoint in
+            let t = (Double(i) / Double(steps) * 2 - 1) * Double.pi
+            return CGPoint(x: rect.midX + side * CGFloat(0.14 * t - 0.3 * sin(t)),
+                           y: rect.midY + side * CGFloat(0.02 - 0.25 * cos(t)))
+        }
+        var path = Path()
+        path.addLines(points)
+        return path
+    }
+}

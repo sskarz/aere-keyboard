@@ -87,7 +87,7 @@ final class KeyLookRenderTests: XCTestCase {
 
     /// The same per-tap view work with coloured keys (and the grid build, page switch and shift with them).
     func testPerfKeyColors() throws {
-        for theme in [KeyColorTheme.standard, .card, .red] {
+        for theme in [KeyColorTheme.standard, .card, .red, .glass] {
             let h = try KeyLookHarness(posture: .phone, dark: false) { $0.keysConfig.keyColors = theme }
             defer { h.tearDown() }
             Self.report("keys.pressVisuals(\(theme.rawValue))", h.benchPressVisuals(iterations: 400))

@@ -1,0 +1,1073 @@
+# Everyday Telugu chat sentences, written for the Telugu word model (tools/langdata_te.py renders them in the
+# spellings people use). Our own text. Notation: long vowels doubled; t d dental, T D N L retroflex; c = "ch";
+# S = "sh"; (x) = often dropped; _word = an English word, kept as it is; a|b = either. A number at the start is the
+# weight of the line (default 1).
+4 eem ceestunnaav(u)
+3 eem ceestunnaav(u) raa
+3 eem ceestunnaaru
+2 eem ceestunnaaru anDi
+3 elaa unnaav(u)
+2 elaa unnaav(u) raa
+2 elaa unnaaru
+2 elaa unnaaru anDi
+2 baagunnaavaa
+2 baagunnaaraa
+3 neenu baagunnaa(nu)
+2 neenu baagaanee unnaa(nu)
+2 nuvvu elaa unnaav(u)
+2 miiru elaa unnaaru
+2 ekkaDa unnaav(u)
+2 ekkaDa unnaav(u) raa
+2 ekkaDa unnaaru
+3 inTloo unnaa(nu)
+2 _office loo unnaa(nu)
+2 _college loo unnaa(nu)
+2 _bus loo unnaa(nu)
+_traffic loo unnaa(nu)
+2 tinnaavaa
+2 tinnaaraa
+2 annam tinnaavaa
+bhoojanam ceeSaaraa
+2 inkaa tinaleedu
+2 ippuDee tinnaa(nu)
+_tea taagaavaa
+_coffee taagudaam raa
+2 ninna eppuDu vaccaav(u)
+2 reepu vastaa(nu)
+2 neenu reepu vastaa(nu)
+2 neenu reepu vastaa(nu) _bro
+2 reepu vastaavaa
+2 reepu kaluddaam
+2 saayantram kaluddaam
+2 eppuDu vastaav(u)
+2 eppuDu vastunnaav(u)
+2 inTiki eppuDu vastaav(u)
+2 vastunnaa(nu)
+2 vastunnaa(nu) raa
+2 daarloo unnaa(nu)
+2 aidu nimiSaalloo vastaa(nu)
+_ten _minutes loo vastaa(nu)
+2 konceem aalasyam avutundi
+2 konceem _late avutundi
+koncem _late gaa vastaa(nu)
+2 _late aipooyindi
+2 baagaa _late aipooyindi
+2 nidra vastundi
+2 nidra pooyaavaa
+2 inkaa nidra pooleedaa
+2 neenu paDukunTaa(nu)
+2 paDukoo raa
+2 _good _night reepu maaTlaaDudaam
+2 taravaata maaTlaaDataa(nu)
+2 taruvaata _call ceestaa(nu)
+2 neenu _call ceestaa(nu)
+2 _call ceyyi
+2 okasaari _call ceyyi
+_free gaa unnaavaa
+_free unTee _call ceyyi
+_phone ettu raa
+_phone enduku ettaTleedu
+2 enduku _phone ettaleedu
+2 _message cuuSaavaa
+naa _message cuuDaleedaa
+2 _sorry cuuDaleedu
+2 ippuDee cuuSaa(nu)
+2 emaindi
+3 emaindi raa
+2 eem ayindi
+2 eem kaaleedu
+2 eem leedu
+2 eem leedu raa
+2 eem leedu nuvvu ceppu
+2 nuvvu ceppu
+3 ceppu raa
+2 ceppanDi
+2 inkaa enti sangatulu
+2 inkaa enti
+2 enti raa
+3 enti idi
+enti sangati
+2 emo naaku teliidu
+3 naaku teliidu
+2 naaku teliyadu
+2 naaku telusu
+2 niiku telusaa
+2 miiku telusaa
+niiku ii viSayam telusaa
+2 evaru cepparu niiku
+2 evaru ceppaaru
+2 nijamgaa
+2 nijamgaanaa
+2 nijam ceppu
+2 abaddham ceppaku
+2 avunaa
+3 avunu
+2 avunu raa
+2 avunu anDi
+3 kaadu
+2 kaadu raa
+2 leedu
+3 leedu raa
+3 sare
+2 sare raa
+2 sare anDi
+2 sare reepu kaluddaam
+2 sare taravaata maaTlaaDudaam
+2 sare _bye
+2 _ok raa
+_ok anDi
+2 parvaaleedu
+2 parvaaleedu anDi
+2 em parvaaleedu
+2 paravaaleedu raa
+baadha paDaku
+_tension paDaku
+2 _tension teesukooku
+2 bhayapaDaku
+2 anta manciikee jarugutundi
+antaa baagunTundi
+2 naaku konceem _help kaavaali
+naaku oka _help ceestaavaa
+2 naaku oka saayam kaavaali
+2 niiku eem kaavaali
+2 miiku eem kaavaali
+2 naaku adi kaavaali
+naaku idi vaddu
+2 naaku vaddu
+2 vaddu raa
+2 vaddu anDi
+2 Dabbulu unnaayaa
+2 naa daggara Dabbulu leevu
+2 Dabbulu pampincu
+Dabbulu pampinceeSaa(nu)
+naaku konni Dabbulu kaavaali
+2 reepu istaa(nu)
+2 niiku reepu istaa(nu)
+adi evaridi
+2 idi naadi
+idi niideenaa
+2 evaru vastunnaaru
+inkaa evaru vastunnaaru
+2 andaruu vastunnaaru
+2 andaram kalisi veLdaam
+2 manam kalisi veLdaam
+2 veLdaamaa
+2 _movie ki veLdaamaa
+2 _movie elaa undi
+2 _movie baagundi
+2 _movie cuuSaavaa
+aa _movie cuuddaam
+_cinema baagaaleedu
+2 paaTa baagundi
+2 caalaa baagundi
+3 baagundi
+2 baagundi raa
+2 baagaaleedu
+2 suupar raa
+_super raa
+2 _super undi
+2 adiripooyindi
+kaTTundi
+2 mast undi
+_photo pampincu
+2 _photos pampincu
+_photo baagundi
+_location pampincu
+2 _address pampincu
+_address ceppu
+2 _number pampincu
+aayana _number undaa
+naaku _link pampu
+2 ekkaDiki veLtunnaav(u)
+2 ekkaDiki veLtunnaaru
+2 inTiki veLtunnaa(nu)
+2 uuriki veLtunnaa(nu)
+_office ki veLtunnaa(nu)
+_college ki veLtunnaa(nu)
+_market ki veLtunnaa(nu)
+_shop ki veLLaa(nu)
+_hospital ki veLLaali
+_doctor daggariki veLLaavaa
+2 oNTloo baagaaleedu
+2 naaku oNTloo baagaaleedu
+2 jvaram vaccindi
+jvaram gaa undi
+2 tala noppi gaa undi
+2 kaDupu noppi gaa undi
+_tablet veesukoo
+mandulu veesukunnaavaa
+2 _rest teesukoo
+2 jaagratta
+2 jaagrattagaa veLLu
+2 jaagrattagaa undu
+2 jaagrattagaa unDanDi
+2 inTiki ceeraavaa
+2 inTiki ceeraaka _message ceyyi
+2 ceeraaka _call ceyyi
+2 ceerukunnaa(nu)
+2 ippuDee inTiki vaccaa(nu)
+2 pani undi
+2 konceem pani undi
+2 caalaa pani undi
+2 pani ayipooyindaa
+2 pani inkaa avvaleedu
+2 pani aipooyindi
+2 _busy gaa unnaa(nu)
+_busy gaa unnaavaa
+_meeting loo unnaa(nu)
+_meeting ayyaaka _call ceestaa(nu)
+_meeting eppuDu
+_meeting enni gaNTalaki
+2 enni gaNTalaki
+2 enni gaNTalaku
+2 _time enta ayindi
+2 _time leedu
+2 eppuDu
+2 enduku
+2 enduku raa
+2 enduku alaa
+2 enduku ilaa ceestunnaav(u)
+2 enduku raaleedu
+2 enduku veLLaleedu
+2 enduku ceppaleedu
+2 naaku enduku ceppaleedu
+2 naatoo maaTlaaDu
+2 naatoo enduku maaTlaaDaTleedu
+kopam vaccindaa
+2 kopam gaa unnaavaa
+naa miida koopam gaa unnaavaa
+2 _sorry raa
+2 _sorry anDi
+2 kSamincanDi
+kSamincu
+2 _thanks raa
+2 _thanks anDi
+2 dhanyavaadaalu
+caalaa _thanks
+2 _love _you raa
+2 _miss avutunnaa(nu)
+2 ninnu _miss avutunnaa(nu)
+2 nuvvanTee naaku iSTam
+2 naaku iSTam
+2 naaku iSTam leedu
+2 naaku nuvvanTee caalaa iSTam
+2 naaku baaleedu
+2 ninnu cuuDaalani undi
+2 naaku raavaalani undi
+2 naaku veLLaalani leedu
+2 naaku aakali veestundi
+2 aakali gaa undi
+daaham veestundi
+2 eem tinnaav(u)
+2 eem tinTaav(u)
+2 eem tindaam
+2 biryaani tindaam
+2 biryaani tinnaa(nu)
+_biryani _order ceddaamaa
+_food _order ceeSaavaa
+2 vanTa ceeSaavaa
+2 amma vanTa ceestundi
+2 eem vanDaav(u)
+2 eem kuura ceeSaav(u)
+2 pappu annam tinnaa(nu)
+iDlii saambaar tinnaa(nu)
+doosa tinnaa(nu)
+2 konceem niiLLu ivvu
+2 niiLLu taagu
+2 paalu teesukuraa
+2 kuuragaayalu teesukuraa
+2 vacceeTappuDu paalu teesukuraa
+2 vacceeTappuDu paalu teesukuraa
+2 amma elaa undi
+2 naanna elaa unnaaru
+2 amma pilustundi
+2 inTloo andaruu elaa unnaaru
+2 inTloo andaruu baagunnaaru
+2 inTloo evaruu leeru
+akka eem ceestundi
+tammuDu eem ceestunnaaDu
+anna vaccaaDaa
+2 anna eppuDu vastunnaaDu
+2 cellelu _college ki veLLindi
+2 pillalu elaa unnaaru
+2 pillalu paDukunnaaru
+2 baabu eem ceestunnaaDu
+2 paapa nidrapooyindi
+2 maa inTiki raa
+2 maa inTiki eppuDu vastaaru
+2 mii inTiki vastaa(nu)
+2 mii uuru eedi
+2 maa uuru veLtunnaa(nu)
+2 nii peeru enti
+2 mii peeru enti
+2 naa peeru ceppaleedu
+2 ii rooju eem _plan
+2 ii rooju _holiday
+2 iirooju eem ceestunnaav(u)
+2 iirooju raanu
+2 iirooju kudaradu
+2 iirooju raaleenu
+2 reepu kudurutundaa
+2 niiku kudurutundaa
+2 naaku kudaradu
+2 kudiritee vastaa(nu)
+2 vastee ceppu
+2 vastaanani ceppaaDu
+2 raanani ceppaaDu
+2 raanani ceppindi
+2 vastunnaanani ceppu
+2 vaaDu raaDu
+2 vaaDu vaccaaDaa
+2 vaaDu inkaa raaleedu
+2 vaaDu eem annaaDu
+2 aame eem andi
+2 aayana eem annaaru
+2 vaaLLu eem annaaru
+2 vaaLLu vaccaaraa
+2 vaaLLu veLLipooyaaru
+2 vaaDiki ceppaavaa
+2 vaaDiki ceppaa(nu)
+2 vaaDiki teliidu
+2 aameki ceppu
+2 vaaLLaki ceppanDi
+2 evarikii ceppaku
+2 evarikii ceppakanDi
+2 naaku artham kaaleedu
+2 artham kaaleedu raa
+2 artham ayindaa
+2 artham ayindi
+2 niiku artham avutundaa
+2 malli ceppu
+2 malli okasaari ceppu
+2 malli cuudaam
+2 cuudaam
+2 cuudaam raa
+2 cuuddaam eem avutundoo
+2 eem avutundoo teliidu
+2 eem ceyyaaloo artham kaavaTleedu
+2 eem ceyyaali
+2 eem ceddaam
+2 ippuDu eem ceddaam
+2 ippuDu eem ceyyaali
+2 elaa ceyyaali
+2 elaa veLLaali
+2 elaa raavaali
+2 ekkaDiki raavaali
+2 ekkaDa kaluddaam
+2 ekkaDa kalavaali
+_station daggara kaluddaam
+_bus _stop daggara unnaa(nu)
+_gate daggara unnaa(nu)
+2 bayaTa unnaa(nu)
+2 bayaTa unDu
+2 lopaliki raa
+2 bayaTiki raa
+2 kindaki raa
+2 paiki raa
+2 ikkaDiki raa
+2 ikkaDa unnaa(nu)
+2 ikkaDee unnaa(nu)
+2 akkaDa unnaavaa
+2 akkaDee unDu
+2 akkaDiki vastunnaa(nu)
+2 daggaraloo unnaa(nu)
+2 duuram gaa undaa
+2 enta duuram
+2 enta
+2 enta ayindi
+2 entasepu paDutundi
+2 inkaa entasepu
+2 inkaa enta _time paDutundi
+2 konceem aagu
+2 aagu raa
+2 aaganDi
+2 okka nimiSam
+2 oka nimiSam aagu
+2 rendu nimiSaalu aagu
+2 koncem sepu aagu
+2 konceem _wait ceyyi
+_wait ceestunnaa(nu)
+2 niikoosam _wait ceestunnaa(nu)
+2 tvaragaa raa
+2 tondaragaa raa
+2 konceem tondaragaa raa
+2 konceem toravagaa raa
+2 tondaragaa ceyyi
+2 tondara leedu
+2 melligaa raa
+2 nemmadigaa veLLu
+2 vaana paDutundi
+2 vaana vastundi
+2 baagaa vaana paDutundi
+2 enDa baagaa undi
+2 caligaa undi
+2 baagaa caligaa undi
+2 baagaa veeDigaa undi
+_current pooyindi
+_net raavaTleedu
+_signal leedu ikkaDa
+_battery aipooyindi
+_charger teesukuraa
+_phone _charging loo undi
+_phone _silent loo undi
+_phone inTloo marcipooyaa(nu)
+2 marcipooyaa(nu)
+2 _sorry marcipooyaa(nu)
+2 marcipooku
+2 marcipooyaavaa
+2 gurtu undaa
+2 gurtu undi
+2 naaku gurtu leedu
+2 gurtu ceyyi
+reepu gurtu ceyyi
+2 gurtu paDutundaa
+2 tappu naadee
+2 naa tappu leedu
+2 tappu ceeSaa(nu)
+2 tappu anukooku
+2 eemii anukooku
+2 eemii anukookanDi
+2 elaa anukunTunnaav(u)
+2 neenu alaa anukooleedu
+2 neenu adee anukunTunnaa(nu)
+2 neenu kuuDaa adee anukunnaa(nu)
+2 neenu kuuDaa
+2 neenu kuuDaa vastaa(nu)
+2 nuvvu kuuDaa raa
+2 nuvvu raavaa
+2 nuvvu raakapootee neenu veLLanu
+2 nuvvu veLtee neenu kuuDaa vastaa(nu)
+2 nuvvu cepinaTTee ceeSaa(nu)
+2 niiku ceppaanu kadaa
+2 ceppaanu kadaa
+2 neenu ceppaanu kadaa
+2 ade kadaa
+2 anTee
+2 anTee enti
+2 ante anteelee
+2 antee raa
+2 antee
+2 inka antee
+2 adi antee
+2 alaagee
+2 alaagee anDi
+2 alaagee raa
+2 alaa kaadu
+2 alaa ceyyaku
+2 alaa anaku
+2 ilaa ceyyi
+2 ilaa kaadu raa
+2 adi kaadu
+2 idi kaadu
+2 vaddu ani ceppaa(nu)
+2 iccaavaa
+2 iccaa(nu)
+2 icceeSaa(nu)
+2 teesukunnaavaa
+2 teesukunnaa(nu)
+2 teesukoo
+2 teesukoonDi
+2 teccaavaa
+2 teccaa(nu)
+2 testaa(nu)
+2 teesukostaa(nu)
+2 konnaavaa
+2 konnaa(nu)
+2 kotta _phone konnaa(nu)
+2 kotta baTTalu konnaa(nu)
+2 kotta iLLu baagundi
+2 _shopping ki veLdaam
+2 _dress baagundi
+2 ciira baagundi
+2 ekkaDa konnaav(u)
+2 enta kona
+2 entaku konnaav(u)
+2 caalaa ekkuva
+2 caalaa takkuva
+2 ekkuva teesukooku
+2 cavakaga undi
+2 _price ekkuva undi
+_exam elaa raaSaav(u)
+2 _exam baagaa raaSaa(nu)
+_exam eppuDu
+reepu _exam undi
+_results vaccaayaa
+_results eppuDu vastaayi
+2 _pass ayyaa(nu)
+_pass ayyaavaa
+2 caduvukuntunnaa(nu)
+2 caduvukunnaavaa
+2 baagaa caduvu
+2 baagaa caduvukoo
+_class undi
+_class ki raavaa
+_assignment ayindaa
+_notes pampincu
+_job elaa undi
+_job vaccindi
+_interview elaa jarigindi
+_interview baagaa jarigindi
+2 _salary paDindaa
+2 _salary inkaa raaleedu
+2 _leave pettaavaa
+2 _leave pettaa(nu)
+2 _leave dorakaleedu
+2 _ticket dorikindaa
+_tickets _book ceeSaavaa
+_tickets _book ceeSaa(nu)
+_ticket _book ceyyi
+_train enni gaNTalaki
+_bus vaccindaa
+_bus inkaa raaleedu
+_bus _miss ayindi
+_flight eppuDu
+_auto loo vastunnaa(nu)
+_bike miida vastunnaa(nu)
+_car loo unnaam(u)
+_petrol aipooyindi
+2 _parking dorakaleedu
+2 iddaram kalisi vastunnaam(u)
+2 mugguram unnaam(u)
+2 manam eppuDu kaluddaam
+2 kalisi caalaa rojulu ayindi
+2 caalaa roojulu ayindi
+2 maaTlaaDi caalaa rojulu ayindi
+2 ninna ninnu cuuSaa(nu)
+2 ninna raatri nidra paTTaleedu
+2 ninna raatri baagaa vaana paDindi
+2 raatri _call ceestaa(nu)
+2 raatri maaTlaaDudaam
+2 raatri bhoojanaaniki raa
+2 poddunnee levaali
+2 poddunna _call ceyyi
+2 poddunnee veLLaali
+2 leecaavaa
+2 ippuDee leecaa(nu)
+2 inkaa leevaleedaa
+2 eppuDu leestaav(u)
+2 madhyaahnam vastaa(nu)
+2 saayantram _free gaa unTaa(nu)
+2 saayantram raa
+2 ellunDi vastaa(nu)
+2 vaaram roojulu paDutundi
+2 vacee vaaram kaluddaam
+2 vacce vaaram veLdaam
+2 vacce nela peLLi undi
+2 peLLi eppuDu
+2 peLLi baagaa jarigindi
+2 peLLiki vastunnaavaa
+2 peLLiki raavaali
+2 tappakunDaa raavaali
+2 tappakunDaa vastaa(nu)
+2 tappakunDaa
+2 puTTinarooju subhaakaankSalu
+2 puTTina rooju subhaakaankSalu
+2 _happy _birthday raa
+2 _happy _birthday anna
+2 subhaakaankSalu
+2 panDaga subhaakaankSalu
+2 sankraanti subhaakaankSalu
+2 diipaavaLi subhaakaankSalu
+2 ugaadi subhaakaankSalu
+2 dasaraa subhaakaankSalu
+2 namaskaaram
+2 namaskaaram anDi
+2 namastee anDi
+2 namastee anna
+2 _hi raa
+2 _hi raa elaa unnaav(u)
+2 _hello anDi
+2 _good _morning anDi
+2 subhoodayam
+2 _bye raa
+2 uunTaa(nu)
+2 unTaa(nu) raa
+2 unTaanu anDi
+2 oorey
+2 oorey enti raa
+2 oorey ekkaDa unnaav(u)
+2 eeyi
+2 oy
+2 abbaa
+2 abbaa enti idi
+2 ayyoo
+2 ayyoo paapam
+2 ayyo emaindi
+2 paapam
+2 cii
+2 orey pooraa
+2 pooraa
+2 poo raa
+2 navvaku
+2 navvu aagaTleedu
+2 _comedy ceyyaku
+2 _jokes veyyaku
+2 picci paTTindaa
+2 piccoDaa
+2 buddhi undaa niiku
+2 vedhava
+2 bangaaram
+2 bujji
+2 kannaa
+2 _dear eem ceestunnaav(u)
+2 _bro eem ceestunnaav(u)
+2 _bro ekkaDa unnaav(u)
+2 maamaa ekkaDa unnaav(u)
+2 maava eem ceestunnaav(u)
+2 bossuu elaa unnaav(u)
+2 anna elaa unnaav(u)
+2 anna okka _help
+2 anna reepu vastunnaavaa
+2 akka eppuDu vastunnaav(u)
+2 vadina elaa undi
+2 baava vaccaaDu
+2 atta _call ceesindi
+2 maamayya gaaru elaa unnaaru
+2 taatayya elaa unnaaru
+2 naanamma daggara unnaa(nu)
+2 ammamma inTiki veLtunnaam(u)
+2 pinni vaccindi
+2 baabaai _phone ceeSaaDu
+2 _sir vaccaaraa
+2 _sir raaleedu iirooju
+2 _madam ceppaaru
+2 _manager aDigaaru
+2 _boss _leave ivvaleedu
+2 mii nambar ivvanDi
+2 mii _number ivvanDi
+2 dayaceesi _call ceyyanDi
+2 dayaceesi konceem _help ceyyanDi
+2 okasaari cuuDanDi
+2 okasaari cuusi ceppanDi
+2 cuusi ceppu
+2 cuusi ceptaa(nu)
+2 aDigi ceptaa(nu)
+2 kanukkoni ceptaa(nu)
+2 aalocinci ceptaa(nu)
+2 neenu aalocistaa(nu)
+2 baagaa aalocincu
+2 ekkuva aalocincaku
+2 nuvvu eem ceptee adee
+2 nii iSTam
+2 mii iSTam anDi
+2 evarnaina aDugu
+2 vaaDini aDugu
+2 naannani aDigi ceptaa(nu)
+2 ammani aDigaavaa
+2 aDagaDaaniki bhayam gaa undi
+2 aDigitee eem annaaDu
+2 aDigitee ceppaleedu
+2 evaru nuvvu
+2 evaru miiru
+2 evaru maaTlaaDeedi
+2 naaku teliisina _friend undi
+2 naa _friend vastunnaaDu
+2 _friends too unnaa(nu)
+2 _family too _trip ki veLtunnaam(u)
+2 _trip eppuDu veLdaam
+2 _goa veLdaamaa
+2 tirupati veLtunnaam(u)
+2 guDiki veLLaam(u)
+2 guDiki veLdaam
+2 deevuDaa
+2 deevuDi daya
+2 _match cuustunnaavaa
+2 _match evaru gelicaaru
+2 _match gelicaam(u)
+2 _match ooDipooyaam(u)
+2 iirooju _match undi
+2 baagaa aaDaaDu
+2 _cricket aaDadaam raa
+2 aaTa baagundi
+2 _game aaDudaamaa
+2 paaTalu vinTunnaa(nu)
+2 kotta paaTa vinnaavaa
+2 _serial cuustunnaa(nu)
+2 _tv cuustunnaa(nu)
+2 _trailer cuuSaavaa
+2 _hero baagaa ceeSaaDu
+2 _story baaleedu
+2 _boring gaa undi
+2 _bore koDutundi
+2 visugu vastundi
+2 cirraaku gaa undi
+2 cirraaku teppincaku
+2 baadhagaa undi
+2 baadha gaa undi
+2 santoosham gaa undi
+2 caalaa santoosham
+2 naaku caalaa santoosham gaa undi
+2 aanandamgaa undi
+2 alisipooyaa(nu)
+2 baagaa alisipooyaa(nu)
+2 oopika leedu
+2 naa valla kaadu
+2 naa valla kaavaTleedu
+2 nii valla avutundi
+2 nuvvu ceeyagalav(u)
+2 nammakam undi
+2 nannu nammu
+2 ninnu nammutunnaa(nu)
+2 naaku nammakam leedu
+2 kangaaru paDaku
+2 kangaaru leedu
+2 dhairyam gaa unDu
+2 antaa mana manciikee
+2 emaina undaa
+2 emaina kaavaalaa
+2 emaina tinTaavaa
+2 emaina ceppaalaa
+2 emaina avasaram aitee _call ceyyi
+2 avasaram leedu
+2 avasaram undi
+2 adi avasaram leedu
+2 paniki raaDu
+2 pani ceyyaTleedu
+2 _app pani ceyyaTleedu
+2 _app baagaa pani ceestundi
+2 kotta _keyboard baagundi
+2 telugu loo raayi
+2 telugu loo _type ceestunnaa(nu)
+2 telugu vaccaa niiku
+2 telugu raadu
+2 naaku telugu vaccu
+2 hindii raadu naaku
+2 _english loo ceppu
+2 _reply ivvu
+2 _reply enduku ivvaleedu
+2 _reply ivvaTleedu
+2 _reply ivvanDi
+2 _group loo peTTaa(nu)
+2 _group loo pettu
+2 _status cuuSaa(nu)
+2 _status baagundi
+2 _dp baagundi
+2 _video pampu
+2 _video cuudu
+2 _reel cuudu
+2 _file pampincaa(nu)
+2 _file pampinceeSaa(nu)
+2 _mail ceeSaa(nu)
+2 _mail cuudanDi
+2 pampistaa(nu)
+2 ippuDee pampistaa(nu)
+2 pampincaavaa
+2 inkaa pampincaleedaa
+2 vaccindaa
+2 raaleedu inkaa
+2 vaccindi
+2 _otp ceppu
+2 _otp raaleedu
+2 _account ki veyyi
+2 _amount entoo ceppu
+2 _bill enta
+2 _bill kaTTaavaa
+2 _rent kaTTaali
+2 _emi kaTTaa(nu)
+2 _gas aipooyindi
+2 iLLu tuDicaavaa
+2 baTTalu utikaavaa
+2 giimiilu toomaa(nu)
+2 snaanam ceesi vastaa(nu)
+2 snaanam ceeSaavaa
+2 _fresh ayyi vastaa(nu)
+2 _ready avvu
+2 _ready ayyaavaa
+2 _ready avutunnaa(nu)
+2 bayaldeeraavaa
+2 bayaldeeraa(nu)
+2 ippuDee bayaldeeraa(nu)
+2 eppuDu bayaldeerutunnaav(u)
+2 veLLipooyaavaa
+2 veLLipooku
+2 veLLostaa(nu)
+2 veLLi raa
+2 veLLi vastaa(nu)
+2 veLLoccu
+2 raavoccu
+2 raavaccaa
+2 neenu raavaccaa
+2 miiru raavaccu
+2 miiru veLLanDi
+2 miiru cuuDanDi
+2 miiru ceppinaTTu ceestaa(nu)
+2 miiru eem anukunTunnaaru
+2 miiru eem ceestuu unTaaru
+2 nuvvu eem ceestuu unTaav(u)
+2 nuvvu ceppindi nijamee
+2 nuvvu lekapootee baagodu
+2 nuvvu leekunDaa baagoleedu
+2 neenu unnaa(nu) kadaa
+2 neenu leenu
+2 neenu raaleenu raa
+2 neenu raaleedu
+2 neenu cuuskunTaa(nu)
+2 neenu cuusukunTaa(nu)
+2 cuusukoo
+2 naa sangati vadiley
+2 vadiley raa
+2 vadileey
+2 vadili peTTu
+2 _light teesukoo
+2 _lite raa
+2 _chill avvu raa
+2 _enjoy ceyyi
+2 _enjoy ceestunnaam(u)
+2 _party eppuDu
+2 _party ivvu raa
+2 _party ki raavaali
+2 _treat ivvaali
+2 mari
+2 mari nuvvu
+2 mari eem ceddaam
+2 mari enduku ceppaleedu
+2 mari reepu
+2 marinka
+2 inkenti
+2 inkeem ceestunnaav(u)
+2 inkeemi leedu
+2 inkoo _five _minutes
+2 inkoosaari ceppu
+2 inkoka viSayam
+2 oka viSayam ceppaali
+2 oka viSayam aDagaalaa
+2 niitoo maaTlaaDaali
+2 niitoo oka viSayam maaTlaaDaali
+2 miitoo maaTlaaDaali anDi
+2 taravaata ceptaa(nu)
+2 tarvaata cuuddaam
+2 mundu idi ceyyi
+2 mundu nuvvu tinu
+2 mundee ceppaali kadaa
+2 mundee ceppaa(nu)
+2 modalu peTTaavaa
+2 modalu peTTaa(nu)
+2 modalaindi
+2 modalaindaa
+2 aipooyindi
+2 aipooyindaa
+2 ayipooyindi
+2 ayyindaa
+2 ayindaa
+2 inkaa avvaleedu
+2 avutundi
+2 avvadu
+2 avutundaa leedaa
+2 vastaavaa raavaa
+2 unnaavaa
+2 unnaavaa raa
+2 unnaaraa
+2 unnaa(nu) ceppu
+2 unnaa(nu) raa
+2 undi
+2 undaa
+2 leedaa
+2 leeru
+2 leenu
+2 evaruu leeru
+2 naaku evaruu leeru
+2 andariki ceppaa(nu)
+2 andarikii _thanks
+2 andaru baagunDaali
+2 aarogyam jaagratta
+2 aarogyam elaa undi
+2 mii aarogyam elaa undi
+2 _health jaagratta
+2 _bp _check ceeyincukoo
+2 aasupatri loo unnaaru
+2 ippuDu elaa undi
+2 ippuDu parvaaleedu
+2 ippuDu konceem baagundi
+2 taggindaa
+2 taggindi
+2 jaragabooyeedi evariki telusu
+2 jarigindeedoo jarigindi
+2 eem jarigindi
+2 eem jarugutundi
+2 eem jarigindoo ceppu
+2 asalu eem jarigindi
+2 asalu nuvvu ekkaDa unnaav(u)
+2 asalu enti nii _problem
+2 nii _problem enti
+2 _problem eem leedu
+2 _doubt undi
+2 naaku oka _doubt undi
+2 anumaanam gaa undi
+2 aScaryam gaa undi
+2 vicitram gaa undi
+2 kaSTam
+2 caalaa kaSTam
+2 kaSTam gaa undi
+2 caalaa kaSTapaDDaa(nu)
+2 suluvu gaa undi
+2 suluvugaa ceyyoccu
+2 roojuu ide pani
+2 roojuu veLtaa(nu)
+2 roojuu _gym ki veLtunnaa(nu)
+2 eppuDuu inteenaa
+2 eppuDuu ilaagee ceestaaDu
+2 eppuDainaa raa
+2 ekkaDainaa kaluddaam
+2 edainaa parvaaleedu
+2 edi kaavaali
+2 eedi baagundi
+2 ee _color baagundi
+2 erupu ranguloo undi
+2 nalupu baagunTundi
+2 telupu _shirt veesukoo
+2 nuvvu baagunnaav(u)
+2 nuvvu caalaa baagunnaav(u) iirooju
+2 andamgaa unnaav(u)
+2 iddaruu baagunnaaru
+6 _minutes loo vastaa(nu)
+5 _minutes loo vastunnaa(nu)
+3 _minutes loo akkaDa unTaa(nu)
+3 _minutes loo bayaldeerutaa(nu)
+3 _minutes loo _call ceestaa(nu)
+2 _minutes loo veLdaam
+2 inkoo _minutes paDutundi
+2 _hour loo vastaa(nu)
+2 gaNTaloo vastaa(nu)
+3 neenu reepu _office ki veLtaa(nu)
+3 neenu reepu _office ki raanu
+3 neenu reepu raavaDam leedu
+2 neenu reepu raavaDam kudaradu
+2 neenu reepu raaleenu
+2 neenu reepu _busy
+2 neenu reepu _free
+2 neenu reepu uuriki veLtunnaa(nu)
+3 reepu _evening _movie ki veLdaamaa
+2 reepu _evening kaluddaam
+2 reepu _evening _movie cuuddaamaa
+2 reepu _evening _free naa
+2 _evening _movie ki vastaavaa
+# Regional forms (Telangana)
+2 eem ceestunnav raa
+2 eTla unnav
+2 eTla unnav anna
+2 manciga unna
+2 eedunnav raa
+2 yaaDiki pootunnav
+2 yaaDa unnav raa
+2 eem sangati anna
+2 ostunnav aa
+2 ostunna raa
+2 ostunna anna
+2 occina
+2 ippuDee occina
+2 eppuDu occinav
+2 eppuDu ostav
+2 reepu osta
+2 ninna pooyina
+2 aaDiki poyinav aa
+2 tinnav aa
+2 tinna anna
+2 ceesina
+2 naaku eerka leedu
+2 naaku erka leedu
+2 naaku eerkenaa
+2 giTla enduku ceestunnav
+2 gaTla kaadu raa
+2 gadi kaadu
+2 gidi enti
+2 gappuDu ceptaa
+2 gaa pani ceyyi
+2 mastu undi anna
+2 mastu unnadi
+2 lollii ceyyaku
+2 parvaaleedu tii
+2 kaaka ekkaDa unnav
+2 kaani raa bhai
+2 jara _help ceyyi
+2 jara aagu
+2 jara _phone ivvu
+2 jaldi raa
+2 jaldi raa anna
+2 inTiki pootunna
+2 _dukaanam ki pooyi osta
+2 niiLLu tee
+2 emanTunnav
+2 emanTiv
+2 anTunna gadaa
+2 ceppina gadaa
+2 ceppina kadaa
+2 leedu gaani
+2 idi baagunnadi
+2 vaaDu occinDu
+2 vaaDu pooyinDu
+2 vaaLLu occinru
+2 anna occinDu
+2 amma pilustundi
+2 naaku telvadu
+2 naaku telvadu anna
+# Mixed with English
+2 _i _am _in _office taravaata _call ceestaa(nu)
+2 _ok _bro reepu kaluddaam
+2 _sorry _bro _late aipooyindi
+2 _bro _where _are _you andaruu _wait ceestunnaaru
+2 _i _will _call _you inTiki vaccaaka
+2 _good _morning elaa unnaaru
+2 _happy _birthday _bro _party eppuDu
+2 _please konceem _help ceyyi
+2 _please tondaragaa raa
+2 _meeting _is _over ippuDu ceppu
+2 _what _happened enduku _call ceeSaav(u)
+2 _are _you _coming leedaa raavaa
+2 _today naaku kudaradu _tomorrow kaluddaam
+2 _thank _you _so _much anDi
+2 _thank _you anna
+2 _i _don't _know naaku kuuDaa teliidu
+2 _let's _go veLdaam padaa
+2 padaa veLdaam
+2 padanDi
+2 padaa
+2 _it's _ok parvaaleedu
+2 _no _problem raa
+2 _see _you raa
+2 _take _care raa
+2 _all _the _best raa
+2 _all _the _best baagaa raayi
+2 _congrats raa _super _news
+2 _congratulations anna
+2 _i _love _you raa bujji
+2 _don't _worry antaa baagunTundi
+2 _wait _five _minutes vastunnaa(nu)
+2 _on _the _way unnaa(nu)
+2 _almost _there raa
+2 _really nijamgaa ceppu
+2 _so _sad paapam
+2 _very _nice caalaa baagundi
+2 _next _week inTiki veLtunnaa(nu)
+2 _weekend _plan enti
+2 _dinner aipooyindaa
+2 _lunch ceeSaavaa
+2 _breakfast tinnaavaa
+2 _lunch ki raavaa
+2 _online loo _order ceeSaa(nu)
+2 _free _time loo eem ceestaav(u)
+2 _work _from _home ceestunnaa(nu)
+2 _project _submit ceeSaavaa
+2 _laptop pani ceyyaTleedu
+2 _wifi _password enti
+2 _screenshot pampincu
+2 _tomorrow _morning vastaa(nu)
+2 _tonight raaleenu
+2 _actually neenu raaleenu
+2 _anyway taravaata maaTlaaDudaam
+2 _exactly adee neenu kuuDaa ceppaa(nu)
+2 _because nuvvu raaleedu kadaa
+2 _but naaku iSTam leedu
+2 kaani naaku _time leedu
+2 _so eem ceddaam
+2 _then eem ayindi
+2 _ha ceppu
+2 _haa ceppu raa
+2 _haa vastunnaa(nu)
+2 _hmm sare
+2 _hahaha nijamee
+2 _lol enti raa idi
+2 _chai taagudaam
+2 _chai taagaavaa
+_office daggara _chai
+2 eem ceestunnaav(u) _re
+2 raa _re

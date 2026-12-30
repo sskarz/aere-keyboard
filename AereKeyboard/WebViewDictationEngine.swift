@@ -330,6 +330,11 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     private var startToken: KeyboardSignpost.Token?
     private var firstPartialToken: KeyboardSignpost.Token?
 
+    /// A dictation has started, but the capture page is still loading: nothing said now is heard.
+    var isWaitingForPage: Bool { isRecording && pendingStart }
+    /// Called when a dictation's first audio arrives, before that audio's level. Not for one that goes on with open mic's
+    /// held capture, nor for the synthetic speech of Debug builds: neither waits for a page.
+    var onFirstAudio: (() -> Void)?
     /// 0…1 level for the waveform, already adapted to this microphone's noise floor and speaking level.
     var onLevel: ((Float) -> Void)?
     private var levelNormalizer = MicLevelNormalizer()
@@ -450,6 +455,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     /// dictation can use it, and warms it up. Cheap on the main thread; call whenever the keyboard appears.
     /// `warmUp` also loads the model ahead of the first dictation (see `OnDeviceSpeechRuntime.prewarm`).
     func prepareRecognizer(warmUp: Bool) {
+        releasesCaptureAfterStop = false // the keyboard is up (again)
         OnDeviceSpeechRuntime.prepare(warmUp: warmUp)
     }
 
@@ -504,6 +510,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     func start() {
         guard !isRecording else { return }
         isStopping = false
+        releasesCaptureAfterStop = false // someone dictates, so the keyboard is there
         // A recording nobody took (the last dictation ended without being held) goes now.
         discardRecording()
         recordingFailed = false
@@ -675,7 +682,14 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         recording?.close()
         AppGroupConfig.appendLog("WebViewMic", "Stopped capture (sr=\(Int(capturedSampleRate)))"
                                  + (pageStopped ? "" : ": the page didn't answer"))
-        if !pageStopped || replacesPageAfterStop, !isRecording {
+        let keyboardIsGone = releasesCaptureAfterStop
+        if keyboardIsGone, !isRecording {
+            // It went away meanwhile: no new page for a keyboard nobody sees.
+            releasesCaptureAfterStop = false
+            replacesPageAfterStop = false
+            releaseHeldCapture()
+            discardWebView()
+        } else if !pageStopped || replacesPageAfterStop, !isRecording {
             replacesPageAfterStop = false
             discardWebView()
             prepareCapture()
@@ -699,7 +713,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         KeyboardSignpost.end(.transcribe, transcribeToken)
         if self.backend === backend { self.backend = nil }
         // The keyboard is still up: have a warm analyzer ready for the next dictation.
-        OnDeviceSpeechRuntime.prewarm()
+        if !keyboardIsGone { OnDeviceSpeechRuntime.prewarm() }
         let appleText = (recognized.isEmpty ? latestPartialText : recognized)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let finalText = await self.finalText(parakeet: parakeetText, apple: appleText, samples: mayWriteFile ? kept?.samples : nil)
@@ -723,8 +737,9 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         stopInjectedClip()
         #endif
         webView?.evaluateJavaScript("window.stopCapture(); 0;", completionHandler: nil)
-        if replacesPageAfterStop {
+        if replacesPageAfterStop || releasesCaptureAfterStop {
             replacesPageAfterStop = false
+            releasesCaptureAfterStop = false
             discardWebView()
         }
         backend?.cancel()
@@ -830,6 +845,11 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         handlePCM(samples.withUnsafeBufferPointer { Data(buffer: $0) }, sampleRate: sampleRate, decibels: decibels, rms: nil)
     }
 
+    /// Tests: a level that came without audio.
+    func receiveLevelForTesting(decibels: Float) {
+        handlePCM(nil, sampleRate: 48_000, decibels: decibels, rms: nil)
+    }
+
     /// Tests: a page state report, as the capture page posts it.
     func receivePageStateForTesting(context: String, muted: Bool = false, ended: Bool = false, cause: String = "test") {
         handlePageState(cause: cause, context: context, muted: muted, ended: ended)
@@ -839,6 +859,8 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
 
     /// Tests: called when WebKit asks the keyboard for the microphone (each new page's first getUserMedia).
     var onMicrophoneRequestForTesting: (() -> Void)?
+
+    var isPageReadyForTesting: Bool { isPageLoaded }
 
     /// Tests: the page was asked for the microphone, or will be once it loads.
     var hasAskedForMicrophoneForTesting: Bool { pendingStart || microphoneScriptAt != nil }
@@ -917,9 +939,19 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     /// keyboard session. The next `prepareCapture()` / `start()` makes a new one. Does nothing while recording.
     func releaseCapture() {
         releaseHeldCapture()
-        guard webView != nil, !isRecording, !isStopping, !pendingStart else { return }
+        guard webView != nil else { return }
+        guard !isRecording, !isStopping, !pendingStart else {
+            releasesCaptureAfterStop = true
+            return
+        }
         discardWebView()
     }
+    /// `releaseCapture` came while a dictation was still running or stopping: `stopAndTranscribe` or `cancel` does it then.
+    private var releasesCaptureAfterStop = false
+
+    /// A capture page that nobody is dictating into (open mic's held one counts as in use): what a short memory can take.
+    var hasIdleCapture: Bool { webView != nil && !isInUse }
+    var isInUse: Bool { captureHeld || isRecording || isStopping || pendingStart }
 
     private func discardWebView() {
         guard let webView else { return }
@@ -1010,6 +1042,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
             if let pcmBytes { appendPCMToSpeechRequest(pcmBytes, sampleRate: sr) }
             return
         }
+        if pcmBytes != nil, !receivedFirstChunk { onFirstAudio?() }
         if let db = decibels {
             onLevel?(levelNormalizer.level(forDecibels: db))
             if silenceWatch.record(decibels: db, floorDecibels: levelNormalizer.floorDB, at: Date(),

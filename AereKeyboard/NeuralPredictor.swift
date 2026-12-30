@@ -92,7 +92,8 @@ final class NeuralPredictor: @unchecked Sendable {
     private var states: [[Int32]: (h: MLMultiArray, c: MLMultiArray)] = [:]
     private var pending: [[Int32]: [@Sendable (Distribution?) -> Void]] = [:]
 
-    /// Timings and memory (queue only), for the [Perf] line and the benchmarks.
+    /// Timings and memory, for the [Perf] line and the benchmarks. Under `lock`: the [Perf] line is written while the keyboard
+    /// hides, and the queue may be in the middle of a load that takes seconds.
     private var lastLoadMilliseconds: Double = 0
     private var lastLoadFootprintDelta: Int = 0
     private var inferenceMilliseconds: [Double] = []
@@ -187,7 +188,7 @@ final class NeuralPredictor: @unchecked Sendable {
     /// For the [Perf] line, e.g. "Neural loaded load=38ms +9.6MB step n=40 p50=0.4ms p95=0.9ms".
     func summary() -> String {
         guard isAvailable else { return "Neural unavailable" }
-        let (load, delta, times) = queue.sync { (lastLoadMilliseconds, lastLoadFootprintDelta, inferenceMilliseconds) }
+        let (load, delta, times) = lock.withLock { (lastLoadMilliseconds, lastLoadFootprintDelta, inferenceMilliseconds) }
         var line = String(format: "Neural %@ load=%.0fms %+.1fMB", "\(loadState)", load, Double(delta) / 1_048_576)
         if !times.isEmpty {
             let sorted = times.sorted()
@@ -198,8 +199,8 @@ final class NeuralPredictor: @unchecked Sendable {
     }
 
     /// Per-boundary inference times so far (ms), for benchmarks.
-    func inferenceSamples() -> [Double] { queue.sync { inferenceMilliseconds } }
-    func loadMetrics() -> (milliseconds: Double, footprintDelta: Int) { queue.sync { (lastLoadMilliseconds, lastLoadFootprintDelta) } }
+    func inferenceSamples() -> [Double] { queue.sync { lock.withLock { inferenceMilliseconds } } }
+    func loadMetrics() -> (milliseconds: Double, footprintDelta: Int) { queue.sync { lock.withLock { (lastLoadMilliseconds, lastLoadFootprintDelta) } } }
 
     /// The cached distribution for `context` (model tokens of the sentence so far), if one has been computed.
     func cachedDistribution(for context: [Int32]) -> Distribution? {
@@ -249,7 +250,8 @@ final class NeuralPredictor: @unchecked Sendable {
         lock.withLock { if _loadState == .backedOff { _loadState = .notLoaded } }
     }
 
-    static func availableMemory() -> Int { Int(os_proc_available_memory()) }
+    /// Swappable for tests.
+    static var availableMemory: () -> Int = { Int(os_proc_available_memory()) }
 
     /// Queue only.
     private func loadIfNeeded() -> Bool {
@@ -276,11 +278,15 @@ final class NeuralPredictor: @unchecked Sendable {
             AppGroupConfig.appendLog("Keyboard", "[Neural] load failed: \(error.localizedDescription)")
             return false
         }
-        lastLoadMilliseconds = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
-        lastLoadFootprintDelta = KeyboardParakeet.memory().footprint - before
-        lock.withLock { _loadState = .loaded }
+        let milliseconds = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+        let delta = KeyboardParakeet.memory().footprint - before
+        lock.withLock {
+            lastLoadMilliseconds = milliseconds
+            lastLoadFootprintDelta = delta
+            _loadState = .loaded
+        }
         AppGroupConfig.appendLog("Keyboard", String(format: "[Neural] loaded in %.0f ms, footprint %+.1f MB",
-                                                   lastLoadMilliseconds, Double(lastLoadFootprintDelta) / 1_048_576))
+                                                   milliseconds, Double(delta) / 1_048_576))
         return true
     }
 
@@ -373,9 +379,9 @@ final class NeuralPredictor: @unchecked Sendable {
             if distributionOrder.count > 16 {
                 distributions.removeValue(forKey: distributionOrder.removeFirst())
             }
+            if inferenceMilliseconds.count >= 256 { inferenceMilliseconds.removeFirst(128) }
+            inferenceMilliseconds.append(ms)
         }
-        if inferenceMilliseconds.count >= 256 { inferenceMilliseconds.removeFirst(128) }
-        inferenceMilliseconds.append(ms)
         return dist
     }
 

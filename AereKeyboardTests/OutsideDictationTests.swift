@@ -77,8 +77,17 @@ private final class FakeRecognizer: OutsideDictationRecognizer {
 @MainActor
 private final class FakePolisher: OutsideDictationPolishing {
     private(set) var inputs: [String] = []
-    func polish(_ transcript: String) async -> String {
+    private(set) var staysOnPhone: [Bool] = []
+    /// Works until it is cancelled.
+    var isEndless = false
+    private(set) var wasCancelled = false
+    func polish(_ transcript: String, staysOnPhone: Bool) async -> String {
         inputs.append(transcript)
+        self.staysOnPhone.append(staysOnPhone)
+        if isEndless {
+            while !Task.isCancelled { try? await Task.sleep(nanoseconds: 5_000_000) }
+            wasCancelled = true
+        }
         return "Polished: " + transcript
     }
 }
@@ -99,7 +108,11 @@ private final class FakeActivity: OutsideDictationActivityPresenting {
 @MainActor
 private final class FakeOutput: OutsideDictationDelivering {
     private(set) var delivered: [HeldDictation] = []
-    func deliver(_ dictation: HeldDictation) { delivered.append(dictation) }
+    private(set) var isPrivate: [Bool] = []
+    func deliver(_ dictation: HeldDictation, isPrivate: Bool) {
+        delivered.append(dictation)
+        self.isPrivate.append(isPrivate)
+    }
 }
 
 private final class Clock: @unchecked Sendable {
@@ -118,6 +131,7 @@ final class OutsideDictationControllerTests: XCTestCase {
     private var output: FakeOutput!
     private var clock: Clock!
     private var background = false
+    private var incognito = false
     private var controller: OutsideDictationController!
 
     override func setUp() async throws {
@@ -128,6 +142,7 @@ final class OutsideDictationControllerTests: XCTestCase {
         output = FakeOutput()
         clock = Clock()
         background = false
+        incognito = false
         controller = makeController()
     }
 
@@ -135,6 +150,7 @@ final class OutsideDictationControllerTests: XCTestCase {
         OutsideDictationController(audio: audio, recognizer: { [unowned self] in self.recognizer },
                                    polisher: polisher, activity: activity, output: output,
                                    now: { [clock] in clock!.now }, isInBackground: { [unowned self] in self.background },
+                                   isIncognito: { [unowned self] in self.incognito },
                                    maxDuration: maxDuration)
     }
 
@@ -223,6 +239,48 @@ final class OutsideDictationControllerTests: XCTestCase {
         XCTAssertTrue(output.delivered.isEmpty)
         XCTAssertTrue(polisher.inputs.isEmpty)
         XCTAssertEqual(controller.phase, .idle)
+    }
+
+    /// Incognito is turned on and off in the keyboard, another process: on at any time means the words stay on this iPhone.
+    func testIncognitoAtAnyTimeKeepsTheWordsOnThisIPhone() async {
+        await controller.start()
+        audio.sendSecond()
+        _ = await controller.stop()
+
+        incognito = true // only at the start
+        await controller.start()
+        incognito = false
+        audio.sendSecond()
+        _ = await controller.stop()
+
+        await controller.start() // only in the middle
+        incognito = true
+        audio.sendSecond()
+        incognito = false
+        _ = await controller.stop()
+
+        await controller.start() // only at the end
+        incognito = true
+        _ = await controller.stop()
+        incognito = false
+
+        await controller.start()
+        _ = await controller.stop()
+        XCTAssertEqual(polisher.staysOnPhone, [false, true, true, true, false], "the last one starts fresh")
+        XCTAssertEqual(output.isPrivate, [false, true, true, true, false], "and nothing of those is kept")
+        XCTAssertEqual(activity.ends.map { $0.0?.message == "Copied" }, [false, true, true, true, false], "the keyboard doesn't offer them")
+    }
+
+    func testCancelEndsTheCleanupUnderWay() async {
+        polisher.isEndless = true
+        await controller.start()
+        let stopping = Task { await controller.stop() }
+        while polisher.inputs.isEmpty { await Task.yield() }
+        XCTAssertEqual(controller.cancel(), .cancelled)
+        let result = await stopping.value
+        XCTAssertEqual(result, .cancelled)
+        XCTAssertTrue(polisher.wasCancelled)
+        XCTAssertTrue(output.delivered.isEmpty)
     }
 
     func testMicrophoneDeniedFailsWithoutAnActivity() async {
@@ -375,7 +433,7 @@ final class OutsideDictationOutputTests: XCTestCase {
     func testDeliveryCopiesHoldsAndRemembers() {
         let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard })
         let item = HeldDictation(source: .app, text: "See you at 5:30.", duration: 4)
-        output.deliver(item)
+        output.deliver(item, isPrivate: false)
         XCTAssertEqual(pasteboard.string, "See you at 5:30.")
         let held = HeldDictationStore.current(defaults: defaults)
         XCTAssertEqual(held, item)
@@ -386,9 +444,9 @@ final class OutsideDictationOutputTests: XCTestCase {
 
     func testANewerDictationReplacesTheHeldOne() {
         let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard })
-        output.deliver(HeldDictation(source: .app, text: "first"))
+        output.deliver(HeldDictation(source: .app, text: "first"), isPrivate: false)
         let second = HeldDictation(source: .app, text: "second")
-        output.deliver(second)
+        output.deliver(second, isPrivate: false)
         XCTAssertEqual(HeldDictationStore.current(defaults: defaults), second)
         XCTAssertEqual(pasteboard.string, "second")
     }
@@ -396,15 +454,58 @@ final class OutsideDictationOutputTests: XCTestCase {
     func testHeldCopyExpiresButHomeKeepsTheLastDictation() {
         let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard })
         let old = HeldDictation(source: .app, text: "old", createdAt: Date().addingTimeInterval(-HeldDictationStore.lifetime - 5))
-        output.deliver(old)
+        output.deliver(old, isPrivate: false)
         XCTAssertNil(HeldDictationStore.current(defaults: defaults))
         XCTAssertEqual(OutsideDictationHistory.last(defaults: defaults)?.text, "old")
+    }
+
+    /// Incognito: the text is copied and nothing of it stays. An older one goes from the bar, or it would be pasted instead.
+    func testAPrivateDictationIsOnlyCopied() {
+        var passedOver: [Int] = []
+        let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard }, passOverCopy: { passedOver.append($0) })
+        let before = HeldDictation(source: .app, text: "before")
+        output.deliver(before, isPrivate: false)
+        XCTAssertEqual(passedOver, [])
+        output.deliver(HeldDictation(source: .app, text: "secret"), isPrivate: true)
+        XCTAssertEqual(pasteboard.string, "secret")
+        XCTAssertEqual(passedOver, [pasteboard.changeCount], "Save What You Copy leaves it out")
+        XCTAssertNil(HeldDictationStore.current(defaults: defaults))
+        XCTAssertEqual(OutsideDictationHistory.last(defaults: defaults), before)
+    }
+
+    func testAPrivateDictationLeavesWhatTheKeyboardHolds() {
+        let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard }, passOverCopy: { _ in })
+        let interrupted = HeldDictation(source: .interruptedKeyboard, text: "cut off")
+        HeldDictationStore.hold(interrupted, defaults: defaults)
+        output.deliver(HeldDictation(source: .app, text: "secret"), isPrivate: true)
+        XCTAssertEqual(HeldDictationStore.current(defaults: defaults), interrupted)
+    }
+
+    func testTheLastDictationFollowsTheHistory() {
+        let item = HeldDictation(source: .app, text: "old", createdAt: Date().addingTimeInterval(-DictationHistory.maxAge + 60))
+        OutsideDictationHistory.record(item, defaults: defaults, isHistoryOn: false)
+        XCTAssertNil(OutsideDictationHistory.last(defaults: defaults, isHistoryOn: true), "history off: not kept")
+        OutsideDictationHistory.record(item, defaults: defaults, isHistoryOn: true)
+        XCTAssertEqual(OutsideDictationHistory.last(defaults: defaults, isHistoryOn: true), item)
+        XCTAssertNil(OutsideDictationHistory.last(defaults: defaults, now: Date().addingTimeInterval(120), isHistoryOn: true), "too old")
+        XCTAssertNil(OutsideDictationHistory.last(defaults: defaults, isHistoryOn: true), "and deleted")
+        OutsideDictationHistory.record(item, defaults: defaults, isHistoryOn: true)
+        XCTAssertNil(OutsideDictationHistory.last(defaults: defaults, isHistoryOn: false), "turned off")
+        XCTAssertNil(OutsideDictationHistory.last(defaults: defaults, isHistoryOn: true), "and deleted")
+    }
+
+    func testClearingTheHistoryClearsTheLastDictation() {
+        let kept = AppGroupConfig.defaults.data(forKey: AppGroupConfig.lastOutsideDictationKey)
+        defer { AppGroupConfig.defaults.set(kept, forKey: AppGroupConfig.lastOutsideDictationKey) }
+        OutsideDictationHistory.record(HeldDictation(source: .app, text: "last"), isHistoryOn: true)
+        AppGroupConfig.clearDictationHistory()
+        XCTAssertNil(OutsideDictationHistory.last(isHistoryOn: true))
     }
 
     func testTheKeyboardCanClearWhatWasHeld() {
         let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard })
         let item = HeldDictation(source: .app, text: "paste me")
-        output.deliver(item)
+        output.deliver(item, isPrivate: false)
         HeldDictationStore.clear(id: item.id, defaults: defaults)
         XCTAssertNil(HeldDictationStore.current(defaults: defaults))
     }
@@ -534,32 +635,68 @@ final class OutsideDictationPolisherTests: XCTestCase {
     }
 
     func testSpokenSymbolsAndACapitalWithoutCleanup() async {
-        let text = await polisher(nil).polish("hello there comma how are you question mark")
+        let text = await polisher(nil).polish("hello there comma how are you question mark", staysOnPhone: false)
         XCTAssertEqual(text, "Hello there, how are you?")
     }
 
     func testSpokenFormattingFollowsTheSetting() async {
-        let on = await polisher(nil).polish("meet me at five thirty")
+        let on = await polisher(nil).polish("meet me at five thirty", staysOnPhone: false)
         XCTAssertEqual(on, "Meet me at 5:30")
-        let off = await polisher(nil, formats: false).polish("meet me at five thirty")
+        let off = await polisher(nil, formats: false).polish("meet me at five thirty", staysOnPhone: false)
         XCTAssertEqual(off, "Meet me at five thirty")
     }
 
     func testMyWordsApply() async {
         var vocabulary = DictationVocabulary()
         vocabulary.terms = [VocabularyTerm(written: "Aere")]
-        let text = await polisher(nil, vocabulary: vocabulary).polish("i use aere every day")
+        let text = await polisher(nil, vocabulary: vocabulary).polish("i use aere every day", staysOnPhone: false)
         XCTAssertEqual(text, "I use Aere every day")
     }
 
     func testRemoveFillersFallback() async {
-        let text = await polisher(RulesOnly(.removeFillers)).polish("um so I think uh we should go")
+        let text = await polisher(RulesOnly(.removeFillers)).polish("um so I think uh we should go", staysOnPhone: false)
         XCTAssertEqual(text, "So I think we should go")
     }
 
     func testSpokenEmojiUsesTheKeyboardsNames() async {
-        let text = await polisher(nil).polish("that is great heart emoji")
+        let text = await polisher(nil).polish("that is great heart emoji", staysOnPhone: false)
         XCTAssertEqual(text, "That is great ❤️")
+    }
+
+    private final class Endless: DictationPostProcessor {
+        private(set) var hasStarted = false
+        private(set) var wasCancelled = false
+        func process(_ transcript: String) async throws -> String {
+            hasStarted = true
+            do { try await Task.sleep(nanoseconds: 20_000_000_000) } catch {
+                wasCancelled = true
+                throw error
+            }
+            return "too late"
+        }
+        func fallback(for transcript: String) -> String { transcript }
+        func timeLimit(for transcript: String) -> TimeInterval? { 10 }
+    }
+
+    func testCancellingEndsTheProcessorsWorkAtOnce() async {
+        let processor = Endless()
+        let task = Task { await polisher(processor).polish("hello there", staysOnPhone: false) }
+        while !processor.hasStarted { try? await Task.sleep(nanoseconds: 5_000_000) }
+        let start = Date()
+        task.cancel()
+        _ = await task.value
+        XCTAssertTrue(processor.wasCancelled)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
+    }
+
+    func testWordsThatStayAreMarkedForThePersonsProvider() async {
+        for staysOnPhone in [true, false] {
+            let cleaner = OwnKeyCleaner(local: DictationCleaner(style: .polished, languageCode: "en", cleanupLanguage: nil),
+                                        send: { _, _, _ in throw OwnKeyConnectionError.unreachable }, warmUp: {}, onDevice: { $0 })
+            cleaner.mayLeavePhone = { false } // whatever is set up in this simulator: nothing is sent
+            _ = await polisher(cleaner).polish("send the slides", staysOnPhone: staysOnPhone)
+            XCTAssertEqual(cleaner.staysOnPhone, staysOnPhone)
+        }
     }
 
     func testASlowCleanupFallsBackAtItsLimit() async {

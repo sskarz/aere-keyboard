@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <b>A dictation keyboard for iPhone: say it messy, send it clean, and nothing leaves your phone.</b><br>
+  <b>A dictation keyboard for iPhone: say it messy, send it clean, and by default nothing leaves your phone.</b><br>
   <sub>iOS 18+ · Swift · SwiftUI · on-device speech · GPLv3</sub>
 </p>
 
@@ -14,11 +14,11 @@
   <img src="marketing/app-store-screenshots/iphone-6.3/01-dictate-in-any-app.png" alt="Dictating in Messages with Aere: live ink scribble in the keyboard bar, words landing in the field" width="320">
 </p>
 
-Aere is a third-party iOS keyboard with **inline dictation in every app**. Tap the mic in the suggestion bar, talk, and your words appear right where you are typing, in Messages, Mail, Notes or anywhere else. Speech is turned into text on your iPhone, cleaned up on your iPhone, and corrected on your iPhone. There is no account, no analytics and no server for your words.
+Aere is a third-party iOS keyboard with **inline dictation in every app**. Tap the mic in the suggestion bar, talk, and your words appear right where you are typing, in Messages, Mail, Notes or anywhere else. Speech is turned into text on your iPhone, cleaned up on your iPhone, and corrected on your iPhone. There is no account, no analytics and no server of ours. If you like, bring your own API key for cleanup: then your dictated text, never your voice, goes to the provider you chose.
 
-It is also a full keyboard (autocorrect, predictions, swipe, emoji, five languages) tuned for iPhone Duo, and everything unique to Aere is drawn in its **Scribble** style: ink outlines, hard checker shadows, dot-grid paper and one red accent used like a text cursor.
+It is also a full keyboard (autocorrect, predictions, swipe, emoji, six languages) tuned for iPhone Duo, and everything unique to Aere is drawn in its **Scribble** style: ink outlines, hard checker shadows, dot-grid paper and one red accent used like a text cursor.
 
-> The app is [on the App Store and TestFlight](https://testflight.apple.com/join/S5NNvTRe). The website is [aere.sanskar.dev](https://aere.sanskar.dev). Community chat is on the [Aere Discord](https://discord.gg/uMwEbeAF6b).
+> The app is [on the App Store](https://apps.apple.com/us/app/aere-keyboard/id6838060251), the way to install it for most people. You can also [sign and install an .ipa yourself](docs/sideloading.md). The website is [aere.sanskar.dev](https://aere.sanskar.dev). Community chat is on the [Aere Discord](https://discord.gg/uMwEbeAF6b).
 
 ---
 
@@ -46,7 +46,7 @@ If your phone locks or you switch apps mid-sentence, what you said is kept and o
 - Slide to type, hold the space bar to move the cursor (up and down too), slide left from delete to erase whole words.
 - **Fix**: after a sentence with a slip, one tap corrects it, with Undo. Writing Tools, Scan Text from a photo, clipboard history, an editing panel and one-handed mode live in the ••• menu.
 - Emoji by name (`:smile`) or by meaning (*"celebrate"* offers 🎉).
-- **Five languages**: English, Spanish, French, German and Portuguese, each with its own layout, accents, autocorrect and predictions. Turn on two and type, even dictate, in both.
+- **Six languages**: English, Spanish, French, German and Portuguese, each with its own layout, accents, autocorrect and predictions, and Telugu typed in English letters. Turn on two and type in both; dictation hears two as well, except Telugu.
 - **Made for iPhone Duo**: unfolded, a full-size or split keyboard. Turn on Key Flicks to pull a key down for the number or symbol above it.
 
 <p align="center"><img src="docs/media/duo-unfolded.gif" alt="Dictating on the unfolded iPhone Duo" width="88%"></p>
@@ -58,10 +58,12 @@ If your phone locks or you switch apps mid-sentence, what you said is kept and o
 
 ## ✎ Private by design
 
-- No account, no ads, no analytics, no tracking. The keyboard has no network code.
+- No account, no ads, no analytics, no tracking. By default the keyboard sends nothing anywhere.
 - Dictation, cleanup and corrections run on the device. Cleanup, Fix and Writing Tools use Apple's on-device Foundation Models.
+- **Your own key, if you want one**: Groq, Cerebras or OpenRouter can do the cleanup instead. Off by default. The dictated text, with your My Words replacements and spellings in it, goes straight from the phone to that provider under its terms, never to us, and never from Incognito or password fields. So does what you clean up in the app's Try It. The key stays in the iPhone's Keychain, and the phone takes over whenever the provider can't answer.
 - Typing works without Full Access. Dictation needs Full Access and the microphone, and the microphone is used only while you dictate.
-- Incognito stops Aere from learning while it is on, and password, code and card fields are always private.
+- Incognito stops Aere from learning while it is on, and so does every password, code and card field Aere can recognise.
+- Save What You Copy is off unless you turn it on. It leaves out what looks like a password, but can miss one.
 
 The privacy policy is at [aere.sanskar.dev/privacy](https://aere.sanskar.dev/privacy).
 
@@ -89,7 +91,7 @@ The deeper write-ups are in [`docs/`](docs/): [`keyboard-tech-approaches.md`](do
 | `brand/` | The logo and wordmark, generated by `tools/make-icon.swift` (see [`brand/README.md`](brand/README.md)). |
 | `marketing/` | App Store listing text, screenshots and the launch video. |
 | `website/` | The static site at aere.sanskar.dev. |
-| `tools/`, `scripts/` | Data and model generators, the verification gate, the TestFlight script. |
+| `tools/`, `scripts/` | Data and model generators, the verification gate, the TestFlight and `.ipa` scripts. |
 
 ## Build it yourself
 
@@ -122,7 +124,7 @@ Signed simulator builds are needed for tests that use both the app and the keybo
 
 ## Contributing
 
-Issues and pull requests are welcome. Please run the verification gate before opening a PR, and keep the keyboard free of network code and analytics: that promise is the point of the project. For questions, feedback or discussion, join the [official Aere Discord](https://discord.gg/uMwEbeAF6b) — the shared community for Aere Keyboard, Aere Browser and other Aere products. Security issues: see [`SECURITY.md`](SECURITY.md).
+Issues and pull requests are welcome. Please run the verification gate before opening a PR, and keep the keyboard free of analytics, and of network code other than the cleanup with the person's own key, which is off until they turn it on (`AereKeyboard/OwnKeyCleaner.swift`): that promise is the point of the project. For questions, feedback or discussion, join the [official Aere Discord](https://discord.gg/uMwEbeAF6b) — the shared community for Aere Keyboard, Aere Browser and other Aere products. Security issues: see [`SECURITY.md`](SECURITY.md).
 
 ## Licence
 

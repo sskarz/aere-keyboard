@@ -156,6 +156,8 @@ struct CrossLanguageHomographs: Sendable {
     static let empty = CrossLanguageHomographs(tables: [:])
 
     static func pairName(_ a: KeyboardLanguage, _ b: KeyboardLanguage) -> String? {
+        // Telugu in English letters shares hundreds of words with English and has no list: both models' odds decide.
+        if a == .telugu || b == .telugu { return nil }
         if a == .english { return "en_\(b.rawValue)" }
         if b == .english { return "en_\(a.rawValue)" }
         return nil

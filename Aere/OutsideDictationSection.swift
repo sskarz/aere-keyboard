@@ -9,6 +9,7 @@ struct OutsideDictationSection: View {
     @State private var last: HeldDictation? = OutsideDictationHistory.last()
     @State private var showsSetup = false
     @State private var copiedAt: Date?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         StyledSection(title: "Dictate Anywhere",
@@ -28,9 +29,17 @@ struct OutsideDictationSection: View {
         }
         .sheet(isPresented: $showsSetup) { OutsideDictationSetupSheet() }
         .onChange(of: controller.phase) { _, phase in
-            if case .done = phase { last = OutsideDictationHistory.last() }
+            // The one just made, also when nothing of it is kept (Incognito, history off): then only until Aere or Home is left.
+            if case .done(let dictation) = phase { last = dictation }
         }
         .onAppear { last = OutsideDictationHistory.last() }
+        .onChange(of: scenePhase) { _, phase in
+            // Also on the way back: one made from the Action button while Aere was in the background.
+            if phase != .inactive { last = OutsideDictationHistory.last() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AppGroupConfig.dictationHistoryCleared)) { _ in
+            last = nil
+        }
     }
 
     // MARK: Dictate here
@@ -49,10 +58,10 @@ struct OutsideDictationSection: View {
                 }
                 HStack(spacing: 10) {
                     Button("Done") { Task { await controller.stop() } }
-                        .primaryCTAStyle(fullWidth: false)
+                        .primaryCTAStyle(seed: "outside.stop", fullWidth: false)
                         .accessibilityIdentifier("outside.stop")
                     Button("Cancel", role: .cancel) { controller.cancel() }
-                        .secondaryButtonStyle(compact: true)
+                        .secondaryButtonStyle(seed: "outside.cancel", compact: true)
                         .accessibilityIdentifier("outside.cancel")
                 }
             }

@@ -401,6 +401,9 @@ struct EditingTextModel: Equatable {
 /// Steps through a whole document a keyboard only sees a paragraph of (hosts show the text around the cursor), for
 /// Select All and Clear All. Each step moves the cursor or deletes, waits for the host to show the new text, and reads
 /// it again. Capped, so a huge document stops after `maxSteps`.
+///
+/// On the main actor: without it, async functions run on a background thread, and the field may only be used on the main one.
+@MainActor
 struct HostTextWalker {
     var before: () -> String?
     var after: () -> String?
@@ -411,10 +414,13 @@ struct HostTextWalker {
 
     private static func utf16(_ s: String) -> Int { s.utf16.count }
 
+    // Every loop stops when its task is cancelled (the panel closed, the keyboard went away): `pause` returns at once then, so
+    // it would run on, without pauses, in a field nobody is editing any more.
+
     /// Moves the cursor to the end of the document.
     func moveToEnd() async {
         var steps = 0
-        while steps < maxSteps {
+        while steps < maxSteps, !Task.isCancelled {
             steps += 1
             let a = after() ?? ""
             if !a.isEmpty {
@@ -436,7 +442,7 @@ struct HostTextWalker {
         await moveToEnd()
         var text = ""
         var steps = 0
-        while steps < maxSteps {
+        while steps < maxSteps, !Task.isCancelled {
             steps += 1
             let b = before() ?? ""
             if b.isEmpty { break }
@@ -452,7 +458,7 @@ struct HostTextWalker {
         await moveToEnd()
         var deleted = ""
         var steps = 0
-        while steps < maxSteps {
+        while steps < maxSteps, !Task.isCancelled {
             steps += 1
             let b = before() ?? ""
             if b.isEmpty { break }
@@ -485,8 +491,8 @@ enum KeysBarContent: Equatable {
 enum KeysBarAction: Equatable {
     /// Puts back what a delete-swipe deleted, if the text before the cursor still ends with `keptSuffix`.
     case restoreDeleted(text: String, keptSuffix: String)
-    /// Puts back what Clear All deleted.
-    case undoClear(text: String)
+    /// Puts back what Clear All deleted, in the same field and after the text it left (its end; empty: it left none).
+    case undoClear(text: String, document: UUID?, keptSuffix: String)
 }
 
 // MARK: - Grid configuration
@@ -508,8 +514,10 @@ struct KeysGridConfiguration: Equatable {
     var showsIncognito = false
     var learnsTouches = true
     var editingPanel: EditingPanelState?
-    /// Key colours (Settings › Layout › Key Colors; KeyColors.swift).
+    /// The look (Settings › Appearance › Keyboard Look; KeyColors.swift).
     var keyColors: KeyColorTheme = .standard
+    /// Settings › Appearance › Swipe Trail (SwipeTrail.swift).
+    var swipeTrail = SwipeTrailStyle.ink
     /// Key flicks per width (Settings › Layout › Key Flicks; KeyFlicks.swift).
     var keyFlicks = KeyFlickPreference()
 }
@@ -554,6 +562,7 @@ final class KeysController: KeysGridActions {
     private var symbolHintsEnabled = AppGroupConfig.symbolHintsEnabled
     private var shortcodesEnabled = AppGroupConfig.emojiShortcodesEnabled
     private var keyColors = AppGroupConfig.keyColorTheme
+    private var swipeTrail = AppGroupConfig.swipeTrailStyle
     private var keyFlicks = AppGroupConfig.keyFlickPreference
 
     /// The keyboard appeared: re-read the settings; Incognito ends after a long absence.
@@ -563,6 +572,7 @@ final class KeysController: KeysGridActions {
         symbolHintsEnabled = AppGroupConfig.symbolHintsEnabled
         shortcodesEnabled = AppGroupConfig.emojiShortcodesEnabled
         keyColors = AppGroupConfig.keyColorTheme
+        swipeTrail = AppGroupConfig.swipeTrailStyle
         keyFlicks = AppGroupConfig.keyFlickPreference
         oneHandedSide = AppGroupConfig.oneHandedSide
         setIncognitoState(AppGroupConfig.refreshIncognitoOnAppear())
@@ -573,6 +583,8 @@ final class KeysController: KeysGridActions {
 
     func keyboardWillDisappear() {
         AppGroupConfig.noteIncognitoSeen()
+        incognitoUpTimer?.invalidate()
+        incognitoUpTimer = nil
         endDeleteSwipe()
         closeEditingPanel(notify: false)
         clearBar()
@@ -605,6 +617,7 @@ final class KeysController: KeysGridActions {
             learnsTouches: !isIncognito,
             editingPanel: editing == nil ? nil : panelState,
             keyColors: keyColors,
+            swipeTrail: swipeTrail,
             keyFlicks: keyFlicks)
     }
 
@@ -640,8 +653,17 @@ final class KeysController: KeysGridActions {
                    action: nil, lifetime: 3)
     }
 
+    /// While the keyboard is up with Incognito on, the app must not take it for one that has been away too long.
+    private var incognitoUpTimer: Timer?
+
+    deinit { incognitoUpTimer?.invalidate() }
+
     private func setIncognitoState(_ on: Bool) {
         isIncognito = on
+        incognitoUpTimer?.invalidate()
+        incognitoUpTimer = on ? Timer.scheduledTimer(withTimeInterval: AppGroupConfig.incognitoUpInterval, repeats: true) { _ in
+            AppGroupConfig.noteIncognitoStillUp()
+        } : nil
         viewModel.keysApplyIncognito(on)
         viewModel.onGridStateChanged?()
     }
@@ -738,23 +760,30 @@ final class KeysController: KeysGridActions {
         setBar(selectionPreview)
     }
 
-    /// A tap on the bar while it shows a notice with an action.
+    /// A tap on the bar while it shows a notice with an action. Where the text can't go back in, the notice stays.
     func performBarAction() {
         guard let action = barAction else { return }
-        clearBar()
-        viewModel.feedback.playKeyTap()
+        let before = viewModel.keysContextBefore()
         switch action {
         case .restoreDeleted(let text, let keptSuffix):
-            let before = viewModel.keysContextBefore()
             guard keptSuffix.isEmpty || before.hasSuffix(keptSuffix) else { return }
-            viewModel.keysInsert(text)
+            putBack(text)
             editing?.didInsert(text)
-        case .undoClear(let text):
-            viewModel.keysInsert(text)
-            editing = EditingTextModel(before: text, after: "")
+        case .undoClear(let text, let document, let keptSuffix):
+            let shown = viewModel.voice.documentIdentifier?()
+            guard document == nil || shown == nil || document == shown,
+                  keptSuffix.isEmpty ? before.isEmpty : before.hasSuffix(keptSuffix) else { return }
+            putBack(text)
+            if editing != nil { editing = EditingTextModel(before: text, after: "") }
         }
         viewModel.keysResyncAfterEdit()
         refreshPanel()
+    }
+
+    private func putBack(_ text: String) {
+        clearBar()
+        viewModel.feedback.playKeyTap()
+        viewModel.keysInsert(text)
     }
 
     // MARK: Delete-swipe
@@ -869,6 +898,13 @@ final class KeysController: KeysGridActions {
         viewModel.onGridStateChanged?()
     }
 
+    /// Moves or deletes never reached the field: the cursor and the selection are not where the panel has them.
+    func editsWereDropped() {
+        guard editing != nil, !isWalking else { return }
+        editing = EditingTextModel(before: viewModel.keysContextBefore(), after: viewModel.keysContextAfter())
+        refreshPanel()
+    }
+
     private func reconcileWithHost() {
         guard var model = editing else { return }
         let settled = CACurrentMediaTime() - viewModel.keysLastAdjustTime >= KeyboardViewModel.hostSettleSeconds
@@ -906,11 +942,13 @@ final class KeysController: KeysGridActions {
             guard panelState.canCopy else { return }
             viewModel.feedback.playKeyTap()
             viewModel.copyToPasteboardHandler?(model.selectedText)
+            viewModel.barNoteOwnCopy(model.selectedText)
             showNotice("Copied", action: nil, lifetime: 1.5)
         case .cut:
             guard panelState.canCopy else { return }
             viewModel.feedback.playKeyTap()
             viewModel.copyToPasteboardHandler?(model.selectedText)
+            viewModel.barNoteOwnCopy(model.selectedText)
             deleteSelection(&model)
             editing = model
             viewModel.keysResyncAfterEdit()
@@ -982,20 +1020,33 @@ final class KeysController: KeysGridActions {
         guard walkTask == nil else { return }
         isWalking = true
         showNotice("Clearing…", action: nil, lifetime: 10)
-        let walker = self.walker
+        let walker = self.walker, document = viewModel.voice.documentIdentifier?()
         walkTask = Task { [weak self] in
             let deleted = await walker.deleteAll()
-            guard let self, !Task.isCancelled else { return }
+            guard let self else { return }
+            guard !Task.isCancelled else {
+                // Its panel closed. What is gone already can come back, while the keyboard is still in that field.
+                if !deleted.isEmpty, self.walkTask == nil, self.viewModel.canReadHost(),
+                   self.viewModel.voice.documentIdentifier?() == document {
+                    self.viewModel.keysResyncAfterEdit()
+                    self.showNotice("Cleared some text", action: ("Undo", self.undoClear(deleted)), lifetime: 8)
+                }
+                return
+            }
             if self.editing != nil { self.editing = EditingTextModel(before: "", after: "") }
             self.finishWalk()
             self.viewModel.keysResyncAfterEdit()
             if !deleted.isEmpty {
-                self.showNotice("Cleared all text", action: ("Undo", .undoClear(text: deleted)), lifetime: 8)
+                self.showNotice("Cleared all text", action: ("Undo", self.undoClear(deleted)), lifetime: 8)
             } else {
                 self.clearBar()
             }
             self.refreshPanel()
         }
+    }
+
+    private func undoClear(_ text: String) -> KeysBarAction {
+        .undoClear(text: text, document: viewModel.voice.documentIdentifier?(), keptSuffix: String(viewModel.keysContextBefore().suffix(12)))
     }
 
     private func finishWalk() {

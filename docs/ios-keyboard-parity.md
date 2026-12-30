@@ -327,7 +327,7 @@ On Face ID iPhones (X and later), the **globe/emoji key and the dictation mic si
 | Reduce Transparency | The iOS 26 glass background becomes opaque | P2 |
 | Reduce Motion | Key previews still appear. Mode transitions (trackpad fade, emoji open) cross-fade instead of slide [est] | P2 |
 | Show Lowercase Keys | Settings › Accessibility › Keyboards. When off, caps always show uppercase | P1 |
-| Dark mode | Follows the system style and the host's `keyboardAppearance` (`.dark` forces dark). Extensions read `textDocumentProxy.keyboardAppearance` and `traitCollection` | P0 |
+| Dark mode | Follows the system style and the host's `keyboardAppearance` (`.dark` forces dark). From iOS 27.3 the keyboard's window turns dark for it, and the keys follow the window; before that Aere reads `textDocumentProxy.keyboardAppearance` | P0 |
 | Full Access (RequestsOpenAccess) | Without it, the extension has: no network, no shared App Group container writes, no pasteboard, no `playInputClick`/sounds, no haptics (`UIFeedbackGenerator` is silent in practice [est]), no location or contacts. `UILexicon` still works [AX] | P0 |
 
 ### 8.1 Keyboard types and their special keys

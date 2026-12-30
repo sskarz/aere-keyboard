@@ -62,15 +62,21 @@ final class KeyboardViewController: UIInputViewController {
     private var parakeetReadyObserver: DarwinNotificationObserver?
     /// The app saved a new bottom row / key height while this keyboard is up (its Try It field): redraw now.
     private var layoutChangedObserver: DarwinNotificationObserver?
+    #if DEBUG
+    /// Tests: a memory warning. The simulator's own (Debug › Simulate Memory Warning) doesn't reach a keyboard.
+    static let debugMemoryWarningNotification = "com.sanskarthapa.aere.debug.memoryWarning"
+    private var debugMemoryWarningObserver: DarwinNotificationObserver?
+    #endif
 
     override func viewDidLoad() {
         launchToken = KeyboardSignpost.begin(.launch)
         super.viewDidLoad()
+        KeyboardRunRecord.shared.beginOffMain { AppGroupConfig.appendLog("KeyboardExt", $0.ending(now: Date())) }
         parakeetReadyObserver = DarwinNotificationObserver(names: [ParakeetModelStore.readyNotification]) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.view.window != nil, self.hasFullAccess || KeyboardParakeet.allowsCPU else { return }
                 AppGroupConfig.appendLog("Parakeet", "the app finished the download")
-                KeyboardParakeet.shared.warmUp()
+                KeyboardParakeet.shared.warmUp(isDictating: self.viewModel.state != .idle)
             }
         }
         layoutChangedObserver = DarwinNotificationObserver(names: [BottomRowLayoutNotification.name]) { [weak self] _ in
@@ -79,6 +85,11 @@ final class KeyboardViewController: UIInputViewController {
                 self.viewModel.reloadBottomRowLayout()
             }
         }
+        #if DEBUG
+        debugMemoryWarningObserver = DarwinNotificationObserver(names: [Self.debugMemoryWarningNotification]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.didReceiveMemoryWarning() }
+        }
+        #endif
         // onboarding: hear the app's "a lesson is listening" notices (Shared/KeyboardEvents.swift).
         KeyboardEventChannel.startListening()
 
@@ -88,6 +99,9 @@ final class KeyboardViewController: UIInputViewController {
         // Never fully transparent: iOS drops keyboard touches on fully transparent pixels (see KeyboardTouchSurface).
         view.backgroundColor = KeyboardTouchSurface.color
         view.clipsToBounds = false
+        // Before the content is built, so that its first frame is already in the look.
+        // (Light or dark waits for viewWillAppear: that asks the field.)
+        applyKeyboardLook()
 
         let audioHelper = AudioFeedbackHelperView(frame: .zero)
         audioHelper.isUserInteractionEnabled = false
@@ -280,11 +294,32 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Between `viewWillAppear` and `viewWillDisappear`: the keyboard is (being) shown.
     private var isShownOrAppearing = false
+    /// The field, for every read and edit (FieldProxy.swift).
+    lazy var field = FieldProxy(proxy: { [unowned self] in textDocumentProxy },
+                                needsInputModeSwitchKey: { [unowned self] in needsInputModeSwitchKey })
 
+    /// Work that ends late (Clear All, a held delete, a dictation) must not reach for a host that is gone. iOS can take the keyboard
+    /// away without `viewWillDisappear`, so once it was in a window it has to be in one. Before that (`viewWillAppear`), and during
+    /// `viewWillDisappear`, where the last edits go in, the host is there too.
+    var canWriteToHost: Bool {
+        if view.window != nil { hadWindow = true }
+        return view.window != nil || isLeaving || (isShownOrAppearing && !hadWindow)
+    }
+    /// Whether the view was in a window since it began to appear.
+    private var hadWindow = false
+    /// During `viewWillDisappear`.
+    private var isLeaving = false
     /// The keyboard's view is in a window but its content was taken out (`viewDidDisappear` ran) and no
     /// `viewWillAppear` followed: put the bar and grid back, so the platter is never left empty.
     private func restoreContentIfShownWithoutIt(reason: String) {
-        guard view.window != nil, accessoryHostingController == nil else { return }
+        guard view.window != nil else { return }
+        if !isShownOrAppearing { // else `viewWillAppear` sees to it
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                guard let self, self.view.window != nil, self.accessoryHostingController != nil else { return }
+                self.viewModel.loadLanguagesAfterAppearing()
+            }
+        }
+        guard accessoryHostingController == nil else { return }
         trace("restoring content (\(reason))")
         KeyboardLifecycleLog.logger.error("Keyboard shown without content (\(reason, privacy: .public)): rebuilding")
         AppGroupConfig.appendLog("KeyboardExt", "Keyboard shown without content (\(reason)): rebuilt")
@@ -323,12 +358,22 @@ final class KeyboardViewController: UIInputViewController {
         let grid = gridView
         let emoji = emojiView
         let engine = viewModel.webViewEngine
+        // iOS may free it without `viewWillDisappear`: then what every keyboard shares is given back here.
+        let wasLastShown = KeyboardRunRecord.shared.disappeared(ObjectIdentifier(self))
+        let model = viewModel
+        let clipboard = clipboardSource
         let teardown: @MainActor () -> Void = {
             hosting?.view.removeFromSuperview()
             tapLayer?.removeFromSuperview()
             grid.removeFromSuperview()
             emoji?.removeFromSuperview()
             engine.releaseCapture()
+            model.releaseLanguagesAfterHiding()
+            if wasLastShown, !KeyboardRunRecord.shared.isAnyShown { // off the main thread another may have come since
+                KeyboardLookCaches.keyboardHid()
+                clipboard.capture.keyboardDisappears()
+                model.stopAskingProvider()
+            }
             KeyboardLifecycleLog.logger.info("Keyboard controller freed; content torn down")
         }
         if Thread.isMainThread {
@@ -343,16 +388,20 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         trace("willAppear")
         isShownOrAppearing = true
+        hadWindow = false
+        field.enter()
+        KeyboardRunRecord.shared.appeared(self)
         PersonalLanguage.forgetIfResetInTheApp()
         installKeyboardContent()
         ensureKeyboardContentVisible()
+        gridView.swipeTrailMayBeGlassAgain()
         hasDictationKey = !AppGroupConfig.showSystemDictationKey
         applyKeyboardAppearance()
         updateLayoutWidthForCurrentFrame()
         viewModel.refreshState(
             hasFullAccess: hasFullAccess,
-            needsInputModeSwitchKey: needsInputModeSwitchKey,
-            traits: currentFieldTraits()
+            needsInputModeSwitchKey: field.needsInputModeSwitchKey,
+            traits: field.traits
         )
         refreshBarToolTraits()
         syncGridFromViewModel()
@@ -373,10 +422,16 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.offerInterruptedDictationIfAny()
         heldDictationKeyboardWillAppear(viewModel) // KeyboardViewController+HeldDictation.swift
         // The clipboard check is a synchronous round trip to the pasteboard service: keep it off the first frame.
+        startClipboardCapture()
         DispatchQueue.main.async { [weak self] in self?.refreshClipboardOffer() }
         // Here, not in viewDidAppear: on the iPhone Duo that can arrive late or not at all.
         startClipboardPolling()
-        AppGroupConfig.appendLog("KeyboardExt", "Keyboard appeared (fullAccess=\(hasFullAccess), needsSwitch=\(needsInputModeSwitchKey), field=\(viewModel.fieldRole), contentType=\(textDocumentProxy.textContentType.flatMap { $0?.rawValue } ?? "nil"), \(viewModel.fieldTraits.logSummary))")
+        // Nor there: nothing is corrected until Telugu is in. A key pressed before this starts it too (`handleCharacterTap`).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self, self.isShownOrAppearing else { return }
+            self.viewModel.loadLanguagesAfterAppearing()
+        }
+        AppGroupConfig.appendLog("KeyboardExt", "Keyboard appeared (fullAccess=\(hasFullAccess), needsSwitch=\(field.needsInputModeSwitchKey), field=\(viewModel.fieldRole), contentType=\(field.traits.textContentType?.rawValue ?? "nil"), \(viewModel.fieldTraits.logSummary))")
         // Setup detection for the app: the heartbeat only lands with Full Access (shared container); the
         // Darwin notification reaches the app either way and says which.
         AppGroupConfig.recordKeyboardHeartbeat(hasFullAccess: hasFullAccess)
@@ -387,6 +442,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         trace("didAppear")
+        if view.window != nil { hadWindow = true }
         if let launchToken {
             KeyboardSignpost.end(.launch, launchToken)
             self.launchToken = nil
@@ -395,6 +451,7 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.voiceUnmarkLeftWords(isAppearing: true)
         viewModel.shareDictationState() // before the warm-up, which loads nothing while dictating
         scheduleDeferredWarmup()
+        prepareSwipeTrailSoon()
         checkViewHealthAfterAppearance()
         #if DEBUG
         // Simulator visual testing: fake a recording session when the debug App Group key is set.
@@ -408,6 +465,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
+        if view.window != nil { hadWindow = true }
         if view.bounds.size != lastTracedSize {
             lastTracedSize = view.bounds.size
             trace("layout")
@@ -432,17 +490,76 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - Clipboard chip
 
     private var checkedPasteboardChange = -1
+    /// "Save What You Copy" reads nothing during the keyboard's first frames.
+    private var captureAllowedFrom: CFTimeInterval = 0
+    private static let captureDelay: TimeInterval = 0.5
+
+    /// What this section asks iOS. Tests put their own in.
+    @MainActor struct ClipboardSource {
+        /// nil: what iOS says.
+        var hasFullAccess: Bool?
+        var capture = ClipboardCapture.shared
+        var look: @MainActor () -> PasteboardLook = { PasteboardLook(.general) }
+        /// Reads it: iOS may ask.
+        var text: () -> String? = { UIPasteboard.general.string }
+    }
+    var clipboardSource = ClipboardSource()
+    private var canUseClipboard: Bool { clipboardSource.hasFullAccess ?? hasFullAccess }
+
+    /// One look at the clipboard's change count, for the Paste chip and for "Save What You Copy".
+    func refreshClipboardOffer() {
+        let capture = clipboardSource.capture
+        let offersChip = AppGroupConfig.clipboardChipEnabled && !viewModel.isIncognito // keys: Incognito
+        let captures = canUseClipboard && capture.isOn
+        if !captures { capture.releaseMemory() }
+        guard canUseClipboard, offersChip || captures else {
+            viewModel.setClipboardOffer(nil)
+            return
+        }
+        let look = clipboardSource.look()
+        if offersChip { refreshClipboardChip(look) } else { viewModel.setClipboardOffer(nil) }
+        if captures {
+            capture.handle(look, isOwnCopy: viewModel.barTools.ownCopy?.changeCount == look.changeCount,
+                           mayRead: CACurrentMediaTime() >= captureAllowedFrom)
+        }
+    }
+
+    /// The keyboard appears: clips older than an hour go, and what is on the clipboard now is saved if the user turned
+    /// that on. Both after the first frames.
+    private func startClipboardCapture() {
+        captureAllowedFrom = CACurrentMediaTime() + Self.captureDelay
+        let capture = clipboardSource.capture
+        capture.keyboardAppears()
+        capture.conditions = { [weak self] in
+            guard let self else { return nil }
+            // The view model's own values: the text field isn't asked (it may be gone).
+            return ClipboardCapture.Conditions(
+                isOn: AppGroupConfig.clipboardCaptureEnabled && self.viewModel.hasFullAccess,
+                isShown: self.isShownOrAppearing, isPrivate: self.viewModel.isPrivacyMode,
+                isIncognito: self.viewModel.isIncognito, isBlank: self.viewModel.fieldTraits.isBlank,
+                isDictating: self.viewModel.state != .idle)
+        }
+        capture.onChange = { [weak self] in self?.viewModel.barTools.reloadOpenClipboard() }
+        capture.lookAgain = { [weak self] delay in
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard let self, self.isShownOrAppearing else { return }
+                self.refreshClipboardOffer()
+            }
+        }
+        guard canUseClipboard else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.captureDelay) { [weak self] in
+            guard let self, self.isShownOrAppearing else { return }
+            ClipFiles.shared.deleteExpired() // with Clipboard off: whatever is left
+            SystemClipboardReader.deleteLeftovers()
+            if capture.isOn { self.refreshClipboardOffer() }
+        }
+    }
 
     /// Notices a new copy without reading it: `detectPatterns` (no paste banner) says whether it's a number
     /// (verification code), a link, or other text, and which parts (phone, email, link, address) are inside. Its
     /// types (also no banner) say whether it is a secret. The text itself is read only when a chip is tapped.
-    private func refreshClipboardOffer() {
-        guard hasFullAccess, AppGroupConfig.clipboardChipEnabled, !viewModel.isIncognito else { // keys: Incognito
-            viewModel.setClipboardOffer(nil)
-            return
-        }
-        let pasteboard = UIPasteboard.general
-        let change = pasteboard.changeCount
+    private func refreshClipboardChip(_ look: PasteboardLook) {
+        let change = look.changeCount
         guard change != checkedPasteboardChange else { return }
         checkedPasteboardChange = change
         guard change != AppGroupConfig.lastSeenPasteboardChange || viewModel.clipboardOffer == nil else { return }
@@ -451,18 +568,18 @@ final class KeyboardViewController: UIInputViewController {
         // clipboard's look left it unnoted, and the first copy after it (the first after installing Aere) got no chip.
         let seenBefore = AppGroupConfig.lastSeenPasteboardChange
         if seenBefore < 0 { AppGroupConfig.lastSeenPasteboardChange = change }
-        guard pasteboard.hasStrings else {
+        guard look.hasText else {
             viewModel.setClipboardOffer(nil)
             return
         }
-        let concealed = ClipboardSafety.isConcealed(types: pasteboard.types)
+        let concealed = look.isConcealed
         viewModel.barTools.clipboardConcealed = concealed
         let isFresh = seenBefore >= 0 && change != seenBefore
         let own = viewModel.barTools.ownCopy.flatMap { $0.changeCount == change ? $0.text : nil }
         typealias Values = UIPasteboard.DetectedValues
         let patterns: Set<PartialKeyPath<Values>> = [\Values.number, \Values.probableWebURL, \Values.links,
                                                      \Values.phoneNumbers, \Values.emailAddresses, \Values.postalAddresses]
-        pasteboard.detectPatterns(for: patterns) { [weak self] result in
+        UIPasteboard.general.detectPatterns(for: patterns) { [weak self] result in
             let found = (try? result.get()) ?? []
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -492,7 +609,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func startClipboardPolling() {
         clipboardPollTimer?.invalidate()
-        guard hasFullAccess, AppGroupConfig.clipboardChipEnabled else { return }
+        guard hasFullAccess, AppGroupConfig.clipboardChipEnabled || AppGroupConfig.clipboardCaptureEnabled else { return }
         // `changeCount` is one small IPC; every 2 s while the keyboard is up, only while typing (not dictating).
         clipboardPollTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -509,18 +626,14 @@ final class KeyboardViewController: UIInputViewController {
         tools.onPanelChange = { [weak self] panel in self?.showBarPanel(panel) }
         tools.selectedTextProvider = { [weak self] in
             guard let self, self.isShownOrAppearing else { return nil }
-            return self.textDocumentProxy.selectedText
+            return self.field.selectedText
         }
         tools.presentPhotoScanHandler = { [weak self] in self?.presentPhotoScan() }
     }
 
     /// Reads the field's grammar-checking preference (iOS 27): "no" turns ✨ Fix off there.
     private func refreshBarToolTraits() {
-        var declined = false
-        if #available(iOS 27.0, *) {
-            declined = textDocumentProxy.grammarCheckingType == .no
-        }
-        viewModel.barTools.grammarCheckingDeclined = declined
+        viewModel.barTools.grammarCheckingDeclined = field.declinesGrammarChecking
         if viewModel.isPrivacyMode, viewModel.barTools.panel != nil, viewModel.barTools.panel != .menu {
             viewModel.closeBarPanel() // never a clipboard or writing tools panel over a password field
         }
@@ -529,6 +642,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Shows `panel` in place of the keys (nil: the keys again).
     private func showBarPanel(_ panel: BarPanel?) {
         guard let barView = accessoryHostingController?.view else { return }
+        if panel != nil { checkMemory(.panel) }
         if let panel {
             let host: UIHostingController<BarPanelView>
             if let existing = barPanelHost {
@@ -573,6 +687,7 @@ final class KeyboardViewController: UIInputViewController {
     private func barToolsWillDisappear() {
         clipboardPollTimer?.invalidate()
         clipboardPollTimer = nil
+        clipboardSource.capture.keyboardDisappears()
         photoScanner?.dismissPicker()
         viewModel.closeBarPanel()
         viewModel.barTools.fixTask?.cancel()
@@ -698,20 +813,16 @@ final class KeyboardViewController: UIInputViewController {
     private static var lastAppearanceDocument: UUID?
     private static var sizeChangedSinceAppearance = false
 
-    /// Any globe interaction (tap = next keyboard, touch and hold = the list) may switch to another keyboard.
-    private func noteGlobeSwitch() {
-        Self.switchedAwayFromDocument = currentDocumentIdentifier()
+    private func switchKeyboard() {
+        noteGlobeSwitch()
+        field.afterEdits { [weak self] in self?.advanceToNextInputMode() }
     }
 
-    /// The proxy's `documentIdentifier`, read through Objective-C: it is nil without a host connection (and Swift's
-    /// non-optional `UUID` traps on that).
-    private func currentDocumentIdentifier() -> UUID? {
-        guard let proxy = textDocumentProxy as? NSObject,
-              proxy.responds(to: #selector(getter: UITextDocumentProxy.documentIdentifier)),
-              let value = proxy.perform(#selector(getter: UITextDocumentProxy.documentIdentifier))?.takeUnretainedValue()
-        else { return nil }
-        return (value as? NSUUID).map { $0 as UUID }
+    /// Any globe interaction (tap = next keyboard, touch and hold = the list) may switch to another keyboard.
+    private func noteGlobeSwitch() {
+        Self.switchedAwayFromDocument = field.document
     }
+
     private var platterProbeDone = false
 
     /// Decides once per appearance whether the iPhone Duo host drew its full 12pt platter strip above
@@ -727,7 +838,7 @@ final class KeyboardViewController: UIInputViewController {
         let firstInProcess = !Self.presentationTracker.hasPresented
         // Our own heights include the user's key height, which `refreshState` read in viewWillAppear, before this
         // first frame.
-        let document = currentDocumentIdentifier()
+        let document = field.document
         let sameSession = document != nil && document == Self.lastAppearanceDocument && !Self.sizeChangedSinceAppearance
         let presentation = Self.presentationTracker.classifyAppearance(
             viewSize: size,
@@ -766,18 +877,22 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     /// Work that isn't needed for the first frame: the dictation capture WebView and the emoji catalog.
-    /// Runs shortly after the keyboard appears, once per process.
+    /// Runs shortly after the keyboard appears, once per appearance.
     private func scheduleDeferredWarmup() {
         guard !deferredWarmupScheduled else { return }
         deferredWarmupScheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             guard let self, self.view.window != nil else { return }
-            if self.hasFullAccess { self.viewModel.webViewEngine.prepareCapture() }
+            self.checkMemory(.appeared)
+            // Short of memory: the first dictation makes the page instead.
+            if self.hasFullAccess, KeyboardMemoryGuard.makesCaptureAhead(available: ProcessMemory.now().available) {
+                self.viewModel.webViewEngine.prepareCapture()
+            }
             if AppGroupConfig.showEmojiKey || AppGroupConfig.emojiSuggestionsEnabled { EmojiCatalog.prewarm() }
             // Settings › Dictation › Speech Model › Parakeet: last, and it loads off the main thread. It only loads
             // when chosen, downloaded and within the keyboard's memory budget (`KeyboardParakeet.warmUp`). The
             // simulator test switch (Debug only) also loads it without Full Access, to measure the keyboard there.
-            if self.hasFullAccess || KeyboardParakeet.allowsCPU { KeyboardParakeet.shared.warmUp() }
+            if self.hasFullAccess || KeyboardParakeet.allowsCPU { KeyboardParakeet.shared.warmUp(isDictating: self.viewModel.state != .idle) }
             // Neural next-word predictions (A/B flag `diagnostics.neuralPredictor`): after Parakeet, off main,
             // and only with the headroom `NeuralPredictor.loadHeadroom` leaves for Parakeet's transcription.
             if NeuralPredictor.isEnabled {
@@ -791,11 +906,31 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    /// Makes a glass swipe trail before the first swipe, on every appearance: not while a model is loading, when the free
+    /// memory it would be judged by is about to go.
+    private func prepareSwipeTrailSoon() {
+        swipeTrailWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.isShownOrAppearing else { return }
+            if KeyboardParakeet.shared.isLoading || NeuralPredictor.shared.loadState == .loading {
+                self.prepareSwipeTrailSoon()
+            } else {
+                self.gridView.prepareSwipeTrail()
+            }
+        }
+        swipeTrailWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
+    }
+    private var swipeTrailWork: DispatchWorkItem?
+
     override func viewWillDisappear(_ animated: Bool) {
+        isLeaving = true
+        defer { isLeaving = false }
         viewModel.flushPendingEdits() // while the host is still connected
         super.viewWillDisappear(animated)
         trace("willDisappear")
         isShownOrAppearing = false
+        KeyboardRunRecord.shared.disappeared(self)
         viewModel.keys.keyboardWillDisappear() // keys: Incognito's idle clock, editing panel
         viewModel.heldDictationKeyboardWillDisappear() // a held dictation's chip is shown once; then the ••• menu has it
         viewModel.cancelPendingSuggestionRefresh()
@@ -803,6 +938,10 @@ final class KeyboardViewController: UIInputViewController {
         PersonalLanguage.shared.save()
         viewModel.saveTypingLanguageModels()
         gridView.discardPendingTaps()
+        // On a plain dismiss this is the last call the controller gets (`viewDidDisappear` often never comes).
+        swipeTrailWork?.cancel()
+        gridView.releaseSwipeTrail()
+        KeyboardLookCaches.keyboardHid()
         let perf = KeyboardPerfStats.shared.report()
         AppGroupConfig.appendLog("Perf", (perf.isEmpty ? "" : perf + "; ") + EmojiMemoryProbe.summary() + "; " +
                                  NeuralPredictor.shared.summary() + "; " + SwipeNetwork.shared.summary())
@@ -822,10 +961,13 @@ final class KeyboardViewController: UIInputViewController {
         barToolsWillDisappear()
         viewModel.endDeletePress()
         viewModel.endTrackpadMode()
+        viewModel.cancelPendingSuggestionRefresh() // again: those two may have asked for one
         // The field is going away: don't insert a late result into whatever comes next. What was heard so far
         // is offered back as "Paste Dictation" next time.
         viewModel.interruptDictationForDisappearance()
+        viewModel.stopAskingProvider()
         viewModel.wordsKeyboardWillHide() // words: settles the dictation followed for fixes
+        field.leave()
         KeyboardLifecycleLog.logger.info("Keyboard will disappear")
     }
 
@@ -848,6 +990,7 @@ final class KeyboardViewController: UIInputViewController {
         // alive after the controller is gone (see `tearDownKeyboardContent`). If this controller is shown again
         // (e.g. back from the background with the field still focused), `viewWillAppear` rebuilds them.
         viewModel.webViewEngine.releaseCapture()
+        viewModel.releaseLanguagesAfterHiding()
         deferredWarmupScheduled = false
         tearDownKeyboardContent()
         KeyboardLifecycleLog.logger.info("Keyboard disappeared; content torn down")
@@ -927,18 +1070,28 @@ final class KeyboardViewController: UIInputViewController {
     }
     private var lastSelectionClipboardCheck: CFTimeInterval = 0
 
+    override func textWillChange(_ textInput: UITextInput?) {
+        super.textWillChange(textInput)
+        field.willChange()
+    }
+
     override func textDidChange(_ textInput: UITextInput?) {
+        field.didChange()
         super.textDidChange(textInput)
         telemetry.record("TX textDidChange")
         // The view model resyncs just below.
         endEmojiSearchIfHostChanged(resync: false)
-        let wasPrivate = viewModel.isPrivacyMode
         viewModel.voiceFieldMayHaveChanged() // voice: leaving the field ends a dictation
         viewModel.voiceUnmarkLeftWords()
         viewModel.voiceCursorMayHaveMoved()
-        viewModel.handleTextDidChange(traits: currentFieldTraits())
+        passTextChangeOn()
         refreshClipboardOffer()
         refreshBarToolTraits()
+    }
+
+    private func passTextChangeOn(editsWereDropped: Bool = false) {
+        let wasPrivate = viewModel.isPrivacyMode
+        viewModel.handleTextDidChange(traits: field.traits, editsWereDropped: editsWereDropped)
         if viewModel.isPrivacyMode != wasPrivate {
             // Moved between a normal and a password / code field without the keyboard reappearing.
             if viewModel.isPrivacyMode { telemetry.suspend() } else { telemetry.refreshEnabled(sessionInfo: self.telemetrySessionInfo()) }
@@ -956,8 +1109,14 @@ final class KeyboardViewController: UIInputViewController {
             self?.gridView.discardHeldWord()
         }
         viewModel.readClipboardHandler = { [weak self] in
-            guard let self, self.hasFullAccess else { return nil }
-            return UIPasteboard.general.string
+            guard let self, self.canUseClipboard else { return nil }
+            let source = self.clipboardSource, capture = source.capture
+            guard capture.isOn else { return source.text() }
+            // A copy that was just saved has been read: iOS doesn't ask again.
+            let look = source.look(), isConcealed = look.isConcealed
+            let text = capture.rememberedText(for: look.changeCount) ?? source.text()
+            capture.notePasted(text, change: look.changeCount, isConcealed: isConcealed)
+            return text
         }
         viewModel.copyToPasteboardHandler = { [weak self] text in
             guard let self, self.hasFullAccess, !text.isEmpty else { return }
@@ -967,44 +1126,48 @@ final class KeyboardViewController: UIInputViewController {
             self.refreshClipboardOffer()
         }
         wireBarTools()
-        viewModel.advanceToNextInputModeHandler = { [weak self] in
-            self?.noteGlobeSwitch()
-            self?.advanceToNextInputMode()
+        viewModel.advanceToNextInputModeHandler = { [weak self] in self?.switchKeyboard() }
+        field.canEdit = { [weak self] in self?.canWriteToHost ?? false }
+        field.onDrop = { [weak self] in
+            guard let self, self.isShownOrAppearing else { return }
+            self.passTextChangeOn(editsWereDropped: true)
+        }
+        field.timed = { [weak self] label, edit in
+            guard let self else { return edit() }
+            self.telemetry.timed(label(), edit)
         }
         viewModel.insertTextHandler = { [weak self] text in
-            guard let self else { return }
-            self.telemetry.timed("I \(text.debugDescription)") {
-                self.textDocumentProxy.insertText(text)
-            }
+            guard let self, self.canWriteToHost else { return }
+            self.field.insert(text)
+            if text.last == " " || text.count > 1 { self.checkMemory(.word) } // a space, a swiped or picked word
         }
         viewModel.deleteBackwardHandler = { [weak self] in
-            guard let self else { return }
-            self.telemetry.timed("D deleteBackward") {
-                self.textDocumentProxy.deleteBackward()
-            }
+            guard let self, self.canWriteToHost else { return }
+            self.field.deleteBackward()
         }
         viewModel.nextKeyboardHandler = { [weak self] in
-            self?.noteGlobeSwitch()
-            self?.advanceToNextInputMode()
+            self?.switchKeyboard()
         }
         viewModel.adjustTextPositionHandler = { [weak self] offset in
-            self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+            guard let self, self.canWriteToHost else { return }
+            self.field.move(by: offset)
         }
-        // Only while the keyboard is (being) shown: after viewWillDisappear the host may already have torn the text
-        // proxy down, and reading it crashed (EXC_BAD_ACCESS in documentContextAfterInput, from a suggestion
-        // refresh that was still pending; seen on the unfolded iPhone Duo).
-        viewModel.canReadHost = { [weak self] in self?.isShownOrAppearing ?? false }
+        // Only while the keyboard is (being) shown: after that there is no field of ours. (The crash in `documentContextAfterInput`
+        // that this was first for has another cause: FieldProxy.swift.)
+        viewModel.canReadHost = { [weak self] in self.map { $0.isShownOrAppearing && $0.canWriteToHost } ?? false }
+        viewModel.canWriteHost = { [weak self] in self?.canWriteToHost ?? false }
+        viewModel.hostIsBusy = { [weak self] in self?.field.isBusy ?? false }
         viewModel.documentContextBeforeInputProvider = { [weak self] in
             guard let self, self.isShownOrAppearing else { return nil }
-            return self.textDocumentProxy.documentContextBeforeInput
+            return self.field.contextBefore
         }
         viewModel.documentContextAfterInputProvider = { [weak self] in
             guard let self, self.isShownOrAppearing else { return nil }
-            return self.textDocumentProxy.documentContextAfterInput
+            return self.field.contextAfter
         }
         viewModel.hasTextProvider = { [weak self] in
             guard let self, self.isShownOrAppearing else { return false }
-            return self.textDocumentProxy.hasText
+            return self.field.hasText
         }
         viewModel.onHeightChange = { [weak self] _ in
             self?.applyLayoutMetrics()
@@ -1196,7 +1359,7 @@ final class KeyboardViewController: UIInputViewController {
         gridView.returnKeyAppearance = viewModel.returnKeyAppearance
         gridView.activeWordPrefix = viewModel.activeWordPrefix
         gridView.showEmojiKey = AppGroupConfig.showEmojiKey
-        gridView.needsInputModeSwitchKey = needsInputModeSwitchKey
+        gridView.needsInputModeSwitchKey = field.needsInputModeSwitchKey
         gridView.bottomRowLayout = viewModel.bottomRowLayout // cached by the view model; Equatable, rebuilds on change
         gridView.keysConfig = viewModel.keys.gridConfiguration(emojiSearch: emojiPanel == .search) // keys
         // The Slide to Type setting; never in password / code / card fields.
@@ -1215,6 +1378,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func ensureEmojiView() -> EmojiKeyboardView? {
         if let emojiView { return emojiView }
+        checkMemory(.panel)
         guard let catalog = EmojiCatalog.shared() else {
             AppGroupConfig.appendLog("KeyboardExt", "Emoji data failed to load")
             return nil
@@ -1248,9 +1412,7 @@ final class KeyboardViewController: UIInputViewController {
                 self.viewModel.barInsert(text) // voice: after the words being dictated, not over them
                 return
             }
-            self.telemetry.timed("I emoji \(text.debugDescription)") {
-                self.textDocumentProxy.insertText(text)
-            }
+            self.field.insert(text, label: "I emoji")
         }
         emoji.onABC = { [weak self] in
             self?.showLettersKeyboard(resync: true)
@@ -1311,8 +1473,8 @@ final class KeyboardViewController: UIInputViewController {
     private func enterEmojiSearch() {
         guard let emoji = emojiView, emojiPanel == .browse else { return }
         emojiPanel = .search
-        emojiSearchWatch = EmojiSearchHostWatch(before: textDocumentProxy.documentContextBeforeInput,
-                                                after: textDocumentProxy.documentContextAfterInput)
+        emojiSearchWatch = EmojiSearchHostWatch(before: field.contextBefore,
+                                                after: field.contextAfter)
         emoji.setMode(.search)
         NSLayoutConstraint.deactivate(emojiBrowseConstraints + [gridTopToAccessory].compactMap { $0 })
         NSLayoutConstraint.activate(emojiSearchConstraints + [gridTopToEmoji].compactMap { $0 })
@@ -1341,7 +1503,7 @@ final class KeyboardViewController: UIInputViewController {
         AppGroupConfig.appendLog("KeyboardExt", String(format: "Emoji keyboard closed (%@, peak while open=%.1fMB, glyphs rendered=%d)", EmojiMemoryProbe.summary(), Double(emoji.peakFootprintBytes) / 1_048_576, EmojiGlyphRenderer.shared.renderCount))
         if resync {
             // Emoji were inserted behind the view model's back: resync its word shadow / auto-cap / suggestions.
-            viewModel.handleTextDidChange(traits: currentFieldTraits())
+            viewModel.handleTextDidChange(traits: field.traits)
         }
         syncGridFromViewModel()
     }
@@ -1352,8 +1514,8 @@ final class KeyboardViewController: UIInputViewController {
     /// nothing, so it can't end search.
     private func endEmojiSearchIfHostChanged(resync: Bool) {
         guard emojiPanel == .search, isShownOrAppearing else { return }
-        let before = textDocumentProxy.documentContextBeforeInput
-        let after = textDocumentProxy.documentContextAfterInput
+        let before = field.contextBefore
+        let after = field.contextAfter
         let changed = emojiSearchWatch?.isHostChange(before: before, after: after, now: CACurrentMediaTime()) ?? true
         guard changed else { return }
         AppGroupConfig.appendLog("KeyboardExt", "Emoji search ended: the host's text changed")
@@ -1400,14 +1562,58 @@ final class KeyboardViewController: UIInputViewController {
 
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
+        OwnKeyConnection.cancelAll() // this iPhone finishes the cleanup
         viewModel.dictationMemoryWarning() // mid-dictation: hold what was heard, then finish now
         EmojiGlyphRenderer.shared.purge()
         viewModel.releaseCaches()
-        releaseHiddenEmojiView()
+        clipboardSource.capture.releaseMemory()
+        gridView.releaseSwipeTrail(backOff: true)
+        KeyboardLookCaches.removeAll()
+        releaseHiddenPanels()
+        if viewModel.webViewEngine.hasIdleCapture { viewModel.webViewEngine.releaseCapture() }
         viewModel.webViewEngine.releaseRecognizer()
         KeyboardParakeet.shared.handleMemoryWarning()
         SwipeDecoder.queue.async { SwipeNetwork.shared.unload(backOff: true) } // back when the keyboard next appears
         AppGroupConfig.appendLog("KeyboardExt", "Memory warning: purged caches")
+    }
+
+    private func releaseHiddenPanels() {
+        releaseHiddenEmojiView()
+        if viewModel.barTools.panel == nil { removeBarPanelHost() }
+    }
+
+    /// Lets go of what typing doesn't need when little memory is left, before iOS ends the keyboard (`KeyboardMemoryGuard`).
+    private func checkMemory(_ moment: KeyboardMemoryGuard.Moment) {
+        KeyboardRunRecord.shared.noteUse()
+        let memory = ProcessMemory.now()
+        guard memory.available > 0, memory.available < KeyboardMemoryGuard.low else { return }
+        var held: Set<KeyboardMemoryGuard.Item> = []
+        if gridView.hasGlassTrail { held.insert(.glassTrail) }
+        if (emojiView != nil && emojiPanel == .hidden) || (barPanelHost != nil && viewModel.barTools.panel == nil) { held.insert(.panels) }
+        if viewModel.webViewEngine.hasIdleCapture { held.insert(.capture) }
+        if SwipeNetwork.shared.loadState == .loaded { held.insert(.swipeNetwork) }
+        if NeuralPredictor.shared.loadState == .loaded { held.insert(.neural) }
+        if KeyboardParakeet.shared.isLoaded || KeyboardParakeet.shared.isLoading { held.insert(.speechModel) }
+        let isDictating = viewModel.state != .idle || viewModel.webViewEngine.isInUse || KeyboardParakeet.shared.isTranscribing
+            || viewModel.heldChip?.phase == .transcribing
+        let items = KeyboardMemoryGuard.toShed(available: memory.available, held: held, isDictating: isDictating)
+        guard !items.isEmpty else { return }
+        for item in items {
+            switch item {
+            case .glassTrail:
+                gridView.releaseSwipeTrail(backOff: true)
+                KeyboardLookCaches.removeAll()
+            case .panels:
+                releaseHiddenPanels()
+                EmojiGlyphRenderer.shared.purge()
+            case .capture: viewModel.webViewEngine.releaseCapture()
+            case .swipeNetwork: SwipeDecoder.queue.async { SwipeNetwork.shared.unload(backOff: true) }
+            case .neural: NeuralPredictor.shared.unload(backOff: true)
+            case .speechModel: KeyboardParakeet.shared.handleMemoryWarning()
+            }
+        }
+        AppGroupConfig.appendLog("KeyboardExt", "Short of memory (\(moment.rawValue)) \(memory): let go of the "
+                                 + items.map(\.rawValue).joined(separator: ", "))
     }
 
     /// Drops the emoji keyboard's view hierarchy while it isn't shown (it is rebuilt on the next open).
@@ -1510,7 +1716,7 @@ final class KeyboardViewController: UIInputViewController {
         let screen = view.window?.windowScene?.screen
         let fps = screen?.maximumFramesPerSecond ?? 0
         let size = view.bounds.size
-        return "ios=\(UIDevice.current.systemVersion) model=\(UIDevice.current.model) view=\(Int(size.width))x\(Int(size.height)) fps=\(fps) relaxGates=\(AppGroupConfig.relaxSystemTouchGates) fullAccess=\(hasFullAccess) autocorrect=\(AppGroupConfig.autocorrectEnabled) popups=\(AppGroupConfig.keyPopupsEnabled) haptics=\(AppGroupConfig.hapticIntensity) sound=\(AppGroupConfig.keyClickSound)"
+        return "ios=\(UIDevice.current.systemVersion) model=\(UIDevice.current.model) view=\(Int(size.width))x\(Int(size.height)) fps=\(fps) relaxGates=\(AppGroupConfig.relaxSystemTouchGates) fullAccess=\(hasFullAccess) autocorrect=\(AppGroupConfig.autocorrectEnabled) popups=\(AppGroupConfig.keyPopupsEnabled) haptics=\(AppGroupConfig.hapticStrength) sound=\(AppGroupConfig.keyClickSound)"
     }
 
     // MARK: - Helpers
@@ -1542,42 +1748,43 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    /// A host that asks for a dark keyboard (`keyboardAppearance = .dark`) gets the dark palette even
-    /// in light mode, like Apple's keyboard.
+    /// The look every view below reads (Shared/KeyboardLook.swift).
+    private func applyKeyboardLook() {
+        let look = KeyboardLook(AppGroupConfig.keyColorTheme)
+        guard shownLook != look else { return }
+        view.traitOverrides.keyboardLook = look
+        shownLook = look
+    }
+
+    /// The look, and light or dark: a host that asks for a dark keyboard (`keyboardAppearance = .dark`) gets the dark
+    /// palette even in light mode, like Apple's keyboard.
+    /// iOS 27.3 makes the window above ours dark for it, together with the backdrop, so there the keys only have to follow (nobody has
+    /// looked at an older iOS: the field's answer counts there). That answer can be wrong: as the person leaves an app, iOS takes a picture of it in the opposite of the phone's light or dark,
+    /// and after they come back the field goes on saying that (white letters on the light keyboard).
     private func applyKeyboardAppearance() {
-        let style: UIUserInterfaceStyle = textDocumentProxy.keyboardAppearance == .dark ? .dark : .unspecified
+        applyKeyboardLook()
+        var style = UIUserInterfaceStyle.unspecified
+        if #unavailable(iOS 27.3), field.traits.keyboardAppearance == .dark { style = .dark }
         if view.overrideUserInterfaceStyle != style {
             view.overrideUserInterfaceStyle = style
         }
     }
 
-    private func currentFieldTraits() -> FieldTraits {
-        let proxy = textDocumentProxy
-        return FieldTraits(
-            returnKeyType: proxy.returnKeyType ?? .default,
-            keyboardType: proxy.keyboardType ?? .default,
-            autocorrectionType: proxy.autocorrectionType ?? .default,
-            autocapitalizationType: proxy.autocapitalizationType ?? .sentences,
-            isSecureTextEntry: proxy.isSecureTextEntry ?? false,
-            enablesReturnKeyAutomatically: proxy.enablesReturnKeyAutomatically ?? false,
-            hasText: proxy.hasText,
-            textContentType: proxy.textContentType ?? nil,
-            keyboardAppearance: proxy.keyboardAppearance ?? .default
-        )
-    }
+    private var shownLook = KeyboardLook.iPhone
 }
 
 /// Handles taps on the suggestion bar in UIKit. Taps on the SwiftUI bar never reached the extension (its layers
 /// are fully transparent between the labels), so this 1%-tinted layer receives them and the bar's interactive areas (three suggestion slots or "Undo Cleanup", dictation mic, "•••", recording ✕ / ✓) are hit
 /// here by position, using the same geometry the SwiftUI bar draws with (`KeyboardView.slotsRange`).
 final class SuggestionTapLayer: UIView {
-    private unowned let viewModel: KeyboardViewModel
+    /// Weak: UIKit may still end a touch here after the keyboard, and its view model, are gone.
+    private weak var viewModel: KeyboardViewModel?
     weak var barView: UIView?
     private var downZone: Zone?
     private var downPoint: CGPoint = .zero
     private var downTime: CFTimeInterval = 0
     /// Mic press in progress: when it began and whether it started a recording (push-to-talk).
-    private var micPress: (began: CFTimeInterval, startedRecording: Bool)?
+    private var micPress: (touchDown: TimeInterval, began: CFTimeInterval, startedRecording: Bool)?
     private var holdTimer: Timer?
     /// `UIInputViewController.handleInputModeList(from:with:)`, for the 🔑 chip.
     var inputModeListHandler: ((UIView, UIEvent) -> Void)?
@@ -1612,6 +1819,7 @@ final class SuggestionTapLayer: UIView {
     }
 
     func zone(at point: CGPoint) -> Zone? {
+        guard let viewModel else { return nil }
         let width = bounds.width
         let m = viewModel.layoutMetrics
         switch viewModel.state {
@@ -1680,7 +1888,7 @@ final class SuggestionTapLayer: UIView {
         showPressed(downZone)
         if downZone == .autoFill, let event {
             // Same behaviour as 🌐: tap = next keyboard, hold = the keyboard list.
-            viewModel.feedback.playModifierTap()
+            viewModel?.feedback.playModifierTap()
             inputModeListHandler?(self, event)
             return
         }
@@ -1689,26 +1897,26 @@ final class SuggestionTapLayer: UIView {
         if case .slot(let index) = downZone {
             slotHoldTimer = Timer.scheduledTimer(withTimeInterval: Self.slotHoldDuration, repeats: false) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, self.downZone == .slot(index),
-                          let suggestion = KeyboardView.slotSuggestions(self.viewModel.suggestions)[index] else { return }
+                    guard let self, self.downZone == .slot(index), let viewModel = self.viewModel,
+                          let suggestion = KeyboardView.slotSuggestions(viewModel.suggestions)[index] else { return }
                     self.slotHoldFired = true
                     // Touch and hold the 📋 chip: the clipboard panel (bar tools).
-                    if case .chip(.paste) = suggestion.kind, self.viewModel.hasFullAccess {
-                        self.viewModel.feedback.playLongPressActivate()
-                        self.viewModel.openClipboardPanel()
+                    if case .chip(.paste) = suggestion.kind, viewModel.hasFullAccess {
+                        viewModel.feedback.playLongPressActivate()
+                        viewModel.openClipboardPanel()
                         return
                     }
-                    self.viewModel.addSuggestionToDictionary(suggestion)
+                    viewModel.addSuggestionToDictionary(suggestion)
                 }
             }
         }
-        if downZone == .mic {
+        if downZone == .mic, let viewModel {
             // Start on touch-down; holding turns it into push-to-talk (release inserts).
             let started = viewModel.micPressBegan()
-            micPress = (CACurrentMediaTime(), started)
+            micPress = (touches.first?.timestamp ?? downTime, CACurrentMediaTime(), started)
             holdTimer?.invalidate()
             holdTimer = Timer.scheduledTimer(withTimeInterval: KeyboardViewModel.pushToTalkThreshold, repeats: false) { [weak self] _ in
-                MainActor.assumeIsolated { self?.viewModel.micPressReachedHoldThreshold() }
+                MainActor.assumeIsolated { self?.viewModel?.micPressReachedHoldThreshold() }
             }
         }
     }
@@ -1717,12 +1925,14 @@ final class SuggestionTapLayer: UIView {
         if downZone == .autoFill, let event { inputModeListHandler?(self, event) }
     }
 
-    private func endMicPress() {
+    private func endMicPress(_ touch: UITouch?) {
         holdTimer?.invalidate()
         holdTimer = nil
         guard let press = micPress else { return }
         micPress = nil
-        viewModel.micPressEnded(heldFor: CACurrentMediaTime() - press.began, startedRecording: press.startedRecording)
+        let now = CACurrentMediaTime()
+        let heldFor = KeyboardViewModel.micHeldFor(finger: (touch?.timestamp ?? now) - press.touchDown, seen: now - press.began)
+        viewModel?.micPressEnded(heldFor: heldFor, startedRecording: press.startedRecording)
     }
 
     /// The dictation bar draws ✕ / ✓ pressed while a finger is on them.
@@ -1733,7 +1943,7 @@ final class SuggestionTapLayer: UIView {
         case .confirm: control = .confirm
         default: control = nil
         }
-        if viewModel.pressedBarControl != control { viewModel.pressedBarControl = control }
+        if let viewModel, viewModel.pressedBarControl != control { viewModel.pressedBarControl = control }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -1743,7 +1953,7 @@ final class SuggestionTapLayer: UIView {
         slotHoldTimer = nil
         if slotHoldFired { slotHoldFired = false; return }
         if downZone == .mic {
-            endMicPress()
+            endMicPress(touches.first)
             return
         }
         if downZone == .autoFill {
@@ -1755,6 +1965,7 @@ final class SuggestionTapLayer: UIView {
     }
 
     private func perform(_ down: Zone) {
+        guard let viewModel else { return }
         // A swiped word still on its way goes in first. `applySuggestion` does it itself, after noting which suggestion was tapped.
         if case .slot = down {} else { viewModel.flushPendingEdits() }
         switch down {
@@ -1793,7 +2004,7 @@ final class SuggestionTapLayer: UIView {
         slotHoldTimer = nil
         if slotHoldFired { slotHoldFired = false; return }
         if downZone == .mic {
-            endMicPress()
+            endMicPress(touches.first)
             return
         }
         // SALVAGE (as in the key grid): a system / ancestor gesture recognizer near the keyboard's top edge can
@@ -1868,22 +2079,21 @@ extension KeyboardViewController {
     func wireVoiceCallbacks() {
         let voice = viewModel.voice
         voice.setMarkedText = { [weak self] text in
-            guard let self else { return }
-            self.telemetry.timed("M \(text.count)") {
-                self.textDocumentProxy.setMarkedText(text, selectedRange: NSRange(location: (text as NSString).length, length: 0))
-            }
+            guard let self, self.canWriteToHost else { return }
+            self.field.setMarked(text)
         }
         voice.unmarkText = { [weak self] in
-            self?.textDocumentProxy.unmarkText()
+            guard let self, self.canWriteToHost else { return }
+            self.field.unmark()
         }
-        // Only while shown: after viewWillDisappear the host may have torn the proxy down (see the context providers).
+        // Only while shown (see the context providers).
         voice.selectedText = { [weak self] in
             guard let self, self.isShownOrAppearing else { return nil }
-            return self.textDocumentProxy.selectedText
+            return self.field.selectedText
         }
         voice.documentIdentifier = { [weak self] in
             guard let self, self.isShownOrAppearing else { return nil }
-            return self.currentDocumentIdentifier() // nil without a host connection, where the Swift getter traps
+            return self.field.document // nil without a host connection, where the Swift getter traps
         }
     }
 }

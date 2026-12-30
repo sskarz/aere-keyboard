@@ -1,12 +1,12 @@
 import UIKit
 
-// MARK: - Key colours (Settings › Layout › Key Colors)
+// MARK: - Looks (Settings › Appearance › Keyboard Look)
 
-/// Key colours: the keys (letters, shift, delete, return, the bottom row), their presses and the key callouts in a
-/// small curated palette, drawn with Aere's hand-drawn ink edges and hatched shadow. Only the keys: the keyboard's
-/// background stays the system's own platter in light and dark (an extension can't paint the system's frame around
-/// it, which is why the paper themes were removed in 8df7c95). The suggestion bar, the emoji panel and Aere's panels
-/// keep their look. `.standard`, the default, draws the iPhone keys exactly as before (no ink layers at all).
+/// The keyboard's look. `.standard`, the default, draws the iPhone keys exactly as before (no extra layers at all).
+///
+/// - `.glass` is a look of the whole keyboard: the bar, the panels and the callouts follow (`KeyboardChrome`).
+/// - The colours are looks of the keys only, drawn with Aere's hand-drawn ink edges and hatched shadow; the background
+///   stays the system's own platter in light and dark, and the bar and panels stay as in the iPhone look.
 ///
 /// The palette idea (keys in a colour of their own on the system glass, one recipe per colour, a return key in an
 /// action colour) follows Hex's Key colors lab (`KeyboardTheme.swift`, MIT); the colours are Aere's own (the app's
@@ -14,6 +14,8 @@ import UIKit
 enum KeyColorTheme: String, CaseIterable, Identifiable, Sendable {
     /// The iPhone look (default).
     case standard
+    /// Translucent keys and controls with a bright rim.
+    case glass
     /// Aere's cards: warm paper faces with ink letters and an ink edge (slate and chalk in dark).
     case card
     /// The app's main button: ink faces with paper letters.
@@ -30,6 +32,7 @@ enum KeyColorTheme: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .standard: return "iPhone"
+        case .glass: return "Liquid Glass"
         case .card: return "Paper"
         case .ink: return "Ink"
         case .red: return "Red"
@@ -42,6 +45,7 @@ enum KeyColorTheme: String, CaseIterable, Identifiable, Sendable {
     var palette: KeyColorPalette? {
         switch self {
         case .standard: return nil
+        case .glass: return .glass
         case .card: return .card
         case .ink: return .ink
         case .red: return .red
@@ -51,10 +55,20 @@ enum KeyColorTheme: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// How a coloured key's face is drawn.
+enum KeyFinish: Sendable {
+    /// A rough ink edge and a hatched shadow (KeyInkKeycaps.swift).
+    case ink
+    /// Drawn glass (KeyboardGlass.swift); `KeyColorSet.face` is what it amounts to on the platter, and what Reduce
+    /// Transparency shows.
+    case glass
+}
+
 /// One theme in light and dark.
 struct KeyColorPalette: Equatable, Sendable {
     let light: KeyColorSet
     let dark: KeyColorSet
+    var finish = KeyFinish.ink
 
     func colors(dark isDark: Bool) -> KeyColorSet { isDark ? dark : light }
 }
@@ -109,6 +123,18 @@ extension KeyColorPalette {
     // card FFFDF8, accent C92A2A / FF6B6B). Every label, hint and callout pair is at least 4.5:1 (WCAG AA for
     // text), and each key's edge or face is at least 3:1 against the platter (AA for UI components); see
     // `KeyColorsTests`.
+
+    /// The action colour of the smooth looks: the iPhone's blue, dark enough for a white label (5.5:1).
+    static let actionBlue: UInt32 = 0x0A64D6
+
+    static let glass = KeyColorPalette(
+        light: KeyColorSet(face: 0xF1F1F4, pressed: 0xFFFFFF, label: 0x000000, hint: 0x4A4A4F, outline: 0xB4B5BB,
+                           shadow: 0x000000, callout: 0xFFFFFF, selectedFill: actionBlue, selectedLabel: 0xFFFFFF,
+                           actionFill: actionBlue, actionLabel: 0xFFFFFF, trail: 0x0A64D6),
+        dark: KeyColorSet(face: 0x434344, pressed: 0x505051, label: 0xFFFFFF, hint: 0xE5E5EA, outline: 0x77777A,
+                          shadow: 0x000000, callout: 0x4A4A4C, selectedFill: actionBlue, selectedLabel: 0xFFFFFF,
+                          actionFill: actionBlue, actionLabel: 0xFFFFFF, trail: 0xFFFFFF),
+        finish: .glass)
 
     static let card = KeyColorPalette(
         light: KeyColorSet(face: 0xFFFDF8, pressed: 0xDEDCD6, label: 0x151515, hint: 0x5B5953, outline: 0x151515,
@@ -178,7 +204,7 @@ enum KeyColorContrast {
 extension AppGroupConfig {
     private static let keyColorThemeKey = "keyboard.keyColors"
 
-    /// Settings › Layout › Key Colors. The keyboard re-reads it each time it appears.
+    /// Settings › Appearance › Keyboard Look. The keyboard re-reads it each time it appears.
     static var keyColorTheme: KeyColorTheme {
         get { defaults.string(forKey: keyColorThemeKey).flatMap(KeyColorTheme.init(rawValue:)) ?? .standard }
         set { defaults.set(newValue.rawValue, forKey: keyColorThemeKey) }

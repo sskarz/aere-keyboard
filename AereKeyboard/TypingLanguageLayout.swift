@@ -11,6 +11,7 @@ import UIKit
 /// - French: Apple's "AZERTY – French": row 2 ends in M, row 3 is W–N plus the apostrophe key (`FrenchApostropheKey`).
 /// - German: Apple's "QWERTZ – Deutsch": ü ending row 1, ö ä ending row 2 (eleven keys a row), Y–M on row 3.
 /// - Portuguese: QWERTY, English's rows, with Portuguese holds (ç on a held c, ã õ on a and o).
+/// - Telugu (in English letters): English's keys and holds, all of them.
 /// The 123 and #+= pages are English's in all of them (Hex's observation); only some held symbols differ.
 struct TypingLanguageLayout: Equatable {
     let language: KeyboardLanguage
@@ -23,6 +24,8 @@ struct TypingLanguageLayout: Equatable {
 
     /// English's rows and holds (`KeyboardLayoutData`), byte for byte.
     var isEnglish: Bool { language == .english }
+    /// Typed on English's own keys, holds included (Telugu in English letters).
+    private var hasEnglishKeys: Bool { language == .english || language == .telugu }
 
     /// The key-flick table this layout uses (`KeyFlickLayout` raw values in `KeyFlicks.swift`: "qwerty", "qwertz",
     /// "azerty"); the grid sets its `flickLayout` from it. ü ö ä ñ and French's apostrophe key have no flick in Apple's
@@ -57,6 +60,9 @@ struct TypingLanguageLayout: Equatable {
         case .portuguese:
             return TypingLanguageLayout(language: .portuguese, letterRows: KeyboardLayoutData.letterRows,
                                         letterHolds: portugueseHolds, symbolHolds: ordinalHolds.filter { $0.key != "0" })
+        case .telugu:
+            return TypingLanguageLayout(language: .telugu, letterRows: KeyboardLayoutData.letterRows, letterHolds: [:],
+                                        symbolHolds: [:])
         default:
             return .english
         }
@@ -83,7 +89,7 @@ struct TypingLanguageLayout: Equatable {
         }
         guard !extra.isEmpty || !other.symbolHolds.isEmpty else { return base }
         var holds = base.letterHolds
-        if base.isEnglish {
+        if base.hasEnglishKeys {
             // English holds come from `KeyboardLayoutData`; spell them out so the extras can be merged in.
             for letter in Set(base.letterRows.joined()).union(extra.keys) {
                 let list = KeyboardLayoutData.alternates(for: letter, isUppercased: false, includeTopRowNumbers: false)
@@ -115,7 +121,7 @@ struct TypingLanguageLayout: Equatable {
     /// Long-press alternates for a key on this layout (`KeyboardLayoutData.alternates` for English).
     func alternates(for rawKey: String, isUppercased: Bool, includeTopRowNumbers: Bool,
                     includeLetterSymbols: Bool = false) -> [String] {
-        if isEnglish && letterHolds.isEmpty && symbolHolds.isEmpty {
+        if hasEnglishKeys && letterHolds.isEmpty && symbolHolds.isEmpty {
             return KeyboardLayoutData.alternates(for: rawKey, isUppercased: isUppercased,
                                                  includeTopRowNumbers: includeTopRowNumbers,
                                                  includeLetterSymbols: includeLetterSymbols)
@@ -143,14 +149,14 @@ struct TypingLanguageLayout: Equatable {
 
     /// The digit hint of a top-row key: by its position in row 1 (q–p on QWERTY, a–p on AZERTY; German's ü none).
     func topRowDigit(for lowerKey: String) -> String? {
-        if isEnglish { return KeyboardLayoutData.topRowDigitMap[lowerKey] }
+        if hasEnglishKeys { return KeyboardLayoutData.topRowDigitMap[lowerKey] }
         guard let i = letterRows[0].firstIndex(of: lowerKey), i < 10 else { return nil }
         return KeyboardLayoutData.numberStrip[i]
     }
 
     /// Symbols on letters (Gboard's), by the key's position on English's rows.
     func letterSymbol(for lowerKey: String) -> String? {
-        if isEnglish { return KeyboardLayoutData.letterSymbolMap[lowerKey] }
+        if hasEnglishKeys { return KeyboardLayoutData.letterSymbolMap[lowerKey] }
         for (r, row) in letterRows.enumerated() where r > 0 {
             guard let i = row.firstIndex(of: lowerKey), i < KeyboardLayoutData.letterRows[r].count else { continue }
             return KeyboardLayoutData.letterSymbolMap[KeyboardLayoutData.letterRows[r][i]]
@@ -250,8 +256,9 @@ enum FrenchApostropheKey {
 /// autocorrect and predictions need its language model (`<code>.kbdict`, W5a's data), and stay off without one
 /// rather than "correcting" it into English.
 enum TypingLanguageSupport {
-    /// The languages the Languages page offers for typing (first wave: the owner's ES, FR, DE, PT).
-    static let typingLanguages: [KeyboardLanguage] = [.english, .spanish, .french, .german, .portuguese]
+    /// The languages the Languages page offers for typing (the owner's ES, FR, DE and PT, then Telugu in
+    /// English letters).
+    static let typingLanguages: [KeyboardLanguage] = [.english, .spanish, .french, .german, .portuguese, .telugu]
 
     static func hasLayout(_ language: KeyboardLanguage) -> Bool { typingLanguages.contains(language) }
 
@@ -268,7 +275,7 @@ enum TypingLanguageSupport {
     }
 
     /// Two-letter tag for the language key and the bilingual space bar ("EN · ES").
-    static func shortTag(_ language: KeyboardLanguage) -> String { language.rawValue.uppercased() }
+    static func shortTag(_ language: KeyboardLanguage) -> String { String(language.rawValue.prefix(2)).uppercased() }
 
     /// The return key's word labels in the keyboard's language (Apple localises them with the keyboard: [est], to
     /// confirm on a device). The default return key is a glyph in every language.

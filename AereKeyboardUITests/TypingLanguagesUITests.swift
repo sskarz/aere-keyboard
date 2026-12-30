@@ -103,4 +103,42 @@ final class TypingLanguagesUITests: XCTestCase {
         XCTAssertFalse(keyboard.key("ñ").exists, "English's QWERTY, ñ held on n")
         keyboard.screenshot("lang-bilingual-en-es")
     }
+
+    /// Telugu in English letters, added in the app beside English: how the Languages page names it, then a mixed
+    /// sentence on the keyboard, whose Telugu words stay and whose English slip is corrected.
+    func testTeluguAddedInTheAppThenTypedWithEnglish() throws {
+        // English alone first (a launch with languages sets them; the page then edits them).
+        let app = XCUIApplication()
+        app.launchArguments = ["--skip-onboarding", "--open-page", "languages", "--typing-languages", "en"]
+        app.launch()
+        let addLanguage = app.buttons["languages.add"]
+        XCTAssertTrue(addLanguage.waitForExistence(timeout: 6), "the Languages page")
+        XCTAssertTrue(app.staticTexts["Needs two languages"].exists)
+        addLanguage.tap()
+        let telugu = app.buttons["Telugu in English letters"]
+        XCTAssertTrue(telugu.waitForExistence(timeout: 3), "offered by that name")
+        telugu.tap()
+        XCTAssertTrue(app.staticTexts["In English letters"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Telugu"].exists)
+        XCTAssertTrue(app.staticTexts["Not available in Telugu"].exists, "Two-Language Dictation says why")
+        XCTAssertFalse(app.switches["toggle.twoLanguageDictation"].isEnabled)
+        XCTAssertTrue(app.switches["toggle.bilingualTyping"].isEnabled)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "languages-telugu"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.terminate()
+
+        let keyboard = launch("en,te-Latn", bilingual: true)
+        assertKeys(keyboard, KeyboardFrames.letters, "English + Telugu")
+        XCTAssertFalse(keyboard.key("ñ").exists)
+        Thread.sleep(forTimeInterval: 1) // Telugu comes in just after the keyboard does
+        for word in ["nenu", "repu", "vasthanu", "movie", "wathc"] {
+            keyboard.type(word, wait: 0.12)
+            keyboard.tapKey("space", wait: 0.3)
+        }
+        Thread.sleep(forTimeInterval: 0.4)
+        XCTAssertEqual(keyboard.value.lowercased().trimmingCharacters(in: .whitespaces), "nenu repu vasthanu movie watch")
+        keyboard.screenshot("lang-bilingual-en-te")
+    }
 }

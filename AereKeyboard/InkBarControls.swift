@@ -7,6 +7,9 @@ import SwiftUI
 // the keys' label colour, chip faces are the keys' face colour, so they read on the grey platter in light and dark.
 // Every control fills exactly the frame the iPhone look gave it (`SuggestionTapLayer` hit-tests the bar by
 // position), so nothing here changes the bar's geometry: shadows and the press offset are drawn outside layout.
+//
+// This is the `.drawn` chrome (Shared/KeyboardLook.swift). In the clean and glass looks the same views draw their smooth
+// counterparts (SmoothControls.swift) in the same frames.
 
 /// A bar control under a finger (✕ / ✓ are drawn pressed: the tap layer, not SwiftUI, receives the touch).
 enum BarControl: Equatable {
@@ -27,13 +30,39 @@ struct InkBarColors {
     let card: Color
     /// The tick on the ✓ face.
     let onInk: Color
+    /// Red words (Delete, an error) in the smooth looks; nil in the hand-drawn ones, which keep the reds they had.
+    let danger: Color?
 
-    init(dark: Bool) {
+    /// `danger` in light and dark: 4.5:1 or more on the platter, the faces and the red error note.
+    static let dangerHex: (light: UInt32, dark: UInt32) = (0xA81018, 0xFF9A94)
+    /// How much of the label colour the smooth looks' quiet text has: 4.5:1 on the platter and every face.
+    static let smoothSecondaryAlpha: (light: CGFloat, dark: CGFloat) = (0.62, 0.72)
+
+    /// The blue of the suggestion that undoes an autocorrection, on the bare platter. On a light one the smooth looks' is
+    /// darker (5.2:1); the hand-drawn looks keep the system blue.
+    static func revert(dark: Bool, look: KeyboardLook) -> Color {
+        if dark { return Color(red: 0.42, green: 0.72, blue: 1.0) }
+        return look.isDrawn ? .blue : Color(uiColor: KeyColorSet.color(0x0A58C0))
+    }
+
+    init(dark: Bool, look: KeyboardLook = .iPhone) {
         ink = dark ? .white : .black
-        secondary = dark ? Color.white.opacity(0.62) : Color.black.opacity(0.5)
+        if look.isDrawn {
+            secondary = dark ? Color.white.opacity(0.62) : Color.black.opacity(0.5)
+            danger = nil
+        } else {
+            secondary = dark ? Color.white.opacity(Self.smoothSecondaryAlpha.dark) : Color.black.opacity(Self.smoothSecondaryAlpha.light)
+            danger = Color(uiColor: KeyColorSet.color(dark ? Self.dangerHex.dark : Self.dangerHex.light))
+        }
         faint = dark ? Color.white.opacity(0.36) : Color.black.opacity(0.3)
-        accent = dark ? Color(red: 1, green: 0.42, blue: 0.42) : Color(red: 0.79, green: 0.16, blue: 0.16)
-        card = Color(uiColor: NativeKeyboardPalette.keyFill(dark: dark))
+        if look.isDrawn {
+            accent = dark ? Color(red: 1, green: 0.42, blue: 0.42) : Color(red: 0.79, green: 0.16, blue: 0.16)
+            card = Color(uiColor: NativeKeyboardPalette.keyFill(dark: dark))
+        } else {
+            // A blue that reads as a glyph on the faces.
+            accent = dark ? Color(red: 0.42, green: 0.7, blue: 1) : Color(uiColor: KeyColorSet.color(KeyColorPalette.actionBlue))
+            card = Color(uiColor: SmoothFaceStyle(.card, look: look, dark: dark).fill)
+        }
         onInk = dark ? .black : .white
     }
 }
@@ -185,6 +214,7 @@ struct InkRoundButton: View {
     var size: CGFloat = 34
     let colors: InkBarColors
 
+    @Environment(\.keyboardLook) private var look
     @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -199,12 +229,20 @@ struct InkRoundButton: View {
     }
 
     var body: some View {
+        if look.isDrawn {
+            drawnBody
+        } else {
+            SmoothRoundButton(kind: kind, isPressed: isPressed, isEnabled: isEnabled, size: size)
+        }
+    }
+
+    private var drawnBody: some View {
         let pen = InkPenWidth(boldText: legibilityWeight == .bold, highContrast: contrast == .increased)
         let ring = CGRect(x: 0, y: 0, width: size, height: size).insetBy(dx: 1.5, dy: 1.5)
         let fill = InkRoughShape(seed: seed, cornerRadius: nil, outline: false)
         let outline = InkRoughShape(seed: seed, cornerRadius: nil, outline: true)
         let push: CGFloat = isPressed ? 1.5 : 0
-        ZStack {
+        return ZStack {
             if kind == .confirm {
                 // Hatched (Increase Contrast: solid) shadow, cast down-right.
                 Group {
@@ -274,12 +312,22 @@ struct InkChipBackground: View {
     let colors: InkBarColors
     var cornerRadius: CGFloat?
 
+    @Environment(\.keyboardLook) private var look
     @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        if look.isDrawn {
+            drawnBody
+        } else {
+            SmoothFace(kind: active ? .selected : .chip, cornerRadius: cornerRadius)
+                .padding(0.75)
+        }
+    }
+
+    private var drawnBody: some View {
         let pen = InkPenWidth(boldText: legibilityWeight == .bold, highContrast: contrast == .increased)
-        ZStack {
+        return ZStack {
             if active {
                 InkRoughShape(seed: seed, cornerRadius: cornerRadius, outline: false).fill(colors.card)
             }

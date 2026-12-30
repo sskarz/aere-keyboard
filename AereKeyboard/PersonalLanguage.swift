@@ -8,6 +8,7 @@ import UIKit
 ///   permanent.
 /// - **Personal fixes:** a non-word the user fixes the same way twice (picking the same suggestion) becomes a fix
 ///   applied on space ("teh" -> "the" style, but personal: "aer" -> "Aere").
+/// - **Spellings** (Telugu in English letters): of the spellings of one word, the one this user types is offered.
 /// - **Word pairs:** word pairs the user commits are counted; pairs seen at least twice are boosted in next-word
 ///   predictions ("see" -> "you", "on my" -> "way").
 ///
@@ -26,6 +27,8 @@ final class PersonalLanguage {
         var fixCounts: [String: Int] = [:]   // "typed>fixed"
         var fixes: [String: String] = [:]    // typed -> fixed, once confirmed
         var pairs: [String: Int] = [:]       // "prev next"
+        /// Sound -> spelling -> times typed (`noteSpelling`). Optional: models saved before it have none.
+        var spellings: [String: [String: Int]]?
     }
 
     private let defaults: UserDefaults?
@@ -75,6 +78,36 @@ final class PersonalLanguage {
         shared.forgetInMemory()
         TouchModelStore.shared.forgetInMemory()
         for store in languageStores.values { store.forgetInMemory() }
+    }
+
+    /// Reads a language's store ahead of time, off the main thread (which never waits for the reading).
+    /// Whoever holds what this returns keeps the store in (`releaseLanguageStore`).
+    static func preload(_ code: String) -> PersonalLanguage {
+        languageStoresLock.lock()
+        let loaded = languageStores[code]
+        languageStoresLock.unlock()
+        if let loaded { return loaded }
+        let store = PersonalLanguage(defaults: AppGroupConfig.defaults, storageKey: "personal.language.v1.\(code)")
+        languageStoresLock.lock()
+        defer { languageStoresLock.unlock() }
+        if let other = languageStores[code] { return other }
+        languageStores[code] = store
+        return store
+    }
+
+    /// Tests: whether a language's store is in memory.
+    static func holdsLanguageStore(_ code: String) -> Bool {
+        languageStoresLock.lock()
+        defer { languageStoresLock.unlock() }
+        return languageStores[code] != nil
+    }
+
+    /// Lets go of one language's store, saved first, unless another keyboard of this process still uses it.
+    static func releaseLanguageStore(_ code: String) {
+        languageStoresLock.lock()
+        defer { languageStoresLock.unlock() }
+        guard var store = languageStores.removeValue(forKey: code) else { return }
+        if isKnownUniquelyReferenced(&store) { store.save() } else { languageStores[code] = store }
     }
 
     private static let unlearnQueue = DispatchQueue(label: "com.sanskarthapa.aere.personal.unlearn", qos: .utility)
@@ -156,6 +189,38 @@ final class PersonalLanguage {
     /// Forget a personal fix (the user reverted it).
     func removeFix(for typed: String) {
         if state.fixes.removeValue(forKey: typed.lowercased()) != nil { dirty() }
+    }
+
+    // MARK: Spellings (Telugu in English letters)
+
+    static let spellingsToPrefer = 2
+    static let maxSpellings = 1500
+    static let maxSpellingsPerSound = 4
+
+    /// The user typed `word`, one of the spellings of the word that sounds like `sound` (`TeluguSpelling.offerKey`).
+    func noteSpelling(_ word: String, sound: String) {
+        var all = state.spellings ?? [:]
+        let word = word.lowercased()
+        all[sound, default: [:]][word, default: 0] += 1
+        if let known = all[sound], known.count > Self.maxSpellingsPerSound,
+           let least = known.filter({ $0.key != word }).min(by: { $0.value == $1.value ? $0.key < $1.key : $0.value < $1.value }) {
+            all[sound]?[least.key] = nil
+        }
+        if all.count > Self.maxSpellings {
+            // Keep the most used half.
+            let uses = all.mapValues { $0.values.reduce(0, +) }
+            let keep = Set(uses.sorted { $0.value > $1.value }.prefix(Self.maxSpellings / 2).map(\.key)).union([sound])
+            all = all.filter { keep.contains($0.key) }
+        }
+        state.spellings = all
+        dirty()
+    }
+
+    /// How the user spells the word that sounds like `sound`, once typed that way twice.
+    func spelling(forSound sound: String) -> String? {
+        guard let best = state.spellings?[sound]?.max(by: { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value }),
+              best.value >= Self.spellingsToPrefer else { return nil }
+        return best.key
     }
 
     // MARK: Word pairs

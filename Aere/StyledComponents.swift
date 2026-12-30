@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 // Components every screen is built from (`StyledPage`, `StyledSection`, `StyledToggleRow`, `IconTile`,
-// `HeroHeader`, `.primaryCTAStyle()`, …). They draw the app's one look, Scribble: warm paper with a dot grid,
+// `HeroHeader`, `.primaryCTAStyle(seed:)`, …). They draw the app's one look, Scribble: warm paper with a dot grid,
 // marker ink that is a little imperfect (deterministic, so it never shimmers), hard checkerboard shadows, one
 // cursor red, and ink that draws itself on. The drawing itself lives in the kit in Aere/Scribble/
 // (see the mapping at the top of ScribbleKit.swift); screens use these components so they never reach into it.
@@ -141,6 +141,8 @@ struct StyledSection<Content: View>: View {
     var title: String?
     var footer: String?
     var tone: SectionTone = .normal
+    /// What the card is drawn from when it has no title, or a footer that changes.
+    var seed: String?
     @ViewBuilder var content: Content
 
     private var headerColor: Color {
@@ -160,7 +162,7 @@ struct StyledSection<Content: View>: View {
     }
 
     var body: some View {
-        let seed = ScribbleKit.seed(for: title ?? footer ?? "section")
+        let seed = ScribbleKit.seed(for: self.seed ?? title ?? footer ?? "section")
         VStack(alignment: .leading, spacing: 12) {
             if let title {
                 ScribbleSectionHeader(title, color: headerColor, markColor: markColor)
@@ -176,6 +178,7 @@ struct StyledSection<Content: View>: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading) // every card as wide as the page
             .scribbleCard(seed: seed)
             if let footer {
                 Text(footer)
@@ -290,7 +293,7 @@ struct StyledToggleRow: View {
                 }
             }
         }
-        .toggleStyle(ScribbleToggleStyle())
+        .toggleStyle(ScribbleToggleStyle(seed: title))
         .rowPadding()
         .accessibilityIdentifier(identifier)
     }
@@ -299,14 +302,15 @@ struct StyledToggleRow: View {
 // MARK: - Buttons
 
 extension View {
-    /// The main call to action (onboarding Continue, status card action): ink face, scribbled red on press.
-    func primaryCTAStyle(fullWidth: Bool = true) -> some View {
-        buttonStyle(ScribblePrimaryButtonStyle(fullWidth: fullWidth))
+    /// The main call to action (onboarding Continue, status card action): ink face, scribbled red on press. `seed`: its
+    /// text, or an id where the text changes.
+    func primaryCTAStyle(seed: String, fullWidth: Bool = true) -> some View {
+        buttonStyle(ScribblePrimaryButtonStyle(seed: seed, fullWidth: fullWidth))
     }
 
     /// Secondary action (Copy, Clean Up…).
-    func secondaryButtonStyle(compact: Bool = false) -> some View {
-        buttonStyle(ScribbleSecondaryButtonStyle(compact: compact))
+    func secondaryButtonStyle(seed: String, compact: Bool = false) -> some View {
+        buttonStyle(ScribbleSecondaryButtonStyle(seed: seed, compact: compact))
     }
 
     /// Text-only action such as "Not Now"; the underline draws on press.
@@ -315,19 +319,21 @@ extension View {
     }
 
     /// A rough ink outline on paper around a multi-line text input inside a row.
-    func styledInputField() -> some View {
-        modifier(InputFieldModifier())
+    func styledInputField(seed: String) -> some View {
+        modifier(InputFieldModifier(seed: ScribbleKit.seed(for: seed)))
     }
 }
 
 private struct InputFieldModifier: ViewModifier {
+    let seed: Int
+
     func body(content: Content) -> some View {
         content
             .padding(8)
             .background {
                 ZStack {
-                    ScribbleRoughRect(seed: 61, cornerRadius: 9, wobble: 0.6, outline: false).fill(ScribbleKit.paper)
-                    ScribbleRoughRect(seed: 61, cornerRadius: 9, wobble: 0.6, outline: true)
+                    ScribbleRoughRect(seed: seed, cornerRadius: 9, wobble: 0.6, outline: false, anchored: true).fill(ScribbleKit.paper)
+                    ScribbleRoughRect(seed: seed, cornerRadius: 9, wobble: 0.6, outline: true, anchored: true)
                         .stroke(ScribbleKit.ink, style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
                 }
                 .accessibilityHidden(true)
@@ -342,9 +348,11 @@ struct StatusTag: View {
     typealias Tone = ScribbleTag.Tone
     var text: String
     var tone: Tone
+    /// The row's name, where rows can carry the same tag.
+    var seed: String?
 
     var body: some View {
-        ScribbleTag(text, tone: tone, symbol: symbol)
+        ScribbleTag(text, tone: tone, symbol: symbol, seed: seed)
             .accessibilityElement(children: .combine)
     }
 
@@ -410,7 +418,7 @@ struct StyledChoiceRow<Option: Hashable & Identifiable>: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background {
-            ScribbleRoughRect(seed: ScribbleKit.seed(for: text), cornerRadius: 9, wobble: 0.6, outline: true)
+            ScribbleRoughRect(seed: ScribbleKit.seed(for: title), cornerRadius: 9, wobble: 0.6, outline: true)
                 .stroke(ScribbleKit.ink, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
         }
     }
@@ -446,19 +454,21 @@ struct StepNumber: View {
 /// Download progress: a rough ink outline that fills with scribbled hatching from the left.
 struct StyledProgressBar: View {
     var value: Double
+    /// What is loading: its box is drawn from it.
+    var seed: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var height: CGFloat = 12
 
     var body: some View {
-        let value = min(max(value, 0), 1)
+        let value = min(max(value, 0), 1), seed = ScribbleKit.seed(for: self.seed)
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                ScribbleRoughRect(seed: 23, cornerRadius: 5, wobble: 0.5, outline: false).fill(ScribbleKit.card)
+                ScribbleRoughRect(seed: seed, cornerRadius: 5, wobble: 0.5, outline: false).fill(ScribbleKit.card)
                 ScribbleZigzag(spacing: 4, seed: 5, slant: 0.5)
                     .stroke(ScribbleKit.ink, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
                     .frame(width: proxy.size.width * value)
                     .clipShape(Rectangle())
-                ScribbleRoughRect(seed: 23, cornerRadius: 5, wobble: 0.5, outline: true)
+                ScribbleRoughRect(seed: seed, cornerRadius: 5, wobble: 0.5, outline: true)
                     .stroke(ScribbleKit.ink, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
             }
         }

@@ -85,7 +85,8 @@ protocol OutsideDictationRecognizer: AnyObject {
 /// Spoken symbols, My Words, spoken formatting and the cleanup style, as the keyboard applies them.
 @MainActor
 protocol OutsideDictationPolishing: AnyObject {
-    func polish(_ transcript: String) async -> String
+    /// `staysOnPhone`: Incognito was on at some time, so the person's own cleanup provider doesn't get it.
+    func polish(_ transcript: String, staysOnPhone: Bool) async -> String
 }
 
 /// The Live Activity. The controller decides what it says; this only shows it.
@@ -100,7 +101,8 @@ protocol OutsideDictationActivityPresenting: AnyObject {
 /// Where a finished dictation goes: the clipboard, `HeldDictationStore` and Home's "last dictation".
 @MainActor
 protocol OutsideDictationDelivering: AnyObject {
-    func deliver(_ dictation: HeldDictation)
+    /// `isPrivate`: Incognito was on at some time. The text is copied and nothing of it is kept.
+    func deliver(_ dictation: HeldDictation, isPrivate: Bool)
 }
 
 // MARK: - Controller
@@ -128,9 +130,12 @@ final class OutsideDictationController {
     @ObservationIgnored private let output: any OutsideDictationDelivering
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let isInBackground: @MainActor () -> Bool
+    @ObservationIgnored private let isIncognito: @MainActor () -> Bool
 
     @ObservationIgnored private var recognizer: (any OutsideDictationRecognizer)?
     @ObservationIgnored private var heardSeconds: Double = 0
+    /// Incognito was on at some time during this dictation (the switch is in the keyboard, another process).
+    @ObservationIgnored private var wasPrivate = false
     @ObservationIgnored private var lastActivityUpdate: Date?
     @ObservationIgnored private var lastActivityState: AereDictationActivityAttributes.ContentState?
     @ObservationIgnored private var maxDurationTask: Task<Void, Never>?
@@ -146,6 +151,7 @@ final class OutsideDictationController {
          output: any OutsideDictationDelivering,
          now: @escaping () -> Date = Date.init,
          isInBackground: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background },
+         isIncognito: @escaping @MainActor () -> Bool = { AppGroupConfig.isIncognitoStillOn() },
          maxDuration: TimeInterval? = nil) {
         self.audio = audio
         self.makeRecognizer = recognizer
@@ -154,6 +160,7 @@ final class OutsideDictationController {
         self.output = output
         self.now = now
         self.isInBackground = isInBackground
+        self.isIncognito = isIncognito
         self.maxDurationOverride = maxDuration
     }
 
@@ -184,6 +191,7 @@ final class OutsideDictationController {
         liveText = ""
         level = 0
         heardSeconds = 0
+        wasPrivate = isIncognito()
 
         // 1. The microphone permission. In the background iOS can't show the prompt: Aere has to come forward.
         switch audio.permission {
@@ -222,6 +230,7 @@ final class OutsideDictationController {
         do {
             try await audio.start(onBuffer: { [weak self] buffer in
                 guard let self, current == self.generation, case .recording = self.phase else { return }
+                self.notePrivacy()
                 self.heardSeconds += Double(buffer.frameLength) / max(1, buffer.format.sampleRate)
                 self.recognizer?.append(buffer)
             }, onLevel: { [weak self] level in
@@ -267,6 +276,7 @@ final class OutsideDictationController {
         maxDurationTask?.cancel()
         maxDurationTask = nil
         phase = .transcribing(startedAt: startedAt)
+        notePrivacy()
         activity.update(OutsideDictationActivityContent.transcribing(startedAt: startedAt))
         let task = Task { @MainActor [weak self] () -> OutsideDictationCommandResult in
             guard let self else { return .idle }
@@ -278,18 +288,20 @@ final class OutsideDictationController {
                 self.recognizer = nil
                 return self.fail(.nothingHeard, activityShown: true, startedAt: startedAt)
             }
-            let polished = await self.polisher.polish(trimmed)
+            self.notePrivacy()
+            let polished = await self.polisher.polish(trimmed, staysOnPhone: self.wasPrivate)
             guard current == self.generation else { return .cancelled }
             let text = polished.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? trimmed : polished
             let duration = self.now().timeIntervalSince(startedAt)
             let held = HeldDictation(source: .app, text: text, duration: duration, createdAt: self.now())
-            self.output.deliver(held)
+            self.notePrivacy()
+            self.output.deliver(held, isPrivate: self.wasPrivate)
             self.recognizer = nil
             self.phase = .done(held)
             self.liveText = ""
-            self.activity.end(OutsideDictationActivityContent.copied(startedAt: startedAt, text: text),
+            self.activity.end(OutsideDictationActivityContent.copied(startedAt: startedAt, text: text, isPrivate: self.wasPrivate),
                               dismissAfter: Self.doneDismissal)
-            AppGroupConfig.appendLog("Outside", "Copied and held (\(text.count) chars, \(Int(duration)) s)")
+            AppGroupConfig.appendLog("Outside", "Copied\(self.wasPrivate ? "" : " and held") (\(text.count) chars, \(Int(duration)) s)")
             return .finished(text: text)
         }
         stopTask = task
@@ -307,6 +319,7 @@ final class OutsideDictationController {
         maxDurationTask = nil
         recognizer?.cancel()
         recognizer = nil
+        stopTask?.cancel() // with a cleanup under way and its request
         let audio = self.audio
         Task { await audio.stop() }
         phase = .idle
@@ -323,6 +336,10 @@ final class OutsideDictationController {
     }
 
     // MARK: Private
+
+    private func notePrivacy() {
+        if !wasPrivate, isIncognito() { wasPrivate = true }
+    }
 
     private func fail(_ failure: OutsideDictationFailure, activityShown: Bool,
                       startedAt: Date? = nil) -> OutsideDictationCommandResult {
@@ -361,30 +378,53 @@ final class OutsideDictationController {
 final class OutsideDictationOutput: OutsideDictationDelivering {
     private let defaults: UserDefaults
     private let pasteboard: () -> UIPasteboard?
+    /// Tells Save What You Copy that this copy is not to be kept, also once Incognito has ended.
+    private let passOverCopy: (Int) -> Void
 
-    init(defaults: UserDefaults = AppGroupConfig.defaults, pasteboard: @escaping () -> UIPasteboard? = { .general }) {
+    init(defaults: UserDefaults = AppGroupConfig.defaults, pasteboard: @escaping () -> UIPasteboard? = { .general },
+         passOverCopy: @escaping (Int) -> Void = { AppGroupConfig.clipboardCaptureHandledChange = $0 }) {
         self.defaults = defaults
         self.pasteboard = pasteboard
+        self.passOverCopy = passOverCopy
     }
 
-    func deliver(_ dictation: HeldDictation) {
-        pasteboard()?.string = dictation.text
+    func deliver(_ dictation: HeldDictation, isPrivate: Bool) {
+        let pasteboard = self.pasteboard()
+        pasteboard?.string = dictation.text
+        guard !isPrivate else {
+            if let pasteboard { passOverCopy(pasteboard.changeCount) }
+            // An older one still waiting would be pasted in place of this one.
+            if let old = HeldDictationStore.current(defaults: defaults), old.source == .app {
+                HeldDictationStore.clear(id: old.id, defaults: defaults)
+            }
+            return
+        }
         HeldDictationStore.hold(dictation, defaults: defaults)
         OutsideDictationHistory.record(dictation, defaults: defaults)
     }
 }
 
-/// Home's "Last dictation" (kept after the held copy expires), in the App Group.
+/// Home's "Last dictation" (kept after the held copy expires), in the App Group. It is part of the dictation history: as
+/// old as that at most, and gone when the person clears the history or turns it off (`clearDictationHistory`).
 enum OutsideDictationHistory {
-    private static let key = "outsideDictation.last"
+    private static let key = AppGroupConfig.lastOutsideDictationKey
 
-    static func record(_ dictation: HeldDictation, defaults: UserDefaults = AppGroupConfig.defaults) {
-        guard let data = try? JSONEncoder().encode(dictation) else { return }
+    static func record(_ dictation: HeldDictation, defaults: UserDefaults = AppGroupConfig.defaults,
+                       isHistoryOn: Bool = AppGroupConfig.dictationHistoryEnabled) {
+        guard isHistoryOn, let data = try? JSONEncoder().encode(dictation) else { return }
         defaults.set(data, forKey: key)
     }
 
-    static func last(defaults: UserDefaults = AppGroupConfig.defaults) -> HeldDictation? {
-        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(HeldDictation.self, from: $0) }
+    static func last(defaults: UserDefaults = AppGroupConfig.defaults, now: Date = Date(),
+                     isHistoryOn: Bool = AppGroupConfig.dictationHistoryEnabled) -> HeldDictation? {
+        guard let item = defaults.data(forKey: key).flatMap({ try? JSONDecoder().decode(HeldDictation.self, from: $0) })
+        else { return nil }
+        // Off or too old: versions before 1.1 kept it for good.
+        guard isHistoryOn, now.timeIntervalSince(item.createdAt) < DictationHistory.maxAge else {
+            clear(defaults: defaults)
+            return nil
+        }
+        return item
     }
 
     static func clear(defaults: UserDefaults = AppGroupConfig.defaults) {

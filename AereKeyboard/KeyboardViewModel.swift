@@ -67,6 +67,7 @@ final class KeyboardViewModel: ObservableObject {
             if oldValue != state { onGridStateChanged?() }
             // The style / language trays belong to a recording; any other state closes them.
             if state != .recording, dictationTray != .none { dictationTray = .none }
+            if state != .recording, isWaitingForSound { isWaitingForSound = false }
             // The neural next-word model neither loads nor runs while dictating (memory and the Neural Engine
             // go to speech).
             if oldValue != state { shareDictationState() }
@@ -77,6 +78,9 @@ final class KeyboardViewModel: ObservableObject {
     /// The models' flag lives as long as the process, this keyboard may not: one closed while it showed an error left the flag
     /// on, and no model came back. So an appearing keyboard says it again.
     func shareDictationState() { NeuralPredictor.shared.isDictating = state != .idle }
+    /// Dictation was started before the capture page had loaded, and no audio has arrived yet: what is said now is lost, so
+    /// the dictation line is pale and still (`WaitingForSound`). False all along when the page was ready.
+    @Published private(set) var isWaitingForSound = false
     @Published var waveformBars: [CGFloat] = Array(repeating: 0.14, count: 28)
     @Published var partialText: String = ""
     @Published var hasFullAccess: Bool = false
@@ -158,6 +162,7 @@ final class KeyboardViewModel: ObservableObject {
         if role != fieldRole { fieldRole = role }
         predictionEngine.isPrivate = role.isSensitive
         predictionEngine.learnsNothing = isIncognito || traits.isBlank
+        noteDictationPrivacy()
         if role.isSensitive {
             if heldChip != nil { heldChip = nil }
             if heldMenuChip != nil { heldMenuChip = nil }
@@ -266,6 +271,7 @@ final class KeyboardViewModel: ObservableObject {
     /// Incognito: nothing typed is learned (the bar still predicts and autocorrect still works).
     func keysApplyIncognito(_ on: Bool) {
         predictionEngine.learnsNothing = on || fieldTraits.isBlank
+        noteDictationPrivacy()
     }
 
     // MARK: - Grid State (pushed directly to UIKit NativeKeyboardGridView — zero SwiftUI grid overhead!)
@@ -364,9 +370,31 @@ final class KeyboardViewModel: ObservableObject {
         predictionEngine.clearCommittedWords()
         predictionEngine.clearLastAutocorrect()
         applyTypingLanguage(announce: true)
+        if loadsLanguages { loadLanguagesAfterAppearing() }
         prepareSwipeWords()
         updateReturnKeyAppearance()
         refreshSuggestionsImmediate()
+    }
+
+    /// Telugu's word model is read once the keyboard is up, on a queue; the bar and swipes take it up when it is in.
+    private var loadsLanguages = false
+    var isWaitingForLanguages: Bool { predictionEngine.isWaitingForTelugu }
+    func loadLanguagesAfterAppearing() {
+        loadsLanguages = true
+        predictionEngine.loadInBackground { [weak self] in
+            guard let self else { return }
+            if let load = TypingLanguageEngine.lastLoad {
+                AppGroupConfig.appendLog("Keyboard", String(format: "Telugu ready after %.0f ms (%.0f ms reading)", load.total, load.reading))
+            }
+            self.prepareSwipeWords()
+            self.scheduleSuggestionRefresh()
+        }
+    }
+
+    /// The keyboard hid: what was read above goes.
+    func releaseLanguagesAfterHiding() {
+        loadsLanguages = false
+        predictionEngine.releaseBackgroundLanguages()
     }
 
     private func applyTypingLanguage(announce: Bool) {
@@ -438,6 +466,16 @@ final class KeyboardViewModel: ObservableObject {
     private var cleanupGeneration: UInt64 = 0
     /// Casual writes all lower case: its text keeps a lower-case first letter even where a sentence starts.
     private var cleanupKeepsLowerCase = false
+    /// Something of this dictation was said in Incognito, a private field or one iOS says nothing about: the person's own
+    /// provider (OwnKeyCleaner.swift) never gets it, also when that has changed by the time it is cleaned up.
+    private(set) var dictationIsPrivate = false
+    /// The cleaners that may ask that provider, while they are in use.
+    private let providerCleaners = NSHashTable<OwnKeyCleaner>.weakObjects()
+    /// Picked in the tray while Incognito is on in an app with a style of its own: for this dictation only.
+    private var styleForThisDictation: DictationStyleChoice?
+    /// "Casual in Messages" in the recording bar, for a moment after a pick that is kept for the app.
+    @Published private(set) var styleNotice: String?
+    static let styleNoticeTime: TimeInterval = 2.5
 
     #if DEBUG
     /// Drives the DEBUG-only synthetic dictation session (see `startSyntheticDictation`).
@@ -468,6 +506,10 @@ final class KeyboardViewModel: ObservableObject {
     private var hostShadow = HostTextShadow()
     /// Whether the host's text can be read: only while the keyboard is shown (set by the controller).
     var canReadHost: () -> Bool = { true }
+    /// Whether edits still reach the host (set by the controller).
+    var canWriteHost: () -> Bool = { true }
+    /// Whether an edit would wait now, and might not be made then (`FieldProxy.isBusy`).
+    var hostIsBusy: () -> Bool = { false }
     /// Whether this field has shown any text (some apps never do).
     private(set) var hostHasShownText = false
     /// The field the shadow is about, as far as iOS has said.
@@ -847,7 +889,10 @@ final class KeyboardViewModel: ObservableObject {
         refreshSuggestionsImmediate(contextBefore: initialContext)
     }
 
-    func handleTextDidChange(traits: FieldTraits) {
+    /// `editsWereDropped`: some of the keyboard's own edits never reached the field (FieldProxy.swift), so nothing it knows of the
+    /// text holds.
+    func handleTextDidChange(traits: FieldTraits, editsWereDropped: Bool = false) {
+        if editsWereDropped { pendingReturn = nil }
         flushPendingReturn()
         // Another field is never an echo of our edits, however alike the texts are: two empty fields, or an empty one right after
         // a word was typed. Without identifiers a change of capitals gives it away.
@@ -865,7 +910,7 @@ final class KeyboardViewModel: ObservableObject {
         // Skip duplicate synchronous work right after our own keystroke already updated state
         // (host-app XPC echoes commonly arrive 30–120ms after insertText/deleteBackward).
         let now = CACurrentMediaTime()
-        if now - lastInternalMutationTime < 0.120, !isOtherField, !capitalsChanged, !roleChanged {
+        if now - lastInternalMutationTime < 0.120, !isOtherField, !capitalsChanged, !roleChanged, !editsWereDropped {
             updateReturnKeyAppearance(hasText: traits.hasText)
             onGridStateChanged?()
             return
@@ -876,7 +921,7 @@ final class KeyboardViewModel: ObservableObject {
         // A late echo of the keyboard's own edits (the host's text is what we sent, or an earlier state of it while
         // the rest is in flight) is not an external edit: keep the look-back window, the revert record and the taps.
         let after = documentContextAfterInputProvider?()
-        let match = isOtherField ? .diverged : hostShadow.locate(host: contextBefore ?? "", after: after, now: now)
+        let match = isOtherField || editsWereDropped ? .diverged : hostShadow.locate(host: contextBefore ?? "", after: after, now: now)
         switch match {
         case .caughtUp, .behind:
             if match == .caughtUp { hostShadow.hostCaughtUp() }
@@ -891,7 +936,13 @@ final class KeyboardViewModel: ObservableObject {
         }
         // External text edit or cursor jump: resync shadow prefix & clear transient state
         AutocorrectLagStats.shared.update { $0.lateResets += 1 }
-        if !isTrackpadActive { clearTextSelection() }
+        if !isTrackpadActive || editsWereDropped { clearTextSelection() }
+        if isTrackpadActive, editsWereDropped {
+            // The cursor isn't where the steps so far would have put it.
+            trackpadContinuation?.cancel()
+            trackpadMap = TrackpadTextMap(before: contextBefore ?? "", after: after ?? "")
+        }
+        if editsWereDropped { keys.editsWereDropped() }
         // The cursor moved or the text changed from outside: the swiped word belonged to the old position.
         lastSwipedWord = nil
         voice.typing.trail.invalidate() // dictated words waiting for their final text keep what they show
@@ -899,7 +950,7 @@ final class KeyboardViewModel: ObservableObject {
         if let pending = pendingSwipe, pending.document == nil || pending.document != voice.documentIdentifier?() { dropPendingSwipe() }
         lastInsertionAppendedAutoSpace = false
         shiftWasManuallyTapped = false
-        if isOtherField {
+        if isOtherField || editsWereDropped {
             voice.ledger.reset()
             // The last key and shift were for the other field, and this field's next notice is no echo of them.
             lastShiftTapTime = 0
@@ -1050,6 +1101,7 @@ final class KeyboardViewModel: ObservableObject {
 
     func handleCharacterTap(_ rawText: String, fromLongPress: Bool = false) {
         flushPendingSwipe()
+        if isWaitingForLanguages { loadLanguagesAfterAppearing() }
         voiceHandEditBegins(.insert, typing: rawText)
         // French AZERTY's apostrophe key: ’ right after a letter, ´ elsewhere (`FrenchApostropheKey`).
         let text = rawText == FrenchApostropheKey.key && typingLayout.language == .french && !fromLongPress
@@ -1558,6 +1610,7 @@ final class KeyboardViewModel: ObservableObject {
                      keyWidth: CGFloat) {
         flushPendingReturn()
         flushPendingSwipe()
+        if isWaitingForLanguages { loadLanguagesAfterAppearing() }
         voiceHandEditBegins(.insert) // the word is read against the text it goes in after
         let contextAfter = documentContextAfterInputProvider?()
         let resolved = resolveContextBefore(documentContextBeforeInputProvider?(), after: contextAfter)
@@ -1588,6 +1641,7 @@ final class KeyboardViewModel: ObservableObject {
         let keyCentersForDecode = centers
         let result = SwipeResult()
         let ownWords = predictionEngine.swipeWords
+        let limit = predictionEngine.swipeCandidateLimit
         let work = DispatchWorkItem { [weak self] in
             // The person's own words count once, with the sentence's likelier language.
             let decoders = decoders.sorted { $0.weight > $1.weight }
@@ -1595,7 +1649,7 @@ final class KeyboardViewModel: ObservableObject {
             if decoders.count == 1 {
                 result.words = decoders[0].decoder.decode(path: path, times: times, keyCenters: keyCentersForDecode, keyWidth: keyWidth,
                                                           prev2: context.prev2, prev1: context.prev1,
-                                                          atSentenceStart: context.atSentenceStart, limit: 3, extra: extras[0]).map(\.word)
+                                                          atSentenceStart: context.atSentenceStart, limit: limit, extra: extras[0]).map(\.word)
             } else {
                 // Both vocabularies: each candidate's score plus its language's weight (ln), best first.
                 // The network reads the swipe once, for both: scores with and without it can't be compared.
@@ -1604,7 +1658,7 @@ final class KeyboardViewModel: ObservableObject {
                 for ((decoder, weight), extra) in zip(decoders, extras) {
                     for c in decoder.decode(path: path, times: times, keyCenters: keyCentersForDecode, keyWidth: keyWidth,
                                             prev2: context.prev2, prev1: context.prev1,
-                                            atSentenceStart: context.atSentenceStart, limit: 3, reading: .given(reading), extra: extra) {
+                                            atSentenceStart: context.atSentenceStart, limit: limit, reading: .given(reading), extra: extra) {
                         pool.append((c.word, c.score + Float(log(max(weight, 1e-3)))))
                     }
                 }
@@ -1634,7 +1688,7 @@ final class KeyboardViewModel: ObservableObject {
         let document = voice.documentIdentifier?()
         let otherField = pending.document != nil && document != nil && pending.document != document
         guard isDone, !otherField, !pending.result.words.isEmpty else { return false }
-        commitSwipe(words: pending.result.words)
+        commitSwipe(words: predictionEngine.distinctSwipedWords(pending.result.words))
         return true
     }
 
@@ -2204,13 +2258,32 @@ final class KeyboardViewModel: ObservableObject {
         }
     }
 
-    /// Picks the cleanup for this dictation (and the next ones, as in the app). Takes effect when it finishes.
+    /// Picks the cleanup for this dictation and the next ones: in this app when the person's automation says which one it is
+    /// (Shared/AppStyles.swift), else everywhere, as in the app. Takes effect when it finishes.
     func selectDictationStyle(_ choice: DictationStyleChoice) {
         feedback.playKeyTap()
-        choice.apply()
+        let apps = AppStyleStore()
+        if let app = apps.currentApp() {
+            if isIncognito {
+                styleForThisDictation = choice // nothing is kept
+            } else {
+                apps.setStyle(choice.stored, for: app)
+                showStyleNotice("\(choice.title) in \(app)")
+            }
+        } else {
+            choice.apply()
+        }
         styleChoice = choice
         dictationTray = .none
         rebuildPostProcessorForRecording()
+    }
+
+    private func showStyleNotice(_ text: String) {
+        styleNotice = text
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(Self.styleNoticeTime))
+            if self?.styleNotice == text { self?.styleNotice = nil }
+        }
     }
 
     /// Picks the language this dictation (and the next ones) is translated into; nil inserts it as spoken.
@@ -2224,8 +2297,65 @@ final class KeyboardViewModel: ObservableObject {
 
     private func rebuildPostProcessorForRecording() {
         guard state == .recording else { return }
-        activePostProcessor = postProcessorProvider()
+        activePostProcessor = makePostProcessor()
         activePostProcessor?.prepare()
+    }
+
+    /// `postProcessorProvider`'s, told what it may send and where to say that it does.
+    private func makePostProcessor() -> DictationPostProcessor? {
+        let processor: DictationPostProcessor?
+        if let styleForThisDictation {
+            processor = DictationPostProcessing.fromSettings(style: styleForThisDictation)
+        } else {
+            processor = postProcessorProvider()
+        }
+        if let cleaner = DictationPostProcessing.ownKeyCleaner(of: processor) {
+            cleaner.staysOnPhone = dictationIsPrivate || keepsNothing
+            cleaner.mayLeavePhone = { [weak self] in self.map { !$0.dictationIsPrivate && !$0.keepsNothing } ?? false }
+            cleaner.onRequest = { [weak self] in self?.showCleanupRequest(to: $0) }
+            // A line break may send the message there.
+            cleaner.addsNoLineBreaks = { [weak self] in self.map { $0.fieldTraits.returnKeyType != .default } ?? true }
+            providerCleaners.add(cleaner)
+        }
+        return processor
+    }
+
+    private func noteDictationPrivacy() {
+        guard keepsNothing else { return }
+        if state != .idle, !dictationIsPrivate { keepDictationOnPhone() } else { keepCleanersOnPhone() }
+    }
+
+    /// From here on nothing of this dictation goes to the person's provider: not by the cleaner made for it already, nor when
+    /// it is held and pasted later.
+    func keepDictationOnPhone() {
+        dictationIsPrivate = true
+        keepCleanersOnPhone()
+        if let id = heldRecovery.checkpointID { InProgressRecording.keepOnPhone(id: id) }
+    }
+
+    /// The cleaners made so far, also those of pieces still being finished.
+    private func keepCleanersOnPhone() {
+        for cleaner in providerCleaners.allObjects { cleaner.staysOnPhone = true }
+    }
+
+    /// ✕, or the keyboard goes: the requests that are out end, and no cleanup under way sends another. The words said before
+    /// typing still get their final text after ✕, from this iPhone.
+    func stopAskingProvider() {
+        keepCleanersOnPhone()
+        OwnKeyConnection.cancelAll()
+    }
+
+    /// "Cleaning up with Groq…" while a request is out. "Translating…" and "Editing…" stay.
+    private func showCleanupRequest(to provider: CleanupProvider?) {
+        guard state == .cleaningUp, postProcessLabel.hasPrefix("Cleaning up") else { return }
+        postProcessLabel = provider.map { "Cleaning up with \($0.title)…" } ?? "Cleaning up…"
+    }
+
+    /// A held dictation is pasted, with what is known about it instead of the last dictation's.
+    func pastesHeldDictation(staysOnPhone: Bool) {
+        dictationIsPrivate = staysOnPhone
+        styleForThisDictation = nil
+        activePostProcessor = nil
     }
 
     func showBarNotice(_ notice: BarNotice) {
@@ -2494,10 +2624,15 @@ final class KeyboardViewModel: ObservableObject {
     func waitForBackgroundWork() { predictionEngine.waitForBackgroundWork() }
 
     func refreshSuggestionsImmediate(contextBefore preFetchedBefore: String? = nil) {
-        suggestionDebounceTask?.cancel()
-        suggestionRequestGeneration &+= 1
         let contextAfter = documentContextAfterInputProvider?()
         let contextBefore: String? = preFetchedBefore ?? resolveContextBefore(documentContextBeforeInputProvider?(), after: contextAfter).text
+        refreshSuggestions(contextBefore: contextBefore, contextAfter: contextAfter)
+    }
+
+    /// Never asks the host: background work ends here too, maybe after the host app has gone.
+    private func refreshSuggestions(contextBefore: String?, contextAfter: String?) {
+        suggestionDebounceTask?.cancel()
+        suggestionRequestGeneration &+= 1
         let next = withSmartChips(displayable(predictionEngine.suggestions(
             forContextBeforeInput: contextBefore,
             contextAfterInput: contextAfter,
@@ -2511,8 +2646,9 @@ final class KeyboardViewModel: ObservableObject {
         // with it, unless something newer has refreshed the bar since.
         let generation = suggestionRequestGeneration
         predictionEngine.prefetchNeuralBoundary(contextBefore: contextBefore) { [weak self] in
+            // The same text as when the pass was asked for: anything typed since has refreshed the bar itself.
             guard let self, self.suggestionRequestGeneration == generation else { return }
-            self.refreshSuggestionsImmediate()
+            self.refreshSuggestions(contextBefore: contextBefore, contextAfter: contextAfter)
         }
     }
 
@@ -2612,6 +2748,10 @@ final class KeyboardViewModel: ObservableObject {
         }
     }
 
+    /// How long the mic was held: the shorter of what the finger did (the touch's own time stamps) and what this process saw.
+    /// A busy main thread sees a quick tap's lift late, which made it push-to-talk: the dictation ended as it began.
+    static func micHeldFor(finger: TimeInterval, seen: TimeInterval) -> TimeInterval { min(finger, seen) }
+
     /// The mic is still held at `pushToTalkThreshold`: switch to push-to-talk (a light haptic says so).
     func micPressReachedHoldThreshold() {
         guard state == .recording, !isPushToTalkHeld else { return }
@@ -2621,7 +2761,8 @@ final class KeyboardViewModel: ObservableObject {
 
     /// Mic released (or the touch was cancelled) after `heldFor` seconds.
     func micPressEnded(heldFor: TimeInterval, startedRecording: Bool) {
-        let wasHeld = isPushToTalkHeld || heldFor >= Self.pushToTalkThreshold
+        // `heldFor` alone decides: while the main thread is busy, the threshold's timer can fire before a lift that came earlier.
+        let wasHeld = heldFor >= Self.pushToTalkThreshold
         isPushToTalkHeld = false
         guard startedRecording, wasHeld, state == .recording else { return }
         confirmDictation()
@@ -2664,11 +2805,14 @@ final class KeyboardViewModel: ObservableObject {
         dropCancelRestore()
 
         feedback.playDictationStart()
+        dictationIsPrivate = keepsNothing
+        styleForThisDictation = nil
+        styleNotice = nil
         reloadDictationTraySettings()
         dismissBarNotice()
 
         // Read the cleanup settings now and let the model warm up while the user speaks.
-        activePostProcessor = postProcessorProvider()
+        activePostProcessor = makePostProcessor()
         activePostProcessor?.prepare()
 
         prepareDictationCapture() // Microphone, Voice Isolation, the recording kept if the keyboard is stopped
@@ -2733,6 +2877,7 @@ final class KeyboardViewModel: ObservableObject {
     /// `DictationPostProcessor` (Apple Intelligence cleanup) under `cleanupTimeout`, then inserts the result. A
     /// failure or timeout inserts the processor's fallback instead; ✕ during cleanup (`cancelDictation`) inserts nothing.
     func finishDictation(with transcript: String) {
+        if holdsUnwritableDictation(transcript) { return }
         flushPendingSwipe()
         let whole = voiceTakeCarry(before: transcript)
         if voiceWordsLeftBehind(whole) { // voice: the cursor was moved away from the words, which stay there
@@ -2759,7 +2904,7 @@ final class KeyboardViewModel: ObservableObject {
         }
         // words: My Words, replacements and learned fixes, before cleanup so the model sees the right names.
         let (framing, raw) = DictationFraming.split(words.prepare(formatted))
-        let processor = activePostProcessor ?? postProcessorProvider()
+        let processor = activePostProcessor ?? makePostProcessor()
         activePostProcessor = nil
         guard !raw.isEmpty, let processor else {
             insertDictatedTranscript(raw, framing: framing)
@@ -2770,7 +2915,7 @@ final class KeyboardViewModel: ObservableObject {
         cleanupGeneration &+= 1
         let generation = cleanupGeneration
         let translator = processor as? TranslatingPostProcessor
-        cleanupKeepsLowerCase = (processor as? DictationCleaner)?.style == .casual
+        cleanupKeepsLowerCase = processor.writesLowerCase
         postProcessLabel = translator == nil ? "Cleaning up…" : "Translating…"
         state = .cleaningUp
         // Nothing for the model to fix (e.g. Remove Fillers on a clean transcript): insert now, same as a finished cleanup.
@@ -2801,6 +2946,7 @@ final class KeyboardViewModel: ObservableObject {
     private func finishCleanup(generation: UInt64, raw: String, framing: DictationFraming, cleaned: String,
                                translator: TranslatingPostProcessor? = nil, timedOut: Bool = false) {
         guard generation == cleanupGeneration, state == .cleaningUp else { return }
+        guard canWriteHost() else { return interruptDictationForDisappearance() }
         cleanupGeneration &+= 1
         cleanupTask?.cancel()
         cleanupTimeoutTask?.cancel()
@@ -2858,6 +3004,7 @@ final class KeyboardViewModel: ObservableObject {
         let keptForUndo = offeringUndo && keepCancelledDictationForUndo()
         feedback.playModifierTap()
         cancelCleanup()
+        stopAskingProvider() // also for the pieces said before typing
         voiceDidCancel() // voice: marked words go, open mic ends
         captureStalled = false
         if !keepsEngine && !heldRecovery.restoreAwaitsConfirm { webViewEngine.cancel() }
@@ -2983,8 +3130,13 @@ final class KeyboardViewModel: ObservableObject {
     // MARK: - WebView Mic Mode (Hidden WKWebView + getUserMedia)
 
     private func startWebViewRecording() {
+        webViewEngine.onFirstAudio = { [weak self] in
+            guard let self, self.isWaitingForSound else { return }
+            self.isWaitingForSound = false
+        }
         webViewEngine.onLevel = { [weak self] level in
-            self?.pushWaveformSample(CGFloat(level))
+            guard let self, !self.isWaitingForSound else { return }
+            self.pushWaveformSample(CGFloat(level))
         }
         webViewEngine.onPartialText = { [weak self] text in
             self?.partialText = text
@@ -3015,6 +3167,7 @@ final class KeyboardViewModel: ObservableObject {
 
         state = .recording
         webViewEngine.start()
+        if state == .recording, webViewEngine.isWaitingForPage { isWaitingForSound = true }
     }
 
     fileprivate func pushWaveformSample(_ value: CGFloat) {
@@ -3107,8 +3260,8 @@ extension KeyboardViewModel {
 
     /// This piece's post-processor; `preparingNext`: the words said from here on get one of their own.
     func voiceTakePostProcessor(preparingNext: Bool) -> DictationPostProcessor? {
-        let processor = activePostProcessor ?? postProcessorProvider()
-        activePostProcessor = preparingNext ? postProcessorProvider() : nil
+        let processor = activePostProcessor ?? makePostProcessor()
+        activePostProcessor = preparingNext ? makePostProcessor() : nil
         activePostProcessor?.prepare()
         return processor
     }
@@ -3495,6 +3648,10 @@ extension KeyboardViewModel {
     /// The keyboard's dictionary, the user's contacts / learned words (no spell-checker IPC).
     func barIsKnownWord(_ word: String) -> Bool { predictionEngine.isKnownWord(word) }
 
+    /// Telugu in English letters, which no checker of iOS's knows.
+    func barTeluguShare(of sentence: String) -> TypingLanguageEngine.TeluguShare { predictionEngine.teluguShare(of: sentence) }
+    func barIsTeluguWord(_ word: String) -> Bool { predictionEngine.isTeluguWord(word) }
+
     /// Inserts text from a bar tool (a clip, scanned lines).
     func barInsert(_ text: String) {
         flushPendingSwipe()
@@ -3579,6 +3736,9 @@ extension KeyboardViewModel {
     /// caption (`debug.syntheticCaption`), ✓ inserts the caption the way a finished dictation is inserted (My Words,
     /// history, learning; no cleanup, so the text is known). The simulator can't run Apple's speech models.
     static let wordsInsertCaptionKey = "debug.syntheticInsertCaption"
+    /// With this too, the caption takes the whole way of a real dictation, with the cleanup in use (e.g. a provider played by
+    /// `diagnostics.ownKeyServer`).
+    static let wordsCleanCaptionKey = "debug.syntheticCleanup"
 
     /// With `wordsInsertCaptionKey` set, the mic starts the fake session again (instead of the microphone, which
     /// the simulator lacks), so dictation after dictation can be tested in one field.
@@ -3593,6 +3753,14 @@ extension KeyboardViewModel {
     func wordsInsertSyntheticCaption() {
         guard AppGroupConfig.defaults.bool(forKey: Self.wordsInsertCaptionKey),
               let caption = AppGroupConfig.defaults.string(forKey: "debug.syntheticCaption"), !caption.isEmpty else { return }
+        if AppGroupConfig.defaults.bool(forKey: Self.wordsCleanCaptionKey) {
+            dictationIsPrivate = keepsNothing
+            activePostProcessor = makePostProcessor()
+            activePostProcessor?.prepare()
+            state = .transcribing
+            finishDictation(with: caption)
+            return
+        }
         let formatted = DictationTextFormatter.applySpokenCommands(caption)
         insertDictatedTranscript(words.prepare(formatted))
     }

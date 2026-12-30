@@ -272,6 +272,32 @@ final class DictationStreakTests: XCTestCase {
         window.isHidden = true
     }
 
+    /// Before the first sound (`WaitingForSound`): a frame is there, and nothing moves.
+    func testStreakStandsStillWhileItWaitsForSound() throws {
+        let window = try makeWindow(size: CGSize(width: 300, height: 40))
+        defer { window.isHidden = true }
+        let config = StreakConfiguration.resolve(reduceMotion: false, reduceTransparency: false)
+        let streak = DictationStreakView(frame: CGRect(x: 0, y: 0, width: 260, height: 34))
+        streak.apply(levels: silence, compact: false, isWaiting: true, configuration: config)
+        window.addSubview(streak)
+        streak.layoutIfNeeded()
+        XCTAssertFalse(streak.isAnimating)
+        XCTAssertNotNil(streak.layer.contents, "the line is there")
+        XCTAssertEqual(streak.clock, 0)
+        XCTAssertEqual(streak.layer.opacity, Float(WaitingForSound.opacity))
+
+        streak.apply(levels: silence, compact: false, isWaiting: false, configuration: config)
+        XCTAssertTrue(streak.isAnimating, "the first sound: it moves")
+        XCTAssertEqual(streak.layer.opacity, 1)
+        XCTAssertNotNil(streak.layer.animation(forKey: WaitingForSound.animationKey), "softly")
+
+        let calm = StreakConfiguration.resolve(reduceMotion: true, reduceTransparency: false)
+        streak.apply(levels: silence, compact: false, isWaiting: true, configuration: calm)
+        streak.apply(levels: silence, compact: false, isWaiting: false, configuration: calm)
+        XCTAssertEqual(streak.layer.opacity, 1)
+        XCTAssertNil(streak.layer.animation(forKey: WaitingForSound.animationKey), "at once with Reduce Motion")
+    }
+
     func testDisplayLinkDrivesFramesInRealTime() throws {
         let window = try makeWindow(size: CGSize(width: 300, height: 40))
         let streak = DictationStreakView(frame: CGRect(x: 0, y: 0, width: 260, height: 34))

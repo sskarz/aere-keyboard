@@ -50,6 +50,44 @@ enum ScanPhase: Equatable {
     case message(String)
 }
 
+/// How the Clipboard panel shares its height (`KeyboardLayoutMetrics.gridHeight`): the header, the clips and, when they
+/// don't fit on one page, the page arrows.
+struct ClipPanelLayout: Equatable {
+    static let topPadding: CGFloat = 2
+    static let bottomPadding: CGFloat = 8
+    static let spacing: CGFloat = 6
+    static let headerHeight: CGFloat = 30
+    static let pagerHeight: CGFloat = 28
+    static let maxPerPage = 3
+    static let fullRowHeight: CGFloat = 44
+    /// Two lines of a clip fit, and a finger still hits it.
+    static let minRowHeight: CGFloat = 36
+
+    let perPage: Int
+    let rowHeight: CGFloat
+    let pages: Int
+    var hasPager: Bool { pages > 1 }
+
+    /// Up to three clips are one page of full rows, where those fit. Otherwise the arrows show: the rows get lower to make
+    /// room for them, and where they would get too low (landscape) a page has fewer.
+    init(count: Int, panelHeight: CGFloat) {
+        let onePage = Self.topPadding + Self.headerHeight + Self.bottomPadding + CGFloat(count) * (Self.spacing + Self.fullRowHeight)
+        guard count > Self.maxPerPage || onePage > panelHeight else {
+            (perPage, rowHeight, pages) = (Self.maxPerPage, Self.fullRowHeight, 1)
+            return
+        }
+        let room = panelHeight - Self.topPadding - Self.headerHeight - Self.pagerHeight - Self.bottomPadding - 2 * Self.spacing
+        func height(_ rows: Int) -> CGFloat {
+            let share = (room - CGFloat(rows - 1) * Self.spacing) / CGFloat(rows)
+            return min(Self.fullRowHeight, (share * 2).rounded(.down) / 2)
+        }
+        let rows = (1...Self.maxPerPage).last { height($0) >= Self.minRowHeight } ?? 1
+        perPage = rows
+        rowHeight = max(Self.minRowHeight, height(rows))
+        pages = (count + rows - 1) / rows
+    }
+}
+
 /// State of the bar tools, owned by the view model (`KeyboardViewModel.barTools`). The controller shows and hides
 /// the panel view from `onPanelChange`.
 @MainActor
@@ -58,6 +96,7 @@ final class BarToolsState: ObservableObject {
         didSet {
             guard oldValue != panel else { return }
             if oldValue == .writingTools { cancelWritingTool() }
+            if oldValue == .clipboard { clips = []; clipsLoad = .waiting } // not kept in memory behind the keys
             onPanelChange?(panel)
         }
     }
@@ -72,9 +111,21 @@ final class BarToolsState: ObservableObject {
     var grammarCheckingDeclined = false
 
     // MARK: Clipboard
-    private(set) lazy var clipStore = ClipboardHistoryStore()
+    /// The clips, read and changed off the main thread. Tests use their own.
+    var clipFiles = ClipFiles.shared
+    /// What the open panel shows (empty while it is closed).
     @Published private(set) var clips: [ClipItem] = []
+    enum ClipsLoad {
+        /// The files haven't been read yet for the open panel.
+        case waiting
+        case loaded
+        /// They can't be read: the iPhone is locked.
+        case locked
+    }
+    @Published private(set) var clipsLoad = ClipsLoad.waiting
     @Published var clipPage = 0
+    /// The height the panel has (it changes when the iPhone is turned).
+    var panelHeight: () -> CGFloat = { .greatestFiniteMagnitude }
     /// What the user last pasted through Aere, this session only (in memory), so the panel can offer to pin it.
     @Published var recentPaste: String?
     /// The pasteboard's current item is marked secret (concealed / transient): never kept, never previewed.
@@ -82,13 +133,27 @@ final class BarToolsState: ObservableObject {
     /// The last copy Aere itself made (Copy / Cut), so the fresh-copy chip can show its start.
     var ownCopy: (changeCount: Int, text: String)?
 
-    func reloadClips() {
-        clipStore.load()
-        clips = clipStore.sortedItems
-        clipPage = min(clipPage, max(0, pageCount(clips.count, perPage: Self.clipsPerPage) - 1))
+    /// Makes a change to the clips (or none) and shows the result in the panel, if it is still open. `then` learns whether
+    /// the change was kept.
+    func updateClips(_ change: @escaping (ClipboardHistoryStore) -> Bool = { _ in true }, then: ((Bool) -> Void)? = nil) {
+        clipFiles.run({ store in
+            let isKept = change(store)
+            return (isKept, store.isReadable, store.sortedItems)
+        }, then: { [weak self] isKept, isReadable, items in
+            guard let self else { return }
+            then?(isKept)
+            guard self.panel == .clipboard else { return }
+            self.clips = items
+            self.clipsLoad = isReadable ? .loaded : .locked
+            self.clipPage = min(self.clipPage, ClipPanelLayout(count: items.count, panelHeight: self.panelHeight()).pages - 1)
+        })
     }
 
-    static let clipsPerPage = 3
+    /// A copy was saved while the keyboard is up.
+    func reloadOpenClipboard() {
+        if panel == .clipboard { updateClips() }
+    }
+
     static let scanLinesPerPage = 4
 
     func pageCount(_ count: Int, perPage: Int) -> Int { max(1, (count + perPage - 1) / perPage) }
@@ -246,13 +311,14 @@ extension KeyboardViewModel {
     // MARK: Clipboard
 
     func openClipboardPanel() {
-        barTools.reloadClips()
         barTools.clipPage = 0
+        barTools.panelHeight = { [weak self] in self?.layoutMetrics.gridHeight ?? 0 }
         openBarPanel(.clipboard)
+        barTools.updateClips()
     }
 
     func insertClip(_ id: UUID) {
-        guard let item = barTools.clipStore.item(id) else { return }
+        guard let item = barTools.clips.first(where: { $0.id == id }) else { return }
         feedback.playKeyTap()
         closeBarPanel()
         barInsert(item.text)
@@ -267,37 +333,42 @@ extension KeyboardViewModel {
 
     func setClipPinned(_ id: UUID, _ pinned: Bool) {
         feedback.playModifierTap()
-        barTools.clipStore.setPinned(id, pinned)
-        barTools.reloadClips()
+        guard let clip = barTools.clips.first(where: { $0.id == id }) else { return }
+        barTools.updateClips { $0.setPinned(clip, pinned) }
     }
 
     func pinRecentPaste() {
         guard let text = barTools.recentPaste, hasFullAccess, AppGroupConfig.clipboardHistoryEnabled else { return }
         feedback.playModifierTap()
-        barTools.clipStore.record(text, pinned: true)
-        barTools.recentPaste = nil
-        barTools.reloadClips()
+        // It stays the "just pasted" row until it really is a pinned clip.
+        barTools.updateClips({ $0.record(text, pinned: true) }, then: { [weak self] isKept in
+            guard let tools = self?.barTools, isKept, tools.recentPaste == text else { return }
+            tools.recentPaste = nil
+        })
     }
 
     func deleteClip(_ id: UUID) {
         feedback.playModifierTap()
-        barTools.clipStore.remove(id)
-        barTools.reloadClips()
+        // Pasted a moment ago too: it doesn't stay as the "just pasted" row.
+        if let recent = barTools.recentPaste, barTools.clips.contains(where: { $0.id == id && $0.text == recent }) {
+            barTools.recentPaste = nil
+        }
+        barTools.updateClips { $0.remove(id) }
     }
 
     /// "Clear": the unpinned clips (pinned ones stay until unpinned).
     func clearUnpinnedClips() {
         feedback.playModifierTap()
-        for item in barTools.clipStore.items where !item.pinned { barTools.clipStore.remove(item.id) }
         barTools.recentPaste = nil
-        barTools.reloadClips()
+        barTools.updateClips { $0.removeUnpinned() }
     }
 
     /// Aere copied `text` itself (Copy / Cut): it goes in the clipboard panel (unpinned, an hour) unless the field
     /// is a password / code field (or may be: `FieldTraits.isBlank`) or the panel is off.
     func barNoteOwnCopy(_ text: String) {
         guard hasFullAccess, !isPrivacyMode, !fieldTraits.isBlank, AppGroupConfig.clipboardHistoryEnabled else { return }
-        barTools.clipStore.record(text)
+        let isIncognito = self.isIncognito
+        barTools.clipFiles.run { $0.record(text, isIncognito: isIncognito) }
     }
 
     /// The user pasted `text` through a 📋 chip: kept in memory so the clipboard panel can offer to pin it. A copy
@@ -416,12 +487,15 @@ extension KeyboardViewModel {
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard let self, !Task.isCancelled else { return }
             let tools = self.barTools
+            // Every check below knows English only: a Telugu sentence is never offered, and a mixed one only for its English.
+            let telugu = self.barTeluguShare(of: target.text)
+            guard telugu != .most else { return }
             let known: (String) -> Bool = { [weak self] in self?.barIsKnownWord($0) ?? false }
             let precheck = ProofreadPrecheck.issueCount(in: target.text, spellCheck: {
                 ProofreadPrecheck.misspelledWords($0, checker: tools.checker, language: tools.checkerLanguage)
-            }, isKnownWord: known)
+            }, isKnownWord: known, isForeign: { [weak self] in telugu == .part && self?.barIsTeluguWord($0) == true })
             // iOS's grammar checker is asked too, but ✨ Fix never depends on it (it may not answer at all).
-            let grammar = await Self.grammarIssueCount(target.text, checker: tools.checker)
+            let grammar = telugu == .part ? 0 : await Self.grammarIssueCount(target.text, checker: tools.checker)
             let issues = precheck + grammar
             guard !Task.isCancelled else { return }
             // Spaces typed after the period during the check are fine: the offer takes the trailing typed by now.
@@ -634,9 +708,10 @@ struct BarPanelView: View {
     @ObservedObject var viewModel: KeyboardViewModel
     @ObservedObject var tools: BarToolsState
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.keyboardLook) private var look
 
     private var isDark: Bool { colorScheme == .dark }
-    private var ink: InkBarColors { InkBarColors(dark: isDark) }
+    private var ink: InkBarColors { InkBarColors(dark: isDark, look: look) }
     private var keyText: Color { ink.ink }
     private var secondaryText: Color { ink.secondary }
 
@@ -648,7 +723,7 @@ struct BarPanelView: View {
     }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: ClipPanelLayout.spacing) {
             switch tools.panel {
             case .menu: menu
             case .clipboard: clipboard
@@ -657,9 +732,10 @@ struct BarPanelView: View {
             case nil: Color.clear
             }
         }
+        .systemGlassGroup()
         .padding(.horizontal, sidePad)
-        .padding(.top, 2)
-        .padding(.bottom, 8)
+        .padding(.top, ClipPanelLayout.topPadding)
+        .padding(.bottom, ClipPanelLayout.bottomPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .foregroundStyle(keyText)
         .accessibilityElement(children: .contain)
@@ -685,7 +761,7 @@ struct BarPanelView: View {
             .accessibilityLabel("Close")
             .accessibilityIdentifier("keyboard.panel.close")
         }
-        .frame(height: 30)
+        .frame(height: ClipPanelLayout.headerHeight)
     }
 
     private func pill(_ title: String, systemImage: String? = nil, prominent: Bool = false, enabled: Bool = true,
@@ -728,11 +804,10 @@ struct BarPanelView: View {
     }
 
     private func pagerArrow(left: Bool) -> some View {
-        InkChevron(seed: left ? 115 : 117)
-            .stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+        KeyboardStroke(drawn: InkChevron(seed: left ? 115 : 117), clean: SmoothLines.chevron, lineWidth: 1.6)
             .frame(width: 5.5, height: 11)
             .scaleEffect(x: left ? -1 : 1, y: 1)
-            .frame(width: 30, height: 28)
+            .frame(width: 30, height: ClipPanelLayout.pagerHeight)
     }
 
     // MARK: ••• menu
@@ -794,20 +869,26 @@ struct BarPanelView: View {
             message("Turn on Allow Full Access for Aere in Settings to use the clipboard.")
         } else {
             let rows = clipRows
-            if rows.isEmpty {
-                message(AppGroupConfig.clipboardHistoryEnabled
+            if rows.isEmpty, tools.clipsLoad == .waiting {
+                Spacer(minLength: 0) // a moment, while the files are read
+            } else if rows.isEmpty, tools.clipsLoad == .locked {
+                message("Unlock your iPhone to see your clips.")
+            } else if rows.isEmpty {
+                message(AppGroupConfig.clipboardCaptureEnabled
+                        ? "What you copy shows here for an hour. Pin a clip to keep it."
+                        : AppGroupConfig.clipboardHistoryEnabled
                         ? "Text you copy with Aere's Copy or Cut shows here for an hour. Pin a clip to keep it."
                         : "Clipboard history is off. Turn it on in the Aere app, in Smart Suggestions.")
             } else {
-                let pages = tools.pageCount(rows.count, perPage: BarToolsState.clipsPerPage)
-                let page = min(tools.clipPage, pages - 1)
-                VStack(spacing: 6) {
-                    ForEach(rows.dropFirst(page * BarToolsState.clipsPerPage).prefix(BarToolsState.clipsPerPage)) { row in
-                        clipRow(row)
+                let layout = ClipPanelLayout(count: rows.count, panelHeight: viewModel.layoutMetrics.gridHeight)
+                let page = min(tools.clipPage, layout.pages - 1)
+                VStack(spacing: ClipPanelLayout.spacing) {
+                    ForEach(rows.dropFirst(page * layout.perPage).prefix(layout.perPage)) { row in
+                        clipRow(row, height: layout.rowHeight)
                     }
                 }
-                Spacer(minLength: 0)
-                if pages > 1 { pager(page: page, count: pages) { tools.clipPage = $0 } }
+                .frame(maxHeight: .infinity, alignment: .top)
+                if layout.hasPager { pager(page: page, count: layout.pages) { tools.clipPage = $0 } }
             }
         }
     }
@@ -821,7 +902,7 @@ struct BarPanelView: View {
         return rows
     }
 
-    private func clipRow(_ row: ClipRow) -> some View {
+    private func clipRow(_ row: ClipRow, height: CGFloat) -> some View {
         HStack(spacing: 6) {
             Button {
                 if let id = row.clip { viewModel.insertClip(id) } else { viewModel.insertRecentPaste() }
@@ -832,7 +913,7 @@ struct BarPanelView: View {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 10)
-                    .frame(height: 44)
+                    .frame(height: height)
             }
             .buttonStyle(InkButtonStyle(kind: .card, seed: KeyboardView.inkSeed(row.id), cornerRadius: 10))
             .accessibilityLabel("Paste \(row.text)")
@@ -843,7 +924,7 @@ struct BarPanelView: View {
                 } label: {
                     InkIconView(systemName: "pin", size: 16, lineWidth: row.pinned ? 1.7 : 1.4)
                         .foregroundStyle(row.pinned ? ink.accent : keyText)
-                        .frame(width: 38, height: 44)
+                        .frame(width: 38, height: height)
                 }
                 .buttonStyle(InkButtonStyle(kind: row.pinned ? .selected : .quiet, seed: KeyboardView.inkSeed(row.id) &+ 1,
                                             cornerRadius: 10))
@@ -853,7 +934,7 @@ struct BarPanelView: View {
             if let id = row.clip {
                 Button { viewModel.deleteClip(id) } label: {
                     InkIconView(systemName: "trash", size: 16, lineWidth: 1.4)
-                        .frame(width: 38, height: 44)
+                        .frame(width: 38, height: height)
                 }
                 .buttonStyle(InkButtonStyle(kind: .quiet, seed: KeyboardView.inkSeed(row.id) &+ 2, cornerRadius: 10))
                 .accessibilityLabel("Delete")

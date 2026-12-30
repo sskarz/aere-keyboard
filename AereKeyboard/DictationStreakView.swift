@@ -524,6 +524,8 @@ final class DictationStreakView: UIView {
     private(set) var shape = StreakShape.at(intensity: 0)
     /// Streak at the leading edge (partial transcript shown beside it) instead of centred.
     private(set) var isCompact = false
+    /// No sound has come yet (`WaitingForSound`): one frame, pale and standing still.
+    private(set) var isWaiting = false
     private(set) var wobble = StreakWobble()
     private(set) var lastFrame: StreakFrame?
     /// Time (s) the streak has been animating; drives breathing and the wave.
@@ -560,7 +562,19 @@ final class DictationStreakView: UIView {
     // MARK: Inputs
 
     /// Called by SwiftUI on every level update.
-    func apply(levels newLevels: [CGFloat], compact: Bool, configuration config: StreakConfiguration) {
+    func apply(levels newLevels: [CGFloat], compact: Bool, isWaiting waiting: Bool = false,
+               configuration config: StreakConfiguration) {
+        if waiting != isWaiting {
+            isWaiting = waiting
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.opacity = waiting ? Float(WaitingForSound.opacity) : 1
+            CATransaction.commit()
+            if waiting { layer.removeAnimation(forKey: WaitingForSound.animationKey) }
+            if !waiting, config.animatesWobble { WaitingForSound.ease(layer) } // not with Reduce Motion
+            updateDisplayLink()
+            renderFrame()
+        }
         if config != configuration {
             configuration = config
             renderFrame()
@@ -692,7 +706,7 @@ final class DictationStreakView: UIView {
     }
 
     private func updateDisplayLink() {
-        let running = isActive && !isHidden && window != nil && bounds.width > 4
+        let running = isActive && !isWaiting && !isHidden && window != nil && bounds.width > 4
         if running, displayLink == nil {
             let link = CADisplayLink(target: DisplayLinkProxy(self), selector: #selector(DisplayLinkProxy.tick(_:)))
             // Smooth enough for a soft light; never asks the display for more than 60 Hz.
@@ -730,6 +744,7 @@ private final class DisplayLinkProxy: NSObject {
 struct LightStreak: UIViewRepresentable {
     let levels: [CGFloat]
     let compact: Bool
+    let isWaiting: Bool
     let reduceMotion: Bool
     let reduceTransparency: Bool
 
@@ -738,7 +753,7 @@ struct LightStreak: UIViewRepresentable {
     }
 
     func updateUIView(_ view: DictationStreakView, context: Context) {
-        view.apply(levels: levels, compact: compact,
+        view.apply(levels: levels, compact: compact, isWaiting: isWaiting,
                    configuration: .resolve(reduceMotion: reduceMotion, reduceTransparency: reduceTransparency))
     }
 }

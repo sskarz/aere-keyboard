@@ -1,0 +1,63 @@
+# What the space bar does with the last word of a text, Telugu in English letters on (TeluguTypingTests). Our own text.
+# languages<TAB>text<TAB>what the last word becomes, "=" when it stays
+en,te	Em chesthunav	=
+en,te	em chestunnav	=
+en,te	em chesthunnav	=
+en,te	nuvvu em chestunav	=
+en,te	nenu repu vastanu	=
+en,te	nenu repu vasthanu	=
+en,te	nenu repu vasthaanu	=
+en,te	10 minutes lo vas	=
+en,te	movie chusthunnava	=
+en,te	inka padukunnava	=
+en,te	ekkadiki vellipothunnav	=
+en,te	call me when you vachesav	=
+en,te	I will be there, nuvvu bayaluderava	=
+en,te	food baagundhi	=
+en,te	meeting ayyaka matladatha	=
+en,te	em ra	=
+en,te	Repu evening movie wathc	watch
+en,te	repu office lo meetign	meeting
+en,te	I will send it tomorrwo	tomorrow
+en,te	we are tlaking	talking
+en,te	that was reallu	really
+en,te	can you call me latwr	later
+en,te	see you on monday	Monday
+en,te	I was in teh	the
+en,te	are you comign	coming
+te,en	nenu repu vastanu	=
+te,en	em chesthunav	=
+te,en	repu evening movie wathc	watch
+te	nenu repu vasthanu	=
+te	em chesthunava	=
+te	thinnara leda	=
+te	chala baagundhi	=
+en,te	nenu repuvastanu	repu vastanu
+en,te	nuvvu ekkadaunnav	ekkada unnav
+en,te	na phone intlounna	intlo unna
+en,te	nenu officeki	=
+en,te	ippudu intlo	=
+en,te	repu movieki	=
+en,te	nenu friendstho	=
+en,te	please come to the officeki	=
+en,te	I wantto	want to
+te	nenurepu	nenu repu
+te	nenu officeki	=
+te	repu movieki	=
+te	evening movie wathc	watch
+en,te	veey	very
+en,te	this is better thna	than
+en,te	we muts	must
+en,te	I ned	=
+en,te	Can you call me when you vet	get
+en,te	nenu call chesta em	=
+en,te	good nigth	night
+en,te	many thaks	thanks
+en,te	nen	=
+en,te	ade	=
+en,te	nee	=
+en,te	ani	=
+en,te	em	=
+en,te	erra	=
+en,te	ninne	=
+en,te	nenu repu vasta ade	=

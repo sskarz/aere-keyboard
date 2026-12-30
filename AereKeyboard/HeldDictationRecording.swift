@@ -138,6 +138,8 @@ struct InProgressRecording: Codable, Equatable {
     /// Said before the recording began and not in the field (`HeldDictation.leadingText`).
     var leadingText: String?
     var at: Date
+    /// `HeldDictation.mayLeavePhone`.
+    var mayLeavePhone: Bool?
 
     private static let key = "dictation.recordingInProgress"
 
@@ -160,6 +162,13 @@ struct InProgressRecording: Codable, Equatable {
         defaults.removeObject(forKey: key)
     }
 
+    /// The dictation became private after its last checkpoint.
+    static func keepOnPhone(id: UUID, defaults: UserDefaults = AppGroupConfig.defaults) {
+        guard var record = load(defaults: defaults), record.id == id, record.mayLeavePhone != false else { return }
+        record.mayLeavePhone = false
+        record.save(defaults: defaults)
+    }
+
     /// Takes over a record no live dictation is writing (`activeFileName`: this process's recording now, if any): it
     /// becomes a held dictation to transcribe. Returns whether one was taken. A record past the held lifetime, or
     /// whose file is gone, is dropped.
@@ -178,7 +187,7 @@ struct InProgressRecording: Codable, Equatable {
         HeldDictationStore.hold(HeldDictation(id: record.id, source: .interruptedKeyboard, text: "",
                                               audioFileName: record.fileName, duration: record.duration,
                                               createdAt: record.at, fallbackText: record.fallbackText,
-                                              leadingText: record.leadingText),
+                                              leadingText: record.leadingText, mayLeavePhone: record.mayLeavePhone),
                                 defaults: defaults)
         AppGroupConfig.appendLog("HeldDictation", String(format: "Took over a recording a stopped keyboard left (%.1f s)",
                                                          record.duration))

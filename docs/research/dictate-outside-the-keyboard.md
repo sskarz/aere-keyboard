@@ -91,7 +91,7 @@ falls back to the foreground the same way the Action button does. **This is the 
 - The preferred input follows the microphone choice: Automatic = wired/USB headset, CarPlay, Bluetooth HFP/LE (AirPods,
   so dictation works away from the iPhone), then the iPhone; iPhone Microphone = the iPhone's own.
 - Session and engine calls run on their own queue (GEMINI.md's main-thread responsiveness warning).
-- `UIBackgroundModes: audio` is new in Aere's Info.plist. It is used only while the microphone records (App Review
+- `UIBackgroundModes: audio` is new in Aere's Info.plist. It is used while the microphone records and for the setup window of Style for Each App (App Review
   2.5.4 "intended purpose"); nothing plays silence to stay alive.
 
 ### Microphone choice and voice isolation
@@ -170,11 +170,12 @@ store are the real ones.
 
 ## App Store review notes
 
-- **2.5.4 (background audio):** the `audio` mode is used only while the microphone records a dictation the person
+- **2.5.4 (background audio):** the `audio` mode has two uses. One: while the microphone records a dictation the person
   started (Action button, Siri, control), with a Live Activity showing it and Done / ✕ to stop it; it stops by itself
-  after 5 minutes. Nothing keeps the app alive otherwise. Suggested review note: "Aere records only while a dictation
-  the user started from the Action button, Siri, Shortcuts or the Control Center control is running; the Live
-  Activity shows it and stops it. The text is copied for the user to paste."
+  after 5 minutes. Two: the Picture in Picture window with the setup steps of Style for Each App, which the person starts
+  with a button (its review note is in `style-per-app.md`). Nothing keeps the app alive otherwise. Suggested review
+  note: "Aere records only while a dictation the user started from the Action button, Siri, Shortcuts or the Control
+  Center control is running; the Live Activity shows it and stops it. The text is copied for the user to paste."
 - **2.5.11 (Siri/Shortcuts):** the phrases name the app and describe the action ("Dictate with Aere").
 - **5.1.1 / privacy:** audio never leaves the iPhone; nothing new is collected. The microphone purpose string covers
   the new use. The clipboard is written only with the dictation the person just made.
@@ -248,3 +249,11 @@ pixel-geometry tests flaky; failures were compared with the base commit (9d79786
 - **Lesson idea ("Dictate without the keyboard"):** Step 1, open Home › Dictate Anywhere › Dictate Now and say a
   sentence. Step 2, tap Done; the text is copied. Step 3, open the Try It field and tap the Paste chip (needs W1's
   chip). Event to listen for: a `.app` item appearing in `HeldDictationStore`.
+
+## Incognito and the history (1.1, 2026-12-30)
+
+- With Incognito on at any time of a dictation, the text is only copied: no Paste chip, no last dictation on Home, and Save What You
+  Copy passes that copy over. Home shows it until the person leaves Aere or Home. The Live Activity says "Copied".
+- Home's last dictation belongs to the dictation history: 7 days at most, gone when the history is cleared or turned off.
+- The app asks `AppGroupConfig.isIncognitoStillOn()`, not `isIncognitoActive`. Only the keyboard ends Incognito, when it next
+  appears, so the stored switch can stand on for days. A keyboard that stays up renews the time every 4 minutes.

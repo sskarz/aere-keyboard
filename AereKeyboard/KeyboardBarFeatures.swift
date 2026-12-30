@@ -1,4 +1,5 @@
-import Foundation
+import QuartzCore
+import SwiftUI
 
 // Suggestion-bar features after Hex (MIT): the two-thumb selection strip, the dictation style / language trays,
 // "Translate What I Say", and hold-a-suggestion to add it to the dictionary.
@@ -52,6 +53,39 @@ struct TextSelection: Equatable {
     }
 }
 
+// MARK: - Waiting for the microphone
+
+/// How the dictation line looks while `KeyboardViewModel.isWaitingForSound`: it stands still, this pale, without any words.
+/// Every style takes it from here.
+enum WaitingForSound {
+    static let opacity: Double = 0.4
+    /// Seconds from this pale to full strength, once the first sound has come. At once with Reduce Motion.
+    static let easing: TimeInterval = 0.2
+    /// For VoiceOver, on the ✓.
+    static let accessibilityValue = "Starting"
+
+    /// Layers (Scribble, Light): from pale to full strength. Core Animation plays it by itself, so it needs no frames from the
+    /// display link, and `renderFrame` may go on setting the opacity.
+    static func ease(_ layer: CALayer) {
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = opacity
+        fade.toValue = 1
+        fade.duration = easing
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(fade, forKey: animationKey)
+    }
+    static let animationKey = "waitingForSound"
+}
+
+extension View {
+    /// The same for the styles SwiftUI draws (Bars, Dither). Only the opacity is animated, never the levels.
+    func pale(whileWaitingForSound isWaiting: Bool, reduceMotion: Bool) -> some View {
+        animation(isWaiting || reduceMotion ? nil : .easeOut(duration: WaitingForSound.easing)) {
+            $0.opacity(isWaiting ? WaitingForSound.opacity : 1)
+        }
+    }
+}
+
 // MARK: - Dictation trays
 
 /// Which tray the suggestion bar shows while recording (the style or language row replaces the waveform row).
@@ -68,8 +102,32 @@ enum DictationStyleChoice: Equatable, Hashable {
         [.asSaid] + DictationCleanupStyle.allCases.map { .style($0) }
     }
 
-    static var current: DictationStyleChoice {
+    /// What the next dictation gets: the current app's own style, else the usual one. The one place that decides it
+    /// (the cleaner, the tray and Dictate Anywhere all ask here).
+    static var current: DictationStyleChoice { current(in: AppStyleStore()) }
+
+    static func current(in apps: AppStyleStore, now: Date = Date()) -> DictationStyleChoice {
+        apps.currentApp(now: now).flatMap { apps.entry(for: $0) }.flatMap { DictationStyleChoice(stored: $0.style) } ?? usual
+    }
+
+    /// The style chosen in the app (Dictation Cleanup), for every app without its own.
+    static var usual: DictationStyleChoice {
         AppGroupConfig.dictationCleanupEnabled ? .style(AppGroupConfig.dictationCleanupStyle) : .asSaid
+    }
+
+    /// As kept in `AppStyleEntry.style`; nil for anything unknown (a style a later version had), which means the usual one.
+    init?(stored: String?) {
+        guard let stored else { return nil }
+        if stored == Self.asSaid.stored { self = .asSaid; return }
+        guard let style = DictationCleanupStyle(rawValue: stored) else { return nil }
+        self = .style(style)
+    }
+
+    var stored: String {
+        switch self {
+        case .asSaid: return "asSaid"
+        case .style(let style): return style.rawValue
+        }
     }
 
     var title: String {
@@ -79,7 +137,7 @@ enum DictationStyleChoice: Equatable, Hashable {
         }
     }
 
-    /// Saves the choice as the app's cleanup setting (the app and the tray stay in step, like Hex).
+    /// Saves the choice as the usual style, the app's cleanup setting (the app and the tray stay in step, like Hex).
     func apply() {
         switch self {
         case .asSaid:
@@ -98,7 +156,10 @@ enum DictationStyleChoice: Equatable, Hashable {
 final class TranslatingPostProcessor: DictationPostProcessor {
     let inner: DictationPostProcessor?
     let target: String
-    private(set) var failure: DictationTranslation.Failure?
+    /// Set wherever `process` runs, and read on the main thread, at a timeout while it still runs.
+    var failure: DictationTranslation.Failure? { lock.withLock { _failure } }
+    private var _failure: DictationTranslation.Failure?
+    private let lock = NSLock()
     /// Swappable for tests.
     var translate: (String, String) async throws -> String = { try await DictationTranslation.translate($0, to: $1) }
 
@@ -123,10 +184,10 @@ final class TranslatingPostProcessor: DictationPostProcessor {
         do {
             return try await translate(text, target)
         } catch let failure as DictationTranslation.Failure {
-            self.failure = failure
+            lock.withLock { _failure = failure }
             return text
         } catch {
-            self.failure = .failed
+            lock.withLock { _failure = .failed }
             return text
         }
     }
@@ -137,13 +198,23 @@ final class TranslatingPostProcessor: DictationPostProcessor {
 }
 
 enum DictationPostProcessing {
-    /// What the settings ask for: cleanup, translation, both, or nothing.
-    static func fromSettings() -> DictationPostProcessor? {
-        let cleaner = DictationCleaner.fromSettings()
+    /// What the settings ask for: cleanup, translation, both, or nothing. `style`: picked for one dictation only.
+    static func fromSettings(style: DictationStyleChoice = .current) -> DictationPostProcessor? {
+        let cleaner = DictationCleaner.fromSettings(style: style).map(cleanup)
         if let target = AppGroupConfig.dictationTranslateTarget {
             return TranslatingPostProcessor(inner: cleaner, target: target)
         }
         return cleaner
+    }
+
+    /// This iPhone does the cleanup, or the person's own provider first when they turned one on.
+    static func cleanup(_ cleaner: DictationCleaner) -> DictationPostProcessor {
+        OwnKeySettings().active == nil ? cleaner : OwnKeyCleaner(local: cleaner)
+    }
+
+    /// The part of a processor that may ask the person's provider, also behind a translation.
+    static func ownKeyCleaner(of processor: DictationPostProcessor?) -> OwnKeyCleaner? {
+        processor as? OwnKeyCleaner ?? (processor as? TranslatingPostProcessor)?.inner as? OwnKeyCleaner
     }
 }
 

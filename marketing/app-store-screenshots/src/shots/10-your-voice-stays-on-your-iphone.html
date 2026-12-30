@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>10 Your voice stays on your iPhone</title>
+<link rel="stylesheet" href="../lib/aere.css">
+<script src="../lib/aere.js"></script>
+</head>
+<body>
+<main class="stage">
+  <header class="copy">
+    <h1>Your voice stays <span class="mk">on your iPhone.</span></h1>
+    <p>Speech turns into text right on the device. No account, no analytics, no ads.</p>
+  </header>
+</main>
+<script>
+Aere.shot({
+  portrait: function (env) {
+    var y0 = env.h - 2180, y1 = y0 + 1040;
+    return {
+      cards: [
+        { type: 'zoom', src: '../captures/iphone/privacy.png', crop: [40, 385, 1240, 965], x: 110, y: y0, w: 1100, rot: -1.2, r: 46, bg: '#F7F5EF' }
+      ],
+      free: [
+        { html: '<div class="hand" style="font-size:66px;color:var(--accent)">stays here</div>', x: 720, y: y1 + 460, rot: -3 },
+        { html: '<div style="display:flex;align-items:center;gap:26px"><img src="../../../../brand/logo-mark.svg" style="width:150px"><span style="font:italic 750 112px var(--serif);letter-spacing:-0.01em">Aere</span></div>', x: 440, y: env.h - 260 }
+      ],
+      marks: [
+        { type: 'box', at: [270, y1], bw: 300, bh: 560, r: 60, w: 8, fill: true, shadow: 14, seed: 11 },
+        { type: 'line', pts: [[370, y1 + 35], [470, y1 + 35]], w: 9, seed: 2 },
+        { type: 'box', at: [312, y1 + 420], bw: 216, bh: 90, r: 18, w: 5, seed: 12 },
+        { type: 'loop', c: [420, y1 + 280], rx: 250, ry: 380, w: 9, seed: 7 },
+        { type: 'dots', from: [600, y1 + 190], to: [800, y1 + 120], n: 5, bow: 30, dr: 10 },
+        { type: 'cloud', c: [1000, y1 + 130], rx: 170, ry: 100, w: 8, seed: 5 },
+        { type: 'cross', c: [1000, y1 + 130], size: 140, w: 12 }
+      ]
+    };
+  },
+  landscape: function (env) {
+    var y0 = 520;
+    return {
+      cards: [
+        { type: 'zoom', src: '../captures/iphone/privacy.png', crop: [40, 385, 1240, 965], x: 150, y: y0, w: 1300, rot: -1.2, r: 46, bg: '#F7F5EF' }
+      ],
+      free: [
+        { html: '<div class="hand" style="font-size:70px;color:var(--accent)">stays here</div>', x: 2120, y: y0 + 760, rot: -3 },
+        { html: '<div style="display:flex;align-items:center;gap:26px"><img src="../../../../brand/logo-mark.svg" style="width:150px"><span style="font:italic 750 112px var(--serif);letter-spacing:-0.01em">Aere</span></div>', x: 2250, y: env.h - 300 }
+      ],
+      marks: [
+        { type: 'box', at: [1700, y0 + 120], bw: 320, bh: 600, r: 62, w: 8, fill: true, shadow: 14, seed: 11 },
+        { type: 'line', pts: [[1805, y0 + 157], [1915, y0 + 157]], w: 9, seed: 2 },
+        { type: 'box', at: [1745, y0 + 560], bw: 230, bh: 96, r: 18, w: 5, seed: 12 },
+        { type: 'loop', c: [1860, y0 + 420], rx: 270, ry: 410, w: 9, seed: 7 },
+        { type: 'dots', from: [2050, y0 + 320], to: [2260, y0 + 250], n: 5, bow: 30, dr: 10 },
+        { type: 'cloud', c: [2480, y0 + 260], rx: 180, ry: 106, w: 8, seed: 5 },
+        { type: 'cross', c: [2480, y0 + 260], size: 150, w: 12 }
+      ]
+    };
+  },
+  closed: function (env) {
+    var y0 = 550, y1 = y0 + 950;
+    return {
+      cards: [
+        { type: 'zoom', src: '../captures/duo-closed/privacy.png', crop: [40, 205, 1070, 935], x: 229, y: y0, w: 940, rot: -1.2, r: 46, bg: '#F7F5EF' }
+      ],
+      free: [
+        { html: '<div class="hand" style="font-size:62px;color:var(--accent)">stays here</div>', x: 560, y: y1 + 310, rot: -3 },
+        { html: '<div style="display:flex;align-items:center;gap:22px"><img src="../../../../brand/logo-mark.svg" style="width:130px"><span style="font:italic 750 100px var(--serif);letter-spacing:-0.01em">Aere</span></div>', x: 930, y: env.h - 190 }
+      ],
+      marks: [
+        { type: 'box', at: [250, y1], bw: 230, bh: 420, r: 48, w: 8, fill: true, shadow: 12, seed: 11 },
+        { type: 'line', pts: [[330, y1 + 30], [400, y1 + 30]], w: 8, seed: 2 },
+        { type: 'box', at: [282, y1 + 315], bw: 166, bh: 70, r: 14, w: 5, seed: 12 },
+        { type: 'loop', c: [365, y1 + 210], rx: 200, ry: 290, w: 9, seed: 7 },
+        { type: 'dots', from: [520, y1 + 140], to: [720, y1 + 80], n: 5, bow: 26, dr: 9 },
+        { type: 'cloud', c: [930, y1 + 90], rx: 150, ry: 90, w: 8, seed: 5 },
+        { type: 'cross', c: [930, y1 + 90], size: 125, w: 11 }
+      ]
+    };
+  }
+});
+</script>
+</body>
+</html>

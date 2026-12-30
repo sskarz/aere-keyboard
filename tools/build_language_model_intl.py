@@ -48,7 +48,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import langdata_common as C  # noqa: E402
 from build_language_model import (MAGIC, VERSION, SECTION_COUNT, LOG_SCALE, BOW_SCALE, LEGACY_BACKOFF,  # noqa: E402
                                   ORDER, TOP_NEXT, MASK16, AOSP_RE, count_windows, first_token, suffix,
-                                  lookup, discounts, group, quantise)
+                                  lookup, group, quantise)
+from build_language_model import discounts as kn_discounts  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEY_FLAG_UTF8 = 1
@@ -60,6 +61,17 @@ HYPHEN_MIN = 3            # a hyphenated token is a word when it occurs this oft
 
 def log(msg):
     print(msg, file=sys.stderr, flush=True)
+
+
+def discounts(a):
+    """The English build's Kneser-Ney discounts. Generated text (Telugu's) can have counts of counts no natural text has,
+    which makes a discount negative or not rising: the usual values of real text then stand in."""
+    D, n = kn_discounts(a)
+    for k, usual in ((1, 0.6), (2, 1.1), (3, 1.5)):
+        if not max(0.05, D[k - 1]) <= D[k] < k:
+            log(f"discount {k} is {D[k]:.2f}: using {usual}")
+            D[k] = max(usual, D[k - 1])
+    return D, n
 
 
 def parse_aosp(path):
@@ -80,6 +92,95 @@ def parse_aosp(path):
     return out
 
 
+def te_sources(cache, cfg, args, ingest):
+    """Telugu in English letters: our own sentences and generated verb and noun forms in many spellings, plus
+    IndicTalk's romanized conversations, plus MASSIVE and Tatoeba in Telugu script through our own spelling rules."""
+    import random
+    import langdata_te as T
+    mix = dict(TE_MIX)
+    for kv in filter(None, args.te_mix.split(",")):
+        k, v = kv.split("=")
+        mix[k] = float(v)
+    args.te_mix = ",".join(f"{k}={v:g}" for k, v in sorted(mix.items()))
+    chat = os.path.join(ROOT, "tools", "langdata", "te.chat.txt")
+    own, typed = collections.Counter(), collections.Counter()
+
+    def ours(lines):
+        for text in lines:
+            own.update(text.split())
+            yield text
+
+    def theirs(lines):
+        for text in lines:
+            typed.update(re.findall(r"[a-z]+", text.lower()))
+            yield text
+
+    ingest("own sentences", ours(T.chat_lines(chat, 11, mix["chat"])), unique=False)
+    ingest("own generated forms", ours(T.generated_lines(21, int(mix["verbs"]), int(mix["nouns"]),
+                                                    os.path.join(ROOT, "tools", "langdata", "te.words.txt"))), unique=False)
+    talk = os.path.join(cache, "indictalk", "telugu.jsonl")
+    for i, (persona, share) in enumerate((("friends", mix["friends"]), ("family", mix["family"]),
+                                          ("colleagues", mix["office"]), ("experts", mix["office"]),
+                                          ("student_teacher", mix["office"]))):
+        if share > 0:
+            turns = T.read_indictalk(talk, "Romanized", {persona}, random.Random(31 + i), share)
+            ingest(f"indictalk {persona}", theirs(C.clean_text(s) for t in turns for s in T.clean_turn(t)))
+    if mix["native"] > 0:
+        turns = T.read_indictalk(talk, "Native", {"friends", "family"}, random.Random(41), mix["native"])
+        ingest("indictalk script", T.script_lines((C.clean_text(s) for t in turns for s in T.clean_turn(t)), 42, 1))
+    massive = os.path.join(cache, "massive", "amazon-massive-dataset-1.1.tar.gz")
+    ingest("massive", T.script_lines((t for _, t in C.read_massive(massive, cfg["massive"], {"train"})), 51,
+                                     int(mix["massive"])), unique=False)
+    ingest("tatoeba", T.script_lines((t for _, t in C.read_tatoeba(os.path.join(cache, "tatoeba", "tel_sentences.tsv.bz2"))),
+                                     61, int(mix["tatoeba"])), unique=False)
+    return own, typed
+
+
+# Repeats, sentence counts and shares of each source (tuned on the dev set, see docs/research/telugu.md).
+TE_MIX = {"chat": 100, "verbs": 320_000, "nouns": 180_000, "friends": 0.25, "family": 0.25, "office": 0.0, "native": 0.0,
+          "massive": 3, "tatoeba": 10}
+TE_ENGLISH_WORDS = 5_000
+KEY_NEIGHBOURS = {a: "".join(b for r2, row2 in enumerate(("qwertyuiop", "asdfghjkl", "zxcvbnm")) for c2, b in enumerate(row2)
+                             if b != a and math.hypot((0, .5, 1.5)[r] + c - (0, .5, 1.5)[r2] - c2, r - r2) <= 1.45)
+                  for r, row in enumerate(("qwertyuiop", "asdfghjkl", "zxcvbnm")) for c, a in enumerate(row)}
+
+
+def te_vocabulary(by_key, key_count, own, typed):
+    """Adds the commonest English words, which Telugu chats are full of ("phone", "late"), and marks vulgar words (English
+    ones as in en_US.kbdict, Telugu ones from our list): known, never suggested."""
+    import langdata_te as T
+    en = C.KBDict(os.path.join(ROOT, "AereKeyboard", "Resources", "en_US.kbdict"))
+    # The conversations contain misspelled English and stray letters, and English words in Telugu script come out as they
+    # sound ("tiket", "chiken"), as no one types them. Listed, those would shield English typos from correction. So a word
+    # we never wrote ourselves is left out when it is rare and very short, or one slip away from a common English word and
+    # rare in what people typed in English letters. (A Telugu-looking word is kept as typed without being listed.)
+    slips = set()
+    for i in np.argsort(-en.lnuni)[:4000]:
+        w = en.keys[i]
+        if len(w) >= 3 and w.isalpha():
+            slips.update(w[:j] + w[j + 1:] for j in range(len(w)))
+            slips.update(w[:j] + w[j + 1] + w[j] + w[j + 2:] for j in range(len(w) - 1))
+            slips.update(w[:j] + c + w[j + 1:] for j in range(len(w)) for c in KEY_NEIGHBOURS.get(w[j], ""))
+            slips.update(w[:j] + w[j] + w[j:] for j in range(len(w)))
+            slips.update(w[:j + s] + c + w[j + s:] for j in range(len(w)) for c in KEY_NEIGHBOURS.get(w[j], "") for s in (0, 1))
+    dropped = [k for k in by_key if k not in en.key_to_id and own[k] < 3
+               and ((len(k) <= 3 and key_count[k] < 400) or (k in slips and typed[k] < 60))]
+    for k in dropped:
+        del by_key[k]
+    log(f"left out {len(dropped)} words that look like English slips")
+    for i in np.argsort(-en.lnuni)[:TE_ENGLISH_WORDS]:
+        k = en.keys[i]
+        v = by_key.setdefault(k, {"f": None, "aosp": False, "display": en.display[i], "displayF": 0, "offensive": False, "supp": False})
+        v["floor"] = float(en.lnuni[i]) - 3.0
+        key_count[k] = max(key_count.get(k, 0), 12)
+    bad = {k for i, k in enumerate(en.keys) if en.offensive[i]} | set(T.OFFENSIVE)
+    for k in T.OFFENSIVE:
+        by_key.setdefault(k, {"f": None, "aosp": False, "display": k, "displayF": 0, "offensive": True, "supp": False})
+        key_count[k] = max(key_count.get(k, 0), 20)
+    for k in bad & by_key.keys():
+        by_key[k]["offensive"] = True
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--lang", required=True, choices=sorted(C.LANGS))
@@ -90,6 +191,8 @@ def main():
     ap.add_argument("--sources", default="tatoeba,cv,massive,oasst")
     ap.add_argument("--oasst-roles", default="prompter")
     ap.add_argument("--oasst-max-words", type=int, default=40)
+    ap.add_argument("--te-mix", default="", help="te only: overrides of TE_MIX, as key=value,...")
+    ap.add_argument("--te-backoff-mix", type=float, default=0.6, help="te only: share of word frequency in the backoff")
     ap.add_argument("--report", help="write build statistics as JSON here")
     args = ap.parse_args()
     lang, cfg = args.lang, C.LANGS[args.lang]
@@ -104,8 +207,8 @@ def main():
 
     # ---- Eval exclusion ---------------------------------------------------------------------------------------------
     excl_exact, excl_five = set(), set()
-    for split in ("dev", "test"):
-        for s in C.read_eval(os.path.join(ROOT, "tools", "langeval", f"{lang}.{split}.tsv")):
+    for rel in cfg.get("eval") or [f"tools/langeval/{lang}.{split}.tsv" for split in ("dev", "test")]:
+        for s in C.read_eval(os.path.join(ROOT, rel)):
             for part in [s] + [p for p in re.split(r"[.!?…\n]+", s)]:
                 words = tuple(C.word_keys(lang, part))
                 if len(words) >= 2:
@@ -127,7 +230,7 @@ def main():
     lines = []  # (source, text)
     corpus_hash = hashlib.sha256()
 
-    def ingest(name, it, brk=None):
+    def ingest(name, it, brk=None, unique=True):
         seen = set()
         n_in = n_kept = n_excl = 0
         for text in it:
@@ -135,7 +238,7 @@ def main():
             if not text:
                 continue
             h = hash(text)
-            if h in seen:
+            if unique and h in seen:
                 continue
             seen.add(h)
             if overlaps(text):
@@ -147,6 +250,9 @@ def main():
         report["sources"][name] = {"lines_read": n_in, "lines_kept": n_kept, "lines_excluded_eval_overlap": n_excl}
         log(f"{name}: read {n_in}, kept {n_kept}, dropped for eval overlap {n_excl}")
 
+    if lang == "te":
+        te_own, te_typed = te_sources(cache, cfg, args, ingest)
+        sources = set()
     if "tatoeba" in sources:
         ingest("tatoeba", (t for _, t in C.read_tatoeba(os.path.join(cache, "tatoeba", f"{cfg['tatoeba']}_sentences.tsv.bz2"))),
                breaks)
@@ -198,7 +304,7 @@ def main():
     log(f"pass 1: {len(key_count)} distinct keys, {total_count} word tokens")
 
     # ---- Vocabulary -------------------------------------------------------------------------------------------------
-    aosp = parse_aosp(os.path.join(cache, "aosp", f"{cfg['aosp']}_wordlist.combined"))
+    aosp = parse_aosp(os.path.join(cache, "aosp", f"{cfg['aosp']}_wordlist.combined")) if cfg["aosp"] else []
     by_key = {}
     for word, f, offensive, hand in aosp:
         if lang == "fr" and word.lower() not in C.FR_LEXICAL and C.FR_ELISION_RE.match(word.lower()):
@@ -226,8 +332,11 @@ def main():
     cal = [(v["f"], math.log(key_count[k] / total_count)) for k, v in by_key.items()
            if v["f"] is not None and key_count.get(k, 0) >= 30]
     xs, ys = np.array([x for x, _ in cal], float), np.array([y for _, y in cal], float)
-    b = ((xs - xs.mean()) * (ys - ys.mean())).sum() / ((xs - xs.mean()) ** 2).sum()
-    a = ys.mean() - b * xs.mean()
+    if aosp:
+        b = ((xs - xs.mean()) * (ys - ys.mean())).sum() / ((xs - xs.mean()) ** 2).sum()
+        a = ys.mean() - b * xs.mean()
+    else:
+        a = b = 0.0  # no word list: every frequency is the training text's own
     log(f"AOSP calibration: lnP = {a:.3f} + {b:.4f} * f (n={len(xs)})")
     report["aosp_calibration"] = {"intercept": a, "slope": b, "n": len(xs)}
 
@@ -236,7 +345,7 @@ def main():
     for k, c in key_count.items():
         if k in by_key or C.norm_key(k) != k:
             continue
-        need = HYPHEN_MIN if "-" in k else CORPUS_ONLY_MIN
+        need = HYPHEN_MIN if "-" in k else cfg.get("min_count", CORPUS_ONLY_MIN)
         if c < need:
             continue
         by_key[k] = {"f": None, "aosp": False, "display": k, "displayF": 0, "offensive": False, "supp": False}
@@ -248,6 +357,8 @@ def main():
         else:
             cur["supp"] = cur["supp"] or not cur["aosp"]
             cur["f"] = max(cur["f"] or 0, f)
+    if lang == "te":
+        te_vocabulary(by_key, key_count, te_own, te_typed)
     log(f"candidates: {len(by_key)} ({n_corpus_only} from the training text only)")
 
     def score(k, v):
@@ -328,7 +439,7 @@ def main():
         lc = math.log((uni[i] + 0.5) / total)
         if v["f"] is None:
             # No AOSP frequency: the corpus estimate, put on the calibrated scale (capped at f = 255).
-            x = min(lc, a + b * 255)
+            x = min(lc, a + b * 255) if aosp else lc
             if uni[i] >= 30:
                 x = 0.75 * x + 0.25 * math.log(uni[i] / total)
         else:
@@ -337,6 +448,8 @@ def main():
                 x = 0.75 * x + 0.25 * math.log(uni[i] / total)
             elif v["supp"]:
                 x = max(x, lc)
+        if "floor" in v:
+            x = max(x, v["floor"])
         lnp_uni.append(x)
     z = math.log(sum(math.exp(v) for v in lnp_uni))
     unigram_q = bytes(quantise(v - z) for v in lnp_uni)
@@ -451,6 +564,10 @@ def main():
     denom = a1.sum()
     gamma0 = (D1[1] * nn[0] + D1[2] * nn[1] + D1[3] * np.count_nonzero(a1 >= 3)) / denom
     p1 = np.maximum(a1 - disc_of(a1, D1), 0) / denom + gamma0 / V
+    if lang == "te":
+        # Our generated text repeats itself, which flattens the continuation counts: plain word frequency joins them.
+        m = args.te_backoff_mix
+        p1 = (1 - m) * p1 + m * (uni + 0.5) / (total + 0.5 * V)
     probs = {1: p1}
     for n in range(2, ORDER + 1):
         g = grams[n]

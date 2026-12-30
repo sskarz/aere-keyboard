@@ -187,7 +187,7 @@ final class SwipeWordTable: @unchecked Sendable {
             bucketLetters[b + 1] += bucketLetters[b]
         }
         let data = NSMutableData()
-        for part in [[magic, version, UInt32(entries.count), UInt32(spelled.count)], bucketWords, bucketLetters, spelled, offsets] {
+        for part in [[magic, version, UInt32(entries.count), UInt32(spelled.count)], bucketWords, bucketLetters, spelled, offsets] where !part.isEmpty {
             part.withUnsafeBytes { data.append($0.baseAddress!, length: $0.count) }
         }
         for part in [entries.map { UInt8($0.key.count) }, entries.map(\.rarity), letters, spellings] where !part.isEmpty {

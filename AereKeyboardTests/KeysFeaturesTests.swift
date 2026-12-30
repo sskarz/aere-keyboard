@@ -456,6 +456,32 @@ final class KeysFeaturesTests: XCTestCase {
         XCTAssertEqual(host.string, "copy this wordword")
     }
 
+    func testPanelCopyAndCutGoIntoTheClipboardPanel() async {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("clips-\(UUID().uuidString).json")
+        let wasOn = AppGroupConfig.clipboardHistoryEnabled
+        AppGroupConfig.defaults.set(true, forKey: "bar.clipboardHistory")
+        defer {
+            AppGroupConfig.defaults.set(wasOn, forKey: "bar.clipboardHistory")
+            AppGroupConfig.deleteClips(at: url)
+        }
+        vm.barTools.clipFiles = ClipFiles { ClipboardHistoryStore(url: url) }
+        // A field that says what it is: in one that doesn't, copies aren't kept.
+        host.text = Array("copy this word")
+        host.cursor = host.text.count
+        vm.refreshState(hasFullAccess: true, needsInputModeSwitchKey: false, traits: FieldTraits(textContentType: .name))
+        XCTAssertFalse(vm.fieldTraits.isBlank)
+        vm.keys.openEditingPanel()
+        for (action, expected) in [(EditingAction.copy, "word"), (.cut, "this ")] {
+            if action == .cut { vm.keys.performEditingAction(.select) } // ends the first selection
+            vm.keys.performEditingAction(.select)
+            vm.keys.performEditingAction(.wordLeft)
+            vm.keys.performEditingAction(action)
+            XCTAssertEqual(pasteboard, expected)
+            let saved = await vm.barTools.clipFiles.run { $0.items.map(\.text) }
+            XCTAssertTrue(saved.contains(expected), "\(action): \(saved)")
+        }
+    }
+
     func testPanelDeleteRemovesTheSelectionOrOneCharacter() {
         place("abc def")
         vm.keys.openEditingPanel()
@@ -516,6 +542,108 @@ final class KeysFeaturesTests: XCTestCase {
         XCTAssertEqual(action, "Undo")
         vm.keys.performBarAction()
         XCTAssertEqual(host.string, "Line one\nLine two")
+    }
+
+    /// Its panel closed midway: what is gone can come back.
+    func testAClearAllThatWasStoppedHasUndo() async throws {
+        let text = (1...40).map { "Line \($0)" }.joined(separator: "\n")
+        place(text, paragraphs: true)
+        vm.keys.openEditingPanel()
+        vm.keys.performEditingAction(.clearAll)
+        for _ in 0..<200 where host.string.count > text.count - 20 { try await Task.sleep(nanoseconds: 20_000_000) }
+        vm.keys.closeEditingPanel(notify: true)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        let left = host.string
+        XCTAssertFalse(left.isEmpty)
+        XCTAssertLessThan(left.count, text.count)
+        XCTAssertEqual(vm.keysBarContent, .notice(message: "Cleared some text", actionTitle: "Undo"))
+        vm.keys.performBarAction()
+        XCTAssertEqual(host.string, text)
+        XCTAssertNil(vm.keys.editing, "the panel stays closed")
+    }
+
+    /// The notice stays 8 s. Tapped with the cursor in another field, or elsewhere in the text, it must not put the text there.
+    func testUndoOfAClearAllOnlyWhereItWas() async throws {
+        let text = (1...20).map { "Line \($0)" }.joined(separator: "\n")
+        for stopped in [true, false] {
+            for (name, puts, change) in [
+                ("as it was", true, { _ in }),
+                ("another field", false, { $0 = UUID() }),
+            ] as [(String, Bool, (inout UUID) -> Void)] {
+                var document = UUID()
+                vm.voice.documentIdentifier = { document }
+                try await clear(text, stops: stopped)
+                let cleared = document
+                change(&document)
+                let left = host.string
+                vm.keys.performBarAction()
+                XCTAssertEqual(host.string, puts ? text : left, "\(name), stopped: \(stopped)")
+                if !puts {
+                    // Not lost: back in the field, Undo still works.
+                    guard case .notice(_, "Undo")? = vm.keysBarContent else { return XCTFail("the notice has gone") }
+                    document = cleared
+                    vm.keys.performBarAction()
+                    XCTAssertEqual(host.string, text, "back, stopped: \(stopped)")
+                }
+                XCTAssertNil(vm.keysBarContent)
+                vm.keys.closeEditingPanel(notify: false)
+            }
+            vm.voice.documentIdentifier = { nil }
+            try await clear(text, stops: stopped)
+            if stopped { host.cursor -= 3 } else { place("New text") }
+            let left = host.string
+            vm.keys.performBarAction()
+            XCTAssertEqual(host.string, left, "elsewhere, stopped: \(stopped)")
+            vm.keys.closeEditingPanel(notify: false)
+        }
+    }
+
+    /// Clear All, to the end or stopped midway.
+    private func clear(_ text: String, stops: Bool) async throws {
+        place(text, paragraphs: true)
+        vm.keys.openEditingPanel()
+        vm.keys.performEditingAction(.clearAll)
+        for _ in 0..<400 where host.string.count > (stops ? text.count - 20 : 0) { try await Task.sleep(nanoseconds: 10_000_000) }
+        if stops { vm.keys.closeEditingPanel(notify: true) }
+        for _ in 0..<100 {
+            if case .notice(_, "Undo")? = vm.keysBarContent { return }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTFail("no Undo")
+    }
+
+    /// With the keyboard gone nobody could tap it, and in another field it would put the text into that one.
+    func testAStoppedClearAllOffersNoUndoElsewhere() async throws {
+        for isHidden in [true, false] {
+            vm.canReadHost = { true }
+            var document = UUID()
+            vm.voice.documentIdentifier = { document }
+            place((1...40).map { "Line \($0)" }.joined(separator: "\n"), paragraphs: true)
+            let count = host.string.count
+            vm.keys.openEditingPanel()
+            vm.keys.performEditingAction(.clearAll)
+            for _ in 0..<200 where host.string.count == count { try await Task.sleep(nanoseconds: 20_000_000) }
+            XCTAssertLessThan(host.string.count, count)
+            if isHidden { vm.canReadHost = { false } } else { document = UUID() }
+            vm.keys.closeEditingPanel(notify: false)
+            try await Task.sleep(nanoseconds: 200_000_000)
+            if case .notice(_, "Undo")? = vm.keysBarContent { XCTFail("hidden: \(isHidden)") }
+        }
+    }
+
+    /// The field may only be used on the main thread.
+    func testTheWalkerStaysOnTheMainThread() async {
+        let host = FakeTextHost("One.\nTwo.\nThree.", cursor: 2, limitsToParagraph: true)
+        var isElsewhere = false
+        func look() { if !Thread.isMainThread { isElsewhere = true } }
+        let walker = HostTextWalker(before: { look(); return host.before }, after: { look(); return host.after },
+                                    adjust: { look(); host.adjust($0) },
+                                    deleteBackward: { n in look(); for _ in 0..<n { host.deleteBackward() } },
+                                    pause: { try? await Task.sleep(nanoseconds: 1_000_000) })
+        _ = await walker.readAll()
+        _ = await walker.deleteAll()
+        XCTAssertEqual(host.string, "")
+        XCTAssertFalse(isElsewhere)
     }
 
     func testSelectAllSelectsTheWholeDocument() async throws {
@@ -671,6 +799,25 @@ final class KeysFeaturesTests: XCTestCase {
         AppGroupConfig.setIncognito(true, at: start)
         XCTAssertFalse(AppGroupConfig.refreshIncognitoOnAppear(now: start.addingTimeInterval(AppGroupConfig.incognitoIdleLimit + 5)))
         XCTAssertFalse(AppGroupConfig.isIncognitoActive)
+    }
+
+    /// What the app goes by: it never sees the keyboard appear, so a switch left on days ago must not count.
+    func testTheAppSeesIncognitoOnlyWhileTheKeyboardIsAround() {
+        let limit = AppGroupConfig.incognitoIdleLimit
+        let start = Date()
+        XCTAssertFalse(AppGroupConfig.isIncognitoStillOn(now: start))
+        AppGroupConfig.setIncognito(true, at: start)
+        XCTAssertTrue(AppGroupConfig.isIncognitoStillOn(now: start.addingTimeInterval(limit - 5)))
+        XCTAssertFalse(AppGroupConfig.isIncognitoStillOn(now: start.addingTimeInterval(limit + 5)))
+        XCTAssertTrue(AppGroupConfig.isIncognitoActive, "only the keyboard turns it off")
+        // A keyboard that stays up says so, and coming back counts too.
+        AppGroupConfig.noteIncognitoStillUp(at: start.addingTimeInterval(limit - 5))
+        XCTAssertTrue(AppGroupConfig.isIncognitoStillOn(now: start.addingTimeInterval(limit + 5)))
+        XCTAssertTrue(AppGroupConfig.refreshIncognitoOnAppear(now: start.addingTimeInterval(limit + 5)))
+        XCTAssertTrue(AppGroupConfig.isIncognitoStillOn(now: start.addingTimeInterval(2 * limit)))
+        // Frozen for longer than the limit: the next appearance ends it.
+        AppGroupConfig.noteIncognitoStillUp(at: start.addingTimeInterval(4 * limit))
+        XCTAssertFalse(AppGroupConfig.refreshIncognitoOnAppear(now: start.addingTimeInterval(4 * limit)))
     }
 
     func testIncognitoKeepsEmojiRecentsUnchanged() {

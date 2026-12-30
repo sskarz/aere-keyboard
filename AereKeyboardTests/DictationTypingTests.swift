@@ -9,7 +9,7 @@ import XCTest
 
 /// One piece's recognizer. `finalText` is what it finishes with (else what it heard last); `holdsFinish` keeps it finishing.
 @MainActor
-private final class PieceBackend: SpeechRecognitionBackend {
+final class PieceBackend: SpeechRecognitionBackend {
     let name = "Fake"
     var onPartial: ((String) -> Void)?
     var finalText: String?
@@ -1076,6 +1076,67 @@ final class DictationTypingTests: XCTestCase {
         XCTAssertEqual(host.visible, "Hello ther", "held, so not in the field as well")
     }
 
+    private final class EndlessCleanup: DictationPostProcessor {
+        private(set) var hasStarted = false
+        private(set) var wasCancelled = false
+        func process(_ transcript: String) async throws -> String {
+            hasStarted = true
+            do { try await Task.sleep(nanoseconds: 20_000_000_000) } catch {
+                wasCancelled = true
+                throw error
+            }
+            return transcript
+        }
+        func fallback(for transcript: String) -> String { transcript }
+        func timeLimit(for transcript: String) -> TimeInterval? { 15 }
+    }
+
+    /// The cleanup of a piece typing ended may have a request out: it ends with the keyboard.
+    func testLeavingEndsTheCleanupOfAPiece() async throws {
+        let cleanup = EndlessCleanup()
+        start(cleanup: cleanup)
+        vm.startDictation()
+        speaker.hear("Meet me at")
+        speaker.finalText = "Meet me at"
+        typeKeys(" Vercel")
+        try await waitUntil("cleanup") { cleanup.hasStarted }
+        XCTAssertFalse(cleanup.wasCancelled)
+        vm.interruptDictationForDisappearance()
+        try await waitUntil("cancelled") { cleanup.wasCancelled }
+        try await waitUntil("forgotten") { self.vm.voice.typing.cleanups.isEmpty }
+    }
+
+    /// Private for a moment in the middle: the piece remembers it.
+    func testAPieceRemembersThatItWasPrivate() async throws {
+        vm.startDictation()
+        speaker.hear("Hello there")
+        backends[0].holdsFinish = true
+        vm.keys.toggleIncognito()
+        vm.keys.toggleIncognito()
+        XCTAssertFalse(vm.isIncognito)
+        vm.beginDeletePress()
+        vm.endDeletePress()
+        let piece = try XCTUnwrap(vm.voice.typing.pending.last?.piece)
+        XCTAssertTrue(piece.staysOnPhone)
+        backends[0].holdsFinish = false
+    }
+
+    /// Late words that join kept ones: one private part keeps all of it on the phone.
+    func testLateWordsJoiningPrivateOnesStayOnThePhone() async throws {
+        for (first, second) in [(false, false), (false, true), (true, false)] {
+            HeldDictationStore.removeAll()
+            start()
+            for (index, staysOnPhone) in [first, second].enumerated() {
+                let words = index == 0 ? "red" : "green"
+                let piece = VoiceEndedPiece(number: index + 1, session: 7, caption: "so", staysOnPhone: staysOnPhone)
+                vm.voiceHoldLateWords(of: [VoicePendingPiece(piece: piece, transcript: Task { "so " + words })], stoppedAt: Date())
+                try await waitUntilHeld(index == 0 ? "red" : "red green")
+                if index == 0, let id = HeldDictationStore.current()?.id { vm.voice.typing.heldLate = (7, id) }
+            }
+            XCTAssertEqual(HeldDictationStore.current()?.mayLeavePhone, !first && !second)
+        }
+    }
+
     /// Whether words may be held is decided when they are said.
     func testWordsSaidInIncognitoAreNotHeldOnceItIsOff() async throws {
         vm.keys.toggleIncognito()
@@ -1088,6 +1149,25 @@ final class DictationTypingTests: XCTestCase {
         try await waitUntil("finished") { self.backends[0].isFinished }
         try await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertNil(HeldDictationStore.current())
+    }
+
+    /// The keyboard went without a word before ✓'s text came: the same rule.
+    func testWordsSaidInIncognitoAreNotHeldWhenTheyCannotBeWritten() async throws {
+        for wasPrivate in [true, false] {
+            HeldDictationStore.removeAll()
+            host.text = ""
+            start()
+            if wasPrivate { vm.keys.toggleIncognito() }
+            defer { if vm.isIncognito { vm.keys.toggleIncognito() } }
+            try await dictateWithCarriedWord()
+            if wasPrivate { vm.keys.toggleIncognito() }
+            XCTAssertFalse(vm.isIncognito)
+            vm.canWriteHost = { false }
+            vm.finishDictation(with: "again")
+            XCTAssertEqual(vm.state, .idle)
+            try await Task.sleep(nanoseconds: 200_000_000)
+            XCTAssertEqual(HeldDictationStore.current()?.text, wasPrivate ? nil : "friend. again")
+        }
     }
 
     /// ✕ drops what was said since the last edit ("again"), not a word from before it that was waiting to go in.
@@ -1419,6 +1499,49 @@ final class DictationTypingTests: XCTestCase {
         try await waitForPiece(2)
         XCTAssertEqual(host.text, "First (cleaned)\n")
         XCTAssertNil(vm.cleanupUndo)
+    }
+
+    private struct OneKey: OwnKeyStoring {
+        func key(for provider: CleanupProvider) throws -> String? { "not-a-real-key" }
+        func save(_ key: String, for provider: CleanupProvider) throws {}
+        func removeKey(for provider: CleanupProvider) throws {}
+    }
+
+    /// With the person's own key: the provider refuses, and this iPhone's model takes too long. The piece gets the rules' text
+    /// after the model's usual time, and the late answer goes nowhere.
+    func testAPieceOutOfTimeGetsTheRulesOnce() async throws {
+        let suite = "aere.tests.ownKey.typing"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = OwnKeySettings(defaults: defaults)
+        settings.turnOn(.groq)
+        final class Late: @unchecked Sendable { var isThere = false } // main thread only
+        let late = Late()
+        let cleanup = OwnKeyCleaner(local: DictationCleaner(style: .polished, languageCode: "en", cleanupLanguage: nil), settings: settings,
+                                    store: OneKey(), send: { _, _, _ in OwnKeyReply(status: 401, retryAfter: nil, data: Data()) }, warmUp: {},
+                                    onDevice: { _ in
+                                        await withCheckedContinuation { done in
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                                late.isThere = true
+                                                done.resume()
+                                            }
+                                        }
+                                        return "Could you send the slides, please?"
+                                    })
+        cleanup.onDeviceLimit = { _ in 0.3 }
+        start(cleanup: cleanup)
+        vm.startDictation()
+        let said = "um can you send the slides"
+        speaker.hear(said)
+        typeKeys("\n")
+        try await waitForPiece(2)
+        try await waitUntil("placed") { self.host.text == FillerWordCleaner.clean(said) + "\n" }
+        XCTAssertFalse(late.isThere)
+        XCTAssertEqual(settings.health.problem, .keyRefused)
+        try await waitUntil("the late answer") { late.isThere }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(host.text, FillerWordCleaner.clean(said) + "\n")
     }
 
     // MARK: Commands

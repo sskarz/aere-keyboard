@@ -116,7 +116,7 @@ enum LessonSetup: Equatable {
     case cleanupStylePicker
     /// A Copy button that puts this text on the clipboard.
     case copyToClipboard(String)
-    /// The Key Colors swatches (Layout › Key Colors), changing the real setting.
+    /// The Keyboard Look swatches (Appearance › Keyboard Look), changing the real setting.
     case keyColorPicker
 }
 
@@ -132,7 +132,7 @@ struct LessonObservation {
     var cleanupStyle: DictationCleanupStyle = .removeFillers
     /// How many typing languages are on (Languages in the app).
     var typingLanguageCount = 1
-    /// The key colours the keyboard uses now.
+    /// The look the keyboard uses now.
     var keyColorTheme: KeyColorTheme = .standard
 
     func saw(_ event: KeyboardEvent) -> Bool { events.contains(event) }
@@ -480,7 +480,7 @@ enum LessonCatalog {
     static let clipboardChip = Lesson(
         id: "clipboardChip", title: "Paste what you copied", symbol: "doc.on.clipboard",
         prompt: .action("Tap Copy, then tap the chip in the bar"),
-        hint: "Something you just copied shows up in the bar until you start typing. After that it's in ••• › Clipboard. If iOS asks, tap Allow Paste.",
+        hint: "Something you just copied shows up in the bar until you start typing. If iOS asks, tap Allow Paste.",
         steps: ["Tap Copy below.", "Look at the bar above the keys.", "Tap 📋 Paste to paste it."],
         demo: .chip(label: "Gate B12, 6:40 pm", before: "", after: "Gate B12, 6:40 pm"),
         setup: .copyToClipboard("Gate B12, 6:40 pm"), requirements: [.fullAccess],
@@ -645,13 +645,13 @@ enum LessonCatalog {
     }
 
     static let keyColors = Lesson(
-        id: "keyColors", title: "Color the keys", symbol: "paintpalette",
-        prompt: .action("Pick a color for the keys"),
-        hint: "Paper, Ink, Red, Blue or Green keys, drawn by hand like Aere's buttons. The keys change the next time the keyboard comes up.",
-        steps: ["Pick a color below.", "Hide the keyboard and bring it back to see it.",
-                "Change it any time in Layout › Key Colors."],
-        demo: .chip(label: "Ink", before: "", after: ""),
-        setup: .keyColorPicker, feature: .setting("keyColors") { true }, release: 3, cheer: "Your keys, your color."
+        id: "keyColors", title: "Change the look", symbol: "paintpalette",
+        prompt: .action("Pick a look for the keyboard"),
+        hint: "Liquid Glass, or keys drawn by hand in a color. The keyboard changes the next time it comes up.",
+        steps: ["Pick a look below.", "Hide the keyboard and bring it back to see it.",
+                "Change it any time in Appearance › Keyboard Look."],
+        demo: .chip(label: "Glass", before: "", after: ""),
+        setup: .keyColorPicker, feature: .setting("keyColors") { true }, release: 3, cheer: "Your keyboard, your look."
     ) { o in
         o.saw(.keyColorsPicked) && o.keyColorTheme != .standard
     }
@@ -676,7 +676,7 @@ enum LessonCatalog {
 }
 
 extension KeyboardEvent {
-    /// App side only (never posted by the keyboard): a colour was picked on the Key Colors lesson's card.
+    /// App side only (never posted by the keyboard): a look was picked on the Keyboard Look lesson's card.
     static let keyColorsPicked = KeyboardEvent(rawValue: "lesson.keyColors")
 }
 

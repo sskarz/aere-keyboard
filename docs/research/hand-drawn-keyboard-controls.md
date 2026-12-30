@@ -49,6 +49,9 @@ light and dark. Increase Contrast turns the checker shadow solid.
 ## Cost
 
 Nothing animates, so nothing depends on the extension's frame clock, which stalls on a real iPhone (see CLAUDE.md).
+- **No two boxes alike** (2026-12-29): every outline used to start at its top-left corner and end in the same outward tail,
+  so a page of boxes looked stamped. Now the seed gives each its own start, direction, corner radii, bows, overlap and, on a
+  third of the bigger ones, a second pass (`InkBoxVariant`, from Aere Browser). The app and the keyboard share the code.
 - Every rough outline is built once per size and seed (`InkPathCache`, bounded). SwiftUI asks a `Shape` for its
   path on every render, and the editing panel re-lays out often.
 - The checker shadow is one tiled 2×2 image.

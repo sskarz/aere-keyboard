@@ -31,10 +31,10 @@ const DUO = [
   { shot: '05-fix-it-in-one-tap', size: CLOSED },
   { shot: '09-keys-drawn-by-hand', size: OPEN },
   { shot: '04-punctuation-out-loud', size: CLOSED },
-  { shot: '08-five-languages', size: OPEN },
+  { shot: '08-six-languages', size: OPEN },
   { shot: '06-never-lose-a-dictation', size: CLOSED },
   { shot: '07-dictate-from-anywhere', size: OPEN },
-  { shot: '10-nothing-leaves-your-iphone', size: CLOSED },
+  { shot: '10-your-voice-stays-on-your-iphone', size: CLOSED },
 ];
 const duoName = (d, i) => String(i + 1).padStart(2, '0') + d.shot.slice(2) + '.png';
 

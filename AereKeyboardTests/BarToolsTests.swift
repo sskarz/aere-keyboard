@@ -1,4 +1,7 @@
+import PhotosUI
+import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import XCTest
 
 // Bar tools: clipboard v2, ✨ Fix and the writing tools, Scan Text, the ••• menu (BarTools.swift and friends).
@@ -163,7 +166,7 @@ final class ClipboardHistoryStoreTests: XCTestCase {
         XCTAssertTrue(store.record("second", now: start.addingTimeInterval(10)))
         XCTAssertFalse(store.record("   ", now: start), "blank copies aren't kept")
         XCTAssertEqual(store.sortedItems.map(\.text), ["second", "first"])
-        store.setPinned(store.items.first { $0.text == "first" }!.id, true, now: start)
+        store.setPinned(store.items.first { $0.text == "first" }!, true, now: start)
         XCTAssertEqual(store.sortedItems.map(\.text), ["first", "second"], "pinned first")
 
         let later = ClipboardHistoryStore(url: url, now: start.addingTimeInterval(3700))
@@ -180,6 +183,80 @@ final class ClipboardHistoryStoreTests: XCTestCase {
         XCTAssertEqual(store.items.filter { $0.text == "clip 10" }.count, 1)
         store.removeAll()
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "an empty history leaves no file")
+    }
+}
+
+/// The Clipboard panel fits in every keyboard it opens on, so "Clear" stays off the bar and the page arrows are whole.
+@MainActor
+final class ClipPanelLayoutTests: XCTestCase {
+    /// Every width class, key height, with and without the number row.
+    private func layouts() -> [(name: String, metrics: KeyboardLayoutMetrics)] {
+        let widths: [(String, CGFloat, Bool, Bool)] = [
+            ("small iPhone", 375, false, false), ("iPhone", 402, false, false), ("Pro Max", 440, false, false),
+            ("Duo closed", 452, false, false), ("Duo closed, landscape", 528, false, false),
+            ("Duo portrait", 655, false, false), ("Duo portrait, split", 655, true, false),
+            ("Duo landscape", 801, false, false), ("Duo landscape, split", 801, true, false),
+            ("iPhone landscape", 724, false, true),
+        ]
+        return widths.flatMap { name, width, split, landscape in
+            KeyHeightPreset.allCases.flatMap { preset in
+                [false, true].map { numbers in
+                    ("\(name), \(preset.rawValue)\(numbers ? ", number row" : "")",
+                     KeyboardLayoutMetrics.resolve(width: width, showNumberRow: numbers, splitEnabled: split,
+                                                   keyHeightOffset: CGFloat(preset.keyHeightOffset), phoneLandscape: landscape))
+                }
+            }
+        }
+    }
+
+    func testEverythingFitsOnEveryLayout() {
+        for (name, metrics) in layouts() {
+            for count in [1, 2, 3, 4, 7, 30] {
+                let layout = ClipPanelLayout(count: count, panelHeight: metrics.gridHeight), place = "\(name), \(count) clips"
+                let shown = min(count, layout.perPage)
+                var used = ClipPanelLayout.topPadding + ClipPanelLayout.headerHeight + ClipPanelLayout.bottomPadding
+                    + CGFloat(shown) * (ClipPanelLayout.spacing + layout.rowHeight)
+                if layout.hasPager { used += ClipPanelLayout.spacing + ClipPanelLayout.pagerHeight }
+                XCTAssertLessThanOrEqual(used, metrics.gridHeight, place)
+                XCTAssertTrue((ClipPanelLayout.minRowHeight...ClipPanelLayout.fullRowHeight).contains(layout.rowHeight), "\(place): \(layout.rowHeight)")
+                XCTAssertGreaterThanOrEqual(layout.pages * layout.perPage, count, "\(place): every clip is on a page")
+                if count > 3 { XCTAssertTrue(layout.hasPager, place) }
+                if count < 3 { XCTAssertFalse(layout.hasPager, place) }
+            }
+        }
+    }
+
+    func testRowsOnTheUsualLayouts() {
+        func layout(_ width: CGFloat, landscape: Bool = false) -> ClipPanelLayout {
+            let metrics = KeyboardLayoutMetrics.resolve(width: width, showNumberRow: false, splitEnabled: false, phoneLandscape: landscape)
+            return ClipPanelLayout(count: 4, panelHeight: metrics.gridHeight)
+        }
+        XCTAssertEqual(layout(402).perPage, 3)
+        XCTAssertEqual(layout(402).rowHeight, 39)
+        XCTAssertEqual(layout(452).perPage, 3)
+        XCTAssertEqual(layout(452).rowHeight, 44)
+        XCTAssertEqual(layout(724, landscape: true).perPage, 2)
+        XCTAssertEqual(layout(724, landscape: true).rowHeight, 36)
+    }
+
+    func testUpToThreeClipsKeepTheirRowsWhereTheyFit() {
+        for count in 1...3 {
+            for height in [190, 210, 400] as [CGFloat] {
+                let layout = ClipPanelLayout(count: count, panelHeight: height)
+                XCTAssertEqual(layout.rowHeight, 44, "\(count) clips in \(height)")
+                XCTAssertFalse(layout.hasPager, "\(count) clips in \(height)")
+            }
+        }
+    }
+
+    func testThreeClipsInLandscapeGetTwoRowsAndArrows() {
+        for (width, phone, height) in [(724, true, 36), (528, false, 40.5)] as [(CGFloat, Bool, CGFloat)] {
+            let metrics = KeyboardLayoutMetrics.resolve(width: width, showNumberRow: false, splitEnabled: false, phoneLandscape: phone)
+            let layout = ClipPanelLayout(count: 3, panelHeight: metrics.gridHeight)
+            XCTAssertEqual(layout.perPage, 2, "\(width)")
+            XCTAssertEqual(layout.rowHeight, height, "\(width)")
+            XCTAssertEqual(layout.pages, 2, "\(width)")
+        }
     }
 }
 
@@ -240,6 +317,113 @@ final class ScannedTextTests: XCTestCase {
         let result = await PhotoTextScanner.analyze(try XCTUnwrap(PhotoTextScanner.downsampledImage(at: url, maxPixelSize: 2400)))
         guard case .success(let scanned) = result else { return XCTFail("\(result)") }
         XCTAssertTrue(scanned.all.joined(separator: " ").contains("555"), "\(scanned)")
+    }
+}
+
+/// Which of the picker's answers count. The photos come from providers of our own: `PHPickerResult` can't be made in a test.
+@MainActor
+final class PhotoTextScannerTests: XCTestCase {
+    private var scanner: PhotoTextScanner!
+    private var readings = 0
+    private var results: [Result<ScannedText, PhotoTextScanError>?] = []
+    private var visible: [Bool] = []
+    private var photo: URL!
+
+    override func setUp() async throws {
+        scanner = PhotoTextScanner()
+        scanner.onReading = { [unowned self] in readings += 1 }
+        scanner.onResult = { [unowned self] in results.append($0) }
+        scanner.onPickerVisible = { [unowned self] in visible.append($0) }
+        photo = FileManager.default.temporaryDirectory.appendingPathComponent("pick-\(UUID().uuidString).png")
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 60, height: 40)).image { $0.fill(CGRect(x: 0, y: 0, width: 60, height: 40)) }
+        try XCTUnwrap(image.pngData()).write(to: photo)
+    }
+
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: photo) }
+
+    private func open() throws -> PHPickerViewController {
+        scanner.present(from: UIViewController())
+        return try XCTUnwrap(scanner.picker)
+    }
+
+    private func provider() throws -> NSItemProvider { try XCTUnwrap(NSItemProvider(contentsOf: photo)) }
+
+    /// A photo that arrives only when the test says so (one still coming from iCloud).
+    private func pickSlowPhoto() async throws -> () -> Void {
+        let provider = NSItemProvider()
+        let asked = expectation(description: "the photo is asked for")
+        var finish: ((URL?, Bool, Error?) -> Void)?
+        provider.registerFileRepresentation(forTypeIdentifier: UTType.png.identifier, visibility: .all) { done in
+            DispatchQueue.main.async {
+                finish = done
+                asked.fulfill()
+            }
+            return nil
+        }
+        scanner.picked(provider, in: try open())
+        await fulfillment(of: [asked], timeout: 5)
+        return { [photo] in finish?(photo, false, nil) }
+    }
+
+    private func waitForResults(_ count: Int) async throws {
+        for _ in 0..<100 where results.count < count { try await Task.sleep(for: .milliseconds(100)) }
+        try await Task.sleep(for: .milliseconds(700)) // and none after it
+        XCTAssertEqual(results.count, count)
+    }
+
+    func testOnlyTheFirstTapOnAPhotoCounts() async throws {
+        let picker = try open()
+        for _ in 0..<7 { scanner.picked(try provider(), in: picker) }
+        XCTAssertEqual(readings, 1)
+        XCTAssertEqual(visible, [true, false])
+        try await waitForResults(1)
+    }
+
+    func testCancelAnswersOnce() async throws {
+        let picker = try open()
+        for _ in 0..<2 { scanner.picked(nil, in: picker) }
+        XCTAssertEqual(readings, 0)
+        try await waitForResults(1)
+        XCTAssertNil(try XCTUnwrap(results.first), "cancelled, not a failure")
+    }
+
+    func testAPhotoPickedAfterThePickerWasClosedIsIgnoredAndTheNextPickerWorks() async throws {
+        let old = try open()
+        scanner.dismissPicker()
+        scanner.picked(try provider(), in: old)
+        XCTAssertEqual(readings, 0)
+        let new = try open()
+        scanner.picked(try provider(), in: old) // a late tap on the old one
+        XCTAssertEqual(readings, 0)
+        scanner.picked(try provider(), in: new)
+        XCTAssertEqual(readings, 1)
+        try await waitForResults(1)
+    }
+
+    /// The other half of the two tests below: the slow photo does count while its scan is the current one.
+    func testASlowPhotoIsReadWhenItArrives() async throws {
+        let arrive = try await pickSlowPhoto()
+        XCTAssertEqual(results.count, 0)
+        arrive()
+        try await waitForResults(1)
+    }
+
+    func testANewScanDropsThePhotoStillBeingRead() async throws {
+        let arrive = try await pickSlowPhoto()
+        let new = try open()
+        arrive()
+        try await waitForResults(0)
+        scanner.picked(try provider(), in: new)
+        XCTAssertEqual(readings, 2)
+        try await waitForResults(1)
+    }
+
+    func testClosingTheKeyboardDropsThePhotoStillBeingRead() async throws {
+        let arrive = try await pickSlowPhoto()
+        scanner.dismissPicker()
+        arrive()
+        try await waitForResults(0)
+        XCTAssertEqual(visible, [true, false], "the picker was gone already")
     }
 }
 
@@ -358,6 +542,114 @@ final class BarToolsViewModelTests: XCTestCase {
         let chip = try XCTUnwrap(vm.suggestions.first { $0.kind == .chip(.paste(.text)) })
         vm.applySuggestion(chip)
         XCTAssertNil(vm.barTools.recentPaste)
+    }
+
+    // MARK: The clipboard panel
+
+    private var clipsURL: URL?
+
+    /// The panel's clips in a file of their own.
+    private func useOwnClips(_ texts: [String]) async {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("clips-\(UUID().uuidString).json")
+        clipsURL = url
+        vm.barTools.clipFiles = ClipFiles(isOn: { true }) { ClipboardHistoryStore(url: url) }
+        _ = await vm.barTools.clipFiles.run { store in texts.forEach { store.record($0, isIncognito: false) } }
+    }
+
+    private func storedClips() async -> [ClipItem] { await vm.barTools.clipFiles.run { $0.sortedItems } }
+
+    func testClipboardPanelPinsUnpinsDeletesAndClears() async throws {
+        await useOwnClips(["one", "two", "three"])
+        defer { clipsURL.map(AppGroupConfig.deleteClips) }
+        vm.openClipboardPanel()
+        XCTAssertEqual(vm.barTools.clipsLoad, .waiting, "the main thread doesn't wait for the files")
+        await waitFor("the clips show") { vm.barTools.clips.count == 3 }
+        XCTAssertEqual(vm.barTools.clipsLoad, .loaded)
+
+        let one = try XCTUnwrap(vm.barTools.clips.first { $0.text == "one" })
+        vm.setClipPinned(one.id, true)
+        await waitFor("pinned first") { vm.barTools.clips.first?.text == "one" && vm.barTools.clips.first?.pinned == true }
+        vm.setClipPinned(one.id, false)
+        await waitFor("unpinned") { vm.barTools.clips.allSatisfy { !$0.pinned } }
+        vm.setClipPinned(one.id, true)
+        vm.deleteClip(try XCTUnwrap(vm.barTools.clips.first { $0.text == "two" }).id)
+        await waitFor("deleted") { vm.barTools.clips.map(\.text) == ["one", "three"] }
+        vm.clearUnpinnedClips()
+        await waitFor("only the pinned clip stays") { vm.barTools.clips.map(\.text) == ["one"] }
+        let stored = await storedClips()
+        XCTAssertEqual(stored.map(\.text), ["one"])
+    }
+
+    func testPinningWhatWasJustPastedKeepsItsRowUntilItIsSaved() async {
+        await useOwnClips([])
+        defer { clipsURL.map(AppGroupConfig.deleteClips) }
+        let wasOn = AppGroupConfig.clipboardHistoryEnabled
+        AppGroupConfig.defaults.set(true, forKey: "bar.clipboardHistory")
+        defer { AppGroupConfig.defaults.set(wasOn, forKey: "bar.clipboardHistory") }
+        vm.openClipboardPanel()
+        vm.barTools.recentPaste = "just pasted"
+        vm.pinRecentPaste()
+        XCTAssertEqual(vm.barTools.recentPaste, "just pasted", "not gone before it is saved")
+        await waitFor("pinned") { vm.barTools.recentPaste == nil && vm.barTools.clips.map(\.pinned) == [true] }
+
+        vm.barTools.clipFiles = ClipFiles(isOn: { true }) { ClipboardHistoryStore(url: nil) } // can't be kept
+        vm.barTools.recentPaste = "another"
+        vm.pinRecentPaste()
+        _ = await storedClips()
+        await waitFor("answered") { vm.barTools.clips.isEmpty }
+        XCTAssertEqual(vm.barTools.recentPaste, "another")
+    }
+
+    /// The panel itself, not only `ClipPanelLayout`'s sums: with several pages it asks for no more height than it gets.
+    func testClipboardPanelWithSeveralPagesFitsItsHeight() async {
+        await useOwnClips((1...7).map { "clip \($0), long enough for a second line on a narrow keyboard when it says a little more" })
+        defer { clipsURL.map(AppGroupConfig.deleteClips) }
+        vm.openClipboardPanel()
+        await waitFor("the clips show") { vm.barTools.clips.count == 7 }
+        let size = CGSize(width: vm.layoutMetrics.width, height: vm.layoutMetrics.gridHeight)
+        let host = UIHostingController(rootView: BarPanelView(viewModel: vm, tools: vm.barTools))
+        host.safeAreaRegions = []
+        XCTAssertLessThanOrEqual(host.sizeThatFits(in: size).height, size.height + 0.5)
+    }
+
+    /// Deleting the last page's only clip shows the page before it, on a layout with lower pages too.
+    func testClipPageStaysInRangeWhenClipsGo() async {
+        await useOwnClips(["one", "two", "three", "four", "five"])
+        defer { clipsURL.map(AppGroupConfig.deleteClips) }
+        vm.openClipboardPanel()
+        await waitFor("the clips show") { vm.barTools.clips.count == 5 }
+        vm.barTools.panelHeight = { 158 } // an iPhone in landscape: two to a page
+        vm.barTools.clipPage = 2
+        vm.deleteClip(vm.barTools.clips[4].id)
+        await waitFor("deleted") { vm.barTools.clips.count == 4 }
+        XCTAssertEqual(vm.barTools.clipPage, 1)
+    }
+
+    func testClosingThePanelWhileTheClipsLoadLeavesNothingInMemory() async {
+        await useOwnClips(["one"])
+        defer { clipsURL.map(AppGroupConfig.deleteClips) }
+        vm.openClipboardPanel()
+        vm.closeBarPanel()
+        _ = await storedClips()
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        XCTAssertEqual(vm.barTools.clips, [])
+        XCTAssertEqual(vm.barTools.clipsLoad, .waiting)
+        vm.openClipboardPanel()
+        await waitFor("the clips show") { vm.barTools.clips.map(\.text) == ["one"] }
+        vm.closeBarPanel()
+        XCTAssertEqual(vm.barTools.clips, [])
+    }
+
+    func testClipsThatCannotBeReadSaySo() async throws {
+        await useOwnClips(["one"])
+        let url = try XCTUnwrap(clipsURL)
+        let recent = AppGroupConfig.clipboardRecentFolder(for: url).appendingPathComponent("recent.json")
+        defer { AppGroupConfig.deleteClips(at: url) }
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: recent.path)
+        try XCTSkipIf((try? Data(contentsOf: recent)) != nil, "file permissions don't stop this process")
+        vm.openClipboardPanel()
+        await waitFor("locked") { vm.barTools.clipsLoad == .locked }
+        XCTAssertEqual(vm.barTools.clips, [])
     }
 
     func testMoreMenuEntriesAndPanels() {

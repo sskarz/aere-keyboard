@@ -186,37 +186,12 @@ final class EmojiGlyphRenderer {
 
 enum EmojiMemoryProbe {
     /// Physical footprint of this process (what jetsam counts), in bytes.
-    static func footprintBytes() -> UInt64 {
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let kr = withUnsafeMutablePointer(to: &info) { ptr in
-            ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
-            }
-        }
-        return kr == KERN_SUCCESS ? UInt64(info.phys_footprint) : 0
-    }
-
-    /// Highest footprint this process has reached (what the jetsam limit was compared against).
-    static func peakFootprintBytes() -> UInt64 {
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let kr = withUnsafeMutablePointer(to: &info) { ptr in
-            ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
-            }
-        }
-        return kr == KERN_SUCCESS ? UInt64(info.ledger_phys_footprint_peak) : 0
-    }
-
-    /// Remaining memory before the extension's jetsam limit (0 in the Simulator, which has no limit).
-    static func availableBytes() -> UInt64 {
-        UInt64(os_proc_available_memory())
-    }
+    static func footprintBytes() -> UInt64 { UInt64(ProcessMemory.now().footprint) }
 
     static func summary() -> String {
-        String(format: "footprint=%.1fMB peak=%.1fMB available=%.1fMB", Double(footprintBytes()) / 1_048_576,
-               Double(peakFootprintBytes()) / 1_048_576, Double(availableBytes()) / 1_048_576)
+        let memory = ProcessMemory.now()
+        return String(format: "footprint=%.1fMB peak=%.1fMB available=%.1fMB", ProcessMemory.mb(memory.footprint),
+                      ProcessMemory.mb(memory.peak), ProcessMemory.mb(memory.available))
     }
 }
 
@@ -760,6 +735,7 @@ final class EmojiSearchFieldView: UIControl {
         background.frame = bounds
         background.layer.cornerRadius = bounds.height / 2
         background.backgroundColor = EmojiKeyboardView.Palette.fieldFill
+        KeyboardGlass.edge(background.layer, traits: traitCollection)
         icon.frame = CGRect(x: 8, y: 0, width: 24, height: bounds.height)
         let textX: CGFloat = 34
         let clearW: CGFloat = clearButton.isHidden ? 0 : 32
@@ -1078,7 +1054,11 @@ final class EmojiKeyboardView: UIView {
 
     enum Palette {
         static let primaryText = UIColor.label
-        static let secondaryText = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.55) : UIColor(white: 0, alpha: 0.45) }
+        static let secondaryText = UIColor {
+            let dark = $0.userInterfaceStyle == .dark, quiet = InkBarColors.smoothSecondaryAlpha
+            guard $0.keyboardLook.isDrawn else { return UIColor(white: dark ? 1 : 0, alpha: dark ? quiet.dark : quiet.light) }
+            return dark ? UIColor(white: 1, alpha: 0.55) : UIColor(white: 0, alpha: 0.45)
+        }
         static let selectionFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.18) : UIColor(white: 0, alpha: 0.09) }
         static let pressedFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.2) : UIColor(white: 0, alpha: 0.1) }
         static let fieldFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.14) : UIColor(white: 1, alpha: 0.92) }
@@ -1361,6 +1341,7 @@ final class EmojiKeyboardView: UIView {
             deleteButton.frame = CGRect(x: b.width - side - buttonW, y: pillY, width: buttonW, height: pillH)
             abcButton.layer.cornerRadius = pillH / 2
             deleteButton.layer.cornerRadius = pillH / 2
+            for pill in [abcButton.layer, deleteButton.layer] { KeyboardGlass.edge(pill, traits: traitCollection) }
             let barX = abcButton.frame.maxX + 2
             let barMaxW = deleteButton.frame.minX - 2 - barX
             let barW = min(barMaxW, CGFloat(catalog.categories.count + 1) * 40)

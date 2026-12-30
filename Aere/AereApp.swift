@@ -49,6 +49,10 @@ struct AereApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
+                    // Keys iOS kept from an Aere that was deleted. Not at launch: an intent can start the app before the
+                    // iPhone is first unlocked, when a mark in the App Group can't be read.
+                    OwnKeySettings().removeKeysOfAnEarlierInstall(from: KeychainOwnKeyStore(),
+                                                                  isUnlocked: UIApplication.shared.isProtectedDataAvailable)
                     // The keyboard may have changed settings (••• menu) or reported in while we were away.
                     model.settings.reload()
                     model.monitor.refresh()
@@ -56,6 +60,8 @@ struct AereApp: App {
                     // The Parakeet download runs in the background session; this re-checks it, queues what's
                     // missing (after a force quit, say) and lands pieces that finished while we were away.
                     ParakeetModelDownload.shared.startIfWanted()
+                    ClipFiles.shared.deleteExpired() // clips older than an hour, also when the keyboard isn't used
+                    SystemClipboardReader.deleteLeftovers()
                 }
         }
     }
