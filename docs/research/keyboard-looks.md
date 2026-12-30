@@ -40,7 +40,10 @@ every key. A keyboard at rest shows one to three of them. The cache is limited t
 
 - Reduce Transparency: solid faces. Increase Contrast: a dark or light outline.
 - The system's own `glassEffect` for the bar's chips and for the buttons and tiles of the ••• menu and its panels is written
-  (iOS 26 and later) and off, `KeyboardGlass.usesSystemGlass`. It may only go on if it is measured to fit the memory limit.
+  (iOS 26 and later) and off, `KeyboardGlass.usesSystemGlass`. It stays off: tried on
+  the joined build (iOS 27.3 simulator, 2026-12-30), the container draws the glass faces over their own labels, so the menu,
+  chips and clipboard can't be read, light or dark. The faces are backgrounds; each label would have to be inside its glass.
+  Before it goes on it must also look clearly better than the drawn glass and fit the memory limit.
   `debug.systemGlass` turns it on in Debug builds, to measure. `systemGlassGroup()` puts what is seen together in one
   `GlassEffectContainer`; outside a group a face is always drawn. With Reduce Transparency or less than 16 MB free it is
   drawn too. The keys, the editing panel and the one-handed rail (UIKit) stay drawn, and the dictation bar is no glass.
