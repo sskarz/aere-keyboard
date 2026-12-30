@@ -1645,7 +1645,7 @@ final class SuggestionTapLayer: UIView {
     private var downPoint: CGPoint = .zero
     private var downTime: CFTimeInterval = 0
     /// Mic press in progress: when it began and whether it started a recording (push-to-talk).
-    private var micPress: (began: CFTimeInterval, startedRecording: Bool)?
+    private var micPress: (touchDown: TimeInterval, began: CFTimeInterval, startedRecording: Bool)?
     private var holdTimer: Timer?
     /// `UIInputViewController.handleInputModeList(from:with:)`, for the 🔑 chip.
     var inputModeListHandler: ((UIView, UIEvent) -> Void)?
@@ -1774,7 +1774,7 @@ final class SuggestionTapLayer: UIView {
         if downZone == .mic, let viewModel {
             // Start on touch-down; holding turns it into push-to-talk (release inserts).
             let started = viewModel.micPressBegan()
-            micPress = (CACurrentMediaTime(), started)
+            micPress = (touches.first?.timestamp ?? downTime, CACurrentMediaTime(), started)
             holdTimer?.invalidate()
             holdTimer = Timer.scheduledTimer(withTimeInterval: KeyboardViewModel.pushToTalkThreshold, repeats: false) { [weak self] _ in
                 MainActor.assumeIsolated { self?.viewModel?.micPressReachedHoldThreshold() }
@@ -1786,12 +1786,14 @@ final class SuggestionTapLayer: UIView {
         if downZone == .autoFill, let event { inputModeListHandler?(self, event) }
     }
 
-    private func endMicPress() {
+    private func endMicPress(_ touch: UITouch?) {
         holdTimer?.invalidate()
         holdTimer = nil
         guard let press = micPress else { return }
         micPress = nil
-        viewModel?.micPressEnded(heldFor: CACurrentMediaTime() - press.began, startedRecording: press.startedRecording)
+        let now = CACurrentMediaTime()
+        let heldFor = KeyboardViewModel.micHeldFor(finger: (touch?.timestamp ?? now) - press.touchDown, seen: now - press.began)
+        viewModel?.micPressEnded(heldFor: heldFor, startedRecording: press.startedRecording)
     }
 
     /// The dictation bar draws ✕ / ✓ pressed while a finger is on them.
@@ -1812,7 +1814,7 @@ final class SuggestionTapLayer: UIView {
         slotHoldTimer = nil
         if slotHoldFired { slotHoldFired = false; return }
         if downZone == .mic {
-            endMicPress()
+            endMicPress(touches.first)
             return
         }
         if downZone == .autoFill {
@@ -1863,7 +1865,7 @@ final class SuggestionTapLayer: UIView {
         slotHoldTimer = nil
         if slotHoldFired { slotHoldFired = false; return }
         if downZone == .mic {
-            endMicPress()
+            endMicPress(touches.first)
             return
         }
         // SALVAGE (as in the key grid): a system / ancestor gesture recognizer near the keyboard's top edge can

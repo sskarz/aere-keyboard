@@ -132,6 +132,22 @@ final class DictationFlowTests: XCTestCase {
         _ = vm.stopSyntheticDictation()
     }
 
+    /// The main thread was busy (the keyboard just came up): the threshold's timer fired before the lift was seen.
+    func testAQuickTapSeenLateKeepsRecording() {
+        vm.startSyntheticDictation(style: .bars)
+        vm.micPressReachedHoldThreshold()
+        vm.micPressEnded(heldFor: KeyboardViewModel.micHeldFor(finger: 0.08, seen: 0.6), startedRecording: true)
+        XCTAssertFalse(vm.isPushToTalkHeld)
+        XCTAssertEqual(vm.state, .recording, "the finger lifted after 80 ms: a tap, however late it is seen")
+        _ = vm.stopSyntheticDictation()
+    }
+
+    func testTheMicCountsAsHeldOnlyWhenFingerAndKeyboardAgree() {
+        XCTAssertLessThan(KeyboardViewModel.micHeldFor(finger: 0.1, seen: 2), KeyboardViewModel.pushToTalkThreshold)
+        XCTAssertLessThan(KeyboardViewModel.micHeldFor(finger: 0.5, seen: 0.2), KeyboardViewModel.pushToTalkThreshold)
+        XCTAssertGreaterThanOrEqual(KeyboardViewModel.micHeldFor(finger: 0.8, seen: 0.7), KeyboardViewModel.pushToTalkThreshold)
+    }
+
     func testAPressThatDidNotStartRecordingDoesNothingOnRelease() {
         vm.startSyntheticDictation(style: .bars)
         vm.micPressEnded(heldFor: 2, startedRecording: false)
