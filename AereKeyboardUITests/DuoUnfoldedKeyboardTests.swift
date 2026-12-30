@@ -402,7 +402,11 @@ struct LiveKeyboard {
     /// unfold or a rotation that changes the width class ends the field's focus and closes the keyboard (a host
     /// app behaviour, not the keyboard's). Notes it and opens the keyboard again from the field.
     func reshowIfClosedByTheApp(_ context: String) {
-        guard !waitForKeys(timeout: 3) else { return }
+        if waitForKeys(timeout: 3) {
+            // Launched in landscape, Home opens the keyboard, scrolls to the field and closes it again within half a second.
+            Thread.sleep(forTimeInterval: 1.2)
+            if key("q").exists { return }
+        }
         test.add(XCTAttachment(string: "\(context): the host's layout change closed the keyboard; re-focusing the field"))
         screenshot("\(context.replacingOccurrences(of: " ", with: "-"))-closed-by-host")
         reshow()
