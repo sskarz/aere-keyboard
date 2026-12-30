@@ -610,6 +610,31 @@ final class FieldProxyTests: XCTestCase {
         }
     }
 
+    /// The window says light or dark, the field's own answer can be wrong (`applyKeyboardAppearance`).
+    func testTheKeysAreAsLightOrDarkAsTheWindow() throws {
+        guard #available(iOS 27, *) else { throw XCTSkip("the field's answer counts there") }
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 300))
+        for (style, answer) in [(UIUserInterfaceStyle.light, UIKeyboardAppearance.dark), (.dark, .light), (.dark, .dark), (.light, .light)] {
+            app.keyboardAppearance = answer
+            let controller = KeyboardViewController()
+            controller.field = FieldProxy(proxy: { [unowned self] in app }, needsInputModeSwitchKey: { false })
+            controller.loadViewIfNeeded()
+            window.overrideUserInterfaceStyle = style
+            window.addSubview(controller.view)
+            controller.beginAppearanceTransition(true, animated: false)
+            controller.endAppearanceTransition()
+            window.layoutIfNeeded()
+            XCTAssertEqual(controller.view.traitCollection.userInterfaceStyle, style, "the field says \(answer.rawValue)")
+            // iOS can turn the window only once the keyboard is appearing.
+            window.overrideUserInterfaceStyle = style == .dark ? .light : .dark
+            window.layoutIfNeeded()
+            XCTAssertEqual(controller.view.traitCollection.userInterfaceStyle, style == .dark ? .light : .dark)
+            controller.beginAppearanceTransition(false, animated: false)
+            controller.endAppearanceTransition()
+            controller.view.removeFromSuperview()
+        }
+    }
+
     /// Code that goes around `FieldProxy` can crash the keyboard again. This reads the keyboard's own sources.
     func testNothingElseUsesTheProxy() throws {
         let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("AereKeyboard")

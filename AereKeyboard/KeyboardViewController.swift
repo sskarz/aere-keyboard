@@ -1758,9 +1758,13 @@ final class KeyboardViewController: UIInputViewController {
 
     /// The look, and light or dark: a host that asks for a dark keyboard (`keyboardAppearance = .dark`) gets the dark
     /// palette even in light mode, like Apple's keyboard.
+    /// iOS 27 makes the window above ours dark for it, together with the backdrop, so there the keys only have to follow. The field's
+    /// own answer can be wrong: as the person leaves an app, iOS takes a picture of it in the opposite of the phone's light or dark,
+    /// and after they come back the field goes on saying that (white letters on the light keyboard; simulator, iOS 27.3).
     private func applyKeyboardAppearance() {
         applyKeyboardLook()
-        let style: UIUserInterfaceStyle = field.traits.keyboardAppearance == .dark ? .dark : .unspecified
+        var style = UIUserInterfaceStyle.unspecified
+        if #unavailable(iOS 27), field.traits.keyboardAppearance == .dark { style = .dark }
         if view.overrideUserInterfaceStyle != style {
             view.overrideUserInterfaceStyle = style
         }
