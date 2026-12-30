@@ -12,7 +12,7 @@ Code: `Shared/AppStyles.swift` (the list and the current app), `Aere/UseStyleFor
 `Aere/AppStylesGuidePlayer.swift` (the window itself, its audio session and the card),
 `DictationStyleChoice.current` in `KeyboardBarFeatures.swift`. Tests: `AppStylesTests.swift`, `AppStylesGuideTests.swift`.
 
-**Status: written and parsed. Not yet built, tested or run on an iPhone.**
+**Status: built, unit tests pass, tried in the iOS 27.3 simulator (below). Not yet run on an iPhone.**
 
 ## Rules
 
@@ -38,8 +38,8 @@ window (Picture in Picture), then opens Shortcuts, so the steps stay in view the
 
 | iPhone | The button opens | Steps |
 | --- | --- | --- |
-| iOS 27 and later, with our link | the iCloud link to the ready-made shortcut "Aere Styles" | Tap Add Shortcut. Tap > and turn on Automation. Tap + and pick your apps. |
-| iOS 27 and later, no link yet | `shortcuts://` | New shortcut. Edit, Automation, App. Pick the apps and Aere, Opened or Closed. Get Current App. Use Style for App with Current App in it. |
+| iOS 27 and later, with our link | the iCloud link to the ready-made shortcut "Aere Styles" | Tap Add Shortcut. Tap > and turn on Enabled. Tap + and pick your apps. |
+| iOS 27 and later, no link yet | `shortcuts://` | New shortcut. Edit, Automation, App. Add Aere and the apps with +, one at a time, Opened or Closed. Get Current App. Use Style for App. |
 | iOS 18.2 to 26 | `shortcuts://` | Automation, +, App. Pick the apps and Aere. Is Opened, Is Closed, Run Immediately. New blank automation with Get Current App. Use Style for App with Current App in it. |
 | before iOS 18.2 | nothing | There is no Get Current App: the page says that it needs iOS 18.2. |
 
@@ -85,6 +85,19 @@ Suggested note: "In Dictation Cleanup › Style for Each App, the button Set Up 
 shows the setup steps while the person is in the Shortcuts app. It starts only with that button, plays no sound, and closes with
 its own button or when the setup works. The feature works without the window: the same steps play on the page."
 
+## Tried in the iOS 27.3 simulator, 2026-12-29
+
+Made by hand in Shortcuts with Messages, Reminders and Aere, "Opened or Closed":
+
+- It runs without asking and shows nothing. Get Current App gives the name on the Home Screen ("Messages", "Reminders").
+- Leaving a chosen app for one that isn't chosen also runs it, with the name of the app just opened ("Contacts"), so the style goes
+  back to the usual one. Going to the Home Screen changes nothing until the next app opens.
+- Coming back to Aere runs it: the page says "On" and lists the apps.
+- With Casual for Messages, the bar shows Casual there and the cleanup asks for it.
+- In Shortcuts the + is at the bottom, apps are added one at a time with a + inside "When … is …", and the switch behind the > is
+  called Enabled. It is on from the start.
+- Use Style for App, added after Get Current App, takes Current App by itself (`connectToPreviousIntentResult`).
+
 ## Not verified on a real iPhone
 
 - The whole floating window. **Picture in Picture doesn't run in the iPhone simulator:** there the button opens Shortcuts
@@ -93,9 +106,8 @@ its own button or when the setup works. The feature works without the window: th
 - The window after the iPhone was locked, with the steps running, paused and with Reduce Motion.
 - Dictate Anywhere started from the background while the window is up. The recording has to change the audio session there, which
   iOS 27 can refuse; then Aere comes to the front and tries again, as it does for any such refusal.
-- The steps on iOS 27 and their labels, and that a shared shortcut keeps Aere as its chosen app.
-- That coming back to Aere runs the action, so that the check appears.
-- What Get Current App returns when Is Closed runs: the app being closed, the next one, or nothing.
+- That a shared shortcut keeps Aere as its chosen app, and what its switch is called there.
+- The steps on iOS 18.2 to 26 and their labels.
 - What happens when the phone is locked and unlocked inside an app.
 - Split screen on the iPhone Duo: two apps are open, and it isn't known which one is named.
 - The exact wording and order of the steps in Shortcuts, and whether Current App goes into the text field as its name.

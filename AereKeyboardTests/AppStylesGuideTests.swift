@@ -54,14 +54,16 @@ final class AppStylesGuideTests: XCTestCase {
             }
         }
         XCTAssertEqual(AppStylesGuide.steps(for: .readyMade).map(\.text),
-                       ["Tap Add Shortcut", "Tap > and turn on Automation", "Tap + and pick your apps"])
+                       ["Tap Add Shortcut", "Tap > and turn on Enabled", "Tap + and pick your apps"])
     }
 
     /// By hand, both actions are needed, in this order, and Aere has to be picked too: coming back to it shows that it works.
     func testTheStepsByHandHaveEverything() {
         for way in [AppStylesGuide.Way.shortcutByHand, .automationTab] {
             let steps = AppStylesGuide.steps(for: way)
-            XCTAssertEqual(steps.last?.picture, .actions(["Get Current App", "Use Style for App"], field: "Current App"), "\(way)")
+            // On iOS 27 Shortcuts puts the current app in by itself.
+            let field = way == .shortcutByHand ? nil : "Current App"
+            XCTAssertEqual(steps.last?.picture, .actions(["Get Current App", "Use Style for App"], field: field), "\(way)")
             XCTAssertTrue(steps.contains { $0.text.contains("Aere") }, "\(way)")
         }
     }

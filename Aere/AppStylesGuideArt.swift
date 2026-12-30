@@ -79,7 +79,8 @@ struct AppStylesGuideArt {
         case .openAndSwitch(let label): openAndSwitch(label, t)
         case .plus(let page, let choose): plus(page, choose, t)
         case .choose(let rows, let tap): choose(rows, tap, t)
-        case .apps(let hasPlus): apps(hasPlus: hasPlus, t)
+        case .apps: apps(t)
+        case .when(let state, let ringsLast): when(state, ringsLast: ringsLast, t)
         case .ticks(let rows): ticks(rows, t)
         case .actions(let actions, let field): self.actions(actions, field: field, t)
         }
@@ -113,13 +114,13 @@ struct AppStylesGuideArt {
     private func plus(_ page: String, _ choose: String?, _ t: Double) {
         paper(CGRect(x: 48, y: 32, width: 224, height: 144), seed: 41, t)
         text(page, at: CGPoint(x: 66, y: 56), 18, .ink, .leading, font: Self.titleFont(18))
-        let middle = CGPoint(x: 244, y: 56)
+        let middle = choose == nil ? CGPoint(x: 160, y: 152) : CGPoint(x: 244, y: 56)
         stroke(line(CGPoint(x: middle.x - 8, y: middle.y), CGPoint(x: middle.x + 8, y: middle.y), seed: 42), 2.6, .ink)
         stroke(line(CGPoint(x: middle.x, y: middle.y - 8), CGPoint(x: middle.x, y: middle.y + 8), seed: 43), 2.6, .ink)
         loop(CGRect(x: middle.x - 19, y: middle.y - 18, width: 38, height: 36), seed: 44, pen(t, 0.4, 0.45))
         guard let choose else {
-            for index in 0..<4 {
-                let x: CGFloat = index % 2 == 0 ? 66 : 166, y: CGFloat = index < 2 ? 82 : 126
+            for index in 0..<2 {
+                let x: CGFloat = index == 0 ? 66 : 166, y: CGFloat = 84
                 stroke(ScribblePen.roughRoundedRect(CGRect(x: x, y: y, width: 88, height: 34), radius: 9, seed: 45 + index,
                                                     outline: true), 1.5, .inkFaint)
                 writing(from: x + 12, to: x + 58, y: y + 17, seed: 50 + index, .inkFaint)
@@ -152,25 +153,36 @@ struct AppStylesGuideArt {
     }
 
     /// Eight apps; the first is Aere.
-    private func apps(hasPlus: Bool, _ t: Double) {
+    private func apps(_ t: Double) {
         paper(CGRect(x: 48, y: 32, width: 224, height: 144), seed: 71, t)
-        let top: CGFloat = hasPlus ? 74 : 54
-        if hasPlus {
-            stroke(line(CGPoint(x: 236, y: 52), CGPoint(x: 252, y: 52), seed: 72), 2.6, .ink)
-            stroke(line(CGPoint(x: 244, y: 44), CGPoint(x: 244, y: 60), seed: 73), 2.6, .ink)
-            loop(CGRect(x: 226, y: 35, width: 36, height: 34), seed: 74, pen(t, 0.35, 0.45))
-            writing(from: 66, to: 148, y: 52, seed: 75)
-        }
-        let picked: [Int: Double] = hasPlus ? [0: 0, 2: 1.0, 5: 1.4] : [0: 0.5, 2: 0.95, 5: 1.4]
+        let picked: [Int: Double] = [0: 0.5, 2: 0.95, 5: 1.4]
         for index in 0..<8 {
-            let box = CGRect(x: 70 + CGFloat(index % 4) * 49, y: top + CGFloat(index / 4) * 50, width: 33, height: 33)
+            let box = CGRect(x: 70 + CGFloat(index % 4) * 49, y: 54 + CGFloat(index / 4) * 50, width: 33, height: 33)
             tile(box, seed: 80 + index)
             if index == 0 { text("a", at: CGPoint(x: box.midX, y: box.midY - 1), 21, .ink, .center, font: Self.titleFont(21)) }
             if let start = picked[index] {
                 let check = CGRect(x: box.maxX - 13, y: box.maxY - 17, width: 20, height: 20)
-                stroke(ScribblePen.checkmark(in: check, seed: 90 + index), 3.4, .accent, start == 0 ? 1 : pen(t, start, 0.3))
+                stroke(ScribblePen.checkmark(in: check, seed: 90 + index), 3.4, .accent, pen(t, start, 0.3))
             }
         }
+    }
+
+    private func when(_ state: String, ringsLast: Bool, _ t: Double) {
+        paper(CGRect(x: 48, y: 44, width: 224, height: 118), seed: 131, t)
+        text("When", at: CGPoint(x: 64, y: 81), 16, .ink, .leading)
+        let app = CGRect(x: 114, y: 67, width: 72, height: 28), plus = CGRect(x: 196, y: 67, width: 28, height: 28)
+        for (index, chip) in [app, plus].enumerated() {
+            stroke(ScribblePen.roughRoundedRect(chip, radius: 8, seed: 132 + index, wobble: 0.6, outline: true), 1.4, .inkSecondary)
+        }
+        text(AppBrand.appName, at: CGPoint(x: app.midX, y: app.midY), 15, .ink, .center)
+        stroke(line(CGPoint(x: plus.midX - 6, y: plus.midY), CGPoint(x: plus.midX + 6, y: plus.midY), seed: 134), 2.4, .ink)
+        stroke(line(CGPoint(x: plus.midX, y: plus.midY - 6), CGPoint(x: plus.midX, y: plus.midY + 6), seed: 135), 2.4, .ink)
+        text("is", at: CGPoint(x: 236, y: 81), 16, .ink, .leading)
+        let last = CGRect(x: 64, y: 113, width: Self.width(of: state, Self.labelFont(15)) + 20, height: 28)
+        stroke(ScribblePen.roughRoundedRect(last, radius: 8, seed: 136, wobble: 0.6, outline: true), 1.4, .inkSecondary)
+        text(state, at: CGPoint(x: last.midX, y: last.midY), 15, .ink, .center)
+        loop(plus.insetBy(dx: -9, dy: -8), seed: 137, pen(t, 0.6, 0.45))
+        if ringsLast { loop(last.insetBy(dx: -10, dy: -7), seed: 138, pen(t, 1.4, 0.5)) }
     }
 
     private func ticks(_ rows: [String], _ t: Double) {

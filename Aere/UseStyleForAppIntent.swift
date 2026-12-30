@@ -10,8 +10,8 @@ struct UseStyleForAppIntent: AppIntent {
     )
     static let openAppWhenRun = false
 
-    /// Text, so that the current app fits in. Empty: no app is open.
-    @Parameter(title: "App", description: "The current app, or its name.")
+    /// Text, so that the current app fits in; Shortcuts puts the action before it in by itself. Empty: no app is open.
+    @Parameter(title: "App", description: "The current app, or its name.", inputConnectionBehavior: .connectToPreviousIntentResult)
     var app: String?
 
     static var parameterSummary: some ParameterSummary {
