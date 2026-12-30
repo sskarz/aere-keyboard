@@ -466,6 +466,33 @@ final class KeyboardLookTests: XCTestCase {
 
     // MARK: Nothing hand-drawn
 
+    /// The ring's translucent face must not lie over the icon: in light it turned the black icon grey.
+    func testTheRailsIconIsAsDarkInGlassAsInTheOtherLooks() throws {
+        func darkest(_ theme: KeyColorTheme) throws -> UInt8 {
+            let rail = OneHandedRailView(frame: CGRect(x: 0, y: 0, width: 54, height: 216))
+            rail.traitOverrides.userInterfaceStyle = .light
+            rail.traitOverrides.keyboardLook = KeyboardLook(theme)
+            rail.configure(keysOn: .right, contentTop: 0, contentHeight: 216, dark: false)
+            let window = UIWindow(frame: rail.bounds)
+            window.addSubview(rail)
+            window.isHidden = false
+            defer { window.isHidden = true }
+            window.layoutIfNeeded()
+            let icon = CGRect(x: 17, y: 132, width: 20, height: 20) // in the lower ring, clear of its outline
+            var pixels = [UInt8](repeating: 255, count: 40 * 40 * 4)
+            let context = try XCTUnwrap(CGContext(data: &pixels, width: 40, height: 40, bitsPerComponent: 8, bytesPerRow: 160,
+                                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.setFillColor(UIColor.white.cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
+            context.scaleBy(x: 2, y: 2)
+            context.translateBy(x: -icon.minX, y: -icon.minY)
+            rail.layer.render(in: context)
+            return stride(from: 0, to: pixels.count, by: 4).map { pixels[$0] }.min() ?? 255
+        }
+        XCTAssertLessThan(try darkest(.standard), 60)
+        XCTAssertLessThan(try darkest(.glass), 60)
+    }
+
     /// Every state of the bar and every panel, in Liquid Glass with Light: no ink outline, ink icon or hatched image is made.
     func testNothingHandDrawnIsMadeInLiquidGlass() throws {
         for dark in [false, true] {
