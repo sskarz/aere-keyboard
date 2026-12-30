@@ -816,7 +816,7 @@ struct KeyboardView: View {
         }
         // Scribble caption mode: 12 + 2 + 12 → the line's centre is 7pt above the bar's middle.
         .frame(height: compact ? (isScribble ? 12 : 16) : 26)
-        .opacity(viewModel.isWaitingForSound ? WaitingForSound.opacity : 1)
+        .pale(whileWaitingForSound: viewModel.isWaitingForSound, reduceMotion: reduceMotion)
         .accessibilityHidden(true)
     }
 
@@ -827,7 +827,6 @@ struct KeyboardView: View {
         return ZStack(alignment: .leading) {
             LightStreak(levels: viewModel.waveformBars, compact: hasText, isWaiting: viewModel.isWaitingForSound,
                         reduceMotion: reduceMotion, reduceTransparency: reduceTransparency)
-                .opacity(viewModel.isWaitingForSound ? WaitingForSound.opacity : 1)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             if hasText {

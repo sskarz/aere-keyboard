@@ -2138,14 +2138,28 @@ final class CaptureStallTests: XCTestCase {
         XCTAssertEqual(vm.state, .recording)
         XCTAssertTrue(vm.isWaitingForSound, "no page yet: nothing said now is heard")
         let still = vm.waveformBars
-        check(at: 1_001)
-        XCTAssertEqual(vm.waveformBars, still, "the watchdog's silence doesn't move it")
+        engine.receiveLevelForTesting(decibels: -20)
+        XCTAssertTrue(vm.isWaitingForSound)
+        XCTAssertEqual(vm.waveformBars, still, "a level without audio doesn't move it")
         chunk(at: 1_001.2)
         XCTAssertFalse(vm.isWaitingForSound)
         XCTAssertNotEqual(vm.waveformBars, still, "the first sound already moves the line")
         check(at: 1_002.2)
         XCTAssertFalse(vm.isWaitingForSound, "a pause later on is silence, not waiting")
         XCTAssertEqual(vm.waveformBars.last, 0.12)
+        vm.cancelDictation()
+    }
+
+    /// The page has loaded and was asked for the microphone, but iOS hasn't opened it yet: still nothing is heard.
+    func testALoadedPageWithoutSoundStillWaits() {
+        vm.startDictation()
+        engine.webView(WKWebView(), didFinish: nil)
+        XCTAssertTrue(engine.isPageReadyForTesting)
+        XCTAssertFalse(engine.isWaitingForPage)
+        XCTAssertEqual(vm.state, .recording)
+        XCTAssertTrue(vm.isWaitingForSound)
+        chunk(at: 1_000.4)
+        XCTAssertFalse(vm.isWaitingForSound)
         vm.cancelDictation()
     }
 

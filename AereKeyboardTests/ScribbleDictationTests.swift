@@ -632,7 +632,6 @@ final class ScribbleDictationTests: XCTestCase {
         }
     }
 
-    /// A display link that stops firing mid-recording is replaced, so the ink keeps moving (and can finish).
     /// Before the first sound (`WaitingForSound`): a line across the note, no frames. Then the pen goes on from it.
     func testInkStandsStillWhileItWaitsForSound() throws {
         let (window, view) = try makeView()
@@ -644,6 +643,7 @@ final class ScribbleDictationTests: XCTestCase {
         apply(waiting: true)
         XCTAssertTrue(view.isShowingNote)
         XCTAssertFalse(view.isAnimating)
+        XCTAssertEqual(view.inkOpacity, Float(WaitingForSound.opacity))
         let line = try XCTUnwrap(view.lastInkPath).boundingBox
         XCTAssertGreaterThan(line.width, view.noteFrame.width * 0.8, "already written across the note")
         let clock = view.clock
@@ -655,10 +655,54 @@ final class ScribbleDictationTests: XCTestCase {
 
         apply(waiting: false)
         XCTAssertTrue(view.isAnimating)
-        spin(0.2)
+        XCTAssertEqual(view.inkOpacity, 1)
+        XCTAssertTrue(view.isInkEasing, "softly")
+        spin(0.3)
         XCTAssertGreaterThan(view.clock, clock)
+        XCTAssertFalse(view.isInkEasing)
     }
 
+    /// ✕ or ✓ while it waits: the ink goes as pale as it was. The next dictation starts at full strength again.
+    func testInkStaysPaleWhenWaitingEndsWithoutSound() throws {
+        let (window, view) = try makeView()
+        defer { window.isHidden = true }
+        view.drivesItself = false
+        func apply(_ phase: ScribbleInkPhase, waiting: Bool = false, cancelSerial: Int = 0) {
+            view.apply(phase: phase, levels: Array(repeating: 0.14, count: 28), hasCaption: false, isWaiting: waiting,
+                       sideMargin: 6.5, cancelSerial: cancelSerial, reduceMotion: false)
+        }
+        let pale = Float(WaitingForSound.opacity)
+        apply(.recording, waiting: true)
+        apply(.off, cancelSerial: 1)
+        XCTAssertEqual(view.stage, .outro(.scratched))
+        view.step(by: 0.1)
+        XCTAssertEqual(view.inkOpacity, pale)
+        XCTAssertFalse(view.isInkEasing)
+
+        apply(.recording, waiting: true, cancelSerial: 1)
+        apply(.transcribing, cancelSerial: 1)
+        for _ in 0..<5 { view.step(by: 0.1) }
+        XCTAssertEqual(view.inkOpacity, pale)
+        XCTAssertFalse(view.isInkEasing)
+
+        apply(.off, cancelSerial: 1)
+        apply(.recording, cancelSerial: 1)
+        XCTAssertEqual(view.inkOpacity, 1)
+        XCTAssertFalse(view.isInkEasing, "nothing to make up for")
+    }
+
+    func testInkIsAtFullStrengthAtOnceWithReduceMotion() throws {
+        let (window, view) = try makeView()
+        defer { window.isHidden = true }
+        for waiting in [true, false] {
+            view.apply(phase: .recording, levels: Array(repeating: 0.14, count: 28), hasCaption: false, isWaiting: waiting,
+                       sideMargin: 6.5, cancelSerial: 0, reduceMotion: true)
+        }
+        XCTAssertEqual(view.inkOpacity, 1)
+        XCTAssertFalse(view.isInkEasing)
+    }
+
+    /// A display link that stops firing mid-recording is replaced, so the ink keeps moving (and can finish).
     func testStalledDisplayLinkIsReplacedWhileRecording() throws {
         let (window, view) = try makeView(width: 951, dark: true)
         defer { window.isHidden = true }

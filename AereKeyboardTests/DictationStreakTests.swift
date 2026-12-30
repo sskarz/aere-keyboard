@@ -284,9 +284,18 @@ final class DictationStreakTests: XCTestCase {
         XCTAssertFalse(streak.isAnimating)
         XCTAssertNotNil(streak.layer.contents, "the line is there")
         XCTAssertEqual(streak.clock, 0)
+        XCTAssertEqual(streak.layer.opacity, Float(WaitingForSound.opacity))
 
         streak.apply(levels: silence, compact: false, isWaiting: false, configuration: config)
         XCTAssertTrue(streak.isAnimating, "the first sound: it moves")
+        XCTAssertEqual(streak.layer.opacity, 1)
+        XCTAssertNotNil(streak.layer.animation(forKey: WaitingForSound.animationKey), "softly")
+
+        let calm = StreakConfiguration.resolve(reduceMotion: true, reduceTransparency: false)
+        streak.apply(levels: silence, compact: false, isWaiting: true, configuration: calm)
+        streak.apply(levels: silence, compact: false, isWaiting: false, configuration: calm)
+        XCTAssertEqual(streak.layer.opacity, 1)
+        XCTAssertNil(streak.layer.animation(forKey: WaitingForSound.animationKey), "at once with Reduce Motion")
     }
 
     func testDisplayLinkDrivesFramesInRealTime() throws {

@@ -41,6 +41,8 @@ final class ScribbleDictationView: UIView {
     private(set) var hasCaption = false
     /// No sound has come yet (`WaitingForSound`): a pale line already written across the note, standing still.
     private(set) var isWaiting = false
+    /// Set while it waits, and kept when ✕ or ✓ ends the waiting: the ink is scribbled out or untangled as pale as it was.
+    private(set) var isInkPale = false
     private var sideMargin: CGFloat = 6
     private var cancelSerial = 0
 
@@ -259,6 +261,13 @@ final class ScribbleDictationView: UIView {
         let waitChanged = waiting != isWaiting
         isWaiting = waiting
         if waiting, waitChanged, stage == .live, phase == .recording { writeWaitingLine() }
+        if waiting {
+            isInkPale = true
+            for layer in [inkGroup, cursor] { layer.removeAnimation(forKey: WaitingForSound.animationKey) }
+        } else if waitChanged, newPhase == .recording || newPhase == .paused { // the first sound
+            isInkPale = false
+            if newPhase == .recording, !rm { for layer in [inkGroup, cursor] { WaitingForSound.ease(layer) } }
+        }
         // A session phase with nothing on screen (e.g. the bar came back while recording goes on) starts afresh.
         if newPhase != phase || (newPhase.isSession && stage == .hidden) {
             transition(to: newPhase, cancelled: cancelled)
@@ -324,6 +333,7 @@ final class ScribbleDictationView: UIView {
     private func startSession(with phase: ScribbleInkPhase) {
         cancelOutroDeadline()
         stage = .live
+        isInkPale = isWaiting
         level.reset()
         pen.reset()
         pen.seed = Int.random(in: 1...9999)
@@ -355,6 +365,7 @@ final class ScribbleDictationView: UIView {
     private func endSession() {
         cancelOutroDeadline()
         stage = .hidden
+        isInkPale = false
         container.isHidden = true
         ghost.path = nil
         pen.reset()
@@ -393,6 +404,9 @@ final class ScribbleDictationView: UIView {
     var isShowingNote: Bool { !container.isHidden && stage != .hidden }
     var noteFrame: CGRect { placement?.note ?? .zero }
     var cursorFrame: CGRect { cursor.frame }
+    var inkOpacity: Float { inkGroup.opacity }
+    /// The ink is getting its full strength back (`WaitingForSound.ease`).
+    var isInkEasing: Bool { inkGroup.animation(forKey: WaitingForSound.animationKey) != nil }
 
     /// Makes the current display link stop delivering frames without telling the view, as a link bound to a
     /// display the keyboard is no longer on does (e.g. an iPhone Duo unfolded mid-session).
@@ -600,7 +614,7 @@ final class ScribbleDictationView: UIView {
             }
         }
         container.opacity = opacity
-        let inkOpacity = isWaiting ? Float(WaitingForSound.opacity) : 1
+        let inkOpacity = isInkPale ? Float(WaitingForSound.opacity) : 1
         inkGroup.opacity = inkOpacity
 
         // Ink.
