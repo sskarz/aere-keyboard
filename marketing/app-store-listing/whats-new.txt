@@ -1,7 +1,7 @@
 STABILITY
 • Fixed a crash that could bring up Apple's keyboard instead of Aere.
 • Aere needs less memory, so iOS has less reason to close it.
-• Coming back to an app no longer turns the keys white on a light keyboard.
+• The keyboard no longer turns dark in a light app after you leave it and come back.
 
 DICTATION
 • Bring your own key: let Groq, Cerebras or OpenRouter clean up what you dictate. It's off unless you turn it on, and your iPhone takes over if they can't be reached. Your voice never leaves your iPhone.

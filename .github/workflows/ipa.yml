@@ -84,7 +84,7 @@ jobs:
           fi
           source="$GITHUB_SERVER_URL/$GH_REPO"
           cat >notes.md <<EOF
-          For iPhones with iOS 18 or later. Most people should install Aere from the App Store or TestFlight instead: this file has to be signed with your own Apple account, with a tool such as AltStore or SideStore, and doesn't update itself.
+          For iPhones with iOS 18 or later. Most people should install Aere from the App Store instead: this file has to be signed with your own Apple account, with a tool such as AltStore or SideStore, and doesn't update itself.
 
           How to install it, and what to keep an eye on: [docs/sideloading.md]($source/blob/$GITHUB_SHA/docs/sideloading.md)
 
