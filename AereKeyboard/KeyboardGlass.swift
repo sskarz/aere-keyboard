@@ -76,8 +76,9 @@ enum KeyboardGlass {
         AppGroupConfig.defaults.object(forKey: "debug.systemGlass") as? Bool
     #endif
 
-    /// Room for the system's glass, in the controls or behind a swipe. Provisional, until it has been measured.
-    static let freeBytesForSystemGlass = 16 * 1_048_576
+    /// Room for the system's glass, in the controls or behind a swipe: the memory guard's `low` (16 MB), about 5 for the glass
+    /// and 11 for opening the emoji keyboard after it, measured in the simulator.
+    static let freeBytesForSystemGlass = 32 * 1_048_576
 
     /// `os_proc_available_memory()` is 0 where iOS sets no limit (the simulator): that counts as enough.
     static func hasRoomForSystemGlass(freeBytes: Int = Int(os_proc_available_memory())) -> Bool {

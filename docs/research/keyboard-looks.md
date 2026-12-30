@@ -42,7 +42,7 @@ every key. A keyboard at rest shows one to three of them. The cache is limited t
 - The system's own `glassEffect` for the bar's chips and for the buttons and tiles of the ••• menu and its panels is written
   (iOS 26 and later) and off, `KeyboardGlass.usesSystemGlass`. It may only go on if it is measured to fit the memory limit.
   `debug.systemGlass` turns it on in Debug builds, to measure. `systemGlassGroup()` puts what is seen together in one
-  `GlassEffectContainer`; outside a group a face is always drawn. With Reduce Transparency or less than 16 MB free it is
+  `GlassEffectContainer`; outside a group a face is always drawn. With Reduce Transparency or less than 32 MB free it is
   drawn too. The keys, the editing panel and the one-handed rail (UIKit) stay drawn, and the dictation bar is no glass.
 
 ## Swipe trails
@@ -84,7 +84,7 @@ Never picked: Glass Drop under Liquid Glass, otherwise Ink. Appearance shows the
   glass holds no letters, or the keys would be blank for that moment.
 - Its views are made about a second after the keyboard shows, and not while a speech or prediction model is loading: the
   free memory they are judged by would be gone a moment later.
-- Reduce Motion: the drop is its head alone, and both go at once. Reduce Transparency, or less than 16 MB free (provisional):
+- Reduce Motion: the drop is its head alone, and both go at once. Reduce Transparency, or less than 32 MB free:
   the Fine line. Below iOS 26: a drawn clear trail with a bright rim.
 - Dark ink on dark coloured keys over a light platter: no one colour shows on both, so the pen gets a hairline in the
   letters' colour there.
@@ -98,7 +98,8 @@ Never picked: Glass Drop under Liquid Glass, otherwise Ink. Appearance shows the
   pen's paths and icons stay, or every appearance would draw them again.
 - The glass cache is bounded by bytes. The path caches (`InkPathCache`, `KeyInkPaths`) are bounded by count, 512 and 600
   entries: they hold short vector paths, not images.
-- Limit for all of this together: 1 MB more at rest, 4 MB at the peak. Not measured yet.
+- Measured in the simulator, everything joined, at rest after 25 times away and back: 55.5 MB with the standard look, 58.2 with
+  Liquid Glass and its trail. An iPhone that ends the keyboard at 77 MB often has under 32 MB free, so it often draws the Fine line.
 
 ## Tests
 
