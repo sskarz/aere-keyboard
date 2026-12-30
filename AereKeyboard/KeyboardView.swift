@@ -535,7 +535,8 @@ struct KeyboardView: View {
 
     static let recordingButtonWidth: CGFloat = 34
     static let recordingSpacing: CGFloat = 8
-    static let styleChipWidth: CGFloat = 92
+    /// "Remove Fillers", the longest style, just fits.
+    static let styleChipWidth: CGFloat = 100
     static let languageChipWidth: CGFloat = 58
     static let trayButtonWidth: CGFloat = 34
     static let traySpacing: CGFloat = 6

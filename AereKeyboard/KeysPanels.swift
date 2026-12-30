@@ -345,6 +345,7 @@ final class OneHandedRailView: UIView {
             shownLook = look
             applyColors()
             fullButton.setImage(Self.fullImage(look), for: .normal)
+            if let icon = fullButton.imageView { fullButton.bringSubviewToFront(icon) } // a button puts it under the ring's face
             chevronSide = nil
         }
         let h = contentHeight > 0 ? contentHeight : bounds.height
