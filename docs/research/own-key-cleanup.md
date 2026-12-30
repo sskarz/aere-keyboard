@@ -157,6 +157,9 @@ still be defensible. The careful answer, and what both `PrivacyInfo.xcprivacy` f
 The label, the two manifests and section 1 of the privacy policy must say the same thing. If Sanskar chooses "Data Not
 Collected", change all three.
 
+Published answers show on the store page at once, not with the next version (Apple's help, "Manage app privacy"). Publish them
+right before submitting: until the release the page then says more than the version people have, which is harmless.
+
 **Review notes.**
 
 > Dictation cleanup can optionally use the user's own API key for Groq, Cerebras or OpenRouter. It is off by default. To see
