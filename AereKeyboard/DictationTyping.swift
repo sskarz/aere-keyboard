@@ -784,7 +784,7 @@ extension KeyboardViewModel {
         flushPendingEdits()
         guard let piece = voice.typing.trail.piece(id), piece.isPending else { return .never }
         guard !voiceWordsAreMarked, !isTrackpadActive, textSelection == nil, !isDeleteKeyDown, canReadHost(),
-              (voice.selectedText?() ?? "").isEmpty else { return .later }
+              (voice.selectedText?() ?? "").isEmpty, !hostIsBusy() else { return .later } // if it were not made, its words would be lost
         let after = voice.typing.trail.textAfter(id)
         let composed = Self.composeDictationInsertion(words.finalSpelling(final.text), framing: final.framing,
                                                       context: piece.context, capitalizes: final.capitalizes)
@@ -901,6 +901,7 @@ extension KeyboardViewModel {
         }
         guard !voiceWordsAreMarked, voiceFieldIsAtRest else { return .wait }
         flushPendingEdits()
+        guard !hostIsBusy() else { return .wait }
         return voiceShowsPlace(of: piece)
     }
 

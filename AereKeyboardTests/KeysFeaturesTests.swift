@@ -573,10 +573,19 @@ final class KeysFeaturesTests: XCTestCase {
                 var document = UUID()
                 vm.voice.documentIdentifier = { document }
                 try await clear(text, stops: stopped)
+                let cleared = document
                 change(&document)
                 let left = host.string
                 vm.keys.performBarAction()
                 XCTAssertEqual(host.string, puts ? text : left, "\(name), stopped: \(stopped)")
+                if !puts {
+                    // Not lost: back in the field, Undo still works.
+                    guard case .notice(_, "Undo")? = vm.keysBarContent else { return XCTFail("the notice has gone") }
+                    document = cleared
+                    vm.keys.performBarAction()
+                    XCTAssertEqual(host.string, text, "back, stopped: \(stopped)")
+                }
+                XCTAssertNil(vm.keysBarContent)
                 vm.keys.closeEditingPanel(notify: false)
             }
             vm.voice.documentIdentifier = { nil }
