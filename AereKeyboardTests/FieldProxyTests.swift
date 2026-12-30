@@ -610,6 +610,32 @@ final class FieldProxyTests: XCTestCase {
         }
     }
 
+    /// iOS shows an app in dark for a moment as the person leaves it; the keyboard that comes back with it mustn't stay dark.
+    func testTheKeyboardFollowsTheFieldsLightOrDarkWhileItIsUp() async throws {
+        app.keyboardAppearance = .dark
+        let controller = KeyboardViewController()
+        controller.field = FieldProxy(proxy: { [unowned self] in app }, needsInputModeSwitchKey: { false })
+        controller.loadViewIfNeeded()
+        controller.beginAppearanceTransition(true, animated: false)
+        controller.endAppearanceTransition()
+        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .dark)
+        // Nobody says that it changed.
+        app.keyboardAppearance = .light
+        for _ in 0..<50 where controller.view.overrideUserInterfaceStyle == .dark { try await Task.sleep(nanoseconds: 100_000_000) }
+        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .unspecified)
+        // With a change of the text it is there at once, and a field without settings changes nothing.
+        app.keyboardAppearance = .dark
+        controller.textWillChange(nil)
+        controller.textDidChange(nil)
+        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .dark)
+        app.keyboardAppearance = .default
+        controller.textWillChange(nil)
+        controller.textDidChange(nil)
+        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .dark)
+        controller.beginAppearanceTransition(false, animated: false)
+        controller.endAppearanceTransition()
+    }
+
     /// Code that goes around `FieldProxy` can crash the keyboard again. This reads the keyboard's own sources.
     func testNothingElseUsesTheProxy() throws {
         let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("AereKeyboard")
