@@ -2748,6 +2748,10 @@ final class KeyboardViewModel: ObservableObject {
         }
     }
 
+    /// How long the mic was held: the shorter of what the finger did (the touch's own time stamps) and what this process saw.
+    /// A busy main thread sees a quick tap's lift late, which made it push-to-talk: the dictation ended as it began.
+    static func micHeldFor(finger: TimeInterval, seen: TimeInterval) -> TimeInterval { min(finger, seen) }
+
     /// The mic is still held at `pushToTalkThreshold`: switch to push-to-talk (a light haptic says so).
     func micPressReachedHoldThreshold() {
         guard state == .recording, !isPushToTalkHeld else { return }
@@ -2757,7 +2761,8 @@ final class KeyboardViewModel: ObservableObject {
 
     /// Mic released (or the touch was cancelled) after `heldFor` seconds.
     func micPressEnded(heldFor: TimeInterval, startedRecording: Bool) {
-        let wasHeld = isPushToTalkHeld || heldFor >= Self.pushToTalkThreshold
+        // `heldFor` alone decides: while the main thread is busy, the threshold's timer can fire before a lift that came earlier.
+        let wasHeld = heldFor >= Self.pushToTalkThreshold
         isPushToTalkHeld = false
         guard startedRecording, wasHeld, state == .recording else { return }
         confirmDictation()
