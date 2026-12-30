@@ -1,4 +1,6 @@
+import PhotosUI
 import UIKit
+import UniformTypeIdentifiers
 import XCTest
 
 // Bar tools: clipboard v2, ✨ Fix and the writing tools, Scan Text, the ••• menu (BarTools.swift and friends).
@@ -240,6 +242,113 @@ final class ScannedTextTests: XCTestCase {
         let result = await PhotoTextScanner.analyze(try XCTUnwrap(PhotoTextScanner.downsampledImage(at: url, maxPixelSize: 2400)))
         guard case .success(let scanned) = result else { return XCTFail("\(result)") }
         XCTAssertTrue(scanned.all.joined(separator: " ").contains("555"), "\(scanned)")
+    }
+}
+
+/// Which of the picker's answers count. The photos come from providers of our own: `PHPickerResult` can't be made in a test.
+@MainActor
+final class PhotoTextScannerTests: XCTestCase {
+    private var scanner: PhotoTextScanner!
+    private var readings = 0
+    private var results: [Result<ScannedText, PhotoTextScanError>?] = []
+    private var visible: [Bool] = []
+    private var photo: URL!
+
+    override func setUp() async throws {
+        scanner = PhotoTextScanner()
+        scanner.onReading = { [unowned self] in readings += 1 }
+        scanner.onResult = { [unowned self] in results.append($0) }
+        scanner.onPickerVisible = { [unowned self] in visible.append($0) }
+        photo = FileManager.default.temporaryDirectory.appendingPathComponent("pick-\(UUID().uuidString).png")
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 60, height: 40)).image { $0.fill(CGRect(x: 0, y: 0, width: 60, height: 40)) }
+        try XCTUnwrap(image.pngData()).write(to: photo)
+    }
+
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: photo) }
+
+    private func open() throws -> PHPickerViewController {
+        scanner.present(from: UIViewController())
+        return try XCTUnwrap(scanner.picker)
+    }
+
+    private func provider() throws -> NSItemProvider { try XCTUnwrap(NSItemProvider(contentsOf: photo)) }
+
+    /// A photo that arrives only when the test says so (one still coming from iCloud).
+    private func pickSlowPhoto() async throws -> () -> Void {
+        let provider = NSItemProvider()
+        let asked = expectation(description: "the photo is asked for")
+        var finish: ((URL?, Bool, Error?) -> Void)?
+        provider.registerFileRepresentation(forTypeIdentifier: UTType.png.identifier, visibility: .all) { done in
+            DispatchQueue.main.async {
+                finish = done
+                asked.fulfill()
+            }
+            return nil
+        }
+        scanner.picked(provider, in: try open())
+        await fulfillment(of: [asked], timeout: 5)
+        return { [photo] in finish?(photo, false, nil) }
+    }
+
+    private func waitForResults(_ count: Int) async throws {
+        for _ in 0..<100 where results.count < count { try await Task.sleep(for: .milliseconds(100)) }
+        try await Task.sleep(for: .milliseconds(700)) // and none after it
+        XCTAssertEqual(results.count, count)
+    }
+
+    func testOnlyTheFirstTapOnAPhotoCounts() async throws {
+        let picker = try open()
+        for _ in 0..<7 { scanner.picked(try provider(), in: picker) }
+        XCTAssertEqual(readings, 1)
+        XCTAssertEqual(visible, [true, false])
+        try await waitForResults(1)
+    }
+
+    func testCancelAnswersOnce() async throws {
+        let picker = try open()
+        for _ in 0..<2 { scanner.picked(nil, in: picker) }
+        XCTAssertEqual(readings, 0)
+        try await waitForResults(1)
+        XCTAssertNil(try XCTUnwrap(results.first), "cancelled, not a failure")
+    }
+
+    func testAPhotoPickedAfterThePickerWasClosedIsIgnoredAndTheNextPickerWorks() async throws {
+        let old = try open()
+        scanner.dismissPicker()
+        scanner.picked(try provider(), in: old)
+        XCTAssertEqual(readings, 0)
+        let new = try open()
+        scanner.picked(try provider(), in: old) // a late tap on the old one
+        XCTAssertEqual(readings, 0)
+        scanner.picked(try provider(), in: new)
+        XCTAssertEqual(readings, 1)
+        try await waitForResults(1)
+    }
+
+    /// The other half of the two tests below: the slow photo does count while its scan is the current one.
+    func testASlowPhotoIsReadWhenItArrives() async throws {
+        let arrive = try await pickSlowPhoto()
+        XCTAssertEqual(results.count, 0)
+        arrive()
+        try await waitForResults(1)
+    }
+
+    func testANewScanDropsThePhotoStillBeingRead() async throws {
+        let arrive = try await pickSlowPhoto()
+        let new = try open()
+        arrive()
+        try await waitForResults(0)
+        scanner.picked(try provider(), in: new)
+        XCTAssertEqual(readings, 2)
+        try await waitForResults(1)
+    }
+
+    func testClosingTheKeyboardDropsThePhotoStillBeingRead() async throws {
+        let arrive = try await pickSlowPhoto()
+        scanner.dismissPicker()
+        arrive()
+        try await waitForResults(0)
+        XCTAssertEqual(visible, [true, false], "the picker was gone already")
     }
 }
 
