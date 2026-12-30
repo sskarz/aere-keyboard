@@ -125,27 +125,3 @@ struct FieldSettingsCheck {
     /// Asked and not answered yet: nothing is corrected until then.
     func isWaiting(now: CFTimeInterval) -> Bool { askedAt.map { now - $0 < Self.answerWait } ?? false }
 }
-
-/// The field the keyboard was hidden from, to know it again after its app was away (`KeyboardViewController.applyLightOrDark`):
-/// iOS gives it another `documentIdentifier` then.
-struct LeftField {
-    var traits: FieldTraits
-    var asksForDark: Bool
-    var at: CFTimeInterval
-    /// Not the text itself, and nil in a private field.
-    let textBefore: Int?
-
-    init(traits: FieldTraits, before: String?, asksForDark: Bool, at: CFTimeInterval) {
-        self.traits = traits
-        self.asksForDark = asksForDark
-        self.at = at
-        textBefore = before?.hashValue
-    }
-
-    /// Everything but light or dark, which is what can't be trusted.
-    func isSame(traits: FieldTraits, before: String?) -> Bool {
-        var traits = traits
-        traits.keyboardAppearance = self.traits.keyboardAppearance
-        return traits == self.traits && (before == nil || before?.hashValue == textBefore)
-    }
-}
