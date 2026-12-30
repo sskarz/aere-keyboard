@@ -116,7 +116,7 @@ struct PrivacyView: View {
         Item(symbol: "text.magnifyingglass", title: "Words from the text box",
              detail: "When you start dictating, names and terms around the cursor help speech spell them. They're read once, on this iPhone, and not kept. Never in password fields or Incognito; turn it off in Dictation."),
         Item(symbol: "clock.arrow.circlepath", title: "Dictation history",
-             detail: "Your last 20 dictations for 7 days, so you can copy or paste one again. On unless you turn it off in Dictation › Dictation History, which deletes it. Never kept from password, code or card fields."),
+             detail: "Your last 20 dictations and the last text from Dictate Anywhere, for 7 days, so you can use them again. On unless you turn it off in Dictation › Dictation History, which deletes it. Never kept from password, code or card fields or in Incognito."),
     ] + Self.debugItems
 
     // The Developer menu and its touch trace exist in Debug builds only (guideline 2.5.19).
