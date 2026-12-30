@@ -69,6 +69,19 @@ struct DictationCleanupSettingsView: View {
     }
 }
 
+/// Side by side, or one below the other when the text is so large that words would break or vanish.
+struct RowOrColumn<Content: View>: View {
+    var spacing: CGFloat
+    @ViewBuilder var content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: spacing)) : AnyLayout(HStackLayout(spacing: spacing))
+        layout { content }
+    }
+}
+
 private struct CleanupAvailabilityRow: View {
     var availability: DictationCleanerAvailability
 
@@ -76,7 +89,7 @@ private struct CleanupAvailabilityRow: View {
         HStack(alignment: .top, spacing: 12) {
             IconTile(systemName: "sparkles")
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
+                RowOrColumn(spacing: 8) {
                     Text("Status").font(.body).foregroundStyle(.ink)
                     Spacer(minLength: 8)
                     StatusTag(text: availability.title, tone: tone)

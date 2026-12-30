@@ -118,7 +118,7 @@ struct CleanupProviderView: View {
                     }
                     .styledRowButton()
                 } else {
-                    HStack(spacing: 12) {
+                    RowOrColumn(spacing: 12) {
                         Text("Key saved").font(.body).foregroundStyle(.ink)
                         Spacer(minLength: 8)
                         Button("Replace") { isReplacing = true }
