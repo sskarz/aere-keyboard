@@ -128,10 +128,6 @@ final class KeyboardViewController: UIInputViewController {
         wireViewModelCallbacks()
         wireGridCallbacks()
         wireVoiceCallbacks() // voice: marked text, the selection, the field's identity
-        // The phone's own light or dark: the field's follows it, a moment later.
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: KeyboardViewController, _) in
-            self.followLightOrDarkAfterAppearing()
-        }
 
         // A new controller (iOS makes one for almost every presentation) starts from the width the keyboard last
         // really had, not from the placeholder frame it first gets (see `layoutWidthForCurrentFrame`).
@@ -456,7 +452,6 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.shareDictationState() // before the warm-up, which loads nothing while dictating
         scheduleDeferredWarmup()
         prepareSwipeTrailSoon()
-        followLightOrDarkAfterAppearing()
         checkViewHealthAfterAppearance()
         #if DEBUG
         // Simulator visual testing: fake a recording session when the debug App Group key is set.
@@ -1096,7 +1091,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func passTextChangeOn(editsWereDropped: Bool = false) {
         let wasPrivate = viewModel.isPrivacyMode, traits = field.traits
-        followLightOrDark(traits)
+        if isShownOrAppearing { applyLightOrDark(traits) } // the person may have gone to another field
         viewModel.handleTextDidChange(traits: traits, editsWereDropped: editsWereDropped)
         if viewModel.isPrivacyMode != wasPrivate {
             // Moved between a normal and a password / code field without the keyboard reappearing.
@@ -1769,24 +1764,23 @@ final class KeyboardViewController: UIInputViewController {
         applyLightOrDark(field.traits)
     }
 
+    /// A field's first answer counts for as long as it has the focus. As the person leaves an app, iOS shows it for a moment in the
+    /// opposite of the phone's light or dark, and the field goes on saying that after they come back with the keyboard up (seen in
+    /// the simulator, iOS 27.3): white letters on the light keyboard. A field that gets the focus anew is a new document.
     private func applyLightOrDark(_ traits: FieldTraits) {
-        let style: UIUserInterfaceStyle = traits.keyboardAppearance == .dark ? .dark : .unspecified
+        // A blank field says nothing yet.
+        if let document = field.document, !traits.isBlank, document != KeyboardLightOrDark.latest?.document {
+            // While the phone is dark every field says so, and the keyboard is dark by itself.
+            let asksForDark = traits.keyboardAppearance == .dark && traitCollection.userInterfaceStyle != .dark
+            KeyboardLightOrDark.latest = asksForDark ? KeyboardLightOrDark.saved(for: document) ?? .init(document: document, asksForDark: true)
+                : .init(document: document, asksForDark: false)
+            KeyboardLightOrDark.save()
+        }
+        let asksForDark = KeyboardLightOrDark.latest.flatMap { $0.document == field.document ? $0.asksForDark : nil }
+            ?? (traits.keyboardAppearance == .dark)
+        let style: UIUserInterfaceStyle = asksForDark ? .dark : .unspecified
         if view.overrideUserInterfaceStyle != style {
             view.overrideUserInterfaceStyle = style
-        }
-    }
-
-    /// iOS shows an app in dark for a moment as the person leaves it, and a keyboard that comes back with the app can still be told
-    /// "dark" then. So it is asked again while the keyboard is up. A blank field says nothing: what shows stays.
-    private func followLightOrDark(_ traits: FieldTraits? = nil) {
-        guard isShownOrAppearing else { return }
-        let traits = traits ?? field.traits
-        if !traits.isBlank { applyLightOrDark(traits) }
-    }
-
-    private func followLightOrDarkAfterAppearing() {
-        for delay in [0.0, 0.3, 1, 2.5] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.followLightOrDark() }
         }
     }
 

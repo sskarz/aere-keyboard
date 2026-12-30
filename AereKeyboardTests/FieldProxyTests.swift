@@ -610,30 +610,66 @@ final class FieldProxyTests: XCTestCase {
         }
     }
 
-    /// iOS shows an app in dark for a moment as the person leaves it; the keyboard that comes back with it mustn't stay dark.
-    func testTheKeyboardFollowsTheFieldsLightOrDarkWhileItIsUp() async throws {
-        app.keyboardAppearance = .dark
+    private func show(says appearance: UIKeyboardAppearance) -> KeyboardViewController {
+        app.keyboardAppearance = appearance
         let controller = KeyboardViewController()
         controller.field = FieldProxy(proxy: { [unowned self] in app }, needsInputModeSwitchKey: { false })
+        controller.traitOverrides.userInterfaceStyle = .light // the phone's
         controller.loadViewIfNeeded()
         controller.beginAppearanceTransition(true, animated: false)
         controller.endAppearanceTransition()
-        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .dark)
-        // Nobody says that it changed.
-        app.keyboardAppearance = .light
-        for _ in 0..<50 where controller.view.overrideUserInterfaceStyle == .dark { try await Task.sleep(nanoseconds: 100_000_000) }
+        return controller
+    }
+
+    private func hide(_ controller: KeyboardViewController) {
+        controller.beginAppearanceTransition(false, animated: false)
+        controller.endAppearanceTransition()
+    }
+
+    /// iOS leaves the opposite of the phone's light or dark in a field whose app was away (`applyLightOrDark`).
+    func testAFieldsFirstAnswerSaysLightOrDark() {
+        var controller = show(says: .light)
         XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .unspecified)
-        // With a change of the text it is there at once, and a field without settings changes nothing.
+        app.keyboardAppearance = .dark
+        controller.textWillChange(nil)
+        controller.textDidChange(nil)
+        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .unspecified, "the app is leaving")
+        hide(controller)
+        controller = show(says: .dark)
+        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .unspecified, "back in the same field")
+        hide(controller)
+        KeyboardLightOrDark.latest = nil
+        controller = show(says: .dark)
+        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .unspecified, "iOS ended the keyboard meanwhile")
+
+        app.document = UUID()
+        controller.textWillChange(nil)
+        controller.textDidChange(nil)
+        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .dark, "another field, which asks for dark")
+        hide(controller)
+        app.document = UUID()
+        controller = show(says: .light)
+        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .unspecified)
+        hide(controller)
+
+        app.document = UUID()
+        controller = show(says: .dark)
+        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .dark, "asks for dark from the start")
+        hide(controller)
+        controller = show(says: .light)
+        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .dark, "and still does after coming back")
+        hide(controller)
+    }
+
+    /// Until a field has settings, nothing is settled.
+    func testABlankFieldDoesntSettleLightOrDark() {
+        let controller = show(says: .default)
+        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .unspecified)
         app.keyboardAppearance = .dark
         controller.textWillChange(nil)
         controller.textDidChange(nil)
         XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .dark)
-        app.keyboardAppearance = .default
-        controller.textWillChange(nil)
-        controller.textDidChange(nil)
-        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .dark)
-        controller.beginAppearanceTransition(false, animated: false)
-        controller.endAppearanceTransition()
+        hide(controller)
     }
 
     /// Code that goes around `FieldProxy` can crash the keyboard again. This reads the keyboard's own sources.

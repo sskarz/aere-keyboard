@@ -125,3 +125,31 @@ struct FieldSettingsCheck {
     /// Asked and not answered yet: nothing is corrected until then.
     func isWaiting(now: CFTimeInterval) -> Bool { askedAt.map { now - $0 < Self.answerWait } ?? false }
 }
+
+/// Whether the field that has the focus asked for a dark keyboard on a light phone, once per document
+/// (`KeyboardViewController.applyLightOrDark`).
+struct KeyboardLightOrDark: Equatable {
+    var document: UUID
+    var asksForDark: Bool
+
+    /// iOS makes a new controller for almost every appearance.
+    @MainActor static var latest: KeyboardLightOrDark?
+
+    /// iOS often ends the keyboard while its app is in the background, so the latest is also in the keyboard's own settings. A
+    /// document's identifier is a random number.
+    private static let key = "keyboard.lightOrDark"
+    private static let queue = DispatchQueue(label: "com.sanskarthapa.aere.light-or-dark", qos: .utility)
+
+    @MainActor static func save() {
+        guard let latest else { return }
+        queue.async { UserDefaults.standard.set([latest.document.uuidString, latest.asksForDark ? "dark" : ""], forKey: key) }
+    }
+
+    /// Read only when a field of a light phone says dark, which is rare.
+    static func saved(for document: UUID) -> KeyboardLightOrDark? {
+        queue.sync {
+            guard let saved = UserDefaults.standard.stringArray(forKey: key), saved.count == 2, saved[0] == document.uuidString else { return nil }
+            return KeyboardLightOrDark(document: document, asksForDark: saved[1] == "dark")
+        }
+    }
+}
