@@ -801,6 +801,25 @@ final class KeysFeaturesTests: XCTestCase {
         XCTAssertFalse(AppGroupConfig.isIncognitoActive)
     }
 
+    /// What the app goes by: it never sees the keyboard appear, so a switch left on days ago must not count.
+    func testTheAppSeesIncognitoOnlyWhileTheKeyboardIsAround() {
+        let limit = AppGroupConfig.incognitoIdleLimit
+        let start = Date()
+        XCTAssertFalse(AppGroupConfig.isIncognitoStillOn(now: start))
+        AppGroupConfig.setIncognito(true, at: start)
+        XCTAssertTrue(AppGroupConfig.isIncognitoStillOn(now: start.addingTimeInterval(limit - 5)))
+        XCTAssertFalse(AppGroupConfig.isIncognitoStillOn(now: start.addingTimeInterval(limit + 5)))
+        XCTAssertTrue(AppGroupConfig.isIncognitoActive, "only the keyboard turns it off")
+        // A keyboard that stays up says so, and coming back counts too.
+        AppGroupConfig.noteIncognitoStillUp(at: start.addingTimeInterval(limit - 5))
+        XCTAssertTrue(AppGroupConfig.isIncognitoStillOn(now: start.addingTimeInterval(limit + 5)))
+        XCTAssertTrue(AppGroupConfig.refreshIncognitoOnAppear(now: start.addingTimeInterval(limit + 5)))
+        XCTAssertTrue(AppGroupConfig.isIncognitoStillOn(now: start.addingTimeInterval(2 * limit)))
+        // Frozen for longer than the limit: the next appearance ends it.
+        AppGroupConfig.noteIncognitoStillUp(at: start.addingTimeInterval(4 * limit))
+        XCTAssertFalse(AppGroupConfig.refreshIncognitoOnAppear(now: start.addingTimeInterval(4 * limit)))
+    }
+
     func testIncognitoKeepsEmojiRecentsUnchanged() {
         let defaults = UserDefaults(suiteName: "keys.incognito.emoji")!
         defaults.removePersistentDomain(forName: "keys.incognito.emoji")

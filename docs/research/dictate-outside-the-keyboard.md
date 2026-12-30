@@ -249,3 +249,11 @@ pixel-geometry tests flaky; failures were compared with the base commit (9d79786
 - **Lesson idea ("Dictate without the keyboard"):** Step 1, open Home › Dictate Anywhere › Dictate Now and say a
   sentence. Step 2, tap Done; the text is copied. Step 3, open the Try It field and tap the Paste chip (needs W1's
   chip). Event to listen for: a `.app` item appearing in `HeldDictationStore`.
+
+## Incognito and the history (1.1, 2026-12-30)
+
+- With Incognito on at any time of a dictation, the text is only copied: no Paste chip, no last dictation on Home, and Save What You
+  Copy passes that copy over. Home shows it until the person leaves Aere or Home. The Live Activity says "Copied".
+- Home's last dictation belongs to the dictation history: 7 days at most, gone when the history is cleared or turned off.
+- The app asks `AppGroupConfig.isIncognitoStillOn()`, not `isIncognitoActive`. Only the keyboard ends Incognito, when it next
+  appears, so the stored switch can stand on for days. A keyboard that stays up renews the time every 4 minutes.

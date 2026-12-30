@@ -46,6 +46,8 @@ struct AereDictationActivityAttributes: ActivityAttributes {
 enum OutsideDictationActivityContent {
     /// What the finished activity says.
     static let copiedMessage = "Copied · paste in Aere keyboard"
+    /// Incognito: the keyboard isn't given it.
+    static let copiedOnlyMessage = "Copied"
     /// At most this many characters of live words, ending at the newest word.
     static let wordsTail = 48
     /// The activity is updated at most this often while recording (level and words): ActivityKit throttles
@@ -60,8 +62,9 @@ enum OutsideDictationActivityContent {
         .init(stage: .transcribing, startedAt: startedAt, message: "Transcribing on this iPhone…")
     }
 
-    static func copied(startedAt: Date, text: String) -> AereDictationActivityAttributes.ContentState {
-        .init(stage: .copied, startedAt: startedAt, words: tail(of: text), message: copiedMessage)
+    static func copied(startedAt: Date, text: String, isPrivate: Bool = false) -> AereDictationActivityAttributes.ContentState {
+        .init(stage: .copied, startedAt: startedAt, words: isPrivate ? "" : tail(of: text),
+              message: isPrivate ? copiedOnlyMessage : copiedMessage)
     }
 
     static func failed(startedAt: Date, message: String) -> AereDictationActivityAttributes.ContentState {

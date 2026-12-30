@@ -268,6 +268,7 @@ final class OutsideDictationControllerTests: XCTestCase {
         _ = await controller.stop()
         XCTAssertEqual(polisher.staysOnPhone, [false, true, true, true, false], "the last one starts fresh")
         XCTAssertEqual(output.isPrivate, [false, true, true, true, false], "and nothing of those is kept")
+        XCTAssertEqual(activity.ends.map { $0.0?.message == "Copied" }, [false, true, true, true, false], "the keyboard doesn't offer them")
     }
 
     func testCancelEndsTheCleanupUnderWay() async {
@@ -460,17 +461,20 @@ final class OutsideDictationOutputTests: XCTestCase {
 
     /// Incognito: the text is copied and nothing of it stays. An older one goes from the bar, or it would be pasted instead.
     func testAPrivateDictationIsOnlyCopied() {
-        let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard })
+        var passedOver: [Int] = []
+        let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard }, passOverCopy: { passedOver.append($0) })
         let before = HeldDictation(source: .app, text: "before")
         output.deliver(before, isPrivate: false)
+        XCTAssertEqual(passedOver, [])
         output.deliver(HeldDictation(source: .app, text: "secret"), isPrivate: true)
         XCTAssertEqual(pasteboard.string, "secret")
+        XCTAssertEqual(passedOver, [pasteboard.changeCount], "Save What You Copy leaves it out")
         XCTAssertNil(HeldDictationStore.current(defaults: defaults))
         XCTAssertEqual(OutsideDictationHistory.last(defaults: defaults), before)
     }
 
     func testAPrivateDictationLeavesWhatTheKeyboardHolds() {
-        let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard })
+        let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard }, passOverCopy: { _ in })
         let interrupted = HeldDictation(source: .interruptedKeyboard, text: "cut off")
         HeldDictationStore.hold(interrupted, defaults: defaults)
         output.deliver(HeldDictation(source: .app, text: "secret"), isPrivate: true)

@@ -186,9 +186,13 @@ extension AppGroupConfig {
     /// The last text dictated outside the keyboard, shown on the app's Home page (`OutsideDictationHistory`).
     static let lastOutsideDictationKey = "outsideDictation.last"
 
+    /// Posted in this process: Home can be on screen beside the page that clears the history (unfolded iPhone Duo).
+    static let dictationHistoryCleared = Notification.Name("aere.dictationHistoryCleared")
+
     static func clearDictationHistory() {
         defaults.removeObject(forKey: WordsKeys.history)
         defaults.removeObject(forKey: lastOutsideDictationKey)
+        NotificationCenter.default.post(name: dictationHistoryCleared, object: nil)
     }
 
     private static func decode<T: Decodable>(_ type: T.Type, _ key: String) -> T? {

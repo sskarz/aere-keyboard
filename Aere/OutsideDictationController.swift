@@ -151,7 +151,7 @@ final class OutsideDictationController {
          output: any OutsideDictationDelivering,
          now: @escaping () -> Date = Date.init,
          isInBackground: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background },
-         isIncognito: @escaping @MainActor () -> Bool = { AppGroupConfig.isIncognitoActive },
+         isIncognito: @escaping @MainActor () -> Bool = { AppGroupConfig.isIncognitoStillOn() },
          maxDuration: TimeInterval? = nil) {
         self.audio = audio
         self.makeRecognizer = recognizer
@@ -299,7 +299,7 @@ final class OutsideDictationController {
             self.recognizer = nil
             self.phase = .done(held)
             self.liveText = ""
-            self.activity.end(OutsideDictationActivityContent.copied(startedAt: startedAt, text: text),
+            self.activity.end(OutsideDictationActivityContent.copied(startedAt: startedAt, text: text, isPrivate: self.wasPrivate),
                               dismissAfter: Self.doneDismissal)
             AppGroupConfig.appendLog("Outside", "Copied\(self.wasPrivate ? "" : " and held") (\(text.count) chars, \(Int(duration)) s)")
             return .finished(text: text)
@@ -378,15 +378,21 @@ final class OutsideDictationController {
 final class OutsideDictationOutput: OutsideDictationDelivering {
     private let defaults: UserDefaults
     private let pasteboard: () -> UIPasteboard?
+    /// Tells Save What You Copy that this copy is not to be kept, also once Incognito has ended.
+    private let passOverCopy: (Int) -> Void
 
-    init(defaults: UserDefaults = AppGroupConfig.defaults, pasteboard: @escaping () -> UIPasteboard? = { .general }) {
+    init(defaults: UserDefaults = AppGroupConfig.defaults, pasteboard: @escaping () -> UIPasteboard? = { .general },
+         passOverCopy: @escaping (Int) -> Void = { AppGroupConfig.clipboardCaptureHandledChange = $0 }) {
         self.defaults = defaults
         self.pasteboard = pasteboard
+        self.passOverCopy = passOverCopy
     }
 
     func deliver(_ dictation: HeldDictation, isPrivate: Bool) {
-        pasteboard()?.string = dictation.text
+        let pasteboard = self.pasteboard()
+        pasteboard?.string = dictation.text
         guard !isPrivate else {
+            if let pasteboard { passOverCopy(pasteboard.changeCount) }
             // An older one still waiting would be pasted in place of this one.
             if let old = HeldDictationStore.current(defaults: defaults), old.source == .app {
                 HeldDictationStore.clear(id: old.id, defaults: defaults)

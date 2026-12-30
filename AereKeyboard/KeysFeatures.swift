@@ -583,6 +583,8 @@ final class KeysController: KeysGridActions {
 
     func keyboardWillDisappear() {
         AppGroupConfig.noteIncognitoSeen()
+        incognitoUpTimer?.invalidate()
+        incognitoUpTimer = nil
         endDeleteSwipe()
         closeEditingPanel(notify: false)
         clearBar()
@@ -651,8 +653,17 @@ final class KeysController: KeysGridActions {
                    action: nil, lifetime: 3)
     }
 
+    /// While the keyboard is up with Incognito on, the app must not take it for one that has been away too long.
+    private var incognitoUpTimer: Timer?
+
+    deinit { incognitoUpTimer?.invalidate() }
+
     private func setIncognitoState(_ on: Bool) {
         isIncognito = on
+        incognitoUpTimer?.invalidate()
+        incognitoUpTimer = on ? Timer.scheduledTimer(withTimeInterval: AppGroupConfig.incognitoUpInterval, repeats: true) { _ in
+            AppGroupConfig.noteIncognitoStillUp()
+        } : nil
         viewModel.keysApplyIncognito(on)
         viewModel.onGridStateChanged?()
     }
