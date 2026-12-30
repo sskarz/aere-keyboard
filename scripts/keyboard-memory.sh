@@ -46,6 +46,8 @@ echo "| AereKeyboard process, Debug, simulator, $LANGUAGES | at rest, MB | peak,
 echo "|---|---|---|"
 grep '^KBMEM | ' "$LOG" | sed 's/^KBMEM //' || { echo "no numbers (log: $LOG)"; exit 1; }
 grep '^KBMEM-LIMIT ' "$LOG" | sed -E 's/KBMEM-LIMIT rest ([0-9]+) peak ([0-9]+)/| limit | \1 | \2 |/' || true
+echo ""
+grep '^KBMEM-RETURNS ' "$LOG" | sed 's/^KBMEM-RETURNS \(.*\)/Aere came back \1 times/' || true
 
 if (( CHANGES )); then
   echo ""

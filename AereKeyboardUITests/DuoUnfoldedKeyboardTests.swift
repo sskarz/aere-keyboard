@@ -352,14 +352,22 @@ struct LiveKeyboard {
         }
     }
 
-    /// Closes the keyboard the way a person does on Aere's Home (`scrollDismissesKeyboard(.interactively)`): drag the
-    /// page down from near its top through the keyboard to the bottom, along the page's left margin: a drag over the
-    /// focused field's text can select it, one from a button can tap it, and one near the closed Duo's right edge
+    /// Apple's keyboard is up in place of Aere's (a closed one can stay in the tree, below the screen).
+    var isApplesUp: Bool {
+        guard !key("q").exists else { return false }
+        let apples = app.keyboards.firstMatch
+        guard apples.exists else { return false }
+        return apples.frame.height > 100 && apples.frame.minY < app.windows.firstMatch.frame.maxY - 100
+    }
+
+    /// Closes the keyboard, Aere's or the one iOS showed instead, the way a person does on Aere's Home
+    /// (`scrollDismissesKeyboard(.interactively)`): drag the page down from near its top through the keyboard to the
+    /// bottom, along the page's left margin: a drag over the focused field's text can select it, one from a button can tap it, and one near the closed Duo's right edge
     /// (its status bar) opens Control Center.
     func dismiss(file: StaticString = #filePath, line: UInt = #line) {
         let page = app.scrollViews.containing(.any, identifier: "liveTestField").firstMatch
         let target = page.exists ? page : app
-        for attempt in 0..<4 where key("q").exists {
+        for attempt in 0..<4 where key("q").exists || isApplesUp {
             if attempt == 1 {
                 target.swipeDown() // what the closed-Duo test always did; on some rounds the margin drag isn't enough
             } else {
@@ -369,8 +377,10 @@ struct LiveKeyboard {
             }
             _ = key("q").waitForNonExistence(timeout: 2)
         }
-        if key("q").exists { screenshot("keyboard-did-not-close") }
-        XCTAssertFalse(key("q").exists, "The keyboard must close", file: file, line: line)
+        // Apple's too: left open, it stays for the next tap on the field, and one switch counts as many.
+        let isUp = key("q").exists || isApplesUp
+        if isUp { screenshot("keyboard-did-not-close") }
+        XCTAssertFalse(isUp, "The keyboard must close", file: file, line: line)
     }
 
     /// Opens the keyboard again from the field.

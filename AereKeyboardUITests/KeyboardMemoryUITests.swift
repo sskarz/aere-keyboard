@@ -94,11 +94,15 @@ final class KeyboardMemoryUITests: XCTestCase {
             }
         }
         step("after 25 times away and back") {
+            var returns = 0
             for _ in 0..<25 {
-                keyboard.dismiss()
-                keyboard.reshow()
+                keyboard.dismiss() // Apple's keyboard too, so that a return is a real one
+                keyboard.reshow() // fails when Aere isn't the one that comes
+                guard keyboard.key("q").exists else { continue }
+                returns += 1
                 keyboard.type("abc", wait: 0.05)
             }
+            print("KBMEM-RETURNS \(returns) of 25")
         }
         step("after a memory warning") {
             // `KeyboardViewController.debugMemoryWarningNotification`
