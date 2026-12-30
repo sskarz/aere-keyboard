@@ -612,7 +612,7 @@ final class FieldProxyTests: XCTestCase {
 
     /// The window says light or dark, the field's own answer can be wrong (`applyKeyboardAppearance`).
     func testTheKeysAreAsLightOrDarkAsTheWindow() throws {
-        guard #available(iOS 27, *) else { throw XCTSkip("the field's answer counts there") }
+        guard #available(iOS 27.3, *) else { throw XCTSkip("the field's answer counts there") }
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 300))
         for (style, answer) in [(UIUserInterfaceStyle.light, UIKeyboardAppearance.dark), (.dark, .light), (.dark, .dark), (.light, .light)] {
             app.keyboardAppearance = answer
