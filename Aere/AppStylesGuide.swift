@@ -71,12 +71,14 @@ enum AppStylesGuide {
         case button(String)
         /// A shortcut's >, then the switch behind it.
         case openAndSwitch(String)
-        /// The + of a page, and what to choose then, if anything.
+        /// The + of a page: at the top with what to choose then, or at the bottom.
         case plus(page: String, choose: String?)
         /// A list with the one to tap.
         case choose([String], tap: Int)
-        /// Apps to pick, Aere already picked or not.
-        case apps(hasPlus: Bool)
+        /// Apps to tick in a list.
+        case apps
+        /// The trigger as Shortcuts writes it, "When Aere + is Opened or Closed": the + is ringed, the last words too or not.
+        case when(String, ringsLast: Bool)
         case ticks([String])
         /// The shortcut's actions so far; the last one is new, with this in its field.
         case actions([String], field: String?)
@@ -88,22 +90,22 @@ enum AppStylesGuide {
         case .readyMade:
             return [
                 Step(text: "Tap Add Shortcut", picture: .button("Add Shortcut")),
-                Step(text: "Tap > and turn on Automation", picture: .openAndSwitch("Automation")),
-                Step(text: "Tap + and pick your apps", picture: .apps(hasPlus: true)),
+                Step(text: "Tap > and turn on Enabled", picture: .openAndSwitch("Enabled")),
+                Step(text: "Tap + and pick your apps", picture: .when("Opened or Closed", ringsLast: false)),
             ]
         case .shortcutByHand:
             return [
                 Step(text: "Tap + to make a new shortcut", picture: .plus(page: "Shortcuts", choose: nil)),
                 Step(text: "Tap Edit, then Automation, then App", picture: .choose(["Edit", "Automation", "App"], tap: 2)),
-                Step(text: "Pick your apps and Aere, Opened or Closed", picture: .apps(hasPlus: false)),
+                Step(text: "Add Aere and your apps with +, Opened or Closed",
+                     picture: .when("Opened or Closed", ringsLast: true)),
                 Step(text: "Add Get Current App", picture: .actions(["Get Current App"], field: nil)),
-                Step(text: "Add Use Style for App, with Current App in it",
-                     picture: .actions(["Get Current App", "Use Style for App"], field: "Current App")),
+                Step(text: "Add Use Style for App", picture: .actions(["Get Current App", "Use Style for App"], field: nil)),
             ]
         case .automationTab:
             return [
                 Step(text: "In Automation, tap + and choose App", picture: .plus(page: "Automation", choose: "App")),
-                Step(text: "Pick your apps, and Aere too", picture: .apps(hasPlus: false)),
+                Step(text: "Pick your apps, and Aere too", picture: .apps),
                 Step(text: "Tick Is Opened, Is Closed and Run Immediately",
                      picture: .ticks(["Is Opened", "Is Closed", "Run Immediately"])),
                 Step(text: "Make a new blank automation and add Get Current App",
