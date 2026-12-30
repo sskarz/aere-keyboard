@@ -610,15 +610,20 @@ final class FieldProxyTests: XCTestCase {
         }
     }
 
-    private func show(says appearance: UIKeyboardAppearance) -> KeyboardViewController {
-        app.keyboardAppearance = appearance
+    private func makeKeyboard() -> KeyboardViewController {
         let controller = KeyboardViewController()
         controller.field = FieldProxy(proxy: { [unowned self] in app }, needsInputModeSwitchKey: { false })
         controller.traitOverrides.userInterfaceStyle = .light // the phone's
         controller.loadViewIfNeeded()
+        return controller
+    }
+
+    /// iOS gives every appearance another document.
+    private func show(_ controller: KeyboardViewController, says appearance: UIKeyboardAppearance) {
+        app.document = UUID()
+        app.keyboardAppearance = appearance
         controller.beginAppearanceTransition(true, animated: false)
         controller.endAppearanceTransition()
-        return controller
     }
 
     private func hide(_ controller: KeyboardViewController) {
@@ -627,43 +632,49 @@ final class FieldProxyTests: XCTestCase {
     }
 
     /// iOS leaves the opposite of the phone's light or dark in a field whose app was away (`applyLightOrDark`).
-    func testAFieldsFirstAnswerSaysLightOrDark() {
-        var controller = show(says: .light)
-        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .unspecified)
-        app.keyboardAppearance = .dark
-        controller.textWillChange(nil)
-        controller.textDidChange(nil)
-        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .unspecified, "the app is leaving")
-        hide(controller)
-        controller = show(says: .dark)
-        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .unspecified, "back in the same field")
-        hide(controller)
-        KeyboardLightOrDark.latest = nil
-        controller = show(says: .dark)
-        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .unspecified, "iOS ended the keyboard meanwhile")
+    func testAFieldThatComesBackWithItsAppKeepsLightOrDark() {
+        for hidesFirst in [true, false] {
+            let controller = makeKeyboard()
+            app.before = "Hello"
+            show(controller, says: .light)
+            XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .unspecified)
+            app.keyboardAppearance = .dark
+            controller.textWillChange(nil)
+            controller.textDidChange(nil)
+            XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .unspecified, "the app is leaving")
+            if hidesFirst { hide(controller) }
+            controller.hostWentToTheBackground()
+            if !hidesFirst { hide(controller) }
+            show(controller, says: .dark)
+            XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .unspecified, "back in the same field")
 
-        app.document = UUID()
-        controller.textWillChange(nil)
-        controller.textDidChange(nil)
-        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .dark, "another field, which asks for dark")
-        hide(controller)
-        app.document = UUID()
-        controller = show(says: .light)
-        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .unspecified)
-        hide(controller)
+            app.document = UUID()
+            app.before = "Another field"
+            controller.textWillChange(nil)
+            controller.textDidChange(nil)
+            XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .dark, "it asks for dark")
+            controller.hostWentToTheBackground()
+            hide(controller)
+            show(controller, says: .light)
+            XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .dark, "and still does after coming back")
+            hide(controller)
+        }
+    }
 
-        app.document = UUID()
-        controller = show(says: .dark)
-        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .dark, "asks for dark from the start")
-        hide(controller)
-        controller = show(says: .light)
-        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .dark, "and still does after coming back")
-        hide(controller)
+    /// Without its app going away the field's answer counts, whatever it was before.
+    func testAFieldThatIsOpenedAnewSaysLightOrDark() {
+        let controller = makeKeyboard()
+        for (answer, style) in [(UIKeyboardAppearance.light, UIUserInterfaceStyle.unspecified), (.dark, .dark), (.light, .unspecified)] {
+            show(controller, says: answer)
+            XCTAssertEqual(controller.view.overrideUserInterfaceStyle, style)
+            hide(controller)
+        }
     }
 
     /// Until a field has settings, nothing is settled.
     func testABlankFieldDoesntSettleLightOrDark() {
-        let controller = show(says: .default)
+        let controller = makeKeyboard()
+        show(controller, says: .default)
         XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .unspecified)
         app.keyboardAppearance = .dark
         controller.textWillChange(nil)

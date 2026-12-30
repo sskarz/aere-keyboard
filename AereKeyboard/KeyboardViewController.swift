@@ -927,6 +927,7 @@ final class KeyboardViewController: UIInputViewController {
         isLeaving = true
         defer { isLeaving = false }
         viewModel.flushPendingEdits() // while the host is still connected
+        noteLeftField()
         super.viewWillDisappear(animated)
         trace("willDisappear")
         isShownOrAppearing = false
@@ -1766,23 +1767,39 @@ final class KeyboardViewController: UIInputViewController {
 
     /// A field's first answer counts for as long as it has the focus. As the person leaves an app, iOS shows it for a moment in the
     /// opposite of the phone's light or dark, and the field goes on saying that after they come back with the keyboard up (seen in
-    /// the simulator, iOS 27.3): white letters on the light keyboard. A field that gets the focus anew is a new document.
+    /// the simulator, iOS 27.3): white letters on the light keyboard. So the field that comes back keeps the answer from before.
     private func applyLightOrDark(_ traits: FieldTraits) {
-        // A blank field says nothing yet.
-        if let document = field.document, !traits.isBlank, document != KeyboardLightOrDark.latest?.document {
-            // While the phone is dark every field says so, and the keyboard is dark by itself.
-            let asksForDark = traits.keyboardAppearance == .dark && traitCollection.userInterfaceStyle != .dark
-            KeyboardLightOrDark.latest = asksForDark ? KeyboardLightOrDark.saved(for: document) ?? .init(document: document, asksForDark: true)
-                : .init(document: document, asksForDark: false)
-            KeyboardLightOrDark.save()
+        let document = field.document
+        if document == nil || document != answeredDocument {
+            if let leftField, let hostLeftAt, abs(hostLeftAt - leftField.at) < 3,
+               leftField.isSame(traits: traits, before: field.contextBefore) {
+                asksForDark = leftField.asksForDark
+            } else {
+                // While the phone is dark every field says so, and the keyboard is dark by itself.
+                asksForDark = traits.keyboardAppearance == .dark && traitCollection.userInterfaceStyle != .dark
+            }
+            if !traits.isBlank { answeredDocument = document } // a blank field says nothing yet
         }
-        let asksForDark = KeyboardLightOrDark.latest.flatMap { $0.document == field.document ? $0.asksForDark : nil }
-            ?? (traits.keyboardAppearance == .dark)
         let style: UIUserInterfaceStyle = asksForDark ? .dark : .unspecified
         if view.overrideUserInterfaceStyle != style {
             view.overrideUserInterfaceStyle = style
         }
     }
+
+    /// The host went to the background, before `viewWillDisappear`, after it or without it.
+    func hostWentToTheBackground() {
+        hostLeftAt = CACurrentMediaTime()
+        if isShownOrAppearing { noteLeftField() }
+    }
+
+    private func noteLeftField() {
+        leftField = LeftField(traits: field.traits, before: field.contextBefore, asksForDark: asksForDark, at: CACurrentMediaTime())
+    }
+
+    private var asksForDark = false
+    private var answeredDocument: UUID?
+    private var leftField: LeftField?
+    private var hostLeftAt: CFTimeInterval?
 
     private var shownLook = KeyboardLook.iPhone
 }

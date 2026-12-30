@@ -15,7 +15,7 @@ extension KeyboardViewController {
     /// Called from `viewWillAppear`.
     func heldDictationKeyboardWillAppear(_ viewModel: KeyboardViewModel) {
         if objc_getAssociatedObject(self, &HostLifecycleObserver.key) == nil {
-            objc_setAssociatedObject(self, &HostLifecycleObserver.key, HostLifecycleObserver(viewModel: viewModel),
+            objc_setAssociatedObject(self, &HostLifecycleObserver.key, HostLifecycleObserver(viewModel: viewModel, keyboard: self),
                                      .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         }
         // Recordings a keyboard left without holding them (iOS ended it first), off the main thread.
@@ -29,8 +29,11 @@ private final class HostLifecycleObserver: NSObject {
     nonisolated(unsafe) static var key: UInt8 = 0
     private weak var viewModel: KeyboardViewModel?
 
-    init(viewModel: KeyboardViewModel) {
+    private weak var keyboard: KeyboardViewController?
+
+    init(viewModel: KeyboardViewModel, keyboard: KeyboardViewController) {
         self.viewModel = viewModel
+        self.keyboard = keyboard
         super.init()
         let center = NotificationCenter.default
         // Selector-based: removed when this object goes.
@@ -47,6 +50,7 @@ private final class HostLifecycleObserver: NSObject {
 
     @objc private func didEnterBackground() {
         DispatchQueue.global(qos: .userInitiated).async { KeyboardRunRecord.shared.willFreeze() }
+        keyboard?.hostWentToTheBackground()
         guard let viewModel else { return }
         AppGroupConfig.appendLog("KeyboardExt", "Host in the background (dictation \(viewModel.state.logName))")
         viewModel.interruptDictationForDisappearance()
