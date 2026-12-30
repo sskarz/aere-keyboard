@@ -164,12 +164,10 @@ struct KeyColorSwatches: View {
 
     var body: some View {
         let dark = colorScheme == .dark
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 12) {
-            ForEach(KeyColorTheme.allCases) { theme in
-                PickerTile(title: theme.title, seed: ScribbleKit.seed(for: theme.rawValue), isOn: theme == selection,
-                           identifier: "keyColors.\(theme.rawValue)") { selection = theme } picture: {
-                    swatch(theme, dark: dark).frame(width: 52, height: 40)
-                }
+        PickerGrid(items: KeyColorTheme.allCases, columns: 4) { theme in
+            PickerTile(title: theme.title, seed: ScribbleKit.seed(for: theme.rawValue), isOn: theme == selection,
+                       identifier: "keyColors.\(theme.rawValue)") { selection = theme } picture: {
+                swatch(theme, dark: dark).frame(width: 52, height: 40)
             }
         }
     }
@@ -214,13 +212,11 @@ struct SwipeTrailPicker: View {
     let dark: Bool
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 12) {
-            ForEach(SwipeTrailStyle.allCases) { style in
-                PickerTile(title: style.title, seed: ScribbleKit.seed(for: "trail." + style.rawValue), isOn: style == selection,
-                           identifier: "swipeTrail.\(style.rawValue)") { selection = style } picture: {
-                    SwipeTrailPreview(style: style, theme: theme, dark: dark)
-                        .frame(width: SwipeTrailPreview.size.width, height: SwipeTrailPreview.size.height)
-                }
+        PickerGrid(items: SwipeTrailStyle.allCases, columns: 3) { style in
+            PickerTile(title: style.title, seed: ScribbleKit.seed(for: "trail." + style.rawValue), isOn: style == selection,
+                       identifier: "swipeTrail.\(style.rawValue)") { selection = style } picture: {
+                SwipeTrailPreview(style: style, theme: theme, dark: dark)
+                    .frame(width: SwipeTrailPreview.size.width, height: SwipeTrailPreview.size.height)
             }
         }
     }
@@ -281,6 +277,24 @@ private struct KeysWithSwipeTrail: UIViewRepresentable {
         trail?.putKeysBack()
         view.update(keys: SwipeTrailPreview.keys, dark: dark, cornerRadius: 6, keyColors: theme.palette, letterSize: 14)
         trail?.showStill(SwipeTrailPreview.points, theme: theme, dark: dark)
+    }
+}
+
+/// The tiles in equal columns. Not a lazy grid: a row that a short screen (the closed iPhone Duo) only shows after scrolling was
+/// drawn there but never listed for accessibility.
+private struct PickerGrid<Item: Identifiable, Tile: View>: View {
+    let items: [Item]
+    let columns: Int
+    @ViewBuilder let tile: (Item) -> Tile
+
+    var body: some View {
+        Grid(horizontalSpacing: 6, verticalSpacing: 12) {
+            ForEach(Array(stride(from: 0, to: items.count, by: columns)), id: \.self) { start in
+                GridRow {
+                    ForEach(items[start..<min(start + columns, items.count)]) { tile($0) }
+                }
+            }
+        }
     }
 }
 
