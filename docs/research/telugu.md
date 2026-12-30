@@ -111,10 +111,10 @@ case ending. After something English they are now fixed when a common English wo
 only lack their space ("feel a"). "officeki" and "movieki" stay whole: cutting an ending off is two letters.
 
 **Words told apart by a doubled letter.** The sound key treats "vadu" (he) and "vaddu" (don't) as one word, so one hid the
-other in the bar and in swipes. 18 such pairs are listed in `TeluguSpelling.toldApartByDoubling`, taken from our own word
-list. It is a list because how common the words are doesn't tell: of the 62 pairs of common words that differ only in a
-doubled consonant or in d/dh, most are one word spelled two ways ("ippudu/ipudu", "undi/undhi", "ledu/ledhu"; 28 of the
-29 d/dh pairs), and the bar must not show those twice.
+other in the bar and in swipes. 18 such pairs are listed in `TeluguSpelling.toldApartByDoubling`, chosen by hand from our
+own word list and the word model. It is a list because how common the words are doesn't tell: of the 62 pairs of common
+words that differ only in a doubled consonant or in d/dh, most are one word spelled two ways ("ippudu/ipudu",
+"undi/undhi", "ledu/ledhu"; 28 of the 29 d/dh pairs), and the bar must not show those twice.
 
 Missing spaces, simulated the same way: of 118 pairs of listed words typed without their space, 88 are split, 85 of them
 right. Of Dakshina's 1,409 unlisted words 38 would be split, some of them truly two words ("railwaystation"). Keeping
@@ -186,18 +186,49 @@ mockup ("10 minutes lo vastanu", "nenu repu office ki…"), so those examples ar
 On telugu-dev the shipped model misses 6.2% of the words, and the next word is among its first three guesses 9.4% of
 the time.
 
-## To measure
+## Results
 
-- `TeluguTypingTests`, and the replays `testTeluguAloneReplay`, `testTeluguMixedReplay`, `testEnglishSentencesWithTeluguOn`.
-- `testTeluguMemoryProbe` (`TEST_RUNNER_MEMORY_PROBE=1`, alone): English, English + Telugu at rest, peak, after hiding.
-- The time until Telugu is in: `TypingLanguageEngine.lastLoad`, printed as `TELUGU-LOAD`.
-- English alone and the four other pairs against main (`scripts/perf-judge.sh --locked`).
-- Last: `testTeluguFinalSentences` (`TEST_RUNNER_TELUGU_FINAL=1`) and Dakshina's unused part.
+Measured on 30 December 2026 on a Mac mini, on iOS 27.3 simulators. Code: `af9644d`; the loading, memory and play-test
+parts ran on the joined build `bceaa5c`, which has it.
+
+**Unseen sentences, scored once** (`testTeluguFinalSentences`, `TEST_RUNNER_TELUGU_FINAL=1`; wrong words of all words):
+
+| | as typed | with the keyboard | correct words changed |
+|---|---|---|---|
+| Telugu, Telugu alone | 34.18% | 25.37% | 5 of 529 |
+| Telugu, English + Telugu | 35.03% | 28.13% | 6 of 495 |
+| mixed, English + Telugu | 26.35% | 10.43% | 0 of 1,320 |
+| mixed, English alone | 31.12% | 31.79% | 117 of 950 |
+
+Telugu alone gains less than on the development sentences (20.06%). Words the list lacks: 17.5% in the Telugu sentences,
+4.1% in the mixed ones, 1.5% in the English ones with a Telugu word, 63.7% in Dakshina's unused part, which is
+encyclopedia text. These sentences are used up: tuning on them would make the numbers worthless.
+
+**Against main** (`scripts/perf-judge.sh`): with English alone all 3,314 records are the same; Spanish, French, German
+and Portuguese give the same 41 result lines.
+
+**Loading**: with English alone no Telugu file is open in the keyboard's process. With Telugu they open when the
+keyboard shows, close when it hides and stay through a memory warning.
+
+**Memory** of the keyboard's process, highest of two rounds each (typing, swiping, emoji, the dictation bar, 25 times
+away and back): at rest 58.2 MB with English alone and 57.5 MB with English + Telugu, at peak 58.8 and 61.6 MB. English
+alone itself differs by up to 6 MB between the two rounds, and in its second round iOS showed Apple's
+keyboard instead of Aere for 18 of the 25 returns; the highest values are from the first.
+
+To measure again: `TeluguTypingTests` with the replays `testTeluguAloneReplay`, `testTeluguMixedReplay` and
+`testEnglishSentencesWithTeluguOn`; `testTeluguMemoryProbe` (`TEST_RUNNER_MEMORY_PROBE=1`, alone); the time until Telugu
+is in is `TypingLanguageEngine.lastLoad`, printed as `TELUGU-LOAD`.
 
 ## Play-test list, for the joined build
 
-Not done on this branch. On an iPhone Pro, then an iPhone Duo (closed and unfolded, full and split keys), in light and dark.
-What the keyboard's tests already say about a line is in brackets; the rest is what to look for.
+Done on 30 December 2026 in simulators, by a UI test on the joined build whose pictures were looked at: all 15 points hold
+on an iPhone 18 Pro and on an iPhone Duo closed, unfolded and unfolded with split keys, in light; the main screens also in
+dark. Not covered: a real iPhone, a real voice (point 12 used a scripted sentence) and a password field (point 10 used a
+one-time code field; iOS brings its own keyboard for passwords). What the keyboard's own tests say about a line is in
+brackets.
+
+Seen on the way, and not Telugu's: after switching to another app and back, the iPhone sometimes leaves 16 points of empty
+space above the keyboard, with English alone too.
 
 1. Languages page: Telugu is in the Add Language list, adds, and shows beside English. The space bar says
    "English · Telugu", the letter keys stay English's.
