@@ -524,7 +524,7 @@ final class DictationStreakView: UIView {
     private(set) var shape = StreakShape.at(intensity: 0)
     /// Streak at the leading edge (partial transcript shown beside it) instead of centred.
     private(set) var isCompact = false
-    /// No sound has come yet (`WaitingForSound`): one frame, standing still.
+    /// No sound has come yet (`WaitingForSound`): one frame, pale and standing still.
     private(set) var isWaiting = false
     private(set) var wobble = StreakWobble()
     private(set) var lastFrame: StreakFrame?
@@ -566,6 +566,12 @@ final class DictationStreakView: UIView {
                configuration config: StreakConfiguration) {
         if waiting != isWaiting {
             isWaiting = waiting
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.opacity = waiting ? Float(WaitingForSound.opacity) : 1
+            CATransaction.commit()
+            if waiting { layer.removeAnimation(forKey: WaitingForSound.animationKey) }
+            if !waiting, config.animatesWobble { WaitingForSound.ease(layer) } // not with Reduce Motion
             updateDisplayLink()
             renderFrame()
         }

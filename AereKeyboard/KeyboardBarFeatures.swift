@@ -1,4 +1,5 @@
-import Foundation
+import QuartzCore
+import SwiftUI
 
 // Suggestion-bar features after Hex (MIT): the two-thumb selection strip, the dictation style / language trays,
 // "Translate What I Say", and hold-a-suggestion to add it to the dictionary.
@@ -58,8 +59,31 @@ struct TextSelection: Equatable {
 /// Every style takes it from here.
 enum WaitingForSound {
     static let opacity: Double = 0.4
+    /// Seconds from this pale to full strength, once the first sound has come. At once with Reduce Motion.
+    static let easing: TimeInterval = 0.2
     /// For VoiceOver, on the ✓.
     static let accessibilityValue = "Starting"
+
+    /// Layers (Scribble, Light): from pale to full strength. Core Animation plays it by itself, so it needs no frames from the
+    /// display link, and `renderFrame` may go on setting the opacity.
+    static func ease(_ layer: CALayer) {
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = opacity
+        fade.toValue = 1
+        fade.duration = easing
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(fade, forKey: animationKey)
+    }
+    static let animationKey = "waitingForSound"
+}
+
+extension View {
+    /// The same for the styles SwiftUI draws (Bars, Dither). Only the opacity is animated, never the levels.
+    func pale(whileWaitingForSound isWaiting: Bool, reduceMotion: Bool) -> some View {
+        animation(isWaiting || reduceMotion ? nil : .easeOut(duration: WaitingForSound.easing)) {
+            $0.opacity(isWaiting ? WaitingForSound.opacity : 1)
+        }
+    }
 }
 
 // MARK: - Dictation trays

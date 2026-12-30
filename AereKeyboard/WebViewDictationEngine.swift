@@ -332,7 +332,8 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
 
     /// A dictation has started, but the capture page is still loading: nothing said now is heard.
     var isWaitingForPage: Bool { isRecording && pendingStart }
-    /// Called once per dictation, when its first audio arrives (before that audio's level).
+    /// Called when a dictation's first audio arrives, before that audio's level. Not for one that goes on with open mic's
+    /// held capture, nor for the synthetic speech of Debug builds: neither waits for a page.
     var onFirstAudio: (() -> Void)?
     /// 0…1 level for the waveform, already adapted to this microphone's noise floor and speaking level.
     var onLevel: ((Float) -> Void)?
@@ -842,6 +843,11 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     /// Tests: one chunk of 16-bit PCM as if the capture page posted it.
     func receivePCMForTesting(_ samples: [Int16], sampleRate: Double = 16_000, decibels: Float = -30) {
         handlePCM(samples.withUnsafeBufferPointer { Data(buffer: $0) }, sampleRate: sampleRate, decibels: decibels, rms: nil)
+    }
+
+    /// Tests: a level that came without audio.
+    func receiveLevelForTesting(decibels: Float) {
+        handlePCM(nil, sampleRate: 48_000, decibels: decibels, rms: nil)
     }
 
     /// Tests: a page state report, as the capture page posts it.
