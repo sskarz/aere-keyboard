@@ -661,6 +661,20 @@ final class FieldProxyTests: XCTestCase {
         }
     }
 
+    func testAPrivateFieldIsKnownWithoutItsText() {
+        let controller = makeKeyboard()
+        app.before = "secret"
+        app.isSecureTextEntry = true
+        show(controller, says: .light)
+        controller.hostWentToTheBackground()
+        hide(controller)
+        XCTAssertNotNil(controller.leftField)
+        XCTAssertNil(controller.leftField?.textBefore)
+        show(controller, says: .dark)
+        XCTAssertEqual(controller.view.overrideUserInterfaceStyle, .unspecified)
+        hide(controller)
+    }
+
     /// Without its app going away the field's answer counts, whatever it was before.
     func testAFieldThatIsOpenedAnewSaysLightOrDark() {
         let controller = makeKeyboard()

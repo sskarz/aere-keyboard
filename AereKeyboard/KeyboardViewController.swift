@@ -1771,9 +1771,12 @@ final class KeyboardViewController: UIInputViewController {
     private func applyLightOrDark(_ traits: FieldTraits) {
         let document = field.document
         if document == nil || document != answeredDocument {
-            if let leftField, let hostLeftAt, abs(hostLeftAt - leftField.at) < 3,
-               leftField.isSame(traits: traits, before: field.contextBefore) {
+            let now = CACurrentMediaTime()
+            if let leftField, let hostLeftAt, abs(hostLeftAt - leftField.at) < 3, now < backUntil,
+               leftField.isSame(traits: traits, before: textToKnowAField(by: traits)) {
                 asksForDark = leftField.asksForDark
+                // Another field with the same settings and text says for itself.
+                if backUntil == .infinity { backUntil = now + 1 }
             } else {
                 // While the phone is dark every field says so, and the keyboard is dark by itself.
                 asksForDark = traits.keyboardAppearance == .dark && traitCollection.userInterfaceStyle != .dark
@@ -1793,13 +1796,21 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func noteLeftField() {
-        leftField = LeftField(traits: field.traits, before: field.contextBefore, asksForDark: asksForDark, at: CACurrentMediaTime())
+        let traits = field.traits
+        leftField = LeftField(traits: traits, before: textToKnowAField(by: traits), asksForDark: asksForDark, at: CACurrentMediaTime())
+        backUntil = .infinity
+    }
+
+    /// Nil, and not read, in a private field, in one that hasn't said what it is, and in Incognito.
+    private func textToKnowAField(by traits: FieldTraits) -> String? {
+        traits.role.isSensitive || traits.isBlank || viewModel.isIncognito ? nil : field.contextBefore
     }
 
     private var asksForDark = false
     private var answeredDocument: UUID?
-    private var leftField: LeftField?
+    private(set) var leftField: LeftField?
     private var hostLeftAt: CFTimeInterval?
+    private var backUntil = CFTimeInterval.infinity
 
     private var shownLook = KeyboardLook.iPhone
 }

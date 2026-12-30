@@ -132,8 +132,8 @@ struct LeftField {
     var traits: FieldTraits
     var asksForDark: Bool
     var at: CFTimeInterval
-    /// Not the text itself.
-    private let textBefore: Int?
+    /// Not the text itself, and nil in a private field.
+    let textBefore: Int?
 
     init(traits: FieldTraits, before: String?, asksForDark: Bool, at: CFTimeInterval) {
         self.traits = traits
