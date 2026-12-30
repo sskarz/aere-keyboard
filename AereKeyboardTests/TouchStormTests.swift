@@ -85,11 +85,11 @@ private final class GridBench {
         grid.touchesEnded([touch], with: nil)
     }
 
-    /// The swipe line is drawn (its fade sets the layer's own opacity to 0 at once).
+    /// The swipe's trail is drawn, in the look these grids have (its fade sets the trail's own opacity to 0 at once).
     var showsSwipeLine: Bool {
         (grid.layer.sublayers ?? []).contains {
-            guard let line = $0 as? CAShapeLayer else { return false }
-            return line.zPosition == 50 && line.path != nil && line.opacity > 0
+            guard let trail = $0 as? SwipeTrail else { return false }
+            return trail.opacity > 0 && (trail.sublayers ?? []).contains { ($0 as? CAShapeLayer)?.path != nil }
         }
     }
 
