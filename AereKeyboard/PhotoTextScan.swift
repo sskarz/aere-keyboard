@@ -61,11 +61,16 @@ final class PhotoTextScanner: NSObject, PHPickerViewControllerDelegate {
     /// Starts once a photo is picked (the panel shows "Reading the photo…").
     var onReading: (() -> Void)?
 
-    private weak var picker: PHPickerViewController?
+    private(set) weak var picker: PHPickerViewController?
+    /// The current scan. The next one and `dismissPicker()` cancel it, with the photo's load as its child: a photo read for a
+    /// cancelled one is dropped unread and tells nobody, so there is one read at a time.
+    private var scan = Progress(totalUnitCount: 1)
 
     static var isSupported: Bool { ImageAnalyzer.isSupported }
 
     func present(from controller: UIViewController) {
+        scan.cancel()
+        scan = Progress(totalUnitCount: 1)
         var configuration = PHPickerConfiguration()
         configuration.filter = .images
         configuration.selectionLimit = 1
@@ -83,6 +88,7 @@ final class PhotoTextScanner: NSObject, PHPickerViewControllerDelegate {
     }
 
     func dismissPicker() {
+        scan.cancel()
         guard let picker else { return }
         picker.dismiss(animated: false)
         self.picker = nil
@@ -90,34 +96,43 @@ final class PhotoTextScanner: NSObject, PHPickerViewControllerDelegate {
     }
 
     nonisolated func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-        MainActor.assumeIsolated {
-            picker.dismiss(animated: true)
-            self.picker = nil
-            onPickerVisible?(false)
-            guard let provider = results.first?.itemProvider else {
-                onResult?(nil)
-                return
-            }
-            onReading?()
-            read(provider)
+        MainActor.assumeIsolated { picked(results.first?.itemProvider, in: picker) }
+    }
+
+    /// The photo picked, or nil for Cancel. Taps that land before the picker is gone each report a photo: only the first counts
+    /// (seven quick ones read seven photos at once, 171 MB). The late ones still close the picker.
+    func picked(_ provider: NSItemProvider?, in picker: PHPickerViewController) {
+        picker.dismiss(animated: true)
+        guard picker === self.picker else { return }
+        self.picker = nil
+        onPickerVisible?(false)
+        guard let provider else {
+            onResult?(nil)
+            return
         }
+        onReading?()
+        read(provider)
     }
 
     private func read(_ provider: NSItemProvider) {
+        let scan = scan
         let type = provider.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: .image) == true } ?? UTType.image.identifier
-        provider.loadFileRepresentation(forTypeIdentifier: type) { [weak self] url, _ in
+        let load = provider.loadFileRepresentation(forTypeIdentifier: type) { [weak self] url, _ in
+            guard !scan.isCancelled else { return }
             // The file is deleted when this returns: shrink it now (off the main thread).
             let image = url.flatMap { Self.downsampledImage(at: $0, maxPixelSize: Self.pixelSize(available: ProcessMemory.now().available)) }
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, !scan.isCancelled else { return }
                 guard let image else {
                     self.onResult?(.failure(.unreadable))
                     return
                 }
                 let result = await Self.analyze(image)
+                guard !scan.isCancelled else { return }
                 self.onResult?(result)
             }
         }
+        scan.addChild(load, withPendingUnitCount: 1)
     }
 
     /// The photo at `url`, shrunk so its long side is at most `maxPixelSize`, upright. ImageIO decodes straight to

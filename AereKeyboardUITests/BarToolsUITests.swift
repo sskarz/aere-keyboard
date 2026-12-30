@@ -142,7 +142,7 @@ final class BarToolsUITests: XCTestCase {
         tapElement(keyboard, "keyboard.panel.close")
         XCTAssertTrue(keyboard.waitForKeys(), "✕ brings the keys back")
         XCTAssertEqual(keyboard.value, "Hi", "opening tools types nothing")
-        keyboard.assertFullyDrawn("after the ••• menu")
+        keyboard.assertFullyDrawn("after the ••• menu", screenshot: "after-more-menu")
     }
 
     /// A fresh copy gets "📋 Paste" and a chip for the phone number inside it; that chip types just the number.

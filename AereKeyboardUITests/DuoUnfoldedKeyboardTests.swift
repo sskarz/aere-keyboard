@@ -208,10 +208,11 @@ struct KeyboardGeometry: CustomStringConvertible {
     static func faceSample(_ hit: CGRect) -> CGPoint { CGPoint(x: hit.midX + hit.width * 0.28, y: hit.midY) }
 
     static func measure(_ frames: KeyboardFrames, pixels: ScreenPixels = ScreenPixels()) -> KeyboardGeometry {
-        // 1. First row: scan down from the grid top, over the key's top inset, to the key face.
+        // 1. First row: scan up from inside the key face to its top. Not down from the gap above it: what lies behind the keyboard
+        //    shines through there (a card's edge on Aere's Home measured as a row 1.7pt too high).
         var firstRowTop: CGFloat?
-        if let q = frames.key("q"), let top = frames.gridTop {
-            firstRowTop = pixels.edge(x: faceSample(q).x, from: top + 0.5, step: 1, limit: q.height / 2)
+        if let q = frames.key("q") {
+            firstRowTop = pixels.edge(x: faceSample(q).x, from: q.midY, step: -1, limit: q.height)
         }
         // 2. Platter top: from just above the first row, scan up every few points across the view. Columns that
         //    meet suggestion text or a hairline stop low; the rest stop at the platter's top edge. Take the most
@@ -351,14 +352,22 @@ struct LiveKeyboard {
         }
     }
 
-    /// Closes the keyboard the way a person does on Aere's Home (`scrollDismissesKeyboard(.interactively)`): drag the
-    /// page down from near its top through the keyboard to the bottom, along the page's left margin: a drag over the
-    /// focused field's text can select it, one from a button can tap it, and one near the closed Duo's right edge
+    /// Apple's keyboard is up in place of Aere's (a closed one can stay in the tree, below the screen).
+    var isApplesUp: Bool {
+        guard !key("q").exists else { return false }
+        let apples = app.keyboards.firstMatch
+        guard apples.exists else { return false }
+        return apples.frame.height > 100 && apples.frame.minY < app.windows.firstMatch.frame.maxY - 100
+    }
+
+    /// Closes the keyboard, Aere's or the one iOS showed instead, the way a person does on Aere's Home
+    /// (`scrollDismissesKeyboard(.interactively)`): drag the page down from near its top through the keyboard to the
+    /// bottom, along the page's left margin: a drag over the focused field's text can select it, one from a button can tap it, and one near the closed Duo's right edge
     /// (its status bar) opens Control Center.
     func dismiss(file: StaticString = #filePath, line: UInt = #line) {
         let page = app.scrollViews.containing(.any, identifier: "liveTestField").firstMatch
         let target = page.exists ? page : app
-        for attempt in 0..<4 where key("q").exists {
+        for attempt in 0..<4 where key("q").exists || isApplesUp {
             if attempt == 1 {
                 target.swipeDown() // what the closed-Duo test always did; on some rounds the margin drag isn't enough
             } else {
@@ -368,8 +377,10 @@ struct LiveKeyboard {
             }
             _ = key("q").waitForNonExistence(timeout: 2)
         }
-        if key("q").exists { screenshot("keyboard-did-not-close") }
-        XCTAssertFalse(key("q").exists, "The keyboard must close", file: file, line: line)
+        // Apple's too: left open, it stays for the next tap on the field, and one switch counts as many.
+        let isUp = key("q").exists || isApplesUp
+        if isUp { screenshot("keyboard-did-not-close") }
+        XCTAssertFalse(isUp, "The keyboard must close", file: file, line: line)
     }
 
     /// Opens the keyboard again from the field.
@@ -401,7 +412,11 @@ struct LiveKeyboard {
     /// unfold or a rotation that changes the width class ends the field's focus and closes the keyboard (a host
     /// app behaviour, not the keyboard's). Notes it and opens the keyboard again from the field.
     func reshowIfClosedByTheApp(_ context: String) {
-        guard !waitForKeys(timeout: 3) else { return }
+        if waitForKeys(timeout: 3) {
+            // Launched in landscape, Home opens the keyboard, scrolls to the field and closes it again within half a second.
+            Thread.sleep(forTimeInterval: 1.2)
+            if key("q").exists { return }
+        }
         test.add(XCTAttachment(string: "\(context): the host's layout change closed the keyboard; re-focusing the field"))
         screenshot("\(context.replacingOccurrences(of: " ", with: "-"))-closed-by-host")
         reshow()
