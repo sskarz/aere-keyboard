@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 import XCTest
 
@@ -180,6 +181,65 @@ final class ClipboardHistoryStoreTests: XCTestCase {
         XCTAssertEqual(store.items.filter { $0.text == "clip 10" }.count, 1)
         store.removeAll()
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "an empty history leaves no file")
+    }
+}
+
+/// The Clipboard panel fits in every keyboard it opens on, so "Clear" stays off the bar and the page arrows are whole.
+@MainActor
+final class ClipPanelLayoutTests: XCTestCase {
+    /// Every width class, key height, with and without the number row.
+    private func layouts() -> [(name: String, metrics: KeyboardLayoutMetrics)] {
+        let widths: [(String, CGFloat, Bool, Bool)] = [
+            ("small iPhone", 375, false, false), ("iPhone", 402, false, false), ("Pro Max", 440, false, false),
+            ("Duo closed", 452, false, false), ("Duo closed, landscape", 528, false, false),
+            ("Duo portrait", 655, false, false), ("Duo portrait, split", 655, true, false),
+            ("Duo landscape", 801, false, false), ("Duo landscape, split", 801, true, false),
+            ("iPhone landscape", 724, false, true),
+        ]
+        return widths.flatMap { name, width, split, landscape in
+            KeyHeightPreset.allCases.flatMap { preset in
+                [false, true].map { numbers in
+                    ("\(name), \(preset.rawValue)\(numbers ? ", number row" : "")",
+                     KeyboardLayoutMetrics.resolve(width: width, showNumberRow: numbers, splitEnabled: split,
+                                                   keyHeightOffset: CGFloat(preset.keyHeightOffset), phoneLandscape: landscape))
+                }
+            }
+        }
+    }
+
+    func testWithArrowsEverythingFitsOnEveryLayout() {
+        for (name, metrics) in layouts() {
+            let layout = ClipPanelLayout(count: 30, panelHeight: metrics.gridHeight)
+            let rows = CGFloat(layout.perPage) * layout.rowHeight + CGFloat(layout.perPage - 1) * ClipPanelLayout.spacing
+            let used = ClipPanelLayout.topPadding + ClipPanelLayout.headerHeight + ClipPanelLayout.spacing + rows
+                + ClipPanelLayout.spacing + ClipPanelLayout.pagerHeight + ClipPanelLayout.bottomPadding
+            XCTAssertLessThanOrEqual(used, metrics.gridHeight, name)
+            XCTAssertTrue((ClipPanelLayout.minRowHeight...ClipPanelLayout.fullRowHeight).contains(layout.rowHeight), "\(name): \(layout.rowHeight)")
+            XCTAssertTrue(layout.hasPager, name)
+            XCTAssertGreaterThanOrEqual(layout.pages * layout.perPage, 30, "\(name): every clip is on a page")
+        }
+    }
+
+    func testRowsOnTheUsualLayouts() {
+        func layout(_ width: CGFloat, landscape: Bool = false) -> ClipPanelLayout {
+            let metrics = KeyboardLayoutMetrics.resolve(width: width, showNumberRow: false, splitEnabled: false, phoneLandscape: landscape)
+            return ClipPanelLayout(count: 4, panelHeight: metrics.gridHeight)
+        }
+        XCTAssertEqual(layout(402).perPage, 3)
+        XCTAssertEqual(layout(402).rowHeight, 39)
+        XCTAssertEqual(layout(452).perPage, 3)
+        XCTAssertEqual(layout(452).rowHeight, 44)
+        XCTAssertEqual(layout(724, landscape: true).perPage, 2)
+        XCTAssertEqual(layout(724, landscape: true).rowHeight, 36)
+    }
+
+    func testUpToThreeClipsKeepTheirRows() {
+        for count in 1...3 {
+            let layout = ClipPanelLayout(count: count, panelHeight: 158)
+            XCTAssertEqual(layout, ClipPanelLayout(count: 3, panelHeight: 400))
+            XCTAssertEqual(layout.rowHeight, 44)
+            XCTAssertFalse(layout.hasPager)
+        }
     }
 }
 
@@ -414,6 +474,31 @@ final class BarToolsViewModelTests: XCTestCase {
         _ = await storedClips()
         await waitFor("answered") { vm.barTools.clips.isEmpty }
         XCTAssertEqual(vm.barTools.recentPaste, "another")
+    }
+
+    /// The panel itself, not only `ClipPanelLayout`'s sums: with several pages it asks for no more height than it gets.
+    func testClipboardPanelWithSeveralPagesFitsItsHeight() async {
+        await useOwnClips((1...7).map { "clip \($0), long enough for a second line on a narrow keyboard when it says a little more" })
+        defer { clipsURL.map(AppGroupConfig.deleteClips) }
+        vm.openClipboardPanel()
+        await waitFor("the clips show") { vm.barTools.clips.count == 7 }
+        let size = CGSize(width: vm.layoutMetrics.width, height: vm.layoutMetrics.gridHeight)
+        let host = UIHostingController(rootView: BarPanelView(viewModel: vm, tools: vm.barTools))
+        host.safeAreaRegions = []
+        XCTAssertLessThanOrEqual(host.sizeThatFits(in: size).height, size.height + 0.5)
+    }
+
+    /// Deleting the last page's only clip shows the page before it, on a layout with lower pages too.
+    func testClipPageStaysInRangeWhenClipsGo() async {
+        await useOwnClips(["one", "two", "three", "four", "five"])
+        defer { clipsURL.map(AppGroupConfig.deleteClips) }
+        vm.openClipboardPanel()
+        await waitFor("the clips show") { vm.barTools.clips.count == 5 }
+        vm.barTools.panelHeight = { 158 } // an iPhone in landscape: two to a page
+        vm.barTools.clipPage = 2
+        vm.deleteClip(vm.barTools.clips[4].id)
+        await waitFor("deleted") { vm.barTools.clips.count == 4 }
+        XCTAssertEqual(vm.barTools.clipPage, 1)
     }
 
     func testClosingThePanelWhileTheClipsLoadLeavesNothingInMemory() async {

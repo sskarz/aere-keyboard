@@ -50,6 +50,43 @@ enum ScanPhase: Equatable {
     case message(String)
 }
 
+/// How the Clipboard panel shares its height (`KeyboardLayoutMetrics.gridHeight`): the header, the clips and, when they
+/// don't fit on one page, the page arrows.
+struct ClipPanelLayout: Equatable {
+    static let topPadding: CGFloat = 2
+    static let bottomPadding: CGFloat = 8
+    static let spacing: CGFloat = 6
+    static let headerHeight: CGFloat = 30
+    static let pagerHeight: CGFloat = 28
+    static let maxPerPage = 3
+    static let fullRowHeight: CGFloat = 44
+    /// Two lines of a clip fit, and a finger still hits it.
+    static let minRowHeight: CGFloat = 36
+
+    let perPage: Int
+    let rowHeight: CGFloat
+    let pages: Int
+    var hasPager: Bool { pages > 1 }
+
+    /// Up to three clips are one page of full rows. More need the arrows: the rows get lower to make room for them, and
+    /// where they would get too low (landscape) a page has fewer.
+    init(count: Int, panelHeight: CGFloat) {
+        guard count > Self.maxPerPage else {
+            (perPage, rowHeight, pages) = (Self.maxPerPage, Self.fullRowHeight, 1)
+            return
+        }
+        let room = panelHeight - Self.topPadding - Self.headerHeight - Self.pagerHeight - Self.bottomPadding - 2 * Self.spacing
+        func height(_ rows: Int) -> CGFloat {
+            let share = (room - CGFloat(rows - 1) * Self.spacing) / CGFloat(rows)
+            return min(Self.fullRowHeight, (share * 2).rounded(.down) / 2)
+        }
+        let rows = (1...Self.maxPerPage).last { height($0) >= Self.minRowHeight } ?? 1
+        perPage = rows
+        rowHeight = max(Self.minRowHeight, height(rows))
+        pages = (count + rows - 1) / rows
+    }
+}
+
 /// State of the bar tools, owned by the view model (`KeyboardViewModel.barTools`). The controller shows and hides
 /// the panel view from `onPanelChange`.
 @MainActor
@@ -86,6 +123,8 @@ final class BarToolsState: ObservableObject {
     }
     @Published private(set) var clipsLoad = ClipsLoad.waiting
     @Published var clipPage = 0
+    /// The height the panel has (it changes when the iPhone is turned).
+    var panelHeight: () -> CGFloat = { .greatestFiniteMagnitude }
     /// What the user last pasted through Aere, this session only (in memory), so the panel can offer to pin it.
     @Published var recentPaste: String?
     /// The pasteboard's current item is marked secret (concealed / transient): never kept, never previewed.
@@ -105,7 +144,7 @@ final class BarToolsState: ObservableObject {
             guard self.panel == .clipboard else { return }
             self.clips = items
             self.clipsLoad = isReadable ? .loaded : .locked
-            self.clipPage = min(self.clipPage, max(0, self.pageCount(items.count, perPage: Self.clipsPerPage) - 1))
+            self.clipPage = min(self.clipPage, ClipPanelLayout(count: items.count, panelHeight: self.panelHeight()).pages - 1)
         })
     }
 
@@ -114,7 +153,6 @@ final class BarToolsState: ObservableObject {
         if panel == .clipboard { updateClips() }
     }
 
-    static let clipsPerPage = 3
     static let scanLinesPerPage = 4
 
     func pageCount(_ count: Int, perPage: Int) -> Int { max(1, (count + perPage - 1) / perPage) }
@@ -273,6 +311,7 @@ extension KeyboardViewModel {
 
     func openClipboardPanel() {
         barTools.clipPage = 0
+        barTools.panelHeight = { [weak self] in self?.layoutMetrics.gridHeight ?? 0 }
         openBarPanel(.clipboard)
         barTools.updateClips()
     }
@@ -679,7 +718,7 @@ struct BarPanelView: View {
     }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: ClipPanelLayout.spacing) {
             switch tools.panel {
             case .menu: menu
             case .clipboard: clipboard
@@ -689,8 +728,8 @@ struct BarPanelView: View {
             }
         }
         .padding(.horizontal, sidePad)
-        .padding(.top, 2)
-        .padding(.bottom, 8)
+        .padding(.top, ClipPanelLayout.topPadding)
+        .padding(.bottom, ClipPanelLayout.bottomPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .foregroundStyle(keyText)
         .accessibilityElement(children: .contain)
@@ -716,7 +755,7 @@ struct BarPanelView: View {
             .accessibilityLabel("Close")
             .accessibilityIdentifier("keyboard.panel.close")
         }
-        .frame(height: 30)
+        .frame(height: ClipPanelLayout.headerHeight)
     }
 
     private func pill(_ title: String, systemImage: String? = nil, prominent: Bool = false, enabled: Bool = true,
@@ -763,7 +802,7 @@ struct BarPanelView: View {
             .stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
             .frame(width: 5.5, height: 11)
             .scaleEffect(x: left ? -1 : 1, y: 1)
-            .frame(width: 30, height: 28)
+            .frame(width: 30, height: ClipPanelLayout.pagerHeight)
     }
 
     // MARK: ••• menu
@@ -836,15 +875,19 @@ struct BarPanelView: View {
                         ? "Text you copy with Aere's Copy or Cut shows here for an hour. Pin a clip to keep it."
                         : "Clipboard history is off. Turn it on in the Aere app, in Smart Suggestions.")
             } else {
-                let pages = tools.pageCount(rows.count, perPage: BarToolsState.clipsPerPage)
-                let page = min(tools.clipPage, pages - 1)
-                VStack(spacing: 6) {
-                    ForEach(rows.dropFirst(page * BarToolsState.clipsPerPage).prefix(BarToolsState.clipsPerPage)) { row in
-                        clipRow(row)
+                let layout = ClipPanelLayout(count: rows.count, panelHeight: viewModel.layoutMetrics.gridHeight)
+                let page = min(tools.clipPage, layout.pages - 1)
+                VStack(spacing: ClipPanelLayout.spacing) {
+                    ForEach(rows.dropFirst(page * layout.perPage).prefix(layout.perPage)) { row in
+                        clipRow(row, height: layout.rowHeight)
                     }
                 }
-                Spacer(minLength: 0)
-                if pages > 1 { pager(page: page, count: pages) { tools.clipPage = $0 } }
+                .frame(maxHeight: layout.hasPager ? .infinity : nil, alignment: .top)
+                if layout.hasPager {
+                    pager(page: page, count: layout.pages) { tools.clipPage = $0 }
+                } else {
+                    Spacer(minLength: 0)
+                }
             }
         }
     }
@@ -858,7 +901,7 @@ struct BarPanelView: View {
         return rows
     }
 
-    private func clipRow(_ row: ClipRow) -> some View {
+    private func clipRow(_ row: ClipRow, height: CGFloat) -> some View {
         HStack(spacing: 6) {
             Button {
                 if let id = row.clip { viewModel.insertClip(id) } else { viewModel.insertRecentPaste() }
@@ -869,7 +912,7 @@ struct BarPanelView: View {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 10)
-                    .frame(height: 44)
+                    .frame(height: height)
             }
             .buttonStyle(InkButtonStyle(kind: .card, seed: KeyboardView.inkSeed(row.id), cornerRadius: 10))
             .accessibilityLabel("Paste \(row.text)")
@@ -880,7 +923,7 @@ struct BarPanelView: View {
                 } label: {
                     InkIconView(systemName: "pin", size: 16, lineWidth: row.pinned ? 1.7 : 1.4)
                         .foregroundStyle(row.pinned ? ink.accent : keyText)
-                        .frame(width: 38, height: 44)
+                        .frame(width: 38, height: height)
                 }
                 .buttonStyle(InkButtonStyle(kind: row.pinned ? .selected : .quiet, seed: KeyboardView.inkSeed(row.id) &+ 1,
                                             cornerRadius: 10))
@@ -890,7 +933,7 @@ struct BarPanelView: View {
             if let id = row.clip {
                 Button { viewModel.deleteClip(id) } label: {
                     InkIconView(systemName: "trash", size: 16, lineWidth: 1.4)
-                        .frame(width: 38, height: 44)
+                        .frame(width: 38, height: height)
                 }
                 .buttonStyle(InkButtonStyle(kind: .quiet, seed: KeyboardView.inkSeed(row.id) &+ 2, cornerRadius: 10))
                 .accessibilityLabel("Delete")
