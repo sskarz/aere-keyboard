@@ -1,0 +1,21 @@
+STABILITY
+• Fixed a crash that could bring up Apple's keyboard instead of Aere.
+• Aere needs less memory, so iOS has less reason to close it.
+• Coming back to an app no longer turns the keys white on a light keyboard.
+
+DICTATION
+• Bring your own key: let Groq, Cerebras or OpenRouter clean up what you dictate. It's off unless you turn it on, and your iPhone takes over if they can't be reached. Your voice never leaves your iPhone.
+• A style for each app: Casual in one, Professional in another. Aere shows you how to set it up.
+• A quick tap on the mic no longer stops the dictation it just started.
+
+CLIPBOARD
+• Save What You Copy keeps copies from any app in your clipboard history. It's off unless you turn it on.
+• Save Clipboard to Aere, a shortcut for the Action button or Back Tap.
+
+LOOKS
+• Liquid Glass, a new keyboard look.
+• Choose your swipe trail: ink, glass, a simple line or none.
+• Set how strong the haptics are with a slider.
+
+TELUGU
+• Type Telugu in English letters, the way you spell it, with autocorrect and predictions, alone or mixed with English.

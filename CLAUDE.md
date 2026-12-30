@@ -9,7 +9,7 @@ The file imported above has the original architecture notes (the hidden WKWebVie
 **Aere** is an iOS dictation keyboard.
 - Bundle ID: `com.sanskarthapa.aere`. Keyboard: `com.sanskarthapa.aere.keyboard`. App Group: `group.com.sanskarthapa.aere`.
 - Repos: `sskarz/aere-keyboard` (the app, open source under GPL-3.0) and `sskarz/aere-site` (website, aere.sanskar.dev).
-- Public TestFlight: https://testflight.apple.com/join/S5NNvTRe
+- App Store: https://apps.apple.com/us/app/aere-keyboard/id6838060251. Updates go there, no TestFlight betas any more (owner, 2026-12-30).
 
 **Speech** (`AereKeyboard/SpeechRecognitionBackends.swift`, `KeyboardParakeet.swift`)
 - **Live text:** Apple `SpeechAnalyzer`. A fast `DictationTranscriber` drives the live caption, and `SpeechTranscriber` runs alongside it.

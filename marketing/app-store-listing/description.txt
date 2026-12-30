@@ -4,7 +4,7 @@ SAY IT MESSY, SEND IT CLEAN
 • Aere removes the ums and uhs, and follows your changes of mind: "let's meet at 5, actually 6" becomes "Let's meet at 6."
 • Say the punctuation: "question mark", "new line", even "laughing emoji".
 • Times and lists come out formatted: "five thirty" becomes 5:30.
-• Pick a style, from polished to casual. Undo Cleanup always brings back exactly what you said.
+• Pick a style, from polished to casual, or one for each app. Undo Cleanup always brings back exactly what you said.
 
 EDIT WITH YOUR VOICE
 • Say "delete that" or "send".
@@ -35,7 +35,7 @@ MADE FOR IPHONE DUO
 Unfolded, Aere gives you a full-size keyboard or a split one, and you can pull a key down to type the number or symbol above it.
 
 DRAWN BY HAND
-Aere's own buttons and menus are drawn in ink. Pick Paper, Ink, Red, Blue or Green keys, or keep the classic look.
+Aere's own buttons and menus are drawn in ink. Pick Paper, Ink, Red, Blue or Green keys, choose Liquid Glass, or keep the classic look.
 
 PRIVATE BY DESIGN
 • No account, no ads, no analytics, no tracking.

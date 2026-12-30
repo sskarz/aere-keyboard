@@ -1,6 +1,6 @@
 # Installing Aere Keyboard from an .ipa
 
-**Most people should install Aere from [the App Store or TestFlight](https://testflight.apple.com/join/S5NNvTRe).** It updates itself there and needs nothing below.
+**Most people should install Aere from [the App Store](https://apps.apple.com/us/app/aere-keyboard/id6838060251).** It updates itself there and needs nothing below.
 
 The `.ipa` is for people who install apps with their own Apple account. It's the same app, for iPhones with iOS 18 or later. It holds no certificate, team or profile: the tool you use signs it with your account.
 

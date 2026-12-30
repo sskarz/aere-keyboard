@@ -20,9 +20,9 @@ it cleans up what you say, and you can fix it by voice.**
 | 5 | **Fix it in one tap.** | Aere spots a slip and offers Fix. Apple Intelligence rewrites it on your iPhone, with Undo. | The "Fix it" lesson: "i has went to the store yesterday." with the Fix chip (the loop mark) circled, and a card with the result "I went to the store yesterday." | Typing help, not just dictation; shows the Fix loop mark (never ✨). |
 | 6 | **Never lose a dictation.** | Tapped ✕ by mistake? Undo. Phone locked mid-sentence? Your words wait to be pasted. | "Discarded 0:13 · Undo" in the bar, close up. | Trust: the fear with any dictation tool is losing a long ramble. |
 | 7 | **Dictate from anywhere.** | Action button, Control Center, Lock Screen or Siri. Your words wait in the keyboard, ready to paste. | The keyboard's "Dictation from Aere · Paste" chip, under the Dictate Anywhere setup list (Action Button, Control Center, Lock Screen). | Reach beyond the keyboard. Later because it's a power feature. |
-| 8 | **Five languages. Mix two.** | English, Español, Français, Deutsch and Português. Type two at once, and dictate in either. | A Spanish dictation, "Nos vemos a las seis en el parque.", under the Languages page (Español + English, Bilingual Typing on). | Opens the audience; most people only need to see that their language is there. |
+| 8 | **Six languages. Mix two.** | English, Español, Français, Deutsch, Português, and Telugu in English letters. Type two at once. (Telugu is typing only, so no word about dictation here.) | A Spanish dictation, "Nos vemos a las seis en el parque.", under the Languages page (Español + English, Bilingual Typing on). | Opens the audience; most people only need to see that their language is there. |
 | 9 | **Keys, drawn by hand.** | Paper, Ink, Red, Blue or Green keys with ink edges. Or keep the iPhone look. (Duo, unfolded: full size or split, pull a key down for its number.) | **Dark mode** capture with Red keys; small cards of the Ink, Paper, Blue and Green keyboards. Duo: split keyboards in Ink and Paper. | The look. It's the one dark-mode screenshot (owner's call: one dark capture, on a looks slide, not in slots 1–3). Labels on the dark screen are in chalk, the app's dark-mode ink. |
-| 10 | **Nothing leaves your iPhone.** | Speech, cleanup and Fix all run on the device. No account, no servers for your words. | The app's Privacy page ("What you type", "Dictation"), the website's drawing (a phone circled in red, the cloud crossed out, "stays here") and the Aere mark. | Closes on the promise, and ends with the brand. |
+| 10 | **Your voice stays on your iPhone.** | Speech turns into text right on the device. No account, no analytics, no ads. (Not "nothing leaves": with your own key, dictated text goes to the company you chose.) | The app's Allow Dictation page, the website's drawing (a phone circled in red, the cloud crossed out, "stays here") and the Aere mark. | Closes on the promise, and ends with the brand. |
 
 ## Devices and sizes
 
@@ -57,10 +57,10 @@ hero, the cleanup and edit by voice.
 | 4 | `04-fix-it-in-one-tap.png` | closed | the Fix lesson, before and after |
 | 5 | `05-keys-drawn-by-hand.png` | unfolded | Key Colors in dark mode, split keyboards, Key Flicks |
 | 6 | `06-punctuation-out-loud.png` | closed | "question mark", "laughing emoji" |
-| 7 | `07-five-languages.png` | unfolded | Spanish dictation, the Languages page |
+| 7 | `07-six-languages.png` | unfolded | Spanish dictation, the Languages page |
 | 8 | `08-never-lose-a-dictation.png` | closed | "Discarded 0:13 · Undo" |
 | 9 | `09-dictate-from-anywhere.png` | unfolded | the Dictate Anywhere cards (no device) |
-| 10 | `10-nothing-leaves-your-iphone.png` | closed | the Privacy page and the "stays here" drawing |
+| 10 | `10-your-voice-stays-on-your-iphone.png` | closed | the Allow Dictation page and the "stays here" drawing |
 
 Each Duo shape has its own composition, not the iPhone's stretched:
 
