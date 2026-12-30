@@ -16,23 +16,23 @@
 <script>
 Aere.shot({
   portrait: function (env) {
-    var y0 = env.h - 2180;
+    var y0 = env.h - 2180, y1 = y0 + 1040;
     return {
       cards: [
-        { type: 'zoom', src: '../captures/iphone/privacy.png', crop: [0, 330, 1320, 775], x: 110, y: y0, w: 1100, rot: -1.2, r: 46, bg: '#F7F5EF' }
+        { type: 'zoom', src: '../captures/iphone/privacy.png', crop: [40, 385, 1240, 965], x: 110, y: y0, w: 1100, rot: -1.2, r: 46, bg: '#F7F5EF' }
       ],
       free: [
-        { html: '<div class="hand" style="font-size:66px;color:var(--accent)">stays here</div>', x: 720, y: y0 + 1330, rot: -3 },
+        { html: '<div class="hand" style="font-size:66px;color:var(--accent)">stays here</div>', x: 720, y: y1 + 460, rot: -3 },
         { html: '<div style="display:flex;align-items:center;gap:26px"><img src="../../../../brand/logo-mark.svg" style="width:150px"><span style="font:italic 750 112px var(--serif);letter-spacing:-0.01em">Aere</span></div>', x: 440, y: env.h - 260 }
       ],
       marks: [
-        { type: 'box', at: [270, y0 + 870], bw: 300, bh: 560, r: 60, w: 8, fill: true, shadow: 14, seed: 11 },
-        { type: 'line', pts: [[370, y0 + 905], [470, y0 + 905]], w: 9, seed: 2 },
-        { type: 'box', at: [312, y0 + 1290], bw: 216, bh: 90, r: 18, w: 5, seed: 12 },
-        { type: 'loop', c: [420, y0 + 1150], rx: 250, ry: 380, w: 9, seed: 7 },
-        { type: 'dots', from: [600, y0 + 1060], to: [800, y0 + 990], n: 5, bow: 30, dr: 10 },
-        { type: 'cloud', c: [1000, y0 + 1000], rx: 170, ry: 100, w: 8, seed: 5 },
-        { type: 'cross', c: [1000, y0 + 1000], size: 140, w: 12 }
+        { type: 'box', at: [270, y1], bw: 300, bh: 560, r: 60, w: 8, fill: true, shadow: 14, seed: 11 },
+        { type: 'line', pts: [[370, y1 + 35], [470, y1 + 35]], w: 9, seed: 2 },
+        { type: 'box', at: [312, y1 + 420], bw: 216, bh: 90, r: 18, w: 5, seed: 12 },
+        { type: 'loop', c: [420, y1 + 280], rx: 250, ry: 380, w: 9, seed: 7 },
+        { type: 'dots', from: [600, y1 + 190], to: [800, y1 + 120], n: 5, bow: 30, dr: 10 },
+        { type: 'cloud', c: [1000, y1 + 130], rx: 170, ry: 100, w: 8, seed: 5 },
+        { type: 'cross', c: [1000, y1 + 130], size: 140, w: 12 }
       ]
     };
   },
@@ -40,7 +40,7 @@ Aere.shot({
     var y0 = 520;
     return {
       cards: [
-        { type: 'zoom', src: '../captures/iphone/privacy.png', crop: [0, 330, 1320, 775], x: 150, y: y0, w: 1300, rot: -1.2, r: 46, bg: '#F7F5EF' }
+        { type: 'zoom', src: '../captures/iphone/privacy.png', crop: [40, 385, 1240, 965], x: 150, y: y0, w: 1300, rot: -1.2, r: 46, bg: '#F7F5EF' }
       ],
       free: [
         { html: '<div class="hand" style="font-size:70px;color:var(--accent)">stays here</div>', x: 2120, y: y0 + 760, rot: -3 },
