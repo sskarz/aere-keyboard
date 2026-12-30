@@ -52,6 +52,16 @@ struct TextSelection: Equatable {
     }
 }
 
+// MARK: - Waiting for the microphone
+
+/// How the dictation line looks while `KeyboardViewModel.isWaitingForSound`: it stands still, this pale, without any words.
+/// Every style takes it from here.
+enum WaitingForSound {
+    static let opacity: Double = 0.4
+    /// For VoiceOver, on the ✓.
+    static let accessibilityValue = "Starting"
+}
+
 // MARK: - Dictation trays
 
 /// Which tray the suggestion bar shows while recording (the style or language row replaces the waveform row).

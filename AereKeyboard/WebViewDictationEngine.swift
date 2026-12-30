@@ -330,6 +330,10 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     private var startToken: KeyboardSignpost.Token?
     private var firstPartialToken: KeyboardSignpost.Token?
 
+    /// A dictation has started, but the capture page is still loading: nothing said now is heard.
+    var isWaitingForPage: Bool { isRecording && pendingStart }
+    /// Called once per dictation, when its first audio arrives (before that audio's level).
+    var onFirstAudio: (() -> Void)?
     /// 0…1 level for the waveform, already adapted to this microphone's noise floor and speaking level.
     var onLevel: ((Float) -> Void)?
     private var levelNormalizer = MicLevelNormalizer()
@@ -850,6 +854,8 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     /// Tests: called when WebKit asks the keyboard for the microphone (each new page's first getUserMedia).
     var onMicrophoneRequestForTesting: (() -> Void)?
 
+    var isPageReadyForTesting: Bool { isPageLoaded }
+
     /// Tests: the page was asked for the microphone, or will be once it loads.
     var hasAskedForMicrophoneForTesting: Bool { pendingStart || microphoneScriptAt != nil }
     #endif
@@ -1030,6 +1036,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
             if let pcmBytes { appendPCMToSpeechRequest(pcmBytes, sampleRate: sr) }
             return
         }
+        if pcmBytes != nil, !receivedFirstChunk { onFirstAudio?() }
         if let db = decibels {
             onLevel?(levelNormalizer.level(forDecibels: db))
             if silenceWatch.record(decibels: db, floorDecibels: levelNormalizer.floorDB, at: Date(),

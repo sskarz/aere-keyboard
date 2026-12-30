@@ -229,6 +229,7 @@ not the words. Before the capture runs, three things can hold it:
 
 - **The capture page.** It is made 0.35 s after `viewDidAppear` and released at every hide. A press before it has
   loaded waits for it: 300–650 ms in the simulator (`WebViewSetup` → "Hidden WKWebView ready").
+  Until its first audio the dictation line is pale and still (`WaitingForSound`), because what is said then is lost.
 - **The keyboard's main thread.** getUserMedia asks the keyboard for the microphone (`requestMediaCapturePermissionFor`)
   on the main thread, so it waits until the press's turn and the redraw of the bar are done. Measured: the question
   arrives exactly when the main queue is next free.

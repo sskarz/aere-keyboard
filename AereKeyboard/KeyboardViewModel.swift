@@ -67,6 +67,7 @@ final class KeyboardViewModel: ObservableObject {
             if oldValue != state { onGridStateChanged?() }
             // The style / language trays belong to a recording; any other state closes them.
             if state != .recording, dictationTray != .none { dictationTray = .none }
+            if state != .recording, isWaitingForSound { isWaitingForSound = false }
             // The neural next-word model neither loads nor runs while dictating (memory and the Neural Engine
             // go to speech).
             if oldValue != state { shareDictationState() }
@@ -77,6 +78,9 @@ final class KeyboardViewModel: ObservableObject {
     /// The models' flag lives as long as the process, this keyboard may not: one closed while it showed an error left the flag
     /// on, and no model came back. So an appearing keyboard says it again.
     func shareDictationState() { NeuralPredictor.shared.isDictating = state != .idle }
+    /// Dictation was started before the capture page had loaded, and no audio has arrived yet: what is said now is lost, so
+    /// the dictation line is pale and still (`WaitingForSound`). False all along when the page was ready.
+    @Published private(set) var isWaitingForSound = false
     @Published var waveformBars: [CGFloat] = Array(repeating: 0.14, count: 28)
     @Published var partialText: String = ""
     @Published var hasFullAccess: Bool = false
@@ -3004,8 +3008,13 @@ final class KeyboardViewModel: ObservableObject {
     // MARK: - WebView Mic Mode (Hidden WKWebView + getUserMedia)
 
     private func startWebViewRecording() {
+        webViewEngine.onFirstAudio = { [weak self] in
+            guard let self, self.isWaitingForSound else { return }
+            self.isWaitingForSound = false
+        }
         webViewEngine.onLevel = { [weak self] level in
-            self?.pushWaveformSample(CGFloat(level))
+            guard let self, !self.isWaitingForSound else { return }
+            self.pushWaveformSample(CGFloat(level))
         }
         webViewEngine.onPartialText = { [weak self] text in
             self?.partialText = text
@@ -3036,6 +3045,7 @@ final class KeyboardViewModel: ObservableObject {
 
         state = .recording
         webViewEngine.start()
+        if state == .recording, webViewEngine.isWaitingForPage { isWaitingForSound = true }
     }
 
     fileprivate func pushWaveformSample(_ value: CGFloat) {

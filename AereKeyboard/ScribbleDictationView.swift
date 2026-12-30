@@ -39,6 +39,8 @@ final class ScribbleDictationView: UIView {
     private(set) var phase: ScribbleInkPhase = .off
     private(set) var reduceMotion = UIAccessibility.isReduceMotionEnabled
     private(set) var hasCaption = false
+    /// No sound has come yet (`WaitingForSound`): a pale line already written across the note, standing still.
+    private(set) var isWaiting = false
     private var sideMargin: CGFloat = 6
     private var cancelSerial = 0
 
@@ -248,17 +250,23 @@ final class ScribbleDictationView: UIView {
 
     /// Called by SwiftUI on every update (level samples arrive ~24 Hz while recording).
     func apply(phase newPhase: ScribbleInkPhase, levels newLevels: [CGFloat], hasCaption caption: Bool,
-               sideMargin margin: CGFloat, cancelSerial serial: Int, reduceMotion rm: Bool) {
+               isWaiting waiting: Bool = false, sideMargin margin: CGFloat, cancelSerial serial: Int, reduceMotion rm: Bool) {
         let cancelled = serial != cancelSerial
         cancelSerial = serial
         if rm != reduceMotion { reduceMotion = rm }
         if margin != sideMargin { sideMargin = margin; setNeedsLayout() }
         if caption != hasCaption { hasCaption = caption }
+        let waitChanged = waiting != isWaiting
+        isWaiting = waiting
+        if waiting, waitChanged, stage == .live, phase == .recording { writeWaitingLine() }
         // A session phase with nothing on screen (e.g. the bar came back while recording goes on) starts afresh.
         if newPhase != phase || (newPhase.isSession && stage == .hidden) {
             transition(to: newPhase, cancelled: cancelled)
         }
         update(levels: newLevels)
+        // No frames run while it waits: what changed is drawn here.
+        if waiting { placement = targetPlacement() }
+        if waiting || waitChanged { renderFrame() }
         enforceIdleInvariant()
         updateDisplayLink()
     }
@@ -331,7 +339,17 @@ final class ScribbleDictationView: UIView {
             // Straight to cleanup (e.g. "Paste Dictation"): an already written, straight line.
             pen.advance(by: 2.6, level: 0)
             finishClock = 0.8
+        } else if isWaiting {
+            writeWaitingLine()
         }
+    }
+
+    /// The line `isWaiting` shows, past the note's intro. The pen goes on from it when the sound comes.
+    private func writeWaitingLine() {
+        clock = max(clock, 0.5)
+        reservePenHistory()
+        let step = 0.25 // the most the pen takes at once
+        for _ in 0...Int(Double(pen.capacity) / ScribblePenModel.sampleRate / step) { pen.advance(by: step, level: 0) }
     }
 
     private func endSession() {
@@ -582,6 +600,8 @@ final class ScribbleDictationView: UIView {
             }
         }
         container.opacity = opacity
+        let inkOpacity = isWaiting ? Float(WaitingForSound.opacity) : 1
+        inkGroup.opacity = inkOpacity
 
         // Ink.
         let cursorX = note.maxX - 8
@@ -665,7 +685,7 @@ final class ScribbleDictationView: UIView {
         let blinkOn = rm || writing || Int(clock / 0.53) % 2 == 0
         let cursorRect = CGRect(x: cursorX, y: p.midY - ch / 2, width: 2.3, height: ch)
         cursor.frame = cursorRect
-        cursor.opacity = blinkOn ? 1 : 0
+        cursor.opacity = blinkOn ? inkOpacity : 0
         cursorShadowMask.path = blinkOn ? CGPath(rect: cursorRect, transform: nil) : nil
     }
 
@@ -683,7 +703,7 @@ final class ScribbleDictationView: UIView {
     }
 
     private func updateDisplayLink() {
-        let running = drivesItself && stage != .hidden && !(stage == .live && phase == .paused) && !isHidden
+        let running = drivesItself && stage != .hidden && !(stage == .live && (phase == .paused || isWaiting)) && !isHidden
             && window != nil && bounds.width > 40
         if running {
             let fps = desiredFPS
@@ -829,6 +849,7 @@ struct ScribbleInk: UIViewRepresentable {
     let phase: ScribbleInkPhase
     let levels: [CGFloat]
     let hasCaption: Bool
+    let isWaiting: Bool
     let sideMargin: CGFloat
     let cancelSerial: Int
     let reduceMotion: Bool
@@ -838,7 +859,7 @@ struct ScribbleInk: UIViewRepresentable {
     }
 
     func updateUIView(_ view: ScribbleDictationView, context: Context) {
-        view.apply(phase: phase, levels: levels, hasCaption: hasCaption, sideMargin: sideMargin,
+        view.apply(phase: phase, levels: levels, hasCaption: hasCaption, isWaiting: isWaiting, sideMargin: sideMargin,
                    cancelSerial: cancelSerial, reduceMotion: reduceMotion)
     }
 }
