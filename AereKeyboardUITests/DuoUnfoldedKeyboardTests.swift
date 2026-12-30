@@ -208,10 +208,11 @@ struct KeyboardGeometry: CustomStringConvertible {
     static func faceSample(_ hit: CGRect) -> CGPoint { CGPoint(x: hit.midX + hit.width * 0.28, y: hit.midY) }
 
     static func measure(_ frames: KeyboardFrames, pixels: ScreenPixels = ScreenPixels()) -> KeyboardGeometry {
-        // 1. First row: scan down from the grid top, over the key's top inset, to the key face.
+        // 1. First row: scan up from inside the key face to its top. Not down from the gap above it: what lies behind the keyboard
+        //    shines through there (a card's edge on Aere's Home measured as a row 1.7pt too high).
         var firstRowTop: CGFloat?
-        if let q = frames.key("q"), let top = frames.gridTop {
-            firstRowTop = pixels.edge(x: faceSample(q).x, from: top + 0.5, step: 1, limit: q.height / 2)
+        if let q = frames.key("q") {
+            firstRowTop = pixels.edge(x: faceSample(q).x, from: q.midY, step: -1, limit: q.height)
         }
         // 2. Platter top: from just above the first row, scan up every few points across the view. Columns that
         //    meet suggestion text or a hairline stop low; the rest stop at the platter's top edge. Take the most
