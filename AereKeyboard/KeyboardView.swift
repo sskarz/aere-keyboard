@@ -99,6 +99,7 @@ struct KeyboardView: View {
                                                         postProcessLabel: viewModel.postProcessLabel),
                         levels: viewModel.waveformBars,
                         hasCaption: !recordingCaption.isEmpty,
+                        isWaiting: viewModel.isWaitingForSound,
                         sideMargin: viewModel.layoutMetrics.sideMargin,
                         cancelSerial: viewModel.dictationCancelSerial,
                         reduceMotion: reduceMotion)
@@ -709,6 +710,7 @@ struct KeyboardView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Finish Dictation")
+            .accessibilityValue(viewModel.isWaitingForSound ? WaitingForSound.accessibilityValue : "")
             .accessibilityIdentifier("keyboard.dictation.confirm") // onboarding: lesson UI tests find ✓ by it
         }
     }
@@ -832,6 +834,7 @@ struct KeyboardView: View {
         }
         // Scribble caption mode: 12 + 2 + 12 → the line's centre is 7pt above the bar's middle.
         .frame(height: compact ? (isScribble ? 12 : 16) : 26)
+        .opacity(viewModel.isWaitingForSound ? WaitingForSound.opacity : 1)
         .accessibilityHidden(true)
     }
 
@@ -840,8 +843,9 @@ struct KeyboardView: View {
     private var streakView: some View {
         let hasText = !recordingCaption.isEmpty
         return ZStack(alignment: .leading) {
-            LightStreak(levels: viewModel.waveformBars, compact: hasText,
+            LightStreak(levels: viewModel.waveformBars, compact: hasText, isWaiting: viewModel.isWaitingForSound,
                         reduceMotion: reduceMotion, reduceTransparency: reduceTransparency)
+                .opacity(viewModel.isWaitingForSound ? WaitingForSound.opacity : 1)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             if hasText {

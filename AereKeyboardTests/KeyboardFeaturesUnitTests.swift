@@ -2131,6 +2131,65 @@ final class CaptureStallTests: XCTestCase {
         XCTAssertEqual(text, "")
     }
 
+    /// The mic was pressed before the capture page had loaded: the dictation line stands still until audio arrives.
+    func testTheLineWaitsForTheFirstSound() {
+        XCTAssertFalse(vm.isWaitingForSound)
+        vm.startDictation()
+        XCTAssertEqual(vm.state, .recording)
+        XCTAssertTrue(vm.isWaitingForSound, "no page yet: nothing said now is heard")
+        let still = vm.waveformBars
+        check(at: 1_001)
+        XCTAssertEqual(vm.waveformBars, still, "the watchdog's silence doesn't move it")
+        chunk(at: 1_001.2)
+        XCTAssertFalse(vm.isWaitingForSound)
+        XCTAssertNotEqual(vm.waveformBars, still, "the first sound already moves the line")
+        check(at: 1_002.2)
+        XCTAssertFalse(vm.isWaitingForSound, "a pause later on is silence, not waiting")
+        XCTAssertEqual(vm.waveformBars.last, 0.12)
+        vm.cancelDictation()
+    }
+
+    /// No sound ever comes: the dictation gives up when it always did, and says the same.
+    func testWaitingForASoundThatNeverComesEndsAsBefore() async throws {
+        vm.startDictation()
+        check(at: 1_011.9)
+        XCTAssertEqual(vm.state, .recording)
+        XCTAssertTrue(vm.isWaitingForSound)
+        check(at: 1_012.1)
+        XCTAssertFalse(vm.isWaitingForSound)
+        let deadline = Date().addingTimeInterval(3)
+        while vm.state == .transcribing && Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(vm.state, .error(KeyboardViewModel.microphoneStoppedError))
+    }
+
+    func testCancelAndCheckMarkEndTheWaiting() {
+        vm.startDictation()
+        vm.cancelDictation()
+        XCTAssertFalse(vm.isWaitingForSound)
+        vm.startDictation()
+        XCTAssertTrue(vm.isWaitingForSound, "each start waits for its own first sound")
+        vm.confirmDictation()
+        XCTAssertFalse(vm.isWaitingForSound)
+    }
+
+    /// The page is there before the mic is pressed, as nearly always: nothing about the start changes.
+    func testAReadyPageNeverWaits() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        engine.attach(to: window)
+        engine.prepareCapture()
+        let deadline = Date().addingTimeInterval(15)
+        while !engine.isPageReadyForTesting && Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertTrue(engine.isPageReadyForTesting)
+        vm.startDictation()
+        XCTAssertEqual(vm.state, .recording)
+        XCTAssertFalse(vm.isWaitingForSound)
+        vm.cancelDictation()
+        engine.releaseCapture()
+    }
+
     func testInterruptedCaptureIsWaitedForThenGivenUp() async throws {
         vm.startDictation()
         chunk(at: 1_000)

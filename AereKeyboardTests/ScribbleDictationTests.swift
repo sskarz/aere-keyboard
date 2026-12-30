@@ -633,6 +633,32 @@ final class ScribbleDictationTests: XCTestCase {
     }
 
     /// A display link that stops firing mid-recording is replaced, so the ink keeps moving (and can finish).
+    /// Before the first sound (`WaitingForSound`): a line across the note, no frames. Then the pen goes on from it.
+    func testInkStandsStillWhileItWaitsForSound() throws {
+        let (window, view) = try makeView()
+        defer { window.isHidden = true }
+        func apply(waiting: Bool, caption: Bool = false) {
+            view.apply(phase: .recording, levels: Array(repeating: 0.14, count: 28), hasCaption: caption, isWaiting: waiting,
+                       sideMargin: 6.5, cancelSerial: 0, reduceMotion: false)
+        }
+        apply(waiting: true)
+        XCTAssertTrue(view.isShowingNote)
+        XCTAssertFalse(view.isAnimating)
+        let line = try XCTUnwrap(view.lastInkPath).boundingBox
+        XCTAssertGreaterThan(line.width, view.noteFrame.width * 0.8, "already written across the note")
+        let clock = view.clock
+        spin(0.2)
+        XCTAssertEqual(view.clock, clock)
+        let middle = view.cursorFrame.midY
+        apply(waiting: true, caption: true) // "Release to insert" under a held mic
+        XCTAssertNotEqual(view.cursorFrame.midY, middle, "the line makes room for the caption without frames")
+
+        apply(waiting: false)
+        XCTAssertTrue(view.isAnimating)
+        spin(0.2)
+        XCTAssertGreaterThan(view.clock, clock)
+    }
+
     func testStalledDisplayLinkIsReplacedWhileRecording() throws {
         let (window, view) = try makeView(width: 951, dark: true)
         defer { window.isHidden = true }
