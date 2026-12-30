@@ -330,6 +330,12 @@ final class KeyboardLookTests: XCTestCase {
 
     // MARK: The bar's controls are where the taps are
 
+    func testTheBarsWaveformTakesNoMoreThanItsWidth() {
+        XCTAssertEqual(LevelBarsWaveform.barsThatFit(137.5), 28, "all of them")
+        XCTAssertEqual(LevelBarsWaveform.barsThatFit(131), 26)
+        XCTAssertEqual(LevelBarsWaveform.barsThatFit(0), 0)
+    }
+
     /// The bar's taps are matched by position (`SuggestionTapLayer`), so in every look each control has to be drawn exactly
     /// over its range.
     func testEveryLookDrawsTheBarsControlsWhereTheyAreTapped() throws {
@@ -338,7 +344,7 @@ final class KeyboardLookTests: XCTestCase {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         var bars = KeyColorTheme.allCases.map { ($0, $0.defaultDictationEffect) }
         bars.append((.standard, .bars)) // the clean bar around the iPhone keys
-        for (width, split) in [(CGFloat(402), false), (452, false), (800, true), (800, false)] {
+        for (width, split) in [(CGFloat(375), false), (402, false), (452, false), (800, true), (800, false)] {
             useSplitKeyboard(split)
             for (theme, effect) in bars {
                 let vm = KeyboardViewModel()

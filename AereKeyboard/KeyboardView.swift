@@ -952,20 +952,29 @@ struct ScribbleLiveCaption: View {
     }
 }
 
-/// Classic dictation level meter: one capsule per level sample (oldest left, newest right).
+/// Classic dictation level meter: one capsule per level sample (oldest left, newest right). It takes the width it is given and
+/// leaves out the oldest that don't fit: wider, it would push the controls beside it away from where they are tapped.
 struct LevelBarsWaveform: View {
     let levels: [CGFloat]
     let ink: Color
     let maxBarHeight: CGFloat
 
+    static let barWidth: CGFloat = 2.5
+    static let spacing: CGFloat = 2.5
+
+    static func barsThatFit(_ width: CGFloat) -> Int { max(0, Int((width + spacing) / (barWidth + spacing))) }
+
     var body: some View {
-        HStack(spacing: 2.5) {
-            ForEach(Array(levels.enumerated()), id: \.offset) { _, level in
-                Capsule()
-                    .fill(ink)
-                    .frame(width: 2.5, height: max(4, level * maxBarHeight))
-                    .animation(.easeOut(duration: 0.08), value: level)
+        GeometryReader { geo in
+            HStack(spacing: Self.spacing) {
+                ForEach(Array(levels.suffix(Self.barsThatFit(geo.size.width)).enumerated()), id: \.offset) { _, level in
+                    Capsule()
+                        .fill(ink)
+                        .frame(width: Self.barWidth, height: max(4, level * maxBarHeight))
+                        .animation(.easeOut(duration: 0.08), value: level)
+                }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
     }
 }
