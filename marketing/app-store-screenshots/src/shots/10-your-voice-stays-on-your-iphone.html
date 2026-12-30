@@ -58,23 +58,23 @@ Aere.shot({
     };
   },
   closed: function (env) {
-    var y0 = 560;
+    var y0 = 550, y1 = y0 + 950;
     return {
       cards: [
-        { type: 'zoom', src: '../captures/duo-closed/privacy.png', crop: [30, 290, 1080, 720], x: 100, y: y0, w: 1180, rot: -1.2, r: 46, bg: '#F7F5EF' }
+        { type: 'zoom', src: '../captures/duo-closed/privacy.png', crop: [40, 205, 1070, 935], x: 229, y: y0, w: 940, rot: -1.2, r: 46, bg: '#F7F5EF' }
       ],
       free: [
-        { html: '<div class="hand" style="font-size:62px;color:var(--accent)">stays here</div>', x: 560, y: y0 + 1210, rot: -3 },
+        { html: '<div class="hand" style="font-size:62px;color:var(--accent)">stays here</div>', x: 560, y: y1 + 310, rot: -3 },
         { html: '<div style="display:flex;align-items:center;gap:22px"><img src="../../../../brand/logo-mark.svg" style="width:130px"><span style="font:italic 750 100px var(--serif);letter-spacing:-0.01em">Aere</span></div>', x: 930, y: env.h - 190 }
       ],
       marks: [
-        { type: 'box', at: [250, y0 + 900], bw: 230, bh: 420, r: 48, w: 8, fill: true, shadow: 12, seed: 11 },
-        { type: 'line', pts: [[330, y0 + 930], [400, y0 + 930]], w: 8, seed: 2 },
-        { type: 'box', at: [282, y0 + 1215], bw: 166, bh: 70, r: 14, w: 5, seed: 12 },
-        { type: 'loop', c: [365, y0 + 1110], rx: 200, ry: 290, w: 9, seed: 7 },
-        { type: 'dots', from: [520, y0 + 1040], to: [720, y0 + 980], n: 5, bow: 26, dr: 9 },
-        { type: 'cloud', c: [930, y0 + 990], rx: 150, ry: 90, w: 8, seed: 5 },
-        { type: 'cross', c: [930, y0 + 990], size: 125, w: 11 }
+        { type: 'box', at: [250, y1], bw: 230, bh: 420, r: 48, w: 8, fill: true, shadow: 12, seed: 11 },
+        { type: 'line', pts: [[330, y1 + 30], [400, y1 + 30]], w: 8, seed: 2 },
+        { type: 'box', at: [282, y1 + 315], bw: 166, bh: 70, r: 14, w: 5, seed: 12 },
+        { type: 'loop', c: [365, y1 + 210], rx: 200, ry: 290, w: 9, seed: 7 },
+        { type: 'dots', from: [520, y1 + 140], to: [720, y1 + 80], n: 5, bow: 26, dr: 9 },
+        { type: 'cloud', c: [930, y1 + 90], rx: 150, ry: 90, w: 8, seed: 5 },
+        { type: 'cross', c: [930, y1 + 90], size: 125, w: 11 }
       ]
     };
   }
