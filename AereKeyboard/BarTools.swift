@@ -68,10 +68,11 @@ struct ClipPanelLayout: Equatable {
     let pages: Int
     var hasPager: Bool { pages > 1 }
 
-    /// Up to three clips are one page of full rows. More need the arrows: the rows get lower to make room for them, and
-    /// where they would get too low (landscape) a page has fewer.
+    /// Up to three clips are one page of full rows, where those fit. Otherwise the arrows show: the rows get lower to make
+    /// room for them, and where they would get too low (landscape) a page has fewer.
     init(count: Int, panelHeight: CGFloat) {
-        guard count > Self.maxPerPage else {
+        let onePage = Self.topPadding + Self.headerHeight + Self.bottomPadding + CGFloat(count) * (Self.spacing + Self.fullRowHeight)
+        guard count > Self.maxPerPage || onePage > panelHeight else {
             (perPage, rowHeight, pages) = (Self.maxPerPage, Self.fullRowHeight, 1)
             return
         }
@@ -882,12 +883,8 @@ struct BarPanelView: View {
                         clipRow(row, height: layout.rowHeight)
                     }
                 }
-                .frame(maxHeight: layout.hasPager ? .infinity : nil, alignment: .top)
-                if layout.hasPager {
-                    pager(page: page, count: layout.pages) { tools.clipPage = $0 }
-                } else {
-                    Spacer(minLength: 0)
-                }
+                .frame(maxHeight: .infinity, alignment: .top)
+                if layout.hasPager { pager(page: page, count: layout.pages) { tools.clipPage = $0 } }
             }
         }
     }

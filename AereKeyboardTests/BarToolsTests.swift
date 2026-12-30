@@ -207,16 +207,20 @@ final class ClipPanelLayoutTests: XCTestCase {
         }
     }
 
-    func testWithArrowsEverythingFitsOnEveryLayout() {
+    func testEverythingFitsOnEveryLayout() {
         for (name, metrics) in layouts() {
-            let layout = ClipPanelLayout(count: 30, panelHeight: metrics.gridHeight)
-            let rows = CGFloat(layout.perPage) * layout.rowHeight + CGFloat(layout.perPage - 1) * ClipPanelLayout.spacing
-            let used = ClipPanelLayout.topPadding + ClipPanelLayout.headerHeight + ClipPanelLayout.spacing + rows
-                + ClipPanelLayout.spacing + ClipPanelLayout.pagerHeight + ClipPanelLayout.bottomPadding
-            XCTAssertLessThanOrEqual(used, metrics.gridHeight, name)
-            XCTAssertTrue((ClipPanelLayout.minRowHeight...ClipPanelLayout.fullRowHeight).contains(layout.rowHeight), "\(name): \(layout.rowHeight)")
-            XCTAssertTrue(layout.hasPager, name)
-            XCTAssertGreaterThanOrEqual(layout.pages * layout.perPage, 30, "\(name): every clip is on a page")
+            for count in [1, 2, 3, 4, 7, 30] {
+                let layout = ClipPanelLayout(count: count, panelHeight: metrics.gridHeight), place = "\(name), \(count) clips"
+                let shown = min(count, layout.perPage)
+                var used = ClipPanelLayout.topPadding + ClipPanelLayout.headerHeight + ClipPanelLayout.bottomPadding
+                    + CGFloat(shown) * (ClipPanelLayout.spacing + layout.rowHeight)
+                if layout.hasPager { used += ClipPanelLayout.spacing + ClipPanelLayout.pagerHeight }
+                XCTAssertLessThanOrEqual(used, metrics.gridHeight, place)
+                XCTAssertTrue((ClipPanelLayout.minRowHeight...ClipPanelLayout.fullRowHeight).contains(layout.rowHeight), "\(place): \(layout.rowHeight)")
+                XCTAssertGreaterThanOrEqual(layout.pages * layout.perPage, count, "\(place): every clip is on a page")
+                if count > 3 { XCTAssertTrue(layout.hasPager, place) }
+                if count < 3 { XCTAssertFalse(layout.hasPager, place) }
+            }
         }
     }
 
@@ -233,12 +237,23 @@ final class ClipPanelLayoutTests: XCTestCase {
         XCTAssertEqual(layout(724, landscape: true).rowHeight, 36)
     }
 
-    func testUpToThreeClipsKeepTheirRows() {
+    func testUpToThreeClipsKeepTheirRowsWhereTheyFit() {
         for count in 1...3 {
-            let layout = ClipPanelLayout(count: count, panelHeight: 158)
-            XCTAssertEqual(layout, ClipPanelLayout(count: 3, panelHeight: 400))
-            XCTAssertEqual(layout.rowHeight, 44)
-            XCTAssertFalse(layout.hasPager)
+            for height in [190, 210, 400] as [CGFloat] {
+                let layout = ClipPanelLayout(count: count, panelHeight: height)
+                XCTAssertEqual(layout.rowHeight, 44, "\(count) clips in \(height)")
+                XCTAssertFalse(layout.hasPager, "\(count) clips in \(height)")
+            }
+        }
+    }
+
+    func testThreeClipsInLandscapeGetTwoRowsAndArrows() {
+        for (width, phone, height) in [(724, true, 36), (528, false, 40.5)] as [(CGFloat, Bool, CGFloat)] {
+            let metrics = KeyboardLayoutMetrics.resolve(width: width, showNumberRow: false, splitEnabled: false, phoneLandscape: phone)
+            let layout = ClipPanelLayout(count: 3, panelHeight: metrics.gridHeight)
+            XCTAssertEqual(layout.perPage, 2, "\(width)")
+            XCTAssertEqual(layout.rowHeight, height, "\(width)")
+            XCTAssertEqual(layout.pages, 2, "\(width)")
         }
     }
 }
