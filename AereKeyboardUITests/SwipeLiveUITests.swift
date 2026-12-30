@@ -121,8 +121,9 @@ final class SwipeLiveUITests: XCTestCase {
         for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
         row.tap()
         let toggle = app.switches["toggle.slideToType"]
-        // Unfolded, Home and the page are side by side: scroll the one that has the switches.
-        let page = app.scrollViews.allElementsBoundByIndex.last ?? app.scrollViews.firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "the Layout page")
+        // Scroll the page that has the switch: unfolded, Home is beside it, and while the page slides in, Home is still there too.
+        let page = app.scrollViews.containing(.switch, identifier: "toggle.slideToType").firstMatch
         for _ in 0..<8 where !(toggle.exists && toggle.isHittable) { page.swipeUp(velocity: .slow) }
         XCTAssertTrue(toggle.isHittable, "Slide to Type on the Layout page")
         let before = (toggle.value as? String) ?? ""
