@@ -23,6 +23,6 @@ The keyboard reads the clipboard when the user taps a Paste chip. "Save What You
 DICTATE ANYWHERE (BACKGROUND AUDIO)
 The app's "Dictate with Aere" App Shortcut and Control Center / Lock Screen control record in the app while a Live Activity shows. UIBackgroundModes "audio" is used only while that recording runs and for the Picture in Picture window above; nothing keeps the app alive otherwise. The text is copied to the clipboard and offered by the keyboard as a Paste chip.
 
-The keyboard opens only the Aere app (to finish setup). It contains no purchases, ads or analytics. Cleanup uses Apple's on-device Foundation Models unless the user turns on their own key; Fix and Writing Tools always do.
+The keyboard opens no other app. It contains no purchases, ads or analytics. Cleanup uses Apple's on-device Foundation Models unless the user turns on their own key; Fix and Writing Tools always do.
 
 The app is iPhone only. iPhone Duo is supported (unfolded: full-size or split keyboard).

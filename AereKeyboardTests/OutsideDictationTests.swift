@@ -108,7 +108,11 @@ private final class FakeActivity: OutsideDictationActivityPresenting {
 @MainActor
 private final class FakeOutput: OutsideDictationDelivering {
     private(set) var delivered: [HeldDictation] = []
-    func deliver(_ dictation: HeldDictation) { delivered.append(dictation) }
+    private(set) var isPrivate: [Bool] = []
+    func deliver(_ dictation: HeldDictation, isPrivate: Bool) {
+        delivered.append(dictation)
+        self.isPrivate.append(isPrivate)
+    }
 }
 
 private final class Clock: @unchecked Sendable {
@@ -263,6 +267,7 @@ final class OutsideDictationControllerTests: XCTestCase {
         await controller.start()
         _ = await controller.stop()
         XCTAssertEqual(polisher.staysOnPhone, [false, true, true, true, false], "the last one starts fresh")
+        XCTAssertEqual(output.isPrivate, [false, true, true, true, false], "and nothing of those is kept")
     }
 
     func testCancelEndsTheCleanupUnderWay() async {
@@ -427,7 +432,7 @@ final class OutsideDictationOutputTests: XCTestCase {
     func testDeliveryCopiesHoldsAndRemembers() {
         let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard })
         let item = HeldDictation(source: .app, text: "See you at 5:30.", duration: 4)
-        output.deliver(item)
+        output.deliver(item, isPrivate: false)
         XCTAssertEqual(pasteboard.string, "See you at 5:30.")
         let held = HeldDictationStore.current(defaults: defaults)
         XCTAssertEqual(held, item)
@@ -438,9 +443,9 @@ final class OutsideDictationOutputTests: XCTestCase {
 
     func testANewerDictationReplacesTheHeldOne() {
         let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard })
-        output.deliver(HeldDictation(source: .app, text: "first"))
+        output.deliver(HeldDictation(source: .app, text: "first"), isPrivate: false)
         let second = HeldDictation(source: .app, text: "second")
-        output.deliver(second)
+        output.deliver(second, isPrivate: false)
         XCTAssertEqual(HeldDictationStore.current(defaults: defaults), second)
         XCTAssertEqual(pasteboard.string, "second")
     }
@@ -448,15 +453,55 @@ final class OutsideDictationOutputTests: XCTestCase {
     func testHeldCopyExpiresButHomeKeepsTheLastDictation() {
         let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard })
         let old = HeldDictation(source: .app, text: "old", createdAt: Date().addingTimeInterval(-HeldDictationStore.lifetime - 5))
-        output.deliver(old)
+        output.deliver(old, isPrivate: false)
         XCTAssertNil(HeldDictationStore.current(defaults: defaults))
         XCTAssertEqual(OutsideDictationHistory.last(defaults: defaults)?.text, "old")
+    }
+
+    /// Incognito: the text is copied and nothing of it stays. An older one goes from the bar, or it would be pasted instead.
+    func testAPrivateDictationIsOnlyCopied() {
+        let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard })
+        let before = HeldDictation(source: .app, text: "before")
+        output.deliver(before, isPrivate: false)
+        output.deliver(HeldDictation(source: .app, text: "secret"), isPrivate: true)
+        XCTAssertEqual(pasteboard.string, "secret")
+        XCTAssertNil(HeldDictationStore.current(defaults: defaults))
+        XCTAssertEqual(OutsideDictationHistory.last(defaults: defaults), before)
+    }
+
+    func testAPrivateDictationLeavesWhatTheKeyboardHolds() {
+        let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard })
+        let interrupted = HeldDictation(source: .interruptedKeyboard, text: "cut off")
+        HeldDictationStore.hold(interrupted, defaults: defaults)
+        output.deliver(HeldDictation(source: .app, text: "secret"), isPrivate: true)
+        XCTAssertEqual(HeldDictationStore.current(defaults: defaults), interrupted)
+    }
+
+    func testTheLastDictationFollowsTheHistory() {
+        let item = HeldDictation(source: .app, text: "old", createdAt: Date().addingTimeInterval(-DictationHistory.maxAge + 60))
+        OutsideDictationHistory.record(item, defaults: defaults, isHistoryOn: false)
+        XCTAssertNil(OutsideDictationHistory.last(defaults: defaults, isHistoryOn: true), "history off: not kept")
+        OutsideDictationHistory.record(item, defaults: defaults, isHistoryOn: true)
+        XCTAssertEqual(OutsideDictationHistory.last(defaults: defaults, isHistoryOn: true), item)
+        XCTAssertNil(OutsideDictationHistory.last(defaults: defaults, now: Date().addingTimeInterval(120), isHistoryOn: true), "too old")
+        XCTAssertNil(OutsideDictationHistory.last(defaults: defaults, isHistoryOn: true), "and deleted")
+        OutsideDictationHistory.record(item, defaults: defaults, isHistoryOn: true)
+        XCTAssertNil(OutsideDictationHistory.last(defaults: defaults, isHistoryOn: false), "turned off")
+        XCTAssertNil(OutsideDictationHistory.last(defaults: defaults, isHistoryOn: true), "and deleted")
+    }
+
+    func testClearingTheHistoryClearsTheLastDictation() {
+        let kept = AppGroupConfig.defaults.data(forKey: AppGroupConfig.lastOutsideDictationKey)
+        defer { AppGroupConfig.defaults.set(kept, forKey: AppGroupConfig.lastOutsideDictationKey) }
+        OutsideDictationHistory.record(HeldDictation(source: .app, text: "last"), isHistoryOn: true)
+        AppGroupConfig.clearDictationHistory()
+        XCTAssertNil(OutsideDictationHistory.last(isHistoryOn: true))
     }
 
     func testTheKeyboardCanClearWhatWasHeld() {
         let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard })
         let item = HeldDictation(source: .app, text: "paste me")
-        output.deliver(item)
+        output.deliver(item, isPrivate: false)
         HeldDictationStore.clear(id: item.id, defaults: defaults)
         XCTAssertNil(HeldDictationStore.current(defaults: defaults))
     }

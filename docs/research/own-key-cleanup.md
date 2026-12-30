@@ -168,8 +168,8 @@ right before submitting: until the release the page then says more than the vers
 > keyboard works fully without it and without a network connection. Aere sells no keys or credit.
 
 **Website.** `website/` here and `sskarz/aere-site` have the new text on the same branch name. Publish the site when the
-version with this feature ships, not before, and set the policy's effective date to that day. Until then it is a placeholder, and
-`scripts/publish-website.sh` refuses to publish with it.
+version with this feature ships, not before, and set the policy's effective date to that day. The date is
+filled in since 2026-12-30: check it on the day.
 
-The screenshots and the launch video in `marketing/` still say that nothing leaves the phone. That is true by default, but
-decide before the next store update whether they need "by default".
+The store screenshots say so since version 1.1 ("Your voice stays on your iPhone"). The launch video in `marketing/` still says
+that nothing leaves the phone, which is true by default.

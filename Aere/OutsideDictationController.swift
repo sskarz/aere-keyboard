@@ -101,7 +101,8 @@ protocol OutsideDictationActivityPresenting: AnyObject {
 /// Where a finished dictation goes: the clipboard, `HeldDictationStore` and Home's "last dictation".
 @MainActor
 protocol OutsideDictationDelivering: AnyObject {
-    func deliver(_ dictation: HeldDictation)
+    /// `isPrivate`: Incognito was on at some time. The text is copied and nothing of it is kept.
+    func deliver(_ dictation: HeldDictation, isPrivate: Bool)
 }
 
 // MARK: - Controller
@@ -293,13 +294,14 @@ final class OutsideDictationController {
             let text = polished.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? trimmed : polished
             let duration = self.now().timeIntervalSince(startedAt)
             let held = HeldDictation(source: .app, text: text, duration: duration, createdAt: self.now())
-            self.output.deliver(held)
+            self.notePrivacy()
+            self.output.deliver(held, isPrivate: self.wasPrivate)
             self.recognizer = nil
             self.phase = .done(held)
             self.liveText = ""
             self.activity.end(OutsideDictationActivityContent.copied(startedAt: startedAt, text: text),
                               dismissAfter: Self.doneDismissal)
-            AppGroupConfig.appendLog("Outside", "Copied and held (\(text.count) chars, \(Int(duration)) s)")
+            AppGroupConfig.appendLog("Outside", "Copied\(self.wasPrivate ? "" : " and held") (\(text.count) chars, \(Int(duration)) s)")
             return .finished(text: text)
         }
         stopTask = task
@@ -382,24 +384,41 @@ final class OutsideDictationOutput: OutsideDictationDelivering {
         self.pasteboard = pasteboard
     }
 
-    func deliver(_ dictation: HeldDictation) {
+    func deliver(_ dictation: HeldDictation, isPrivate: Bool) {
         pasteboard()?.string = dictation.text
+        guard !isPrivate else {
+            // An older one still waiting would be pasted in place of this one.
+            if let old = HeldDictationStore.current(defaults: defaults), old.source == .app {
+                HeldDictationStore.clear(id: old.id, defaults: defaults)
+            }
+            return
+        }
         HeldDictationStore.hold(dictation, defaults: defaults)
         OutsideDictationHistory.record(dictation, defaults: defaults)
     }
 }
 
-/// Home's "Last dictation" (kept after the held copy expires), in the App Group.
+/// Home's "Last dictation" (kept after the held copy expires), in the App Group. It is part of the dictation history: as
+/// old as that at most, and gone when the person clears the history or turns it off (`clearDictationHistory`).
 enum OutsideDictationHistory {
-    private static let key = "outsideDictation.last"
+    private static let key = AppGroupConfig.lastOutsideDictationKey
 
-    static func record(_ dictation: HeldDictation, defaults: UserDefaults = AppGroupConfig.defaults) {
-        guard let data = try? JSONEncoder().encode(dictation) else { return }
+    static func record(_ dictation: HeldDictation, defaults: UserDefaults = AppGroupConfig.defaults,
+                       isHistoryOn: Bool = AppGroupConfig.dictationHistoryEnabled) {
+        guard isHistoryOn, let data = try? JSONEncoder().encode(dictation) else { return }
         defaults.set(data, forKey: key)
     }
 
-    static func last(defaults: UserDefaults = AppGroupConfig.defaults) -> HeldDictation? {
-        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(HeldDictation.self, from: $0) }
+    static func last(defaults: UserDefaults = AppGroupConfig.defaults, now: Date = Date(),
+                     isHistoryOn: Bool = AppGroupConfig.dictationHistoryEnabled) -> HeldDictation? {
+        guard let item = defaults.data(forKey: key).flatMap({ try? JSONDecoder().decode(HeldDictation.self, from: $0) })
+        else { return nil }
+        // Off or too old: versions before 1.1 kept it for good.
+        guard isHistoryOn, now.timeIntervalSince(item.createdAt) < DictationHistory.maxAge else {
+            clear(defaults: defaults)
+            return nil
+        }
+        return item
     }
 
     static func clear(defaults: UserDefaults = AppGroupConfig.defaults) {

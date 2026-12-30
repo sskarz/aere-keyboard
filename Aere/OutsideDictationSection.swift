@@ -28,7 +28,8 @@ struct OutsideDictationSection: View {
         }
         .sheet(isPresented: $showsSetup) { OutsideDictationSetupSheet() }
         .onChange(of: controller.phase) { _, phase in
-            if case .done = phase { last = OutsideDictationHistory.last() }
+            // The one just made, also when nothing of it is kept (Incognito, history off): then only until Home is opened again.
+            if case .done(let dictation) = phase { last = dictation }
         }
         .onAppear { last = OutsideDictationHistory.last() }
     }

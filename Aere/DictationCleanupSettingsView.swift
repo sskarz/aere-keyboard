@@ -131,7 +131,7 @@ private struct CleanupStyleRow: View {
                         CleanupExample(before: style.example.before, after: style.example.after)
                     }
                     if needsModel {
-                        Text("Needs Apple Intelligence. Until then, your words are inserted as you said them.")
+                        Text("Needs Apple Intelligence. Until then, Aere only takes out filler words.")
                             .font(.caption).foregroundStyle(.warningText)
                             .fixedSize(horizontal: false, vertical: true)
                     }

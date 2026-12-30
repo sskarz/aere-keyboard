@@ -183,8 +183,12 @@ extension AppGroupConfig {
         encode(stored.filter { $0.id != id }, WordsKeys.history)
     }
 
+    /// The last text dictated outside the keyboard, shown on the app's Home page (`OutsideDictationHistory`).
+    static let lastOutsideDictationKey = "outsideDictation.last"
+
     static func clearDictationHistory() {
         defaults.removeObject(forKey: WordsKeys.history)
+        defaults.removeObject(forKey: lastOutsideDictationKey)
     }
 
     private static func decode<T: Decodable>(_ type: T.Type, _ key: String) -> T? {

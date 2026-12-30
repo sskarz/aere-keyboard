@@ -181,15 +181,11 @@ The file imported above has the original architecture notes (the hidden WKWebVie
   xcrun devicectl device process launch --device <device-udid> com.sanskarthapa.aere
   ```
   "Not reachable" or "Locked" means the phone needs unlocking or reconnecting.
-- **TestFlight upload.** Use the release Xcode; beta Xcode builds can't go to external testers:
+- **App Store upload** (no TestFlight since 2026-12-30). Use the release Xcode; the script only uploads the build to App Store Connect, despite its name:
   ```bash
   DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer scripts/testflight.sh
   ```
-  After processing (~10 min), add the build to the **Public** group in App Store Connect. That step needs a "What to Test" note shown to testers. Get the user's OK on its wording.
-  Claude can do this step in the built-in browser once the user has signed in there. On the build's page:
-  1. Fill in What to Test, then Save.
-  2. Click Groups "+", choose Public, then Next.
-  3. Click Submit for Review.
+  After processing (~10 min), pick the build for the new version, fill in the texts from `marketing/app-store-listing/` and submit with manual release.
 - **The `.ipa` people install themselves** (`docs/sideloading.md`; the workflow `.github/workflows/ipa.yml` runs the same script):
   ```bash
   scripts/ipa.sh                     # archive, sign ad hoc, zip, check; build/ipa/<build>/, uploads nothing
@@ -218,4 +214,4 @@ The file imported above has the original architecture notes (the hidden WKWebVie
 
 - Commit or push only when asked. Merging finished agent branches into main and pushing has been routine once the user approves.
 - **Performance fixes** come only as PRs the user reviews. Use the `perf-reviewer` agent (`.claude/agents/`) after big merges.
-- **Dev builds go on the user's phone; TestFlight is for other testers.** Upload only after the user has tested and said so.
+- **Dev builds go on the user's phone; everyone else gets the App Store version.** Upload only after the user has said so.
