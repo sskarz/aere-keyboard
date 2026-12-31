@@ -214,16 +214,17 @@ struct KeyboardGeometry: CustomStringConvertible {
         if let q = frames.key("q") {
             firstRowTop = pixels.edge(x: faceSample(q).x, from: q.midY, step: -1, limit: q.height)
         }
-        // 2. Platter top: from just above the first row, scan up every few points across the view. Columns that
-        //    meet suggestion text or a hairline stop low; the rest stop at the platter's top edge. Take the most
-        //    common answer (half-point bins), then the highest value in that bin.
+        // 2. Platter top: scan up from just inside the view's top edge (above the suggestion bar, where a card's
+        //    horizontal line on Home can shine through the translucent platter and look like the edge) every few points
+        //    across the view. Take the most common answer (half-point bins), then the highest value in that bin.
         var platterTop: CGFloat?
         var edges = ""
         if let row = firstRowTop {
+            let startY = min(row - 1.5, frames.view.minY + 2)
             var tops: [CGFloat] = []
             var x = frames.view.minX + 2
             while x < frames.view.maxX - 2 {
-                if let edge = pixels.edge(x: x, from: row - 1.5, step: -1, limit: 120) { tops.append(edge) }
+                if let edge = pixels.edge(x: x, from: startY, step: -1, limit: 120) { tops.append(edge) }
                 x += 3
             }
             let bins = Dictionary(grouping: tops) { ($0 * 2).rounded() }
@@ -386,21 +387,65 @@ struct LiveKeyboard {
     /// Opens the keyboard again from the field.
     func reshow(file: StaticString = #filePath, line: UInt = #line) {
         let page = app.scrollViews.containing(.any, identifier: "liveTestField").firstMatch
-        for attempt in 0..<6 where !field.isHittable {
+        let window = app.windows.firstMatch.frame
+        func navBarBottom() -> CGFloat {
+            let x = field.exists ? field.frame.midX : window.midX
+            let bar = app.navigationBars.allElementsBoundByIndex.first {
+                $0.frame.width > 0 && $0.frame.height > 0 && $0.frame.minX <= x && x <= $0.frame.maxX
+            }
+            return max(window.minY, bar?.frame.maxY ?? window.minY)
+        }
+        func isTapPointClear() -> Bool {
+            guard field.exists, field.isHittable else { return false }
+            let f = field.frame
+            let top = navBarBottom()
+            return f.midY > top + 6 && f.maxY > top + 12 && f.midY < window.maxY - 6
+        }
+        for attempt in 0..<6 where !isTapPointClear() {
             let target = page.exists ? page : app
-            // Back towards the top, where the field is in portrait; in landscape (a regular iPhone's Home column, the
-            // closed Duo's short display) it is further down, so after three tries scroll the other way.
-            guard attempt < 3 else {
+            let targetFrame = target.frame
+            let top = navBarBottom()
+            // In landscape Home the field can sit half under the navigation bar while XCUITest still reports it
+            // hittable, or further down on a short display. Pull it down from below the navigation bar when it is
+            // tucked under it (or not yet visible in the first three tries); otherwise scroll up.
+            let scrollDown = field.exists ? field.frame.midY <= top + 6 : attempt < 3
+            guard scrollDown else {
                 target.swipeUp(velocity: .slow)
                 continue
             }
-            target.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.12))
-                .press(forDuration: 0.05, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5)),
-                       withVelocity: .fast, thenHoldForDuration: 0)
+            let dragX = targetFrame.minX + max(12, targetFrame.width * 0.04) - window.minX
+            let startY = min(targetFrame.maxY - 60, max(top + 16, targetFrame.minY + targetFrame.height * 0.25))
+            let endY = min(window.maxY - 24, targetFrame.maxY - 24)
+            if endY > startY + 20 {
+                let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+                origin.withOffset(CGVector(dx: dragX, dy: startY - window.minY))
+                    .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: dragX, dy: endY - window.minY)),
+                           withVelocity: .fast, thenHoldForDuration: 0)
+            } else {
+                target.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.25))
+                    .press(forDuration: 0.05, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.75)),
+                           withVelocity: .fast, thenHoldForDuration: 0)
+            }
         }
         let before = value
+        let f = field.frame
+        let top = navBarBottom()
         // At the end of the text: a tap on a word can select it, and the next key would replace the selection.
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        // On a short landscape screen where the field still sits partly under the navigation bar (or clips the
+        // window edge), tap inside the exposed portion instead of the covered middle.
+        var dy: CGFloat = 0.5
+        if f.height > 0 {
+            let exposedTop = max(f.minY, top + 6)
+            let exposedBottom = min(f.maxY, window.maxY - 6)
+            if f.midY <= top + 6, exposedBottom > exposedTop + 4 {
+                let tapY = (exposedTop + exposedBottom) / 2
+                dy = min(0.92, max(0.5, (tapY - f.minY) / f.height))
+            } else if f.midY >= window.maxY - 6, exposedBottom > exposedTop + 4 {
+                let tapY = (exposedTop + exposedBottom) / 2
+                dy = min(0.5, max(0.08, (tapY - f.minY) / f.height))
+            }
+        }
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: dy)).tap()
         if !waitForKeys() {
             screenshot("no-keyboard-after-reshow")
             XCTFail("The keyboard must come back", file: file, line: line)
