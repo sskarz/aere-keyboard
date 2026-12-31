@@ -3,6 +3,7 @@ name: Sideloadable .ipa
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - .github/workflows/ipa.yml
       - scripts/ipa.sh
@@ -25,7 +26,7 @@ concurrency:
 jobs:
   # Builds and checks the file, then throws it away: anyone signed in to GitHub can download a public repo's artifacts.
   check:
-    if: ${{ !(inputs.draft_release && github.ref == 'refs/heads/main') }} # draft-release does all of this too
+    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && !(inputs.draft_release && github.ref == 'refs/heads/main') }} # skip draft PRs; draft-release does all of this too
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
