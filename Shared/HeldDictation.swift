@@ -60,9 +60,13 @@ enum HeldDictationStore {
     static let lifetime: TimeInterval = 15 * 60
 
     private static let key = "dictation.held"
-    /// Monotonic counter persisted across clears/pastes so ordering never depends on wall-clock time.
+    /// Monotonic ticket counter (allocated before transcription/polishing finishes). Never cleared.
     private static let sequenceKey = "dictation.heldSequence"
-    /// Sequence of the currently held item (stored beside `key` so unsequenced callers keep value equality).
+    /// High-water sequence of dictations that were actually delivered (stored, or cleared by private mode).
+    /// Separate from `sequenceKey` so a cancelled/failed `stop()` or an unsequenced hold never drops an earlier
+    /// dictation that finishes later. Never cleared.
+    private static let highWaterSequenceKey = "dictation.heldHighWaterSequence"
+    /// Sequence of the currently held sequenced item (stored beside `key` so value equality is preserved).
     private static let itemSequenceKey = "dictation.heldItemSequence"
 
     /// Where held recordings live: in the App Group container so the app can transcribe them too.
@@ -71,14 +75,14 @@ enum HeldDictationStore {
             .appendingPathComponent("HeldDictation", isDirectory: true)
     }
 
-    /// Returns the next monotonic sequence number persisted in `defaults`.
+    /// Returns the next monotonic sequence ticket persisted in `defaults`. Does NOT advance the high-water mark.
     static func nextSequence(defaults: UserDefaults = AppGroupConfig.defaults) -> Int {
-        let next = defaults.integer(forKey: sequenceKey) + 1
+        let next = max(defaults.integer(forKey: sequenceKey), defaults.integer(forKey: highWaterSequenceKey)) + 1
         defaults.set(next, forKey: sequenceKey)
         return next
     }
 
-    /// The sequence of the currently held item, or `nil` for legacy items written before sequencing.
+    /// The sequence of the currently held item, or `nil` for legacy or unsequenced items.
     static func currentSequence(defaults: UserDefaults = AppGroupConfig.defaults) -> Int? {
         if let data = defaults.data(forKey: key),
            let item = try? JSONDecoder().decode(HeldDictation.self, from: data),
@@ -88,51 +92,50 @@ enum HeldDictationStore {
         return defaults.object(forKey: itemSequenceKey) as? Int
     }
 
-    /// Records `sequence` as seen (e.g. a newer private delivery that cleared/superseded older items).
+    /// Advances the delivered high-water mark to `sequence` (and keeps the ticket counter at least as high).
+    /// Called only when a dictation is actually delivered (stored, or cleared by private mode).
     static func noteSequence(_ sequence: Int?, defaults: UserDefaults = AppGroupConfig.defaults) {
-        if let sequence {
-            if sequence > defaults.integer(forKey: sequenceKey) {
-                defaults.set(sequence, forKey: sequenceKey)
-            }
-        } else {
-            _ = nextSequence(defaults: defaults)
+        guard let sequence else { return }
+        if sequence > defaults.integer(forKey: highWaterSequenceKey) {
+            defaults.set(sequence, forKey: highWaterSequenceKey)
+        }
+        if sequence > defaults.integer(forKey: sequenceKey) {
+            defaults.set(sequence, forKey: sequenceKey)
         }
     }
 
-    /// True only when `dictation` carries an explicit sequence strictly older than what is already held or seen
-    /// for a different item. Unsequenced dictations and backwards clock steps are never treated as stale.
+    /// True only when `dictation` carries an explicit sequence strictly older than the delivered high-water mark
+    /// or the currently held sequenced item (for a different `id`). Cancelled/failed tickets and unsequenced
+    /// holds never cause an earlier completing dictation to be treated as stale.
     static func isStale(_ dictation: HeldDictation, defaults: UserDefaults = AppGroupConfig.defaults) -> Bool {
         guard let incomingSeq = dictation.sequence else { return false }
         let old = current(defaults: defaults, now: dictation.createdAt)
         if old?.id == dictation.id { return false }
-        let floorSeq = old != nil ? (currentSequence(defaults: defaults) ?? defaults.integer(forKey: sequenceKey))
-                                  : defaults.integer(forKey: sequenceKey)
+        let highWater = defaults.integer(forKey: highWaterSequenceKey)
+        let floorSeq = max(highWater, (old != nil ? (currentSequence(defaults: defaults) ?? 0) : 0))
         return floorSeq > 0 && incomingSeq < floorSeq
     }
 
-    /// Holds `dictation` unless it carries a strictly older monotonic sequence than a newer item already waiting
-    /// or seen (never compares wall-clock `createdAt`, so a backwards clock step never drops a newer dictation).
-    /// Returns whether `dictation` was stored.
+    /// Holds `dictation` unless it carries a strictly older monotonic sequence than a newer delivered item
+    /// (never compares wall-clock `createdAt` or un-delivered ticket numbers, so backwards clock steps and
+    /// cancelled/failed newer dictations never drop a completing one). Returns whether `dictation` was stored.
     @discardableResult
     static func hold(_ dictation: HeldDictation, defaults: UserDefaults = AppGroupConfig.defaults) -> Bool {
         if isStale(dictation, defaults: defaults) { return false }
         let old = current(defaults: defaults, now: dictation.createdAt)
-        let oldSeq = old != nil ? currentSequence(defaults: defaults) : nil
-        let storedSeq: Int
-        if let incomingSeq = dictation.sequence {
-            storedSeq = incomingSeq
-            noteSequence(incomingSeq, defaults: defaults)
-        } else if old?.id == dictation.id, let oldSeq {
-            storedSeq = oldSeq
-        } else {
-            storedSeq = nextSequence(defaults: defaults)
-        }
         if let old, old.id != dictation.id {
             removeAudio(of: old)
         }
         guard let data = try? JSONEncoder().encode(dictation) else { return false }
         defaults.set(data, forKey: key)
-        defaults.set(storedSeq, forKey: itemSequenceKey)
+        if let incomingSeq = dictation.sequence {
+            noteSequence(incomingSeq, defaults: defaults)
+            defaults.set(incomingSeq, forKey: itemSequenceKey)
+        } else if old?.id != dictation.id {
+            // Unsequenced holds keep `highWaterSequenceKey` untouched so they never drop an in-flight ticketed
+            // dictation that finishes after the unsequenced item is cleared.
+            defaults.removeObject(forKey: itemSequenceKey)
+        }
         return true
     }
 

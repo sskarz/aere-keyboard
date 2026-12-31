@@ -489,14 +489,53 @@ final class KeyboardStabilityTests: XCTestCase {
 
     func testPngStillUsesUprightThumbnailPath() throws {
         let size = CGSize(width: 1200, height: 800)
-        let image = UIGraphicsImageRenderer(size: size).image { $0.fill(CGRect(origin: .zero, size: size)) }
+        let image = UIGraphicsImageRenderer(size: size).image { ctx in
+            UIColor.red.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+        }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("thumb-\(UUID().uuidString).png")
-        defer { try? FileManager.default.removeItem(at: url) }
         try XCTUnwrap(image.pngData()).write(to: url)
 
         let photo = try XCTUnwrap(PhotoTextScanner.downsampledPhoto(at: url, maxPixelSize: 600, available: 30 * mb))
+        // `loadFileRepresentation` deletes the temp file right after the closure returns: the CGImage must already
+        // be decoded in memory so rendering succeeds after deletion.
+        try FileManager.default.removeItem(at: url)
         XCTAssertEqual(photo.orientation, .up)
         XCTAssertLessThanOrEqual(max(photo.image.width, photo.image.height), 600)
+        XCTAssertTrue(Self.rendersRedPixel(photo.image), "PNG thumbnail must remain renderable after temp file deletion")
+    }
+
+    func testHugeJpegThumbnailFallbackRemainsRenderableAfterTempFileDeletion() throws {
+        let w = 2000, h = 1200
+        let cs = CGColorSpaceCreateDeviceRGB()
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                          space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.setFillColor(UIColor.red.cgColor)
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        let cg = try XCTUnwrap(ctx.makeImage())
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("huge-thumb-\(UUID().uuidString).jpg")
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, cg, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+
+        // maxPixelSize 200 forces >8x fallback to CGImageSourceCreateThumbnailAtIndex.
+        XCTAssertNil(PhotoTextScanner.jpegSubsampleFactor(width: w, height: h, available: 0, maxPixelSize: 200))
+        let photo = try XCTUnwrap(PhotoTextScanner.downsampledPhoto(at: url, maxPixelSize: 200, available: 0))
+        try FileManager.default.removeItem(at: url)
+        XCTAssertLessThanOrEqual(max(photo.image.width, photo.image.height), 200)
+        XCTAssertTrue(Self.rendersRedPixel(photo.image), "thumbnail fallback CGImage must remain renderable after temp file deletion")
+    }
+
+    private static func rendersRedPixel(_ image: CGImage) -> Bool {
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let cs = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                  space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return false
+        }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return pixel[0] > 180 && pixel[1] < 80 && pixel[2] < 80 && pixel[3] > 200
     }
 
     // MARK: After the host has gone

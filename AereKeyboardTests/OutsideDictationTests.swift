@@ -107,8 +107,13 @@ private final class FakeActivity: OutsideDictationActivityPresenting {
 
 @MainActor
 private final class FakeOutput: OutsideDictationDelivering {
+    private var sequence = 0
     private(set) var delivered: [HeldDictation] = []
     private(set) var isPrivate: [Bool] = []
+    func nextSequence() -> Int {
+        sequence += 1
+        return sequence
+    }
     func deliver(_ dictation: HeldDictation, isPrivate: Bool) {
         delivered.append(dictation)
         self.isPrivate.append(isPrivate)
@@ -560,6 +565,36 @@ final class OutsideDictationOutputTests: XCTestCase {
         output.deliver(evenEarlierUnsequenced, isPrivate: false)
         XCTAssertEqual(pasteboard.string, "unsequenced after clock step")
         XCTAssertEqual(HeldDictationStore.current(defaults: defaults, now: earlierWallClock), evenEarlierUnsequenced)
+    }
+
+    func testNewerFailedTicketOrUnsequencedHoldNeverDropsEarlierCompletingDictation() {
+        let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard }, passOverCopy: { _ in })
+        let now = Date()
+
+        // Dictation A stops and receives ticket 1 (not delivered yet).
+        let ticketA = output.nextSequence()
+        // Dictation B stops and receives ticket 2, then fails/cancels without delivering.
+        _ = output.nextSequence()
+        // An unsequenced item is held and cleared before A finishes.
+        let unsequenced = HeldDictation(source: .interruptedKeyboard, text: "temp", createdAt: now)
+        XCTAssertTrue(HeldDictationStore.hold(unsequenced, defaults: defaults))
+        HeldDictationStore.clear(id: unsequenced.id, defaults: defaults)
+
+        // Dictation A completes and MUST still be delivered.
+        let completedA = HeldDictation(source: .app, text: "completed A", createdAt: now, sequence: ticketA)
+        output.deliver(completedA, isPrivate: false)
+        XCTAssertEqual(pasteboard.string, "completed A")
+        XCTAssertEqual(HeldDictationStore.current(defaults: defaults, now: now), completedA)
+        XCTAssertEqual(OutsideDictationHistory.last(defaults: defaults, now: now), completedA)
+
+        // Once a higher ticket (C) actually delivers and is cleared, an older ticket (0 / < C) IS rejected.
+        let ticketC = output.nextSequence()
+        let completedC = HeldDictation(source: .app, text: "completed C", createdAt: now, sequence: ticketC)
+        output.deliver(completedC, isPrivate: false)
+        HeldDictationStore.clear(id: completedC.id, defaults: defaults)
+        let lateA = HeldDictation(source: .app, text: "late A", createdAt: now.addingTimeInterval(60), sequence: ticketA)
+        XCTAssertFalse(HeldDictationStore.hold(lateA, defaults: defaults))
+        XCTAssertNil(HeldDictationStore.current(defaults: defaults, now: now))
     }
 }
 

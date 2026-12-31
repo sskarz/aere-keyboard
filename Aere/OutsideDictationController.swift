@@ -101,6 +101,8 @@ protocol OutsideDictationActivityPresenting: AnyObject {
 /// Where a finished dictation goes: the clipboard, `HeldDictationStore` and Home's "last dictation".
 @MainActor
 protocol OutsideDictationDelivering: AnyObject {
+    /// Allocates a monotonic delivery ticket from this output's backing store.
+    func nextSequence() -> Int
     /// `isPrivate`: Incognito was on at some time. The text is copied and nothing of it is kept.
     func deliver(_ dictation: HeldDictation, isPrivate: Bool)
 }
@@ -276,7 +278,7 @@ final class OutsideDictationController {
         maxDurationTask?.cancel()
         maxDurationTask = nil
         phase = .transcribing(startedAt: startedAt)
-        let sequence = HeldDictationStore.nextSequence()
+        let sequence = output.nextSequence()
         notePrivacy()
         activity.update(OutsideDictationActivityContent.transcribing(startedAt: startedAt))
         let task = Task { @MainActor [weak self] () -> OutsideDictationCommandResult in
@@ -387,6 +389,10 @@ final class OutsideDictationOutput: OutsideDictationDelivering {
         self.defaults = defaults
         self.pasteboard = pasteboard
         self.passOverCopy = passOverCopy
+    }
+
+    func nextSequence() -> Int {
+        HeldDictationStore.nextSequence(defaults: defaults)
     }
 
     func deliver(_ dictation: HeldDictation, isPrivate: Bool) {
