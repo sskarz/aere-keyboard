@@ -101,6 +101,8 @@ protocol OutsideDictationActivityPresenting: AnyObject {
 /// Where a finished dictation goes: the clipboard, `HeldDictationStore` and Home's "last dictation".
 @MainActor
 protocol OutsideDictationDelivering: AnyObject {
+    /// Allocates a monotonic delivery ticket from this output's backing store.
+    func nextSequence() -> Int
     /// `isPrivate`: Incognito was on at some time. The text is copied and nothing of it is kept.
     func deliver(_ dictation: HeldDictation, isPrivate: Bool)
 }
@@ -276,6 +278,7 @@ final class OutsideDictationController {
         maxDurationTask?.cancel()
         maxDurationTask = nil
         phase = .transcribing(startedAt: startedAt)
+        let sequence = output.nextSequence()
         notePrivacy()
         activity.update(OutsideDictationActivityContent.transcribing(startedAt: startedAt))
         let task = Task { @MainActor [weak self] () -> OutsideDictationCommandResult in
@@ -293,7 +296,7 @@ final class OutsideDictationController {
             guard current == self.generation else { return .cancelled }
             let text = polished.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? trimmed : polished
             let duration = self.now().timeIntervalSince(startedAt)
-            let held = HeldDictation(source: .app, text: text, duration: duration, createdAt: self.now())
+            let held = HeldDictation(source: .app, text: text, duration: duration, createdAt: self.now(), sequence: sequence)
             self.notePrivacy()
             self.output.deliver(held, isPrivate: self.wasPrivate)
             self.recognizer = nil
@@ -388,7 +391,14 @@ final class OutsideDictationOutput: OutsideDictationDelivering {
         self.passOverCopy = passOverCopy
     }
 
+    func nextSequence() -> Int {
+        HeldDictationStore.nextSequence(defaults: defaults)
+    }
+
     func deliver(_ dictation: HeldDictation, isPrivate: Bool) {
+        if HeldDictationStore.isStale(dictation, defaults: defaults) {
+            return
+        }
         let pasteboard = self.pasteboard()
         pasteboard?.string = dictation.text
         guard !isPrivate else {
@@ -397,10 +407,12 @@ final class OutsideDictationOutput: OutsideDictationDelivering {
             if let old = HeldDictationStore.current(defaults: defaults), old.source == .app {
                 HeldDictationStore.clear(id: old.id, defaults: defaults)
             }
+            HeldDictationStore.noteSequence(dictation.sequence, defaults: defaults)
             return
         }
-        HeldDictationStore.hold(dictation, defaults: defaults)
-        OutsideDictationHistory.record(dictation, defaults: defaults)
+        if HeldDictationStore.hold(dictation, defaults: defaults) {
+            OutsideDictationHistory.record(dictation, defaults: defaults)
+        }
     }
 }
 

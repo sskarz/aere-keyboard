@@ -475,6 +475,89 @@ final class HeldDictationFlowTests: XCTestCase {
         XCTAssertNil(HeldDictationStore.current())
     }
 
+    func testAnOpenKeyboardNeverPastesAnOlderAppDictationAfterANewerOneArrives() {
+        var now = Date()
+        vm.dictationNow = { now }
+        let older = HeldDictation(source: .app, text: "First old message.", createdAt: now)
+        HeldDictationStore.hold(older)
+        vm.offerInterruptedDictationIfAny()
+        XCTAssertEqual(vm.heldChip?.text, "First old message.")
+
+        now += 5
+        let newer = HeldDictation(source: .app, text: "Second newer message.", createdAt: now)
+        HeldDictationStore.hold(newer)
+
+        // Tapping Paste on the open keyboard's stale chip refreshes to the newer item instead of pasting the old one.
+        vm.pasteRecoverableDictation()
+        XCTAssertEqual(text, "", "must not paste the older dictation")
+        XCTAssertEqual(vm.heldChip?.id, newer.id)
+        XCTAssertEqual(vm.heldChip?.text, "Second newer message.")
+        XCTAssertEqual(vm.heldRecovery.barChipShownAt, now, "replacement resets the seen clock")
+
+        vm.pasteRecoverableDictation()
+        XCTAssertEqual(text, "Second newer message.")
+        XCTAssertNil(HeldDictationStore.current())
+    }
+
+    func testAnOpenKeyboardDropsStaleAppChipWhenClearedOrExpired() {
+        var now = Date()
+        vm.dictationNow = { now }
+        let older = HeldDictation(source: .app, text: "Should vanish.", createdAt: now)
+        HeldDictationStore.hold(older)
+        vm.offerInterruptedDictationIfAny()
+        XCTAssertEqual(vm.heldChip?.id, older.id)
+
+        // Cleared externally (e.g. a newer private Dictate Anywhere or another keyboard).
+        HeldDictationStore.clear(id: older.id)
+        vm.pasteRecoverableDictation()
+        XCTAssertEqual(text, "")
+        XCTAssertNil(vm.heldChip)
+        XCTAssertNil(vm.heldMenuChip)
+
+        // Opening the ••• menu also syncs against a newer replacement.
+        let menuOld = HeldDictation(source: .app, text: "Old menu item.", createdAt: now)
+        HeldDictationStore.hold(menuOld)
+        vm.offerInterruptedDictationIfAny()
+        vm.moveHeldDictationToMenu()
+        XCTAssertNil(vm.heldChip)
+        XCTAssertEqual(vm.heldMenuChip?.id, menuOld.id)
+
+        now += 5
+        let menuNew = HeldDictation(source: .app, text: "New menu item.", createdAt: now)
+        HeldDictationStore.hold(menuNew)
+        vm.toggleBarMenu()
+        XCTAssertEqual(vm.heldMenuChip?.id, menuNew.id)
+        XCTAssertEqual(vm.heldMenuChip?.text, "New menu item.")
+
+        // Expired while the keyboard stayed open.
+        now += HeldDictationStore.lifetime + 1
+        vm.pasteRecoverableDictation()
+        XCTAssertEqual(text, "")
+        XCTAssertNil(vm.heldChip)
+        XCTAssertNil(vm.heldMenuChip)
+    }
+
+    func testHoldingAnOlderDictationKeepsTheNewerRecording() throws {
+        var newer = try holdRecording()
+        let staleSeq = HeldDictationStore.nextSequence()
+        let newerSeq = HeldDictationStore.nextSequence()
+        newer.sequence = newerSeq
+        XCTAssertTrue(HeldDictationStore.hold(newer))
+
+        let older = HeldDictation(source: .app, text: "late old note",
+                                  createdAt: newer.createdAt.addingTimeInterval(30), sequence: staleSeq)
+        XCTAssertFalse(HeldDictationStore.hold(older))
+        XCTAssertEqual(HeldDictationStore.current()?.id, newer.id)
+        XCTAssertTrue(audioExists(newer), "newer recording must not be deleted")
+
+        // A backwards clock step with a higher sequence still replaces cleanly.
+        let freshAfterClockStep = HeldDictation(source: .app, text: "newer despite clock",
+                                                createdAt: newer.createdAt.addingTimeInterval(-60),
+                                                sequence: HeldDictationStore.nextSequence())
+        XCTAssertTrue(HeldDictationStore.hold(freshAfterClockStep))
+        XCTAssertEqual(HeldDictationStore.current(now: freshAfterClockStep.createdAt)?.id, freshAfterClockStep.id)
+    }
+
     /// Owner, 2026-11-29: the chip stayed in the way of the suggestions. It's offered when the keyboard comes; the
     /// first input moves it to the ••• menu for good.
     func testTheChipStepsAsideAtTheFirstInputAndTheMenuKeepsIt() throws {

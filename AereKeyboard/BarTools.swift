@@ -304,6 +304,7 @@ extension KeyboardViewModel {
         if barTools.panel != nil {
             closeBarPanel()
         } else {
+            syncHeldDictationChips()
             isShowingMoreMenu = true
         }
     }

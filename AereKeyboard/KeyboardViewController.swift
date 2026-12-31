@@ -713,8 +713,9 @@ final class KeyboardViewController: UIInputViewController {
             Task { @MainActor [weak self] in
                 let url = URL(fileURLWithPath: path)
                 let result: Result<ScannedText, PhotoTextScanError>
-                if let image = PhotoTextScanner.downsampledImage(at: url, maxPixelSize: PhotoTextScanner.maxPixelSize) {
-                    result = await PhotoTextScanner.analyze(image)
+                let available = ProcessMemory.now().available
+                if let photo = PhotoTextScanner.downsampledPhoto(at: url, maxPixelSize: PhotoTextScanner.pixelSize(available: available), available: available) {
+                    result = await PhotoTextScanner.analyze(photo.image, orientation: photo.orientation)
                 } else {
                     result = .failure(.unreadable)
                 }

@@ -504,7 +504,9 @@ enum DictationCleanupOutputCheck {
         case .casual: return Limits(factor: 1.5, slack: 6, support: 0.35, coverage: 0.5, topics: 0.6, rambleCoverage: 0.4)
         case .professional: return Limits(factor: 2, slack: 8, support: 0.3, coverage: 0.45, topics: 0.65, rambleCoverage: 0.3)
         case .concise: return Limits(factor: 1, slack: 2, support: 0.45, coverage: 0.25, topics: 0.5, rambleCoverage: 0.2)
-        case .bulletList: return Limits(factor: 1.5, slack: 6, support: 0.45, coverage: 0.4, topics: 0.6, rambleCoverage: 0.25)
+        // Bullet List keeps every item, reason, date and name, so it matches Remove Fillers' word coverage on
+        // short dictations and is tighter than Polished/Concise when the model tries to drop bullets.
+        case .bulletList: return Limits(factor: 1.5, slack: 6, support: 0.45, coverage: 0.7, topics: 0.75, rambleCoverage: 0.4)
         // The user's instruction may legitimately change every word (a translation, a different register).
         case .custom: return Limits(factor: 3, slack: 12, support: nil, coverage: nil)
         }
@@ -600,7 +602,8 @@ enum DictationCleanupOutputCheck {
             if Double(supported) / Double(outputContent.count) < support { return "not about the dictation" }
         }
         let isRamble = hasSeveralSentences(inputTrimmed)
-        if let coverage = (isRamble ? limits.rambleCoverage : nil) ?? limits.coverage, inputContent.count >= 4 {
+        let minContentWords = style == .bulletList && !isRamble ? 2 : 4
+        if let coverage = (isRamble ? limits.rambleCoverage : nil) ?? limits.coverage, inputContent.count >= minContentWords {
             let kept = inputContent.filter { word in outputContent.contains { matches(word, $0) } }.count
             if Double(kept) / Double(inputContent.count) < coverage { return "dropped too much" }
         }

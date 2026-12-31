@@ -1,5 +1,8 @@
 import AVFAudio
 import FluidAudio
+import ImageIO
+import UIKit
+import UniformTypeIdentifiers
 import XCTest
 
 /// What keeps iOS from ending the keyboard, and what it remembers when iOS did: the run record, the memory guard, the speech
@@ -409,6 +412,130 @@ final class KeyboardStabilityTests: XCTestCase {
             XCTAssertTrue((1000..<2400).contains(side), "\(free) MB: \(side)")
             XCTAssertLessThanOrEqual(Int(side * side) * 4, free * mb / 4, "\(free) MB")
         }
+    }
+
+    func testJpegSubsampleFactorStaysWithinDimensionsAndMemoryBudget() throws {
+        // Invalid dimensions and caps must return nil (never factor 1).
+        XCTAssertNil(PhotoTextScanner.jpegSubsampleFactor(width: 0, height: 100, available: 0))
+        XCTAssertNil(PhotoTextScanner.jpegSubsampleFactor(width: 100, height: 0, available: 30 * mb))
+        XCTAssertNil(PhotoTextScanner.jpegSubsampleFactor(width: -10, height: 100, available: 30 * mb))
+        XCTAssertNil(PhotoTextScanner.jpegSubsampleFactor(width: 1200, height: 1600, available: 30 * mb, maxPixelSize: 0))
+
+        // Huge JPEGs (>8x maxPixelSize) must return nil so downsampledPhoto falls back to CreateThumbnailAtIndex.
+        XCTAssertNil(PhotoTextScanner.jpegSubsampleFactor(width: 24000, height: 18000, available: 0, maxPixelSize: 2400))
+        XCTAssertNil(PhotoTextScanner.jpegSubsampleFactor(width: 24000, height: 18000, available: 60 * mb, maxPixelSize: 1982))
+        XCTAssertNil(PhotoTextScanner.jpegSubsampleFactor(width: 10000, height: 8000, available: 30 * mb, maxPixelSize: 1000))
+
+        let sizes: [(Int, Int)] = [(4288, 2848), (3000, 2002), (1668, 2500), (8064, 6048), (1200, 1600)]
+        for (w, h) in sizes {
+            let unlimited = try XCTUnwrap(PhotoTextScanner.jpegSubsampleFactor(width: w, height: h, available: 0))
+            XCTAssertTrue([1, 2, 4, 8].contains(unlimited))
+            XCTAssertLessThanOrEqual(max((w + unlimited - 1) / unlimited, (h + unlimited - 1) / unlimited), 2400, "\(w)x\(h)")
+
+            for freeMB in [16, 20, 30, 40, 60, 90] {
+                let cap = PhotoTextScanner.pixelSize(available: freeMB * mb)
+                let factor = try XCTUnwrap(PhotoTextScanner.jpegSubsampleFactor(width: w, height: h, available: freeMB * mb, maxPixelSize: cap))
+                XCTAssertTrue([1, 2, 4, 8].contains(factor))
+                let ow = (w + factor - 1) / factor
+                let oh = (h + factor - 1) / factor
+                XCTAssertLessThanOrEqual(max(ow, oh), Int(cap), "\(w)x\(h) @ \(freeMB) MB: factor \(factor)")
+                if factor < 8 {
+                    XCTAssertLessThanOrEqual(ow * oh * 4 * 4, freeMB * mb / 2, "\(w)x\(h) @ \(freeMB) MB: factor \(factor)")
+                }
+            }
+        }
+        // Specific regressions from large-JPEG measurements: never decode at full size.
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(PhotoTextScanner.jpegSubsampleFactor(width: 4288, height: 2848, available: 20 * mb)), 4)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(PhotoTextScanner.jpegSubsampleFactor(width: 3000, height: 2002, available: 40 * mb)), 4)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(PhotoTextScanner.jpegSubsampleFactor(width: 8064, height: 6048, available: 60 * mb)), 4)
+        // Small receipt JPEG keeps full resolution when there is room.
+        XCTAssertEqual(PhotoTextScanner.jpegSubsampleFactor(width: 1200, height: 1600, available: 60 * mb), 1)
+    }
+
+    func testLargeJpegDownsamplesWithSubsamplingAndPreservesOrientation() throws {
+        let w = 4288, h = 2848
+        let cs = CGColorSpaceCreateDeviceRGB()
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                          space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.setFillColor(UIColor.white.cgColor)
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        let cg = try XCTUnwrap(ctx.makeImage())
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("large-\(UUID().uuidString).jpg")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, cg, [
+            kCGImageDestinationLossyCompressionQuality: 0.85,
+            kCGImagePropertyOrientation: CGImagePropertyOrientation.right.rawValue,
+        ] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+
+        let tight = try XCTUnwrap(PhotoTextScanner.downsampledPhoto(at: url, maxPixelSize: PhotoTextScanner.pixelSize(available: 30 * mb), available: 30 * mb))
+        XCTAssertEqual(tight.orientation, .right, "JPEG subsample path preserves EXIF orientation")
+        XCTAssertLessThanOrEqual(max(tight.image.width, tight.image.height), 1072, "4288x2848 @ 30 MB should subsample by at least 4x")
+        XCTAssertLessThanOrEqual(tight.image.width * tight.image.height * 4, 4 * mb)
+
+        let roomy = try XCTUnwrap(PhotoTextScanner.downsampledPhoto(at: url, maxPixelSize: 2400, available: 0))
+        XCTAssertEqual(roomy.orientation, .right)
+        XCTAssertLessThanOrEqual(max(roomy.image.width, roomy.image.height), 2400)
+        XCTAssertEqual(roomy.image.width, 2144, "factor 2 on 4288x2848")
+        XCTAssertEqual(roomy.image.height, 1424)
+
+        // >8x cap falls back to CreateThumbnailAtIndex and still enforces maxPixelSize upright.
+        let capped = try XCTUnwrap(PhotoTextScanner.downsampledPhoto(at: url, maxPixelSize: 400, available: 0))
+        XCTAssertEqual(capped.orientation, .up, "thumbnail fallback applies EXIF transform")
+        XCTAssertLessThanOrEqual(max(capped.image.width, capped.image.height), 400)
+    }
+
+    func testPngStillUsesUprightThumbnailPath() throws {
+        let size = CGSize(width: 1200, height: 800)
+        let image = UIGraphicsImageRenderer(size: size).image { ctx in
+            UIColor.red.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("thumb-\(UUID().uuidString).png")
+        try XCTUnwrap(image.pngData()).write(to: url)
+
+        let photo = try XCTUnwrap(PhotoTextScanner.downsampledPhoto(at: url, maxPixelSize: 600, available: 30 * mb))
+        // `loadFileRepresentation` deletes the temp file right after the closure returns: the CGImage must already
+        // be decoded in memory so rendering succeeds after deletion.
+        try FileManager.default.removeItem(at: url)
+        XCTAssertEqual(photo.orientation, .up)
+        XCTAssertLessThanOrEqual(max(photo.image.width, photo.image.height), 600)
+        XCTAssertTrue(Self.rendersRedPixel(photo.image), "PNG thumbnail must remain renderable after temp file deletion")
+    }
+
+    func testHugeJpegThumbnailFallbackRemainsRenderableAfterTempFileDeletion() throws {
+        let w = 2000, h = 1200
+        let cs = CGColorSpaceCreateDeviceRGB()
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                          space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.setFillColor(UIColor.red.cgColor)
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        let cg = try XCTUnwrap(ctx.makeImage())
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("huge-thumb-\(UUID().uuidString).jpg")
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, cg, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+
+        // maxPixelSize 200 forces >8x fallback to CGImageSourceCreateThumbnailAtIndex.
+        XCTAssertNil(PhotoTextScanner.jpegSubsampleFactor(width: w, height: h, available: 0, maxPixelSize: 200))
+        let photo = try XCTUnwrap(PhotoTextScanner.downsampledPhoto(at: url, maxPixelSize: 200, available: 0))
+        try FileManager.default.removeItem(at: url)
+        XCTAssertLessThanOrEqual(max(photo.image.width, photo.image.height), 200)
+        XCTAssertTrue(Self.rendersRedPixel(photo.image), "thumbnail fallback CGImage must remain renderable after temp file deletion")
+    }
+
+    private static func rendersRedPixel(_ image: CGImage) -> Bool {
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let cs = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                  space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return false
+        }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return pixel[0] > 180 && pixel[1] < 80 && pixel[2] < 80 && pixel[3] > 200
     }
 
     // MARK: After the host has gone
