@@ -23,11 +23,18 @@ final class OutsideDictationUITests: XCTestCase {
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
         // Home is a lazy stack: the section below the Keyboard section exists only once it's scrolled near.
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 8), "Home")
+        // Swipe where Home is: in the middle of the unfolded iPhone Duo is the page beside it.
+        let field = app.descendants(matching: .any)["liveTestField"].firstMatch
+        let window = app.windows.firstMatch.frame
+        let home = field.waitForExistence(timeout: 4) ? field.frame.midX : window.midX
+        func point(_ height: CGFloat) -> XCUICoordinate {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: home - window.minX, dy: window.height * height))
+        }
         for _ in 0..<10 where !element.waitForExistence(timeout: 1) {
-            app.swipeUp()
+            point(0.7).press(forDuration: 0.05, thenDragTo: point(0.3))
         }
         XCTAssertTrue(element.exists, "\(element) exists")
-        let window = app.windows.firstMatch.frame
         let page = app.scrollViews.containing(.any, identifier: "outside.setup").firstMatch
         let target = page.exists ? page : app
         for _ in 0..<12 {
