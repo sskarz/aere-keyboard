@@ -538,11 +538,24 @@ final class HeldDictationFlowTests: XCTestCase {
     }
 
     func testHoldingAnOlderDictationKeepsTheNewerRecording() throws {
-        let newer = try holdRecording()
-        let older = HeldDictation(source: .app, text: "late old note", createdAt: newer.createdAt.addingTimeInterval(-30))
+        var newer = try holdRecording()
+        let staleSeq = HeldDictationStore.nextSequence()
+        let newerSeq = HeldDictationStore.nextSequence()
+        newer.sequence = newerSeq
+        XCTAssertTrue(HeldDictationStore.hold(newer))
+
+        let older = HeldDictation(source: .app, text: "late old note",
+                                  createdAt: newer.createdAt.addingTimeInterval(30), sequence: staleSeq)
         XCTAssertFalse(HeldDictationStore.hold(older))
         XCTAssertEqual(HeldDictationStore.current()?.id, newer.id)
         XCTAssertTrue(audioExists(newer), "newer recording must not be deleted")
+
+        // A backwards clock step with a higher sequence still replaces cleanly.
+        let freshAfterClockStep = HeldDictation(source: .app, text: "newer despite clock",
+                                                createdAt: newer.createdAt.addingTimeInterval(-60),
+                                                sequence: HeldDictationStore.nextSequence())
+        XCTAssertTrue(HeldDictationStore.hold(freshAfterClockStep))
+        XCTAssertEqual(HeldDictationStore.current(now: freshAfterClockStep.createdAt)?.id, freshAfterClockStep.id)
     }
 
     /// Owner, 2026-11-29: the chip stayed in the way of the suggestions. It's offered when the keyboard comes; the

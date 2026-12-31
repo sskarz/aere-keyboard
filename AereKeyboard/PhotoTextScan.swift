@@ -61,22 +61,24 @@ final class PhotoTextScanner: NSObject, PHPickerViewControllerDelegate {
     }
 
     /// The JPEG subsample factor (1, 2, 4 or 8) for a photo of `width × height` with `available` bytes free
-    /// (`0`: no limit). Output pixels stay within `maxPixelSize` on the long side and conservatively budget 4×
-    /// output RGBA bytes against half the free memory so ImageIO's JPEG decode scratch never spikes over budget.
+    /// (`0`: no limit). Returns `nil` for invalid dimensions or when even factor 8 exceeds `maxPixelSize`
+    /// (callers then fall back to `CGImageSourceCreateThumbnailAtIndex` to enforce the cap).
     nonisolated static func jpegSubsampleFactor(width: Int, height: Int, available: Int,
-                                                maxPixelSize: CGFloat = maxPixelSize) -> Int {
-        guard width > 0, height > 0 else { return 1 }
+                                                maxPixelSize: CGFloat = maxPixelSize) -> Int? {
+        guard width > 0, height > 0, maxPixelSize > 0 else { return nil }
         let longCap = Int(maxPixelSize.rounded(.down))
         let memoryBudget = available > 0 ? available / 2 : .max
+        var largestAllowed: Int?
         for factor in [1, 2, 4, 8] {
             let outWidth = (width + factor - 1) / factor
             let outHeight = (height + factor - 1) / factor
             guard max(outWidth, outHeight) <= longCap else { continue }
+            largestAllowed = factor
             if memoryBudget == .max { return factor }
             let estimatedPeak = Double(outWidth) * Double(outHeight) * 4.0 * 4.0
             if estimatedPeak <= Double(memoryBudget) { return factor }
         }
-        return 8
+        return largestAllowed
     }
 
     /// Called when the picker is about to show (true) and after it went away (false), to raise / restore the height.
@@ -166,26 +168,29 @@ final class PhotoTextScanner: NSObject, PHPickerViewControllerDelegate {
     /// memory spike, returning the EXIF orientation so the reader handles rotation. Other formats use the
     /// upright thumbnail call.
     nonisolated static func downsampledPhoto(at url: URL, maxPixelSize: CGFloat, available: Int = 0) -> DownsampledPhoto? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else {
+        guard maxPixelSize > 0,
+              let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else {
             return nil
         }
-        if let typeID = CGImageSourceGetType(source) as String?, UTType(typeID)?.conforms(to: .jpeg) == true,
-           let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+        if let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
            let width = properties[kCGImagePropertyPixelWidth] as? Int,
            let height = properties[kCGImagePropertyPixelHeight] as? Int {
-            let factor = jpegSubsampleFactor(width: width, height: height, available: available, maxPixelSize: maxPixelSize)
-            var options: [CFString: Any] = [kCGImageSourceShouldCacheImmediately: true]
-            if factor > 1 { options[kCGImageSourceSubsampleFactor] = factor }
-            if let image = CGImageSourceCreateImageAtIndex(source, 0, options as CFDictionary) {
-                let rawOrientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.uint32Value
-                let orientation = rawOrientation.flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up
-                return DownsampledPhoto(image: image, orientation: orientation)
+            guard width > 0, height > 0 else { return nil }
+            if let typeID = CGImageSourceGetType(source) as String?, UTType(typeID)?.conforms(to: .jpeg) == true,
+               let factor = jpegSubsampleFactor(width: width, height: height, available: available, maxPixelSize: maxPixelSize) {
+                var options: [CFString: Any] = [kCGImageSourceShouldCacheImmediately: true]
+                if factor > 1 { options[kCGImageSourceSubsampleFactor] = factor }
+                if let image = CGImageSourceCreateImageAtIndex(source, 0, options as CFDictionary) {
+                    let rawOrientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.uint32Value
+                    let orientation = rawOrientation.flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up
+                    return DownsampledPhoto(image: image, orientation: orientation)
+                }
             }
         }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceShouldCacheImmediately: false,
             kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }

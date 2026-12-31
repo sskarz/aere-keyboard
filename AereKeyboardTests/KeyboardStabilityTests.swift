@@ -414,28 +414,40 @@ final class KeyboardStabilityTests: XCTestCase {
         }
     }
 
-    func testJpegSubsampleFactorStaysWithinDimensionsAndMemoryBudget() {
+    func testJpegSubsampleFactorStaysWithinDimensionsAndMemoryBudget() throws {
+        // Invalid dimensions and caps must return nil (never factor 1).
+        XCTAssertNil(PhotoTextScanner.jpegSubsampleFactor(width: 0, height: 100, available: 0))
+        XCTAssertNil(PhotoTextScanner.jpegSubsampleFactor(width: 100, height: 0, available: 30 * mb))
+        XCTAssertNil(PhotoTextScanner.jpegSubsampleFactor(width: -10, height: 100, available: 30 * mb))
+        XCTAssertNil(PhotoTextScanner.jpegSubsampleFactor(width: 1200, height: 1600, available: 30 * mb, maxPixelSize: 0))
+
+        // Huge JPEGs (>8x maxPixelSize) must return nil so downsampledPhoto falls back to CreateThumbnailAtIndex.
+        XCTAssertNil(PhotoTextScanner.jpegSubsampleFactor(width: 24000, height: 18000, available: 0, maxPixelSize: 2400))
+        XCTAssertNil(PhotoTextScanner.jpegSubsampleFactor(width: 24000, height: 18000, available: 60 * mb, maxPixelSize: 1982))
+        XCTAssertNil(PhotoTextScanner.jpegSubsampleFactor(width: 10000, height: 8000, available: 30 * mb, maxPixelSize: 1000))
+
         let sizes: [(Int, Int)] = [(4288, 2848), (3000, 2002), (1668, 2500), (8064, 6048), (1200, 1600)]
         for (w, h) in sizes {
-            let unlimited = PhotoTextScanner.jpegSubsampleFactor(width: w, height: h, available: 0)
+            let unlimited = try XCTUnwrap(PhotoTextScanner.jpegSubsampleFactor(width: w, height: h, available: 0))
             XCTAssertTrue([1, 2, 4, 8].contains(unlimited))
             XCTAssertLessThanOrEqual(max((w + unlimited - 1) / unlimited, (h + unlimited - 1) / unlimited), 2400, "\(w)x\(h)")
 
             for freeMB in [16, 20, 30, 40, 60, 90] {
-                let factor = PhotoTextScanner.jpegSubsampleFactor(width: w, height: h, available: freeMB * mb)
+                let cap = PhotoTextScanner.pixelSize(available: freeMB * mb)
+                let factor = try XCTUnwrap(PhotoTextScanner.jpegSubsampleFactor(width: w, height: h, available: freeMB * mb, maxPixelSize: cap))
                 XCTAssertTrue([1, 2, 4, 8].contains(factor))
                 let ow = (w + factor - 1) / factor
                 let oh = (h + factor - 1) / factor
-                XCTAssertLessThanOrEqual(max(ow, oh), 2400, "\(w)x\(h) @ \(freeMB) MB")
+                XCTAssertLessThanOrEqual(max(ow, oh), Int(cap), "\(w)x\(h) @ \(freeMB) MB: factor \(factor)")
                 if factor < 8 {
                     XCTAssertLessThanOrEqual(ow * oh * 4 * 4, freeMB * mb / 2, "\(w)x\(h) @ \(freeMB) MB: factor \(factor)")
                 }
             }
         }
         // Specific regressions from large-JPEG measurements: never decode at full size.
-        XCTAssertGreaterThanOrEqual(PhotoTextScanner.jpegSubsampleFactor(width: 4288, height: 2848, available: 20 * mb), 4)
-        XCTAssertGreaterThanOrEqual(PhotoTextScanner.jpegSubsampleFactor(width: 3000, height: 2002, available: 40 * mb), 4)
-        XCTAssertGreaterThanOrEqual(PhotoTextScanner.jpegSubsampleFactor(width: 8064, height: 6048, available: 60 * mb), 4)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(PhotoTextScanner.jpegSubsampleFactor(width: 4288, height: 2848, available: 20 * mb)), 4)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(PhotoTextScanner.jpegSubsampleFactor(width: 3000, height: 2002, available: 40 * mb)), 4)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(PhotoTextScanner.jpegSubsampleFactor(width: 8064, height: 6048, available: 60 * mb)), 4)
         // Small receipt JPEG keeps full resolution when there is room.
         XCTAssertEqual(PhotoTextScanner.jpegSubsampleFactor(width: 1200, height: 1600, available: 60 * mb), 1)
     }
@@ -468,6 +480,11 @@ final class KeyboardStabilityTests: XCTestCase {
         XCTAssertLessThanOrEqual(max(roomy.image.width, roomy.image.height), 2400)
         XCTAssertEqual(roomy.image.width, 2144, "factor 2 on 4288x2848")
         XCTAssertEqual(roomy.image.height, 1424)
+
+        // >8x cap falls back to CreateThumbnailAtIndex and still enforces maxPixelSize upright.
+        let capped = try XCTUnwrap(PhotoTextScanner.downsampledPhoto(at: url, maxPixelSize: 400, available: 0))
+        XCTAssertEqual(capped.orientation, .up, "thumbnail fallback applies EXIF transform")
+        XCTAssertLessThanOrEqual(max(capped.image.width, capped.image.height), 400)
     }
 
     func testPngStillUsesUprightThumbnailPath() throws {

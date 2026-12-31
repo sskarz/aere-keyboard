@@ -47,6 +47,9 @@ struct HeldDictation: Codable, Equatable, Sendable, Identifiable {
     /// cleanup provider may get it when it is pasted (OwnKeyCleaner.swift). Nil, as in items written before this: not known,
     /// so it stays on this iPhone.
     var mayLeavePhone: Bool? = nil
+    /// Monotonic ordering sequence assigned by `HeldDictationStore.nextSequence()` (or nil for legacy/unsequenced callers).
+    /// Survives backwards clock steps so a newer dictation is never dropped and an older one never overwrites it.
+    var sequence: Int? = nil
 
     var needsTranscription: Bool { text.isEmpty && audioFileName != nil }
 }
@@ -57,6 +60,10 @@ enum HeldDictationStore {
     static let lifetime: TimeInterval = 15 * 60
 
     private static let key = "dictation.held"
+    /// Monotonic counter persisted across clears/pastes so ordering never depends on wall-clock time.
+    private static let sequenceKey = "dictation.heldSequence"
+    /// Sequence of the currently held item (stored beside `key` so unsequenced callers keep value equality).
+    private static let itemSequenceKey = "dictation.heldItemSequence"
 
     /// Where held recordings live: in the App Group container so the app can transcribe them too.
     static var audioDirectory: URL? {
@@ -64,16 +71,68 @@ enum HeldDictationStore {
             .appendingPathComponent("HeldDictation", isDirectory: true)
     }
 
-    /// Holds `dictation` unless a newer one (later `createdAt`, different `id`) is already waiting.
+    /// Returns the next monotonic sequence number persisted in `defaults`.
+    static func nextSequence(defaults: UserDefaults = AppGroupConfig.defaults) -> Int {
+        let next = defaults.integer(forKey: sequenceKey) + 1
+        defaults.set(next, forKey: sequenceKey)
+        return next
+    }
+
+    /// The sequence of the currently held item, or `nil` for legacy items written before sequencing.
+    static func currentSequence(defaults: UserDefaults = AppGroupConfig.defaults) -> Int? {
+        if let data = defaults.data(forKey: key),
+           let item = try? JSONDecoder().decode(HeldDictation.self, from: data),
+           let seq = item.sequence {
+            return seq
+        }
+        return defaults.object(forKey: itemSequenceKey) as? Int
+    }
+
+    /// Records `sequence` as seen (e.g. a newer private delivery that cleared/superseded older items).
+    static func noteSequence(_ sequence: Int?, defaults: UserDefaults = AppGroupConfig.defaults) {
+        if let sequence {
+            if sequence > defaults.integer(forKey: sequenceKey) {
+                defaults.set(sequence, forKey: sequenceKey)
+            }
+        } else {
+            _ = nextSequence(defaults: defaults)
+        }
+    }
+
+    /// True only when `dictation` carries an explicit sequence strictly older than what is already held or seen
+    /// for a different item. Unsequenced dictations and backwards clock steps are never treated as stale.
+    static func isStale(_ dictation: HeldDictation, defaults: UserDefaults = AppGroupConfig.defaults) -> Bool {
+        guard let incomingSeq = dictation.sequence else { return false }
+        let old = current(defaults: defaults, now: dictation.createdAt)
+        if old?.id == dictation.id { return false }
+        let floorSeq = old != nil ? (currentSequence(defaults: defaults) ?? defaults.integer(forKey: sequenceKey))
+                                  : defaults.integer(forKey: sequenceKey)
+        return floorSeq > 0 && incomingSeq < floorSeq
+    }
+
+    /// Holds `dictation` unless it carries a strictly older monotonic sequence than a newer item already waiting
+    /// or seen (never compares wall-clock `createdAt`, so a backwards clock step never drops a newer dictation).
     /// Returns whether `dictation` was stored.
     @discardableResult
     static func hold(_ dictation: HeldDictation, defaults: UserDefaults = AppGroupConfig.defaults) -> Bool {
-        if let old = current(defaults: defaults, now: dictation.createdAt), old.id != dictation.id {
-            if dictation.createdAt < old.createdAt { return false }
+        if isStale(dictation, defaults: defaults) { return false }
+        let old = current(defaults: defaults, now: dictation.createdAt)
+        let oldSeq = old != nil ? currentSequence(defaults: defaults) : nil
+        let storedSeq: Int
+        if let incomingSeq = dictation.sequence {
+            storedSeq = incomingSeq
+            noteSequence(incomingSeq, defaults: defaults)
+        } else if old?.id == dictation.id, let oldSeq {
+            storedSeq = oldSeq
+        } else {
+            storedSeq = nextSequence(defaults: defaults)
+        }
+        if let old, old.id != dictation.id {
             removeAudio(of: old)
         }
         guard let data = try? JSONEncoder().encode(dictation) else { return false }
         defaults.set(data, forKey: key)
+        defaults.set(storedSeq, forKey: itemSequenceKey)
         return true
     }
 
@@ -94,6 +153,7 @@ enum HeldDictationStore {
               let item = try? JSONDecoder().decode(HeldDictation.self, from: data), item.id == id else { return }
         removeAudio(of: item)
         defaults.removeObject(forKey: key)
+        defaults.removeObject(forKey: itemSequenceKey)
     }
 
     /// The recording of `id` was transcribed: keeps `text` instead and deletes the recording. Nothing if a newer
@@ -133,6 +193,7 @@ enum HeldDictationStore {
         guard let data = defaults.data(forKey: key),
               let item = try? JSONDecoder().decode(HeldDictation.self, from: data), item.id == id else { return }
         defaults.removeObject(forKey: key)
+        defaults.removeObject(forKey: itemSequenceKey)
     }
 
     /// Clears whatever is held (tests, and a reset).
@@ -141,6 +202,7 @@ enum HeldDictationStore {
             removeAudio(of: item)
         }
         defaults.removeObject(forKey: key)
+        defaults.removeObject(forKey: itemSequenceKey)
     }
 
     private static func removeAudio(of item: HeldDictation) {

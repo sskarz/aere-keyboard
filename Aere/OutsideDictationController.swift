@@ -276,6 +276,7 @@ final class OutsideDictationController {
         maxDurationTask?.cancel()
         maxDurationTask = nil
         phase = .transcribing(startedAt: startedAt)
+        let sequence = HeldDictationStore.nextSequence()
         notePrivacy()
         activity.update(OutsideDictationActivityContent.transcribing(startedAt: startedAt))
         let task = Task { @MainActor [weak self] () -> OutsideDictationCommandResult in
@@ -293,7 +294,7 @@ final class OutsideDictationController {
             guard current == self.generation else { return .cancelled }
             let text = polished.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? trimmed : polished
             let duration = self.now().timeIntervalSince(startedAt)
-            let held = HeldDictation(source: .app, text: text, duration: duration, createdAt: self.now())
+            let held = HeldDictation(source: .app, text: text, duration: duration, createdAt: self.now(), sequence: sequence)
             self.notePrivacy()
             self.output.deliver(held, isPrivate: self.wasPrivate)
             self.recognizer = nil
@@ -389,8 +390,7 @@ final class OutsideDictationOutput: OutsideDictationDelivering {
     }
 
     func deliver(_ dictation: HeldDictation, isPrivate: Bool) {
-        if let old = HeldDictationStore.current(defaults: defaults, now: dictation.createdAt),
-           old.source == .app, dictation.createdAt < old.createdAt {
+        if HeldDictationStore.isStale(dictation, defaults: defaults) {
             return
         }
         let pasteboard = self.pasteboard()
@@ -398,10 +398,10 @@ final class OutsideDictationOutput: OutsideDictationDelivering {
         guard !isPrivate else {
             if let pasteboard { passOverCopy(pasteboard.changeCount) }
             // An older one still waiting would be pasted in place of this one.
-            if let old = HeldDictationStore.current(defaults: defaults),
-               old.source == .app, old.createdAt <= dictation.createdAt {
+            if let old = HeldDictationStore.current(defaults: defaults), old.source == .app {
                 HeldDictationStore.clear(id: old.id, defaults: defaults)
             }
+            HeldDictationStore.noteSequence(dictation.sequence, defaults: defaults)
             return
         }
         if HeldDictationStore.hold(dictation, defaults: defaults) {

@@ -513,23 +513,53 @@ final class OutsideDictationOutputTests: XCTestCase {
     func testAnOlderDictationNeverReplacesANewerOne() {
         let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard }, passOverCopy: { _ in })
         let now = Date()
-        let newer = HeldDictation(source: .app, text: "newer text", createdAt: now)
-        let older = HeldDictation(source: .app, text: "older text", createdAt: now.addingTimeInterval(-10))
+
+        // Legacy item without sequence is cleanly replaced by a sequenced newer item.
+        let legacy = HeldDictation(source: .app, text: "legacy", createdAt: now)
+        guard let legacyData = try? JSONEncoder().encode(legacy) else { return XCTFail("encode legacy") }
+        defaults.set(legacyData, forKey: "dictation.held")
+        XCTAssertNil(HeldDictationStore.currentSequence(defaults: defaults))
+
+        let seq1 = HeldDictationStore.nextSequence(defaults: defaults)
+        let seq2 = HeldDictationStore.nextSequence(defaults: defaults)
+        let newer = HeldDictation(source: .app, text: "newer text", createdAt: now, sequence: seq2)
+        // Even with a newer wall-clock createdAt, the lower sequence is strictly stale.
+        let staleLowerSeq = HeldDictation(source: .app, text: "stale text", createdAt: now.addingTimeInterval(60), sequence: seq1)
 
         XCTAssertTrue(HeldDictationStore.hold(newer, defaults: defaults))
-        XCTAssertFalse(HeldDictationStore.hold(older, defaults: defaults))
+        XCTAssertFalse(HeldDictationStore.hold(staleLowerSeq, defaults: defaults))
         XCTAssertEqual(HeldDictationStore.current(defaults: defaults, now: now), newer)
 
         output.deliver(newer, isPrivate: false)
-        output.deliver(older, isPrivate: false)
+        output.deliver(staleLowerSeq, isPrivate: false)
         XCTAssertEqual(pasteboard.string, "newer text")
         XCTAssertEqual(HeldDictationStore.current(defaults: defaults, now: now), newer)
         XCTAssertEqual(OutsideDictationHistory.last(defaults: defaults, now: now), newer)
 
-        // A stale private delivery must not clear a newer .app dictation or overwrite the clipboard.
-        output.deliver(HeldDictation(source: .app, text: "old secret", createdAt: now.addingTimeInterval(-5)), isPrivate: true)
+        // A stale lower-sequence private delivery must not clear a newer .app dictation or overwrite the clipboard.
+        let stalePrivate = HeldDictation(source: .app, text: "old secret", createdAt: now.addingTimeInterval(120), sequence: seq1)
+        output.deliver(stalePrivate, isPrivate: true)
         XCTAssertEqual(pasteboard.string, "newer text")
         XCTAssertEqual(HeldDictationStore.current(defaults: defaults, now: now), newer)
+
+        // A stale lower-sequence delivery arriving after the newer item was cleared still cannot resurrect it.
+        HeldDictationStore.clear(id: newer.id, defaults: defaults)
+        XCTAssertFalse(HeldDictationStore.hold(staleLowerSeq, defaults: defaults))
+        XCTAssertNil(HeldDictationStore.current(defaults: defaults, now: now))
+
+        // Backwards clock step: a newer delivery (higher or unassigned sequence) is NEVER dropped.
+        let earlierWallClock = now.addingTimeInterval(-300)
+        let afterClockStep = HeldDictation(source: .app, text: "after clock step", createdAt: earlierWallClock,
+                                           sequence: HeldDictationStore.nextSequence(defaults: defaults))
+        output.deliver(afterClockStep, isPrivate: false)
+        XCTAssertEqual(pasteboard.string, "after clock step")
+        XCTAssertEqual(HeldDictationStore.current(defaults: defaults, now: earlierWallClock), afterClockStep)
+
+        let evenEarlierUnsequenced = HeldDictation(source: .app, text: "unsequenced after clock step",
+                                                   createdAt: earlierWallClock.addingTimeInterval(-300))
+        output.deliver(evenEarlierUnsequenced, isPrivate: false)
+        XCTAssertEqual(pasteboard.string, "unsequenced after clock step")
+        XCTAssertEqual(HeldDictationStore.current(defaults: defaults, now: earlierWallClock), evenEarlierUnsequenced)
     }
 }
 
