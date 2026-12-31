@@ -31,13 +31,17 @@ final class KeyboardHeightConsistencyTests: XCTestCase {
         var checksVisible = true
         /// Whether the suggestion bar height is compared (regular iPhones never compensate the bar, so it must stay fixed).
         var checksBar = false
+        /// On regular iPhone simulators after a globe switch, the host adds a 17pt platter strip above Aere's view:
+        /// still require a measurable edge, constrain the first departure from `first` to 0pt or +17pt, and keep
+        /// every later post-globe reading and re-show locked to that baseline.
+        var allowsSimulatorPostGlobeStrip = false
         /// Where the numbers come from: the view's frame, the platter's top and the edges it was chosen from.
         var geometry = ""
         var description: String {
             func f(_ v: CGFloat?) -> String { v.map { String(format: "%.2f", $0) } ?? "nil" }
+            let mode = !checksVisible ? " (grid only)" : (allowsSimulatorPostGlobeStrip ? " (0/+17pt strip, grid+bar)" : "")
             return "\(context): width \(f(width)) visible \(f(visibleHeight)) grid \(f(gridHeight)) bar \(f(barHeight)) " +
-                "platter->row1 \(f(platterToFirstRow))" +
-                (checksVisible ? "" : (checksBar ? " (grid+bar only)" : " (grid only)")) + " | \(geometry)"
+                "platter->row1 \(f(platterToFirstRow))\(mode) | \(geometry)"
         }
     }
 
@@ -63,6 +67,7 @@ final class KeyboardHeightConsistencyTests: XCTestCase {
         add(XCTAttachment(string: "\(label) [\(KeyboardTestConfiguration.current)]\n\(summary)"))
         print("HEIGHTS \(label) [\(KeyboardTestConfiguration.current)]\n\(summary)\nEND HEIGHTS")
         guard let first = readings.first else { return XCTFail("\(label): no readings", file: file, line: line) }
+        var postGlobeBaseline: CGFloat?
         for reading in readings.dropFirst() {
             XCTAssertEqual(reading.gridHeight, first.gridHeight, accuracy: 0.5,
                            "\(label): key grid height changed (\(reading.context))\n\(summary)", file: file, line: line)
@@ -71,12 +76,27 @@ final class KeyboardHeightConsistencyTests: XCTestCase {
                                "\(label): suggestion bar height changed (\(reading.context))\n\(summary)", file: file, line: line)
             }
             guard reading.checksVisible else { continue }
-            if let visible = reading.visibleHeight, let firstVisible = first.visibleHeight {
+            guard let visible = reading.visibleHeight, let firstVisible = first.visibleHeight else {
+                XCTFail("\(label): could not measure the platter (\(reading.context))\n\(summary)", file: file, line: line)
+                continue
+            }
+            if reading.allowsSimulatorPostGlobeStrip {
+                if let baseline = postGlobeBaseline {
+                    XCTAssertEqual(visible, baseline, accuracy: 1.0,
+                                   "\(label): visible keyboard height changed after the globe (\(reading.context))\n\(summary)",
+                                   file: file, line: line)
+                } else {
+                    postGlobeBaseline = visible
+                    let delta = visible - firstVisible
+                    XCTAssertTrue(abs(delta) <= 1.0 || abs(delta - 17.0) <= 1.0,
+                                  "\(label): post-globe visible height departed from initial by \(String(format: "%.2f", delta))pt " +
+                                  "(expected 0pt or the documented 17pt simulator strip) (\(reading.context))\n\(summary)",
+                                  file: file, line: line)
+                }
+            } else {
                 XCTAssertEqual(visible, firstVisible, accuracy: 1.0,
                                "\(label): visible keyboard height changed (\(reading.context))\n\(summary)",
                                file: file, line: line)
-            } else {
-                XCTFail("\(label): could not measure the platter (\(reading.context))", file: file, line: line)
             }
         }
     }
@@ -201,8 +221,10 @@ final class KeyboardHeightConsistencyTests: XCTestCase {
     /// platter above Aere's view (visible height 252 -> 269, see `docs/TODO.md` and `KeyboardLayoutData.swift`) for
     /// the rest of the session; a fresh launch returns to 252. Aere intentionally leaves regular iPhones uncompensated
     /// (`platterShortfall == 0`, because compensating squeezed the bar on a real iPhone 17 Pro). So on `.iPhone`,
-    /// post-globe readings verify Aere's own key grid and suggestion bar heights (never changing), while `first` vs
-    /// `app launched again` and all Duo readings still verify the full visible height.
+    /// post-globe readings still require a measurable platter, allow only 0pt or the documented +17pt departure on the
+    /// first post-globe reading, lock every subsequent post-globe reading and re-show to that baseline, and verify
+    /// Aere's own key grid and suggestion bar heights across all 9 readings; `first` vs `app launched again` and all
+    /// Duo readings still verify the full visible height directly.
     func testHeightIsTheSameAfterTheGlobeAndBack() throws {
         let keyboard = LiveKeyboard.launch(self, prefill: "Go")
         let app = keyboard.app
@@ -211,7 +233,8 @@ final class KeyboardHeightConsistencyTests: XCTestCase {
         var readings: [Reading] = []
         func record(_ source: LiveKeyboard, _ context: String, afterGlobe: Bool) {
             guard var reading = read(source, context, screenshot: true) else { return }
-            reading.checksVisible = !(afterGlobe && isPhone)
+            reading.checksVisible = true
+            reading.allowsSimulatorPostGlobeStrip = afterGlobe && isPhone
             reading.checksBar = isPhone
             readings.append(reading)
         }

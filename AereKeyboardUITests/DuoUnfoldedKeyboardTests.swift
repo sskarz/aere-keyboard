@@ -216,15 +216,30 @@ struct KeyboardGeometry: CustomStringConvertible {
         }
         // 2. Platter top: scan up from just inside the view's top edge (above the suggestion bar, where a card's
         //    horizontal line on Home can shine through the translucent platter and look like the edge) every few points
-        //    across the view. Take the most common answer (half-point bins), then the highest value in that bin.
+        //    across the view, corroborating each start pixel against the platter color sampled below row 1 so a
+        //    background pixel above a broken/short platter can't be mistaken for the platter. Take the most common
+        //    answer (half-point bins), then the highest edge on screen (smallest Y) in that bin.
         var platterTop: CGFloat?
         var edges = ""
         if let row = firstRowTop {
             let startY = min(row - 1.5, frames.view.minY + 2)
+            let platterColor: (Int, Int, Int)? = frames.key("q").flatMap { q in
+                let deepY = q.maxY - 2
+                var rs: [Int] = [], gs: [Int] = [], bs: [Int] = []
+                var sx = frames.view.minX + 8
+                while sx < frames.view.maxX - 8 {
+                    let c = pixels.rgb(sx, deepY)
+                    rs.append(c.0); gs.append(c.1); bs.append(c.2)
+                    sx += 12
+                }
+                guard !rs.isEmpty else { return nil }
+                return (rs.sorted()[rs.count / 2], gs.sorted()[gs.count / 2], bs.sorted()[bs.count / 2])
+            }
             var tops: [CGFloat] = []
             var x = frames.view.minX + 2
             while x < frames.view.maxX - 2 {
-                if let edge = pixels.edge(x: x, from: startY, step: -1, limit: 120) { tops.append(edge) }
+                let onPlatter = platterColor.map { ScreenPixels.distance(pixels.rgb(x, startY), $0) <= 28 } ?? true
+                if onPlatter, let edge = pixels.edge(x: x, from: startY, step: -1, limit: 120) { tops.append(edge) }
                 x += 3
             }
             let bins = Dictionary(grouping: tops) { ($0 * 2).rounded() }
@@ -395,20 +410,26 @@ struct LiveKeyboard {
             }
             return max(window.minY, bar?.frame.maxY ?? window.minY)
         }
+        func isObstructedAtTop(_ f: CGRect, top: CGFloat) -> Bool {
+            f.midY <= top + 6 || f.maxY <= top + 12
+        }
+        func isObstructedAtBottom(_ f: CGRect) -> Bool {
+            f.midY >= window.maxY - 6 || f.minY >= window.maxY - 12
+        }
         func isTapPointClear() -> Bool {
             guard field.exists, field.isHittable else { return false }
             let f = field.frame
             let top = navBarBottom()
-            return f.midY > top + 6 && f.maxY > top + 12 && f.midY < window.maxY - 6
+            return !isObstructedAtTop(f, top: top) && !isObstructedAtBottom(f)
         }
         for attempt in 0..<6 where !isTapPointClear() {
             let target = page.exists ? page : app
             let targetFrame = target.frame
             let top = navBarBottom()
-            // In landscape Home the field can sit half under the navigation bar while XCUITest still reports it
-            // hittable, or further down on a short display. Pull it down from below the navigation bar when it is
-            // tucked under it (or not yet visible in the first three tries); otherwise scroll up.
-            let scrollDown = field.exists ? field.frame.midY <= top + 6 : attempt < 3
+            // In landscape Home the field can sit under the navigation bar while XCUITest still reports it
+            // hittable, or further down on a short display. Use the same top-obstruction check for clearance and
+            // scroll direction so a shallow field cannot oscillate between up and down drags.
+            let scrollDown = field.exists ? isObstructedAtTop(field.frame, top: top) : attempt < 3
             guard scrollDown else {
                 target.swipeUp(velocity: .slow)
                 continue
@@ -427,23 +448,30 @@ struct LiveKeyboard {
                            withVelocity: .fast, thenHoldForDuration: 0)
             }
         }
+        guard field.exists else {
+            screenshot("missing-field-before-reshow")
+            XCTFail("Try It field missing before re-focusing (window \(window))", file: file, line: line)
+            return
+        }
         let before = value
         let f = field.frame
         let top = navBarBottom()
+        let exposedTop = max(f.minY, top + 6)
+        let exposedBottom = min(f.maxY, window.maxY - 6)
         // At the end of the text: a tap on a word can select it, and the next key would replace the selection.
         // On a short landscape screen where the field still sits partly under the navigation bar (or clips the
         // window edge), tap inside the exposed portion instead of the covered middle.
         var dy: CGFloat = 0.5
-        if f.height > 0 {
-            let exposedTop = max(f.minY, top + 6)
-            let exposedBottom = min(f.maxY, window.maxY - 6)
-            if f.midY <= top + 6, exposedBottom > exposedTop + 4 {
-                let tapY = (exposedTop + exposedBottom) / 2
-                dy = min(0.92, max(0.5, (tapY - f.minY) / f.height))
-            } else if f.midY >= window.maxY - 6, exposedBottom > exposedTop + 4 {
-                let tapY = (exposedTop + exposedBottom) / 2
-                dy = min(0.5, max(0.08, (tapY - f.minY) / f.height))
-            }
+        if f.height > 0, exposedBottom > exposedTop + 4, isObstructedAtTop(f, top: top) || isObstructedAtBottom(f) {
+            let tapY = (exposedTop + exposedBottom) / 2
+            dy = min(0.92, max(0.08, (tapY - f.minY) / f.height))
+        }
+        let tapY = f.minY + dy * f.height
+        guard f.height > 0, exposedBottom > exposedTop + 4, tapY >= exposedTop, tapY <= exposedBottom else {
+            screenshot("unusable-field-before-reshow")
+            XCTFail("No usable tap point in field \(f) (dy \(dy), tapY \(tapY), exposed \(exposedTop)...\(exposedBottom), navBarBottom \(top), window \(window))",
+                   file: file, line: line)
+            return
         }
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: dy)).tap()
         if !waitForKeys() {
