@@ -509,6 +509,28 @@ final class OutsideDictationOutputTests: XCTestCase {
         HeldDictationStore.clear(id: item.id, defaults: defaults)
         XCTAssertNil(HeldDictationStore.current(defaults: defaults))
     }
+
+    func testAnOlderDictationNeverReplacesANewerOne() {
+        let output = OutsideDictationOutput(defaults: defaults, pasteboard: { [pasteboard] in pasteboard }, passOverCopy: { _ in })
+        let now = Date()
+        let newer = HeldDictation(source: .app, text: "newer text", createdAt: now)
+        let older = HeldDictation(source: .app, text: "older text", createdAt: now.addingTimeInterval(-10))
+
+        XCTAssertTrue(HeldDictationStore.hold(newer, defaults: defaults))
+        XCTAssertFalse(HeldDictationStore.hold(older, defaults: defaults))
+        XCTAssertEqual(HeldDictationStore.current(defaults: defaults, now: now), newer)
+
+        output.deliver(newer, isPrivate: false)
+        output.deliver(older, isPrivate: false)
+        XCTAssertEqual(pasteboard.string, "newer text")
+        XCTAssertEqual(HeldDictationStore.current(defaults: defaults, now: now), newer)
+        XCTAssertEqual(OutsideDictationHistory.last(defaults: defaults, now: now), newer)
+
+        // A stale private delivery must not clear a newer .app dictation or overwrite the clipboard.
+        output.deliver(HeldDictation(source: .app, text: "old secret", createdAt: now.addingTimeInterval(-5)), isPrivate: true)
+        XCTAssertEqual(pasteboard.string, "newer text")
+        XCTAssertEqual(HeldDictationStore.current(defaults: defaults, now: now), newer)
+    }
 }
 
 // MARK: - Live Activity content

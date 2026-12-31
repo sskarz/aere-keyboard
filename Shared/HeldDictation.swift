@@ -64,12 +64,17 @@ enum HeldDictationStore {
             .appendingPathComponent("HeldDictation", isDirectory: true)
     }
 
-    static func hold(_ dictation: HeldDictation, defaults: UserDefaults = AppGroupConfig.defaults) {
+    /// Holds `dictation` unless a newer one (later `createdAt`, different `id`) is already waiting.
+    /// Returns whether `dictation` was stored.
+    @discardableResult
+    static func hold(_ dictation: HeldDictation, defaults: UserDefaults = AppGroupConfig.defaults) -> Bool {
         if let old = current(defaults: defaults, now: dictation.createdAt), old.id != dictation.id {
+            if dictation.createdAt < old.createdAt { return false }
             removeAudio(of: old)
         }
-        guard let data = try? JSONEncoder().encode(dictation) else { return }
+        guard let data = try? JSONEncoder().encode(dictation) else { return false }
         defaults.set(data, forKey: key)
+        return true
     }
 
     /// The held dictation, if one is waiting and still fresh.

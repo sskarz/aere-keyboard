@@ -749,6 +749,32 @@ final class DictationCleanupStyleStrengthTests: XCTestCase {
         XCTAssertNil(reason("• Send me the slides by Friday", input, .bulletList))
     }
 
+    func testBulletListRejectsDroppedWordsAndTopics() {
+        let limits = DictationCleanupOutputCheck.limits(for: .bulletList)
+        XCTAssertEqual(limits.coverage, 0.7)
+        XCTAssertEqual(limits.topics, 0.75)
+        XCTAssertEqual(limits.rambleCoverage, 0.4)
+
+        // Content coverage 3/6 = 0.50 (was accepted at 0.40).
+        let items = "for the party we need balloons a cake plates cups and napkins"
+        XCTAssertEqual(reason("• Balloons\n• Cake\n• Plates", items, .bulletList), "dropped too much")
+
+        // Real on-device model truncation observed in OutsideDictationUITests: 3 content words ("meet", "30", "see"),
+        // dropping "see you there" left 2/3 = 0.67 (was skipped when min content words was 4 and passed at 0.60).
+        XCTAssertEqual(reason("• Meet me at 5:30", "Meet me at 5:30, see you there.", .bulletList), "dropped too much")
+
+        // Short 2-item list dropping one item (1/2 = 0.50).
+        XCTAssertEqual(reason("• Milk", "milk and eggs", .bulletList), "dropped too much")
+
+        // Topic coverage 2/3 = 0.67 while word coverage is 6/8 = 0.75 (was accepted at 0.60).
+        let chores = "We need to buy groceries, wash the car, call the dentist, and mail the package."
+        XCTAssertEqual(reason("• Buy groceries\n• Wash the car\n• Mail the package", chores, .bulletList), "dropped too much")
+
+        // Multi-sentence ramble coverage 5/15 = 0.33 with 1 topic (was accepted at 0.25).
+        let pack = "The app loads fast. We should pack shirts, socks, shoes, jackets, hats, gloves, scarves, and boots. Please double check weather."
+        XCTAssertEqual(reason("• App loads fast\n• Pack boots", pack, .bulletList), "dropped too much")
+    }
+
     func testRemoveFillersStaysLight() {
         XCTAssertNil(reason("So I think we should leave at five.", "um so I I think we should uh leave at five", .removeFillers))
         XCTAssertEqual(reason("I'm 15 minutes late, traffic bad on highway.", late, .removeFillers), "length changed",

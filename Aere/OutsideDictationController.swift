@@ -389,18 +389,24 @@ final class OutsideDictationOutput: OutsideDictationDelivering {
     }
 
     func deliver(_ dictation: HeldDictation, isPrivate: Bool) {
+        if let old = HeldDictationStore.current(defaults: defaults, now: dictation.createdAt),
+           old.source == .app, dictation.createdAt < old.createdAt {
+            return
+        }
         let pasteboard = self.pasteboard()
         pasteboard?.string = dictation.text
         guard !isPrivate else {
             if let pasteboard { passOverCopy(pasteboard.changeCount) }
             // An older one still waiting would be pasted in place of this one.
-            if let old = HeldDictationStore.current(defaults: defaults), old.source == .app {
+            if let old = HeldDictationStore.current(defaults: defaults),
+               old.source == .app, old.createdAt <= dictation.createdAt {
                 HeldDictationStore.clear(id: old.id, defaults: defaults)
             }
             return
         }
-        HeldDictationStore.hold(dictation, defaults: defaults)
-        OutsideDictationHistory.record(dictation, defaults: defaults)
+        if HeldDictationStore.hold(dictation, defaults: defaults) {
+            OutsideDictationHistory.record(dictation, defaults: defaults)
+        }
     }
 }
 

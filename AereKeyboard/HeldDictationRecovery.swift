@@ -543,8 +543,12 @@ extension KeyboardViewModel {
             HeldDictationStore.clear(id: item.id) // nothing to paste
         }
         let chip = item?.leftTheBar == true ? nil : offered
-        if chip == nil { heldRecovery.barChipShownAt = nil } else if heldChip == nil { heldRecovery.barChipShownAt = dictationNow() }
-        let becameReady = chip?.phase == .ready && heldChip?.phase != .ready
+        if chip == nil {
+            heldRecovery.barChipShownAt = nil
+        } else if heldChip?.id != chip?.id {
+            heldRecovery.barChipShownAt = dictationNow()
+        }
+        let becameReady = chip?.phase == .ready && (heldChip?.id != chip?.id || heldChip?.phase != .ready)
         if heldChip != chip { heldChip = chip }
         if becameReady, let id = chip?.id { noteHeldChipSeenSoon(id) }
         if heldMenuChip != offered { heldMenuChip = offered }
@@ -579,10 +583,25 @@ extension KeyboardViewModel {
         }
     }
 
+    /// Refreshes the bar and menu chips only if the store now holds a different dictation (or none).
+    func syncHeldDictationChips() {
+        guard state == .idle, !isPrivacyMode else { return }
+        let current = HeldDictationStore.current(now: dictationNow())
+        let shownID = heldChip?.id ?? heldMenuChip?.id
+        if current?.id != shownID { offerInterruptedDictationIfAny() }
+    }
+
     /// Paste: inserts the held dictation. The keyboard's own goes through the finish (formatting, My Words, the
     /// cleanup style) like any dictation; the app's text is final and goes in as it is.
     func pasteRecoverableDictation() {
         guard state == .idle, let chip = heldChip ?? heldMenuChip, chip.phase == .ready else { return }
+        // While the keyboard stayed open, a newer dictation (or a private one, or another keyboard) may have
+        // replaced, cleared or expired what this chip shows: never paste the stale text.
+        guard let current = HeldDictationStore.current(now: dictationNow()), current.id == chip.id else {
+            offerInterruptedDictationIfAny()
+            AppGroupConfig.appendLog("HeldDictation", "Skipped pasting a stale held dictation (\(chip.source.rawValue))")
+            return
+        }
         HeldDictationStore.clear(id: chip.id)
         heldChip = nil
         heldMenuChip = nil

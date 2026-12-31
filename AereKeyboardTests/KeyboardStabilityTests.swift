@@ -1,5 +1,8 @@
 import AVFAudio
 import FluidAudio
+import ImageIO
+import UIKit
+import UniformTypeIdentifiers
 import XCTest
 
 /// What keeps iOS from ending the keyboard, and what it remembers when iOS did: the run record, the memory guard, the speech
@@ -409,6 +412,74 @@ final class KeyboardStabilityTests: XCTestCase {
             XCTAssertTrue((1000..<2400).contains(side), "\(free) MB: \(side)")
             XCTAssertLessThanOrEqual(Int(side * side) * 4, free * mb / 4, "\(free) MB")
         }
+    }
+
+    func testJpegSubsampleFactorStaysWithinDimensionsAndMemoryBudget() {
+        let sizes: [(Int, Int)] = [(4288, 2848), (3000, 2002), (1668, 2500), (8064, 6048), (1200, 1600)]
+        for (w, h) in sizes {
+            let unlimited = PhotoTextScanner.jpegSubsampleFactor(width: w, height: h, available: 0)
+            XCTAssertTrue([1, 2, 4, 8].contains(unlimited))
+            XCTAssertLessThanOrEqual(max((w + unlimited - 1) / unlimited, (h + unlimited - 1) / unlimited), 2400, "\(w)x\(h)")
+
+            for freeMB in [16, 20, 30, 40, 60, 90] {
+                let factor = PhotoTextScanner.jpegSubsampleFactor(width: w, height: h, available: freeMB * mb)
+                XCTAssertTrue([1, 2, 4, 8].contains(factor))
+                let ow = (w + factor - 1) / factor
+                let oh = (h + factor - 1) / factor
+                XCTAssertLessThanOrEqual(max(ow, oh), 2400, "\(w)x\(h) @ \(freeMB) MB")
+                if factor < 8 {
+                    XCTAssertLessThanOrEqual(ow * oh * 4 * 4, freeMB * mb / 2, "\(w)x\(h) @ \(freeMB) MB: factor \(factor)")
+                }
+            }
+        }
+        // Specific regressions from large-JPEG measurements: never decode at full size.
+        XCTAssertGreaterThanOrEqual(PhotoTextScanner.jpegSubsampleFactor(width: 4288, height: 2848, available: 20 * mb), 4)
+        XCTAssertGreaterThanOrEqual(PhotoTextScanner.jpegSubsampleFactor(width: 3000, height: 2002, available: 40 * mb), 4)
+        XCTAssertGreaterThanOrEqual(PhotoTextScanner.jpegSubsampleFactor(width: 8064, height: 6048, available: 60 * mb), 4)
+        // Small receipt JPEG keeps full resolution when there is room.
+        XCTAssertEqual(PhotoTextScanner.jpegSubsampleFactor(width: 1200, height: 1600, available: 60 * mb), 1)
+    }
+
+    func testLargeJpegDownsamplesWithSubsamplingAndPreservesOrientation() throws {
+        let w = 4288, h = 2848
+        let cs = CGColorSpaceCreateDeviceRGB()
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                          space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.setFillColor(UIColor.white.cgColor)
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        let cg = try XCTUnwrap(ctx.makeImage())
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("large-\(UUID().uuidString).jpg")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, cg, [
+            kCGImageDestinationLossyCompressionQuality: 0.85,
+            kCGImagePropertyOrientation: CGImagePropertyOrientation.right.rawValue,
+        ] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+
+        let tight = try XCTUnwrap(PhotoTextScanner.downsampledPhoto(at: url, maxPixelSize: PhotoTextScanner.pixelSize(available: 30 * mb), available: 30 * mb))
+        XCTAssertEqual(tight.orientation, .right, "JPEG subsample path preserves EXIF orientation")
+        XCTAssertLessThanOrEqual(max(tight.image.width, tight.image.height), 1072, "4288x2848 @ 30 MB should subsample by at least 4x")
+        XCTAssertLessThanOrEqual(tight.image.width * tight.image.height * 4, 4 * mb)
+
+        let roomy = try XCTUnwrap(PhotoTextScanner.downsampledPhoto(at: url, maxPixelSize: 2400, available: 0))
+        XCTAssertEqual(roomy.orientation, .right)
+        XCTAssertLessThanOrEqual(max(roomy.image.width, roomy.image.height), 2400)
+        XCTAssertEqual(roomy.image.width, 2144, "factor 2 on 4288x2848")
+        XCTAssertEqual(roomy.image.height, 1424)
+    }
+
+    func testPngStillUsesUprightThumbnailPath() throws {
+        let size = CGSize(width: 1200, height: 800)
+        let image = UIGraphicsImageRenderer(size: size).image { $0.fill(CGRect(origin: .zero, size: size)) }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("thumb-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try XCTUnwrap(image.pngData()).write(to: url)
+
+        let photo = try XCTUnwrap(PhotoTextScanner.downsampledPhoto(at: url, maxPixelSize: 600, available: 30 * mb))
+        XCTAssertEqual(photo.orientation, .up)
+        XCTAssertLessThanOrEqual(max(photo.image.width, photo.image.height), 600)
     }
 
     // MARK: After the host has gone
