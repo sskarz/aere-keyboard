@@ -175,6 +175,36 @@ struct ScreenPixels {
         }
         return nil
     }
+
+    /// Scans up from `y` at `x` for a sustained edge (the platter's top edge), skipping thin lines or glass-refracted
+    /// bands that dip away from the start colour and return to it within `sustained` points. A single-pixel crossing
+    /// (such as the platter's outer shadow fade) does not reset a sustained transition.
+    func platterTopEdge(x: CGFloat, from y: CGFloat, limit: CGFloat,
+                        tolerance: Int = 9, sustained: CGFloat = 3) -> CGFloat? {
+        let reference = rgb(x, y)
+        let pixel = 1 / scale
+        let needed = max(2, Int((sustained * scale).rounded()))
+        let resetNeeded = 2
+        var diffRun = 0, sameRun = 0
+        var edge: CGFloat?
+        var cursor = y
+        while y - cursor < limit {
+            cursor -= pixel
+            if Self.distance(rgb(x, cursor), reference) > tolerance {
+                if edge == nil { edge = cursor + pixel }
+                sameRun = 0
+                diffRun += 1
+                if diffRun >= needed { return edge }
+            } else {
+                sameRun += 1
+                if sameRun >= resetNeeded {
+                    diffRun = 0
+                    edge = nil
+                }
+            }
+        }
+        return nil
+    }
 }
 
 /// What the keyboard looks like on screen: the visible platter top, the first key row's top, whether each key is
@@ -239,7 +269,7 @@ struct KeyboardGeometry: CustomStringConvertible {
             var x = frames.view.minX + 2
             while x < frames.view.maxX - 2 {
                 let onPlatter = platterColor.map { ScreenPixels.distance(pixels.rgb(x, startY), $0) <= 28 } ?? true
-                if onPlatter, let edge = pixels.edge(x: x, from: startY, step: -1, limit: 120) { tops.append(edge) }
+                if onPlatter, let edge = pixels.platterTopEdge(x: x, from: startY, limit: 120) { tops.append(edge) }
                 x += 3
             }
             let bins = Dictionary(grouping: tops) { ($0 * 2).rounded() }
