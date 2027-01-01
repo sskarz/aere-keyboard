@@ -23,20 +23,46 @@ final class OutsideDictationUITests: XCTestCase {
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
         // Home is a lazy stack: the section below the Keyboard section exists only once it's scrolled near.
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 8), "Home")
+        // Stay on Home's own scroll view in both phases: on the unfolded iPhone Duo the middle of the screen is the
+        // detail page beside Home.
+        let homeScroll = app.scrollViews.containing(.any, identifier: "liveTestField").firstMatch
+        let hasHomeScroll = homeScroll.waitForExistence(timeout: 4)
+        let window = app.windows.firstMatch.frame
+        if !hasHomeScroll, window.width >= 700 {
+            XCTFail("Home scroll view containing liveTestField not found on wide layout (window \(window))")
+            return
+        }
+        let homeFrame = hasHomeScroll ? homeScroll.frame : window
+        let homeX = homeFrame.midX
+        func point(_ height: CGFloat) -> XCUICoordinate {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: homeX - window.minX, dy: (homeFrame.minY - window.minY) + homeFrame.height * height))
+        }
         for _ in 0..<10 where !element.waitForExistence(timeout: 1) {
-            app.swipeUp()
+            point(0.7).press(forDuration: 0.05, thenDragTo: point(0.3))
         }
         XCTAssertTrue(element.exists, "\(element) exists")
-        let window = app.windows.firstMatch.frame
-        let page = app.scrollViews.containing(.any, identifier: "outside.setup").firstMatch
-        let target = page.exists ? page : app
+        let setupScroll = app.scrollViews.containing(.any, identifier: "outside.setup").firstMatch
+        let useSetupScroll = setupScroll.exists
+        let useHomeScroll = !useSetupScroll && homeScroll.exists
         for _ in 0..<12 {
             let frame = element.frame
             let up = frame.maxY > window.maxY - 160
             let down = frame.minY < window.minY + 160
             guard up || down else { break }
-            let from = target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.7 : 0.4))
-            let to = target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.4 : 0.7))
+            let fromY: CGFloat = up ? 0.7 : 0.4
+            let toY: CGFloat = up ? 0.4 : 0.7
+            let (from, to): (XCUICoordinate, XCUICoordinate)
+            if useSetupScroll {
+                from = setupScroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: fromY))
+                to = setupScroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: toY))
+            } else if useHomeScroll {
+                from = homeScroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: fromY))
+                to = homeScroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: toY))
+            } else {
+                from = point(fromY)
+                to = point(toY)
+            }
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
         }
         XCTAssertTrue(element.isHittable, "\(element) on screen")
