@@ -721,6 +721,9 @@ final class VoiceSessionState {
         case twoThumb(TextSelection)
     }
 
+    enum OpenMicState { case off, on(continues: Bool) }
+    enum EditMode { case off, edit(EditTarget?); var isExplicit: Bool { if case .edit = self { true } else { false } } }
+
     var ledger = VoiceEditLedger()
     var spotter: LiveCommandSpotter?
     var spotTimer: Timer?
@@ -732,12 +735,14 @@ final class VoiceSessionState {
     /// What Aere knows the text before the cursor to be while it finishes a dictation (the host's may lag behind).
     var knownContext: String?
     /// Open mic: no silence stop; after a command at a pause, listening goes on.
-    var openMic = false
+    var openMicState = OpenMicState.off
+    var openMic: Bool { if case .on = openMicState { true } else { false } }
     /// Set when a dictation in open mic ends on a command other than "stop": start listening again.
-    var openMicContinues = false
+    var openMicContinues: Bool { if case .on(true) = openMicState { true } else { false } }
+    /// Stop listening again after this dictation, keeping open mic on.
+    func endOpenMicContinue() { if case .on = openMicState { openMicState = .on(continues: false) } }
     /// The Edit mode: what is said is an instruction (the Edit action on a selection).
-    var editRequest: EditTarget?
-    var explicitEdit = false
+    var editMode = EditMode.off
     var editGeneration: UInt64 = 0
     var startedAt: CFTimeInterval = 0
     /// The field the dictation started in (leaving it ends the dictation).
@@ -814,9 +819,7 @@ enum VoiceLeftWords {
 extension KeyboardViewModel {
     /// The bar's hint while recording with no words yet ("Release to insert" is the view's own).
     var voiceRecordingHint: String? {
-        if voice.explicitEdit { return "Say how to change it" }
-        if voice.openMic { return "Open mic · say “stop” to end" }
-        return nil
+        voice.editMode.isExplicit ? "Say how to change it" : voice.openMic ? "Open mic · say “stop” to end" : nil
     }
 
     // MARK: Start / stop
@@ -824,9 +827,7 @@ extension KeyboardViewModel {
     /// A dictation is starting (`startDictation`): fresh per-dictation state; the live words and the command spotter.
     func voiceWillStartDictation() {
         let now = voice.now()
-        let continuing = voice.openMicContinues
-        voice.openMicContinues = false
-        if !continuing { voice.openMic = false }
+        voice.openMicState = voice.openMicContinues ? .on(continues: false) : .off
         voice.liveCommand = nil
         voice.pendingAfter = []
         voice.knownContext = nil
@@ -838,7 +839,7 @@ extension KeyboardViewModel {
         voiceTypingWillStartDictation()
         voice.spotTimer?.invalidate()
         voice.spotter = nil
-        if AppGroupConfig.voiceCommandsEnabled, !voice.explicitEdit {
+        if AppGroupConfig.voiceCommandsEnabled, !voice.editMode.isExplicit {
             voice.spotter = LiveCommandSpotter(startedAt: now)
             let timer = Timer(timeInterval: VoiceSessionState.spotInterval, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.voiceTick() }
@@ -863,11 +864,11 @@ extension KeyboardViewModel {
 
     /// The double tap that turns on open mic. Returns whether it did.
     func voiceHandleDoubleTap() -> Bool {
-        guard AppGroupConfig.voiceOpenMicEnabled, state == .recording, !voice.openMic, !voice.explicitEdit,
+        guard AppGroupConfig.voiceOpenMicEnabled, state == .recording, !voice.openMic, !voice.editMode.isExplicit,
               !isPushToTalkHeld, voice.now() - voice.startedAt < VoiceSessionState.doubleTapWindow else {
             return false
         }
-        voice.openMic = true
+        voice.openMicState = .on(continues: false)
         applyOpenMicTimeouts()
         KeyboardEventChannel.post(.openMicOn) // lesson event
         feedback.playLongPressActivate()
@@ -903,7 +904,7 @@ extension KeyboardViewModel {
         AppGroupConfig.appendLog("Voice", "Heard “\(command.rawValue)” at a pause")
         voice.liveCommand = command
         if voice.openMic, command != .stop {
-            voice.openMicContinues = true
+            voice.openMicState = .on(continues: true)
             webViewEngine.keepsCaptureOpen = true
         }
         voiceStopSpotting()
@@ -915,10 +916,8 @@ extension KeyboardViewModel {
         voiceStopSpotting()
         voiceCancelsTypedDictation()
         voice.editGeneration &+= 1
-        voice.openMic = false
-        voice.openMicContinues = false
-        voice.explicitEdit = false
-        voice.editRequest = nil
+        voice.openMicState = .off
+        voice.editMode = .off
         voice.knownContext = nil
         voice.pendingAfter = []
         if voice.clearAll == .cutShort { voice.clearAll = .idle }
@@ -968,7 +967,7 @@ extension KeyboardViewModel {
 
     private func voiceBeginLiveText() {
         voice.live = nil
-        guard AppGroupConfig.voiceLiveTextEnabled, hasFullAccess, !isPrivacyMode, !voice.explicitEdit,
+        guard AppGroupConfig.voiceLiveTextEnabled, hasFullAccess, !isPrivacyMode, !voice.editMode.isExplicit,
               voice.setMarkedText != nil, voice.unmarkText != nil else { return }
         if let id = voice.documentID, voice.liveTextDisabledDocuments.contains(id) { return }
         // Marked text would replace a selection, which an edit by voice may want to work on.
@@ -1140,7 +1139,7 @@ extension KeyboardViewModel {
         var body = text
 
         // A2: commands.
-        if AppGroupConfig.voiceCommandsEnabled, !voice.explicitEdit {
+        if AppGroupConfig.voiceCommandsEnabled, !voice.editMode.isExplicit {
             let batches = VoiceCommandParser.batches(text, liveCommand: live)
             let hasCommands = batches != [VoiceBatch(text: text.trimmingCharacters(in: .whitespacesAndNewlines))]
             if hasCommands {
@@ -1171,7 +1170,7 @@ extension KeyboardViewModel {
         }
 
         // A3: an instruction for the selection or the last dictation.
-        if AppGroupConfig.voiceEditEnabled || voice.explicitEdit, let route = voiceRouteEdit(body) {
+        if AppGroupConfig.voiceEditEnabled || voice.editMode.isExplicit, let route = voiceRouteEdit(body) {
             return route
         }
 
@@ -1207,15 +1206,14 @@ extension KeyboardViewModel {
         #endif
         if !canWriteHost() { // the keyboard went without a word
             voice.pendingAfter = []
-            voice.openMicContinues = false
+            voice.endOpenMicContinue()
             if voiceWordsAreMarked { voiceNoteLeftWords() }
             voice.live = nil
         }
         voiceRunPendingAfter()
         if voice.clearAll == .cutShort { voice.clearAll = .idle }
         voice.knownContext = nil
-        voice.explicitEdit = false
-        voice.editRequest = nil
+        voice.editMode = .off
         voiceClearLiveText()
         voiceTypingDidEndDictation()
         if voice.openMicContinues, hasFullAccess, !isPrivacyMode {
@@ -1227,8 +1225,7 @@ extension KeyboardViewModel {
                 self.startDictation()
             }
         } else {
-            voice.openMic = false
-            voice.openMicContinues = false
+            voice.openMicState = .off
             webViewEngine.keepsCaptureOpen = false
             webViewEngine.releaseHeldCapture()
             applyOpenMicTimeouts()
@@ -1241,7 +1238,7 @@ extension KeyboardViewModel {
         voice.pendingAfter = []
         for command in after {
             if command == .stop {
-                voice.openMicContinues = false
+                voice.endOpenMicContinue()
                 continue
             }
             let notice = voiceRun(command)
@@ -1348,7 +1345,7 @@ extension KeyboardViewModel {
         case .undo:
             return voiceUndo(announce: false)
         case .stop:
-            voice.openMicContinues = false
+            voice.endOpenMicContinue()
             return ""
         case .send:
             guard fieldTraits.returnKeyType == .send else { return "Tap Send to send. “Send” works where return is Send." }
@@ -1454,12 +1451,10 @@ extension KeyboardViewModel {
 
     /// The Edit action on a two-thumb selection: record an instruction for it.
     func voiceStartEdit(_ selection: TextSelection) {
-        voice.editRequest = .twoThumb(selection)
-        voice.explicitEdit = true
+        voice.editMode = .edit(.twoThumb(selection))
         startDictation()
         if state != .recording {
-            voice.explicitEdit = false
-            voice.editRequest = nil
+            voice.editMode = .off
         }
     }
 
@@ -1477,7 +1472,8 @@ extension KeyboardViewModel {
     }
 
     private func voiceEditTarget() -> EditTargetResolved? {
-        if case .twoThumb(let selection)? = voice.editRequest, !selection.selectedText.isEmpty { return .twoThumb(selection) }
+        if case .edit(let requested?) = voice.editMode, case .twoThumb(let selection) = requested,
+           !selection.selectedText.isEmpty { return .twoThumb(selection) }
         if let selected = voice.selectedText?(), !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return .hostSelection(selected)
         }
@@ -1487,7 +1483,7 @@ extension KeyboardViewModel {
     }
 
     private func voiceRouteEdit(_ text: String) -> VoiceRoute? {
-        let explicit = voice.explicitEdit
+        let explicit = voice.editMode.isExplicit
         guard let instruction = VoiceEditInstruction.parse(text, explicit: explicit) else { return nil }
         guard let target = voiceEditTarget() else {
             guard explicit else { return nil }
@@ -1517,7 +1513,7 @@ extension KeyboardViewModel {
         voice.editGeneration &+= 1
         let generation = voice.editGeneration
         voiceSetPostProcessLabel("Editing…")
-        voice.typing.isRewriting = true
+        voice.typing.piece = .rewriting(endedPiece: voice.typing.endedPiece)
         state = .cleaningUp
         let work = Task { [weak self] in
             let edited = try? await rewriter.rewrite(original, instruction: request)
@@ -1536,7 +1532,6 @@ extension KeyboardViewModel {
         guard voice.editGeneration == generation, state == .cleaningUp else { return }
         guard canWriteHost() else { return cancelDictation(offeringUndo: false) } // the text to edit is gone
         voice.editGeneration &+= 1
-        voice.typing.isRewriting = false
         if let edited, edited != target.text {
             voiceOwnEdits { voiceApplyEdit(edited, to: target) }
         } else {
