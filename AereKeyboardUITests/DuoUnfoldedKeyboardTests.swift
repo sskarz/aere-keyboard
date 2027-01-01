@@ -456,33 +456,33 @@ struct LiveKeyboard {
             let target = page.exists ? page : app
             let targetFrame = target.frame
             let top = navBarBottom()
-            // In landscape Home the field can sit under the navigation bar while XCUITest still reports it
-            // hittable, or further down on a short display. Use the same top-obstruction check for clearance and
-            // scroll direction so a shallow field cannot oscillate between up and down drags.
-            let scrollDown = field.exists ? isObstructedAtTop(field.frame, top: top) : attempt < 3
-            guard scrollDown else {
-                target.swipeUp(velocity: .slow)
-                continue
-            }
+            let visibleBottom = min(window.maxY, targetFrame.maxY)
             // Drag inside the field's left margin (past any landscape safe-area inset such as the closed Duo's ~75pt
             // side bezel, where a 4% window-edge drag is ignored) while staying clear of the text itself.
             let leftMarginX = field.exists
                 ? min(targetFrame.maxX - 12, max(targetFrame.minX + 12, field.frame.minX - 10))
                 : targetFrame.minX + max(12, targetFrame.width * 0.04)
             let dragX = leftMarginX - window.minX
-            let startY = min(targetFrame.maxY - 60, max(top + 16, targetFrame.minY + targetFrame.height * 0.25))
-            let endY = min(window.maxY - 24, targetFrame.maxY - 24)
-            if endY > startY + 20 {
-                let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-                origin.withOffset(CGVector(dx: dragX, dy: startY - window.minY))
-                    .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: dragX, dy: endY - window.minY)),
-                           withVelocity: .fast, thenHoldForDuration: 0)
-            } else {
-                let normX = min(0.95, max(0.04, (leftMarginX - targetFrame.minX) / max(1, targetFrame.width)))
-                target.coordinate(withNormalizedOffset: CGVector(dx: normX, dy: 0.25))
-                    .press(forDuration: 0.05, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: normX, dy: 0.75)),
-                           withVelocity: .fast, thenHoldForDuration: 0)
+            // Use the same top-obstruction check for clearance and direction, and hold briefly after a slow,
+            // proportional drag so momentum cannot fling a short landscape Home past the opposite edge and oscillate.
+            let scrollDown = field.exists ? isObstructedAtTop(field.frame, top: top) : attempt < 3
+            let minY = max(top + 16, targetFrame.minY + 24)
+            let maxY = visibleBottom - 24
+            let span = max(0, maxY - minY)
+            guard span > 20 else {
+                if scrollDown { target.swipeDown(velocity: .slow) } else { target.swipeUp(velocity: .slow) }
+                continue
             }
+            let desired: CGFloat = field.exists
+                ? abs((top + visibleBottom) / 2 - field.frame.midY)
+                : span * 0.6
+            let dist = min(span, max(80, min(desired, targetFrame.height * 0.45)))
+            let startY = scrollDown ? minY : maxY
+            let endY = scrollDown ? min(maxY, startY + dist) : max(minY, startY - dist)
+            let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+            origin.withOffset(CGVector(dx: dragX, dy: startY - window.minY))
+                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: dragX, dy: endY - window.minY)),
+                       withVelocity: .slow, thenHoldForDuration: 0.15)
         }
         guard field.exists else {
             screenshot("missing-field-before-reshow")
