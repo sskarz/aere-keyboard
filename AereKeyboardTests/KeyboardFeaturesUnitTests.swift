@@ -2151,9 +2151,13 @@ final class CaptureStallTests: XCTestCase {
     }
 
     /// The page has loaded and was asked for the microphone, but iOS hasn't opened it yet: still nothing is heard.
-    func testALoadedPageWithoutSoundStillWaits() {
+    func testALoadedPageWithoutSoundStillWaits() throws {
+        let container = UIView()
+        engine.attach(to: container)
         vm.startDictation()
-        engine.webView(WKWebView(), didFinish: nil)
+        let webView = try XCTUnwrap(engine.capture.webView, "the hidden capture web view")
+        engine.webView(webView, didFinish: nil)
+        XCTAssertTrue(container.subviews.contains { $0 === webView })
         XCTAssertTrue(engine.isPageReadyForTesting)
         XCTAssertFalse(engine.isWaitingForPage)
         XCTAssertEqual(vm.state, .recording)
