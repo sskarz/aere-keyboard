@@ -1,0 +1,224 @@
+name: Discord Release Announcement
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to announce (defaults to latest stable release)"
+        required: false
+        type: string
+      ping_here:
+        description: "Include @here ping during manual run"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    name: Post release announcement to Discord
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease)
+    steps:
+      - name: Send Discord release webhook
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_RELEASES_WEBHOOK_URL }}
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          PING_HERE: ${{ inputs.ping_here }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          MAX_DESCRIPTION_LEN = 3900
+          EMBED_COLOR = 0xC92A2A
+
+
+          def load_release() -> dict:
+              event_name = os.environ.get("EVENT_NAME", "")
+              if event_name == "release":
+                  event_path = os.environ.get("GITHUB_EVENT_PATH", "")
+                  if not event_path:
+                      raise RuntimeError("GITHUB_EVENT_PATH is not set.")
+                  with open(event_path, "r", encoding="utf-8") as fh:
+                      payload = json.load(fh)
+                  release = payload.get("release")
+                  if not isinstance(release, dict):
+                      raise RuntimeError("Release metadata missing from GitHub event payload.")
+                  return release
+
+              repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+              if not repo:
+                  raise RuntimeError("GITHUB_REPOSITORY is not set.")
+              tag = os.environ.get("RELEASE_TAG", "").strip()
+              if tag:
+                  encoded_tag = urllib.parse.quote(tag, safe="")
+                  endpoint = f"repos/{repo}/releases/tags/{encoded_tag}"
+              else:
+                  endpoint = f"repos/{repo}/releases/latest"
+
+              proc = subprocess.run(
+                  ["gh", "api", endpoint],
+                  check=False,
+                  capture_output=True,
+                  text=True,
+              )
+              if proc.returncode != 0:
+                  stderr = proc.stderr.strip() or f"exit code {proc.returncode}"
+                  raise RuntimeError(f"Failed to fetch release via gh api ({endpoint}): {stderr}")
+              return json.loads(proc.stdout)
+
+
+          def build_title(release: dict) -> str:
+              release_name = (release.get("name") or "").strip()
+              tag_name = (release.get("tag_name") or "").strip()
+              label = release_name or tag_name or "New Release"
+              if label.lower().startswith("aere keyboard"):
+                  title = f"{label} is out!"
+              else:
+                  title = f"Aere Keyboard {label} is out!"
+              if len(title) > 256:
+                  title = title[:255].rstrip() + "…"
+              return title
+
+
+          def build_description(release: dict, html_url: str) -> str:
+              body = (release.get("body") or "").strip()
+              if not body:
+                  if html_url:
+                      return f"A new stable release of Aere Keyboard is now available.\n\n[View release on GitHub]({html_url})"
+                  return "A new stable release of Aere Keyboard is now available."
+
+              if len(body) <= MAX_DESCRIPTION_LEN:
+                  return body
+
+              suffix = f"\n\n… [Read full release notes]({html_url})" if html_url else "\n\n…"
+              budget = MAX_DESCRIPTION_LEN - len(suffix)
+              cut = body[:budget]
+              last_nl = cut.rfind("\n")
+              if last_nl > budget // 2:
+                  cut = cut[:last_nl]
+              else:
+                  last_space = cut.rfind(" ")
+                  if last_space > budget // 2:
+                      cut = cut[:last_space]
+              return cut.rstrip() + suffix
+
+
+          def build_ipa_fields(release: dict) -> list[dict]:
+              assets = release.get("assets") or []
+              lines = []
+              for asset in assets:
+                  if not isinstance(asset, dict):
+                      continue
+                  name = (asset.get("name") or "").strip()
+                  download_url = (asset.get("browser_download_url") or "").strip()
+                  size_bytes = asset.get("size")
+                  if not name.lower().endswith(".ipa") or not download_url:
+                      continue
+                  if isinstance(size_bytes, (int, float)) and size_bytes > 0:
+                      size_mb = size_bytes / (1024 * 1024)
+                      lines.append(f"[{name}]({download_url}) ({size_mb:.1f} MB)")
+                  else:
+                      lines.append(f"[{name}]({download_url})")
+              if not lines:
+                  return []
+              value = "\n".join(lines)
+              if len(value) > 1024:
+                  value = value[:1023].rstrip() + "…"
+              return [
+                  {
+                      "name": "Sideloadable .ipa",
+                      "value": value,
+                      "inline": False,
+                  }
+              ]
+
+
+          def build_payload(release: dict, event_name: str, ping_here_input: str) -> dict:
+              html_url = (release.get("html_url") or "").strip()
+              ping_here = event_name == "release" or (
+                  ping_here_input.strip().lower() == "true"
+              )
+
+              embed = {
+                  "title": build_title(release),
+                  "description": build_description(release, html_url),
+                  "color": EMBED_COLOR,
+                  "footer": {"text": "Aere Keyboard • GitHub Release"},
+              }
+              if html_url:
+                  embed["url"] = html_url
+              fields = build_ipa_fields(release)
+              if fields:
+                  embed["fields"] = fields
+              published_at = (release.get("published_at") or "").strip()
+              if published_at:
+                  embed["timestamp"] = published_at
+
+              announcement = "A new release of Aere Keyboard is out!"
+              return {
+                  "content": f"@here {announcement}" if ping_here else announcement,
+                  "allowed_mentions": {"parse": ["everyone"] if ping_here else []},
+                  "embeds": [embed],
+              }
+
+
+          def main() -> None:
+              webhook_url = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+              if not webhook_url:
+                  raise RuntimeError("DISCORD_RELEASES_WEBHOOK_URL secret is not configured.")
+
+              release = load_release()
+              payload = build_payload(
+                  release,
+                  os.environ.get("EVENT_NAME", ""),
+                  os.environ.get("PING_HERE", ""),
+              )
+
+              req = urllib.request.Request(
+                  webhook_url,
+                  data=json.dumps(payload).encode("utf-8"),
+                  headers={
+                      "Content-Type": "application/json",
+                      "User-Agent": "aere-keyboard-release-notifier/1.0",
+                  },
+                  method="POST",
+              )
+
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as resp:
+                      if not (200 <= resp.status < 300):
+                          resp_body = resp.read().decode("utf-8", errors="replace")
+                          raise RuntimeError(
+                              f"Discord webhook returned HTTP {resp.status}: {resp_body}"
+                          )
+              except urllib.error.HTTPError as exc:
+                  err_body = exc.read().decode("utf-8", errors="replace")
+                  raise RuntimeError(
+                      f"Discord webhook failed with HTTP {exc.code}: {err_body}"
+                  ) from None
+              except urllib.error.URLError as exc:
+                  raise RuntimeError(
+                      f"Discord webhook request failed: {exc.reason}"
+                  ) from None
+
+              print(f"Posted Discord release announcement for {release.get('tag_name') or 'release'}.")
+
+
+          if __name__ == "__main__":
+              main()
+          PY

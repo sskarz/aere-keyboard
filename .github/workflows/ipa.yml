@@ -84,7 +84,68 @@ jobs:
             exit 1
           fi
           source="$GITHUB_SERVER_URL/$GH_REPO"
-          cat >notes.md <<EOF
+          whats_new_path="marketing/app-store-listing/whats-new.txt"
+          prev_tag="$(gh api "repos/$GH_REPO/releases?per_page=20" --jq '[.[] | select(.draft | not)] | .[0].tag_name // ""' 2>/dev/null || true)"
+          use_whats_new=false
+          if [ -s "$whats_new_path" ] && [ -n "$(tr -d '[:space:]' <"$whats_new_path")" ]; then
+            if [ -z "$prev_tag" ]; then
+              use_whats_new=true
+            elif changed_files="$(gh api "repos/$GH_REPO/compare/$prev_tag...$GITHUB_SHA" --jq '.files[].filename' 2>/dev/null)" &&
+                 grep -qxF -- "$whats_new_path" <<<"$changed_files"; then
+              use_whats_new=true
+            fi
+          fi
+          release_notes=""
+          if [ "$use_whats_new" = true ]; then
+            release_notes="$(WHATS_NEW_PATH="$whats_new_path" python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          text = Path(os.environ["WHATS_NEW_PATH"]).read_text(encoding="utf-8").strip()
+          lines = ["## What's New"]
+          for raw_line in text.splitlines():
+              line = raw_line.strip()
+              if not line:
+                  if lines and lines[-1] != "":
+                      lines.append("")
+                  continue
+              if line.startswith("• "):
+                  lines.append("- " + line[2:].strip())
+              elif line.startswith("•"):
+                  lines.append("- " + line[1:].strip())
+              elif line.startswith("- ") or line.startswith("* "):
+                  lines.append("- " + line[2:].strip())
+              elif line.isupper() and any(ch.isalpha() for ch in line):
+                  if lines and lines[-1] != "":
+                      lines.append("")
+                  lines.append(f"### {line.title()}")
+              else:
+                  lines.append(line)
+          while lines and lines[-1] == "":
+              lines.pop()
+          print("\n".join(lines))
+          PY
+            )"
+          else
+            if [ -n "$prev_tag" ]; then
+              release_notes="$(gh api -X POST "repos/$GH_REPO/releases/generate-notes" \
+                -f tag_name="$tag" \
+                -f target_commitish="$GITHUB_SHA" \
+                -f previous_tag_name="$prev_tag" \
+                --jq '.body' 2>/dev/null || true)"
+            else
+              release_notes="$(gh api -X POST "repos/$GH_REPO/releases/generate-notes" \
+                -f tag_name="$tag" \
+                -f target_commitish="$GITHUB_SHA" \
+                --jq '.body' 2>/dev/null || true)"
+            fi
+          fi
+          if [ -n "$release_notes" ]; then
+            printf '%s\n\n---\n\n' "$release_notes" >notes.md
+          else
+            : >notes.md
+          fi
+          cat >>notes.md <<EOF
           For iPhones with iOS 18 or later. Most people should install Aere from the App Store instead: this file has to be signed with your own Apple account, with a tool such as AltStore or SideStore, and doesn't update itself.
 
           How to install it, and what to keep an eye on: [docs/sideloading.md]($source/blob/$GITHUB_SHA/docs/sideloading.md)
