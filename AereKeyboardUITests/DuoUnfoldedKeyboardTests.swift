@@ -464,7 +464,12 @@ struct LiveKeyboard {
                 target.swipeUp(velocity: .slow)
                 continue
             }
-            let dragX = targetFrame.minX + max(12, targetFrame.width * 0.04) - window.minX
+            // Drag inside the field's left margin (past any landscape safe-area inset such as the closed Duo's ~75pt
+            // side bezel, where a 4% window-edge drag is ignored) while staying clear of the text itself.
+            let leftMarginX = field.exists
+                ? min(targetFrame.maxX - 12, max(targetFrame.minX + 12, field.frame.minX - 10))
+                : targetFrame.minX + max(12, targetFrame.width * 0.04)
+            let dragX = leftMarginX - window.minX
             let startY = min(targetFrame.maxY - 60, max(top + 16, targetFrame.minY + targetFrame.height * 0.25))
             let endY = min(window.maxY - 24, targetFrame.maxY - 24)
             if endY > startY + 20 {
@@ -473,8 +478,9 @@ struct LiveKeyboard {
                     .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: dragX, dy: endY - window.minY)),
                            withVelocity: .fast, thenHoldForDuration: 0)
             } else {
-                target.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.25))
-                    .press(forDuration: 0.05, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.75)),
+                let normX = min(0.95, max(0.04, (leftMarginX - targetFrame.minX) / max(1, targetFrame.width)))
+                target.coordinate(withNormalizedOffset: CGVector(dx: normX, dy: 0.25))
+                    .press(forDuration: 0.05, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: normX, dy: 0.75)),
                            withVelocity: .fast, thenHoldForDuration: 0)
             }
         }
