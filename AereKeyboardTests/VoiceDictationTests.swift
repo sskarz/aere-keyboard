@@ -919,7 +919,7 @@ final class OpenMicTests: XCTestCase {
             clock += 0.2
             vm.confirmDictationFromTap()
             XCTAssertTrue(vm.voice.openMic)
-            vm.voice.openMicContinues = true
+            vm.voice.openMicState = .on(continues: true)
             if showsLiveWords {
                 backend.hear("On my way")
                 host.endTurn()

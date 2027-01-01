@@ -283,6 +283,25 @@ enum DictationEngineError: LocalizedError {
     }
 }
 
+enum CaptureState {
+    case unloaded, loading(WKWebView), idle(WKWebView)
+    var webView: WKWebView? { switch self { case .unloaded: nil; case .loading(let webView), .idle(let webView): webView } }
+}
+enum DictationPhase: Equatable { case idle, recording(receivedAudio: Bool), stopping }
+enum RecoveryRecording {
+    case none, active(DictationRecordingFile), failed, taken; var file: DictationRecordingFile? { if case .active(let file) = self { file } else { nil } }
+}
+private enum HeldCapture { case none, holding(chunks: [(data: Data, sampleRate: Double)], seconds: Double, timer: Timer?) }
+private enum MicrophoneRequest {
+    case none, asked(at: CFTimeInterval, scriptAt: CFTimeInterval?)
+    var askedAt: CFTimeInterval? { if case .asked(let at, _) = self { at } else { nil } }
+    var scriptAt: CFTimeInterval? { if case .asked(_, let scriptAt) = self { scriptAt } else { nil } }
+}
+private struct StopPagePlan: OptionSet {
+    let rawValue: UInt8
+    static let replace = StopPagePlan(rawValue: 1 << 0), release = StopPagePlan(rawValue: 1 << 1)
+}
+
 /// Captures microphone audio directly inside the keyboard extension using a
 /// hidden 1x1 WKWebView loaded with an https://*.example secure context and
 /// navigator.mediaDevices.getUserMedia({ audio: true }).
@@ -295,13 +314,14 @@ enum DictationEngineError: LocalizedError {
 /// iPhone. If the current language has no on-device model, dictation does not start and `onError` says why.
 @MainActor
 final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
-    private var webView: WKWebView?
-    private var isPageLoaded: Bool = false
-    private var pendingStart: Bool = false
-    private var isRecording: Bool = false
-    /// Between ✓ and the page confirming it stopped: audio the page posted before it stopped is still the
-    /// dictation's tail (the last word), so it is still transcribed. Nothing new is shown or timed meanwhile.
-    private var isStopping: Bool = false
+    private(set) var capture: CaptureState = .unloaded
+    /// `.stopping`: between ✓ and the page confirming it stopped, the tail audio is still transcribed, nothing else.
+    private(set) var phase: DictationPhase = .idle
+    private var pendingStart = false
+    private var webView: WKWebView? { capture.webView }
+    private var isPageLoaded: Bool { if case .idle = capture { true } else { false } }
+    private var isRecording: Bool { if case .recording = phase { true } else { false } }
+    private var isStopping: Bool { if case .stopping = phase { true } else { false } }
     /// When the mic was pressed and how far the capture got, for one "Capture timeline" log line per start.
     private var timeline: CaptureTimeline?
     private var webViewCreatedAt: CFTimeInterval?
@@ -326,7 +346,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     var contextualStrings: [String] = []
     /// The recognizer the last dictation used, for logs.
     private(set) var lastBackendName: String = ""
-    private var receivedFirstChunk: Bool = false
+    private var receivedFirstChunk: Bool { if case .recording(let received) = phase { received } else { false } }
     private var startToken: KeyboardSignpost.Token?
     private var firstPartialToken: KeyboardSignpost.Token?
 
@@ -351,8 +371,8 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     var onCaptureStalled: (() -> Void)?
     private var captureWatch: CaptureWatch?
     private var captureWatchTimer: Timer?
-    /// A stalled capture's page is replaced after the dictation, so the next one starts from a fresh WebContent process.
-    private var replacesPageAfterStop = false
+    /// After the dictation, replace a stalled capture's page or release it when the keyboard is gone.
+    private var stopPlan: StopPagePlan = []
     private let stallWatch = MainThreadStallWatch()
     /// How often `CaptureWatch` is checked while recording.
     static let captureWatchInterval: TimeInterval = 0.5
@@ -384,20 +404,16 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     /// Write this dictation's audio to a file (`DictationRecordingFile`), so a keyboard stopped mid-dictation can hold
     /// the recording (`HeldDictation`). Set per dictation by the view model: never in a password field or Incognito.
     var recordsForRecovery = false
-    private var recording: DictationRecordingFile?
-    private var recordingFailed = false
-    /// This dictation's recording was handed over (`takeRecording`): no new one is opened for its last chunks.
-    private var recordingTaken = false
+    private(set) var recovery: RecoveryRecording = .none
+    var recoveryDirectory: () -> URL? = { HeldDictationStore.audioDirectory }
 
     // MARK: Open mic: the capture held between dictations
 
     /// Open mic: `stopAndTranscribe` leaves the page capturing, so the next `start` goes on without reopening the
     /// microphone (no gap, no flicker of the mic indicator), and what is said in between goes to it (`heldAudio`).
     var keepsCaptureOpen = false
-    private var captureHeld = false
-    private var heldAudio: [(data: Data, sampleRate: Double)] = []
-    private var heldSeconds: Double = 0
-    private var heldReleaseTimer: Timer?
+    private var heldCapture: HeldCapture = .none
+    private var isHoldingCapture: Bool { if case .holding = heldCapture { true } else { false } }
     /// A held capture with no new dictation after this long is closed.
     static let heldCaptureLimit: TimeInterval = 8
     /// The most audio kept for the next dictation.
@@ -412,7 +428,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
 
     /// Creates the hidden capture WKWebView if it doesn't exist yet. Cheap when it does.
     func prepareCapture() {
-        guard webView == nil, let containerView else { return }
+        guard case .unloaded = capture, let containerView else { return }
         let signpost = KeyboardSignpost.begin(.webViewSetup)
         defer { KeyboardSignpost.end(.webViewSetup, signpost) }
 
@@ -440,7 +456,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         wv.uiDelegate = self
         wv.navigationDelegate = self
         containerView.addSubview(wv)
-        self.webView = wv
+        capture = .loading(wv)
         webViewCreatedAt = CACurrentMediaTime()
         pageLoadedAt = nil
 
@@ -455,7 +471,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     /// dictation can use it, and warms it up. Cheap on the main thread; call whenever the keyboard appears.
     /// `warmUp` also loads the model ahead of the first dictation (see `OnDeviceSpeechRuntime.prewarm`).
     func prepareRecognizer(warmUp: Bool) {
-        releasesCaptureAfterStop = false // the keyboard is up (again)
+        stopPlan.remove(.release) // the keyboard is up (again)
         OnDeviceSpeechRuntime.prepare(warmUp: warmUp)
     }
 
@@ -464,10 +480,8 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         OnDeviceSpeechRuntime.releasePrewarmed()
     }
 
-    /// The mic press this start's microphone was asked for at (`requestMicrophone`), nil when it wasn't asked ahead.
-    private var microphoneRequestedAt: CFTimeInterval?
-    /// When that early request ran the page's start script (the page was loaded), for the capture timeline.
-    private var microphoneScriptAt: CFTimeInterval?
+    /// The early microphone request (`requestMicrophone`): when the mic press happened and when the page ran its start script.
+    private var microphoneRequest: MicrophoneRequest = .none
 
     /// The first thing a mic press does (`KeyboardViewModel.startDictation`), before the rest of the start: asks the
     /// capture page for the microphone now, so WebKit opens it while the keyboard makes the recognizer, reads the
@@ -476,32 +490,31 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     /// `captureRequest` first. Nothing is asked for open mic's held capture, nor (Debug) synthetic speech or an
     /// injected clip: those starts go on as before.
     func requestMicrophone() {
-        guard !isRecording, microphoneRequestedAt == nil, !captureHeld else { return }
+        guard !isRecording, case .none = microphoneRequest, !isHoldingCapture else { return }
         #if DEBUG
         if Self.syntheticBackend() != nil || AppGroupConfig.defaults.string(forKey: Self.injectedClipKey) != nil { return }
         #endif
-        microphoneRequestedAt = CACurrentMediaTime()
-        microphoneScriptAt = nil
+        let at = CACurrentMediaTime()
+        microphoneRequest = .asked(at: at, scriptAt: nil)
         startToken = KeyboardSignpost.begin(.dictationStart)
         prepareCapture()
         if isPageLoaded {
             evaluateStartJS()
-            microphoneScriptAt = CACurrentMediaTime()
+            microphoneRequest = .asked(at: at, scriptAt: CACurrentMediaTime())
         } else {
             pendingStart = true
         }
         // A start that never follows in this turn (it can't today) must not leave the microphone open.
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.microphoneRequestedAt != nil, !self.isRecording else { return }
+            guard let self, case .asked = self.microphoneRequest, !self.isRecording else { return }
             self.withdrawMicrophoneRequest()
         }
     }
 
     /// The early request's start didn't happen or failed: the page lets the microphone go.
     private func withdrawMicrophoneRequest() {
-        guard microphoneRequestedAt != nil else { return }
-        microphoneRequestedAt = nil
-        microphoneScriptAt = nil
+        guard case .asked = microphoneRequest else { return }
+        microphoneRequest = .none
         startToken = nil
         pendingStart = false
         if isPageLoaded { webView?.evaluateJavaScript("window.stopCapture(); 0;", completionHandler: nil) }
@@ -509,18 +522,16 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
 
     func start() {
         guard !isRecording else { return }
-        isStopping = false
-        releasesCaptureAfterStop = false // someone dictates, so the keyboard is there
+        phase = .idle
+        stopPlan.remove(.release) // someone dictates, so the keyboard is there
         // A recording nobody took (the last dictation ended without being held) goes now.
         discardRecording()
-        recordingFailed = false
-        recordingTaken = false
-        let pressedAt = microphoneRequestedAt ?? CACurrentMediaTime()
-        if microphoneRequestedAt == nil { startToken = KeyboardSignpost.begin(.dictationStart) }
+        recovery = .none
+        let pressedAt = microphoneRequest.askedAt ?? CACurrentMediaTime()
+        if microphoneRequest.askedAt == nil { startToken = KeyboardSignpost.begin(.dictationStart) }
         firstPartialToken = KeyboardSignpost.begin(.firstPartial)
         prepareCapture()
         latestPartialText = ""
-        receivedFirstChunk = false
         levelNormalizer = MicLevelNormalizer()
         silenceWatch = SilenceWatch()
 
@@ -538,12 +549,11 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
 
         // Also kept for two-language dictation's second Apple reading (TwoLanguageDictation.swift).
         parakeetAudio = KeyboardParakeet.shared.wantsAudio || TwoLanguageDictation.wantsAudio ? ParakeetAudioBuffer() : nil
-        isRecording = true
+        phase = .recording(receivedAudio: false)
         timeline = CaptureTimeline(pressedAt: pressedAt, webViewCreatedAt: webViewCreatedAt, pageLoadedAt: pageLoadedAt)
-        let askedAhead = microphoneRequestedAt != nil
-        timeline?.scriptAt = microphoneScriptAt
-        microphoneRequestedAt = nil
-        microphoneScriptAt = nil
+        let askedAhead = microphoneRequest.askedAt != nil
+        timeline?.scriptAt = microphoneRequest.scriptAt
+        microphoneRequest = .none
         startCaptureWatch()
         #if DEBUG
         if backend is SyntheticSpeechBackend {
@@ -646,10 +656,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
 
     func stopAndTranscribe() async throws -> String {
         guard isRecording else { return latestPartialText }
-        isRecording = false
-        pendingStart = false
-        timeline = nil
-        stopCaptureWatch()
+        resetDictation()
 
         // The page's messages arrive in order, so every chunk it posted before stopping comes in before this
         // returns: keep feeding those to the recognizer (they hold the last word), then stop listening.
@@ -659,9 +666,9 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         // This dictation's Parakeet copy and recording too: the tail still goes into them, and a start while the
         // page stops (✕ kept the dictation for Undo, then 🎤) must not take the next dictation's.
         let parakeetAudio = self.parakeetAudio
-        let recording = self.recording
+        let recording = recovery.file
         let mayWriteFile = recordsForRecovery
-        isStopping = true
+        phase = .stopping
         #if DEBUG
         stopInjectedClip()
         #endif
@@ -670,27 +677,26 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         #if DEBUG
         stopSyntheticLevels()
         #endif
-        if keepsCaptureOpen, isPageLoaded, webView != nil, !replacesPageAfterStop {
+        if keepsCaptureOpen, isPageLoaded, webView != nil, !stopPlan.contains(.replace) {
             // Open mic: the page keeps capturing for the next dictation (voice).
             holdCapture()
             pageStopped = true
         } else {
             pageStopped = await evaluateInPage("window.stopCapture(); 0;", timeout: Self.pageStopTimeout)
         }
-        if self.backend === backend { isStopping = false }
+        if self.backend === backend { phase = .idle }
         // The tail is in: the recording is complete (the view model deletes it once the text is in, or holds it).
         recording?.close()
         AppGroupConfig.appendLog("WebViewMic", "Stopped capture (sr=\(Int(capturedSampleRate)))"
                                  + (pageStopped ? "" : ": the page didn't answer"))
-        let keyboardIsGone = releasesCaptureAfterStop
+        let keyboardIsGone = stopPlan.contains(.release)
         if keyboardIsGone, !isRecording {
             // It went away meanwhile: no new page for a keyboard nobody sees.
-            releasesCaptureAfterStop = false
-            replacesPageAfterStop = false
+            stopPlan = []
             releaseHeldCapture()
             discardWebView()
-        } else if !pageStopped || replacesPageAfterStop, !isRecording {
-            replacesPageAfterStop = false
+        } else if !pageStopped || stopPlan.contains(.replace), !isRecording {
+            stopPlan.remove(.replace)
             discardWebView()
             prepareCapture()
         }
@@ -728,18 +734,13 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         #if DEBUG
         stopSyntheticLevels()
         #endif
-        isRecording = false
-        isStopping = false
-        pendingStart = false
-        timeline = nil
-        stopCaptureWatch()
+        resetDictation()
         #if DEBUG
         stopInjectedClip()
         #endif
         webView?.evaluateJavaScript("window.stopCapture(); 0;", completionHandler: nil)
-        if replacesPageAfterStop || releasesCaptureAfterStop {
-            replacesPageAfterStop = false
-            releasesCaptureAfterStop = false
+        if !stopPlan.isEmpty {
+            stopPlan = []
             discardWebView()
         }
         backend?.cancel()
@@ -814,7 +815,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         guard isRecording else { return }
         AppGroupConfig.appendLog("WebViewMic", "Capture stopped (\(why)) after \(latestPartialText.count) caption chars: finishing with what was heard")
         stopCaptureWatch()
-        replacesPageAfterStop = true
+        stopPlan.insert(.replace)
         onCaptureStalled?()
     }
 
@@ -863,7 +864,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     var isPageReadyForTesting: Bool { isPageLoaded }
 
     /// Tests: the page was asked for the microphone, or will be once it loads.
-    var hasAskedForMicrophoneForTesting: Bool { pendingStart || microphoneScriptAt != nil }
+    var hasAskedForMicrophoneForTesting: Bool { pendingStart || microphoneRequest.scriptAt != nil }
     #endif
 
     // MARK: - Private Helpers
@@ -874,7 +875,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
             if let error {
                 let msg = "JS startCapture error: \(error.localizedDescription)"
                 AppGroupConfig.appendLog("WebViewMic", msg)
-                self?.isRecording = false
+                self?.stopRecording()
                 self?.stopCaptureWatch()
                 self?.onError?(msg)
             }
@@ -903,9 +904,10 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     // MARK: - WKNavigationDelegate
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        isPageLoaded = true
+        guard case .loading(let current) = capture, current === webView else { return }
+        capture = .idle(current)
         pageLoadedAt = CACurrentMediaTime()
-        if timeline != nil { timeline?.pageLoadedAt = pageLoadedAt }
+        timeline?.pageLoadedAt = pageLoadedAt
         AppGroupConfig.appendLog("WebViewMic", "Hidden WKWebView ready")
         if pendingStart {
             pendingStart = false
@@ -924,15 +926,20 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
             // Mid-dictation: what was heard so far is still in the recognizer. Insert it rather than dropping it.
             captureGaveUp("the page's process ended")
         } else if isRecording {
-            stopCaptureWatch()
-            isRecording = false
-            pendingStart = false
+            resetDictation()
             backend?.cancel()
             backend = nil
             parakeetAudio = nil
-            timeline = nil
             onError?("Dictation stopped unexpectedly. Try again.")
         }
+    }
+
+    private func stopRecording() { if case .recording = phase { phase = .idle } }
+    private func resetDictation() {
+        phase = .idle
+        pendingStart = false
+        timeline = nil
+        stopCaptureWatch()
     }
 
     /// Drops the hidden capture web view (keyboard hidden): it, and its WebContent process, must not outlive this
@@ -941,17 +948,15 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         releaseHeldCapture()
         guard webView != nil else { return }
         guard !isRecording, !isStopping, !pendingStart else {
-            releasesCaptureAfterStop = true
+            stopPlan.insert(.release)
             return
         }
         discardWebView()
     }
-    /// `releaseCapture` came while a dictation was still running or stopping: `stopAndTranscribe` or `cancel` does it then.
-    private var releasesCaptureAfterStop = false
 
     /// A capture page that nobody is dictating into (open mic's held one counts as in use): what a short memory can take.
     var hasIdleCapture: Bool { webView != nil && !isInUse }
-    var isInUse: Bool { captureHeld || isRecording || isStopping || pendingStart }
+    var isInUse: Bool { isHoldingCapture || pendingStart || phase != .idle }
 
     private func discardWebView() {
         guard let webView else { return }
@@ -962,8 +967,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         webView.stopLoading()
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "dictation")
         webView.removeFromSuperview()
-        self.webView = nil
-        isPageLoaded = false
+        capture = .unloaded
         webViewCreatedAt = nil
         pageLoadedAt = nil
     }
@@ -1003,7 +1007,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
                 captureGaveUp("the microphone didn't reopen: \(errMsg)")
                 return
             }
-            isRecording = false
+            stopRecording()
             stopCaptureWatch()
             onError?(errMsg)
 
@@ -1031,7 +1035,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
 
     /// One chunk of 16-bit mono PCM from the capture page (or, in Debug builds, the injected clip).
     private func handlePCM(_ pcmBytes: Data?, sampleRate sr: Double, decibels: Float?, rms: Float?) {
-        if captureHeld, !isRecording, !isStopping {
+        if isHoldingCapture, case .idle = phase {
             if let pcmBytes { keepHeldAudio(pcmBytes, sampleRate: sr) }
             return
         }
@@ -1056,7 +1060,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
 
         if let pcmBytes {
             if !receivedFirstChunk {
-                receivedFirstChunk = true
+                phase = .recording(receivedAudio: true)
                 if let token = startToken {
                     KeyboardSignpost.end(.dictationStart, token)
                     startToken = nil
@@ -1101,33 +1105,34 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     /// Appends a chunk to this dictation's recording, opening it on the first chunk. Only while recording: the tail
     /// after ✓ goes in before the file closes, and nothing reopens a recording that was handed over.
     private func record(_ data: Data, sampleRate: Double) {
-        guard recordsForRecovery, isRecording || (isStopping && recording != nil) else { return }
-        if recording == nil {
-            guard isRecording, !recordingFailed, !recordingTaken, let directory = HeldDictationStore.audioDirectory else { return }
-            recording = DictationRecordingFile(directory: directory, sampleRate: sampleRate)
-            if recording == nil { recordingFailed = true }
+        guard recordsForRecovery, isRecording || (isStopping && recovery.file != nil) else { return }
+        if case .none = recovery {
+            guard isRecording, let directory = recoveryDirectory() else { return }
+            guard let file = DictationRecordingFile(directory: directory, sampleRate: sampleRate) else {
+                recovery = .failed
+                return
+            }
+            recovery = .active(file)
         }
-        // A restarted page with another rate: the file keeps its first rate, the rest is still transcribed live.
-        guard let recording, abs(recording.sampleRate - sampleRate) < 1 else { return }
-        recording.append(data)
+        guard let file = recovery.file, abs(file.sampleRate - sampleRate) < 1 else { return }
+        file.append(data)
     }
 
     /// The recording so far, its header written, while it goes on (the keyboard may be frozen or ended any moment:
     /// the host resigned active, a memory warning). Nil without one.
     func checkpointRecording() -> HeldRecording? {
-        guard let recording, recording.appendedBytes > 0 else { return nil }
+        guard let recording = recovery.file, recording.appendedBytes > 0 else { return nil }
         recording.checkpoint()
         return HeldRecording(fileName: recording.fileName, duration: recording.duration)
     }
 
     /// The recording being written now (by file name), if any.
-    var activeRecordingFileName: String? { recording?.fileName }
+    var activeRecordingFileName: String? { recovery.file?.fileName }
 
     /// Closes this dictation's recording and hands it over (the engine forgets it; the file stays). Nil without one.
     func takeRecording() -> HeldRecording? {
-        guard let recording else { return nil }
-        self.recording = nil
-        recordingTaken = true
+        guard let recording = recovery.file else { return nil }
+        recovery = .taken
         recording.close()
         guard recording.appendedBytes > 0 else {
             recording.delete()
@@ -1138,8 +1143,8 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
 
     /// Deletes this dictation's recording (its text is in, or it was dropped).
     func discardRecording() {
-        recording?.delete()
-        recording = nil
+        recovery.file?.delete()
+        if case .active = recovery { recovery = .none }
     }
 
     /// The keyboard is being stopped mid-dictation (it hid, the host went to the background) or the dictation was
@@ -1148,11 +1153,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     /// is closed and handed over with `keepRecording`, deleted otherwise. Nil when not recording.
     func interrupt(keepRecording: Bool) -> (recording: HeldRecording?, text: Task<String, Never>)? {
         guard isRecording else { return nil }
-        isRecording = false
-        isStopping = false
-        pendingStart = false
-        timeline = nil
-        stopCaptureWatch()
+        resetDictation()
         dropHeldCapture()
         #if DEBUG
         stopSyntheticLevels()
@@ -1160,8 +1161,8 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
         let freezes = syntheticNow?.freezesWhenStopped ?? false
         #endif
         webView?.evaluateJavaScript("window.stopCapture(); 0;", completionHandler: nil)
-        if replacesPageAfterStop {
-            replacesPageAfterStop = false
+        if stopPlan.contains(.replace) {
+            stopPlan.remove(.replace)
             discardWebView()
         }
         let held = keepRecording ? takeRecording() : nil
@@ -1204,39 +1205,33 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     // MARK: - Held capture (open mic)
 
     private func holdCapture() {
-        captureHeld = true
-        heldAudio = []
-        heldSeconds = 0
-        heldReleaseTimer?.invalidate()
+        dropHeldCapture()
         let timer = Timer(timeInterval: Self.heldCaptureLimit, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.releaseHeldCapture() }
         }
         RunLoop.main.add(timer, forMode: .common)
-        heldReleaseTimer = timer
+        heldCapture = .holding(chunks: [], seconds: 0, timer: timer)
         AppGroupConfig.appendLog("WebViewMic", "Open mic: capture kept open for the next dictation")
     }
 
     private func keepHeldAudio(_ data: Data, sampleRate: Double) {
-        let seconds = Double(data.count / 2) / max(8_000, sampleRate)
-        guard heldSeconds + seconds <= Self.heldAudioLimit else { return }
-        heldAudio.append((data, sampleRate))
-        heldSeconds += seconds
+        guard case .holding(var chunks, let seconds, let timer) = heldCapture else { return }
+        let chunkSeconds = Double(data.count / 2) / max(8_000, sampleRate)
+        guard seconds + chunkSeconds <= Self.heldAudioLimit else { return }
+        chunks.append((data, sampleRate))
+        heldCapture = .holding(chunks: chunks, seconds: seconds + chunkSeconds, timer: timer)
     }
 
     /// `start` with the capture still running: hand the audio heard since the last dictation to the new one.
     private func resumeHeldCapture() -> Bool {
-        guard captureHeld, isPageLoaded, webView != nil else {
+        guard case .holding(let audio, _, let timer) = heldCapture, isPageLoaded else {
             dropHeldCapture()
             return false
         }
-        heldReleaseTimer?.invalidate()
-        heldReleaseTimer = nil
-        captureHeld = false
-        receivedFirstChunk = true
+        timer?.invalidate()
+        heldCapture = .none
+        phase = .recording(receivedAudio: true)
         timeline = nil
-        let audio = heldAudio
-        heldAudio = []
-        heldSeconds = 0
         for chunk in audio { appendPCMToSpeechRequest(chunk.data, sampleRate: chunk.sampleRate) }
         captureWatch?.heardAudio(at: now())
         AppGroupConfig.appendLog("WebViewMic", "Open mic: went on with the open capture (\(audio.count) chunks kept)")
@@ -1245,7 +1240,7 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
 
     /// Closes a held capture (open mic ended): the microphone goes off.
     func releaseHeldCapture() {
-        guard captureHeld else { return }
+        guard case .holding = heldCapture else { return }
         dropHeldCapture()
         guard !isRecording else { return }
         webView?.evaluateJavaScript("window.stopCapture(); 0;", completionHandler: nil)
@@ -1253,11 +1248,8 @@ final class WebViewDictationEngine: NSObject, WKUIDelegate, WKNavigationDelegate
     }
 
     private func dropHeldCapture() {
-        captureHeld = false
-        heldAudio = []
-        heldSeconds = 0
-        heldReleaseTimer?.invalidate()
-        heldReleaseTimer = nil
+        if case .holding(_, _, let timer) = heldCapture { timer?.invalidate() }
+        heldCapture = .none
     }
 
     #if DEBUG

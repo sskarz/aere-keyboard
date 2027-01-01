@@ -1835,6 +1835,94 @@ final class DictationTypingTests: XCTestCase {
     }
 }
 
+// MARK: - Dictation state machines
+
+@MainActor
+final class DictationStateTests: XCTestCase {
+    func testCaptureStateMovesFromUnloadedToLoadingToIdleAndBack() {
+        let engine = WebViewDictationEngine()
+        guard case .unloaded = engine.capture else { return XCTFail("starts unloaded") }
+        let container = UIView()
+        engine.attach(to: container)
+        engine.prepareCapture()
+        guard case .loading(let webView) = engine.capture else { return XCTFail("loads the hidden web view") }
+        XCTAssertEqual(container.subviews.count, 1)
+        XCTAssertTrue(container.subviews.first === webView)
+        XCTAssertEqual(webView.alpha, 0.01, accuracy: 0.0001)
+        XCTAssertFalse(webView.isUserInteractionEnabled)
+        engine.webView(webView, didFinish: nil)
+        guard case .idle = engine.capture else { return XCTFail("idle once the page finishes") }
+        engine.releaseCapture()
+        guard case .unloaded = engine.capture else { return XCTFail("unloaded after release") }
+        XCTAssertTrue(container.subviews.isEmpty)
+    }
+
+    func testDictationPhaseMovesFromIdleToRecordingToStoppingToIdle() async throws {
+        let engine = WebViewDictationEngine(), container = UIView()
+        engine.attach(to: container)
+        engine.prepareCapture()
+        guard case .loading = engine.capture else { return XCTFail("prepares the capture page") }
+        engine.makeBackend = { _ in PieceBackend() }
+        XCTAssertEqual(engine.phase, .idle)
+        engine.start()
+        XCTAssertEqual(engine.phase, .recording(receivedAudio: false))
+        let stopping = Task { try? await engine.stopAndTranscribe() }
+        await Task.yield()
+        XCTAssertEqual(engine.phase, .stopping)
+        _ = await stopping.value
+        XCTAssertEqual(engine.phase, .idle)
+        engine.cancel()
+    }
+
+    func testRecoveryStateGoesActiveTakenAndFailed() throws {
+        let engine = WebViewDictationEngine()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        engine.recoveryDirectory = { directory }
+        engine.recordsForRecovery = true
+        engine.makeBackend = { _ in PieceBackend() }
+        engine.start()
+        guard case .none = engine.recovery else { return XCTFail("no recording yet") }
+        engine.receivePCMForTesting([Int16](repeating: 1, count: 32), sampleRate: 16_000)
+        guard case .active(let file) = engine.recovery else { return XCTFail("recording opens on the first chunk") }
+        XCTAssertEqual(engine.activeRecordingFileName, file.fileName)
+        let taken = try XCTUnwrap(engine.takeRecording())
+        XCTAssertEqual(taken.fileName, file.fileName)
+        guard case .taken = engine.recovery else { return XCTFail("recording handed over") }
+        XCTAssertNil(engine.takeRecording())
+        engine.cancel()
+
+        let unwritable = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data().write(to: unwritable)
+        defer { try? FileManager.default.removeItem(at: unwritable) }
+        engine.recoveryDirectory = { unwritable }
+        engine.recordsForRecovery = true
+        engine.makeBackend = { _ in PieceBackend() }
+        engine.start()
+        engine.receivePCMForTesting([Int16](repeating: 1, count: 32), sampleRate: 16_000)
+        guard case .failed = engine.recovery else { return XCTFail("failed when the file can't be opened") }
+        engine.cancel()
+    }
+
+    func testDictationPieceStateCoversLiveFinishingAndRewriting() {
+        var typing = VoiceTypingState()
+        guard case .live(endedPiece: false, needsContext: false) = typing.piece else { return XCTFail("starts live") }
+        typing.liveNeedsContext = true
+        guard case .live(endedPiece: false, needsContext: true) = typing.piece else { return XCTFail("live words read context") }
+        typing.piece = .live(endedPiece: true, needsContext: true)
+        XCTAssertTrue(typing.endedPiece)
+        typing.piece = .finishing(piece: 9, ended: VoiceEndedPiece(number: 4, session: 1), wasShown: true, caption: "hello")
+        XCTAssertEqual(typing.finalPiece, 9)
+        XCTAssertTrue(typing.finalPieceWasShown)
+        XCTAssertTrue(typing.endedPiece)
+        typing.piece = .rewriting(endedPiece: true)
+        XCTAssertTrue(typing.isRewriting)
+        XCTAssertTrue(typing.endedPiece)
+        XCTAssertNil(typing.finalPiece)
+        XCTAssertFalse(typing.finalPieceWasShown)
+    }
+}
+
 private final class SlowRewriter: VoiceEditRewriting {
     var isAvailable = true
     var isDone = false
