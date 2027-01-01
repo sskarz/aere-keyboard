@@ -1,0 +1,35 @@
+# Fast static PR gate (ubuntu-latest, zero macOS runner minutes). Runs on every PR, including drafts.
+name: Simplicity Lint
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  simplicity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history so --against can find the merge base.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run simplicity lint
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          python3 tools/check-simplicity.py --self-test
+          python3 tools/check-simplicity.py
+          if [ -n "$BASE_SHA" ]; then
+            python3 tools/check-simplicity.py --against="$BASE_SHA"
+          fi
